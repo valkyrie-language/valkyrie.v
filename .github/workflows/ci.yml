@@ -60,8 +60,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: valkyrie.rs/pnpm-lock.yaml
 
       - name: 安装 Rust（nightly）
         uses: dtolnay/rust-toolchain@nightly
@@ -71,9 +69,10 @@ jobs:
         with:
           workspaces: valkyrie.rs
 
+      # valkyrie.rs 的 pnpm-lock.yaml 未入库，故不使用 --frozen-lockfile
       - name: 安装 valkyrie.rs 依赖
         working-directory: valkyrie.rs
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: 构建 valkyrie-napi
         working-directory: valkyrie.rs
