@@ -152,8 +152,20 @@ micro validate_flags_undefined_and_empty_citation() -> unit {
     if !errors⁅0⁆.code.equals("document.error.undefined_citation") {
         panic("error code should be undefined_citation")
     }
+    if !errors⁅0⁆.reason.equals("unknown_key") {
+        panic("undefined key should publish the unknown_key reason")
+    }
+    if errors⁅0⁆.node_id != 2 {
+        panic("undefined citation should point at the inline ref")
+    }
     if !errors⁅1⁆.code.equals("document.error.undefined_citation") {
         panic("empty keys should share the citation error code")
+    }
+    if !errors⁅1⁆.reason.equals("missing_key") {
+        panic("empty keys should publish the missing_key reason")
+    }
+    if errors⁅1⁆.node_id != 4 {
+        panic("empty citation should point at the inline ref")
     }
 }
 

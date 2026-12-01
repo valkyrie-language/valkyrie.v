@@ -272,6 +272,8 @@ micro render_markdown(document: Document) -> RenderResult<utf8>
 
 错误码一览：`document.error.heading_level`、`document.error.list_start`、`document.error.cell_span`、`document.error.duplicate_id`、`document.error.duplicate_attribute`、`document.error.duplicate_footnote_key`、`document.error.duplicate_bib_key`、`document.error.undefined_footnote`、`document.error.undefined_citation`。
 
+`DocumentError` 的 `code`/`message`/`node_id`/`reason` 均由 `DocumentIssue` 变体投影，调用方不能自行指定 code。两个 citation 事实共用 `document.error.undefined_citation`，由稳定 `reason` 区分：未提供 key 为 `missing_key`，key 未命中为 `unknown_key`。
+
 ## 7. 明确不做（v0 边界）
 
 - 无 RawBlock/RawHtml：原始格式片段不可目标中立表达，归产品方言包处理，不进核心。
