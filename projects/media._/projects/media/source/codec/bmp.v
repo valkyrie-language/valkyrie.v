@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
-using std.diagnostic::{Diagnostic, Error, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data.binary.codec::{DataByteCursor, Little, data_byte_cursor, data_byte_view_of};
 
 # bmp.v — BMP（Windows V3 / BITMAPINFOHEADER，24 位 BI_RGB）读写适配器。
@@ -82,7 +82,7 @@ micro media_internal_bmp_file_too_large(file_bytes: u64) -> bool {
 micro media_bmp_write(source: MediaRaster) -> DataOutcome<[u8]> {
     if !media_raster_is_consistent(source) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "源栅格几何与像素缓冲长度不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatch, new_span(0, 0))]
         )
     }
     let rgb: MediaRaster = data_outcome_value_or(media_color_convert(source, Rgb8), media_raster_empty_sentinel(Rgb8))
@@ -92,7 +92,7 @@ micro media_bmp_write(source: MediaRaster) -> DataOutcome<[u8]> {
     let file_bytes: u64 = media_bmp_header_total_bytes() + stride
     if media_internal_bmp_file_too_large(file_bytes) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.too_large", Error, "BMP 文件字节总量超过 2^32-1 上限", new_span(0, 0))]
+            [media_diagnostic(ImageTooLargeBmpFile, new_span(0, 0))]
         )
     }
     let out: [u8] = std::collection::array::new::<u8>(file_bytes as usize)
@@ -142,20 +142,20 @@ micro media_bmp_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     let mut cursor: DataByteCursor = data_byte_cursor(data_byte_view_of(bytes))
     if (cursor.remaining() as u64) < media_bmp_header_total_bytes() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.truncated_header", Error, "输入不足 54 字节头", new_span(0, 0))]
+            [media_diagnostic(BmpTruncatedHeader, new_span(0, 0))]
         )
     }
     let magic_b: u32 = data_outcome_value_or(cursor.read_u8(), 0 as u8) as u32
     let magic_m: u32 = data_outcome_value_or(cursor.read_u8(), 0 as u8) as u32
     if magic_b != 'B' || magic_m != 'M' {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.bad_magic", Error, "魔数非 BM", new_span(0, 2))]
+            [media_diagnostic(BmpBadMagic, new_span(0, 2))]
         )
     }
     let declared_file_size: u64 = data_outcome_value_or(cursor.read_u32(Little), 0 as u32) as u64
     let mut diagnostics: [Diagnostic] = []
     if declared_file_size != std::collection::array::length(bytes) as u64 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.bmp.size_field_mismatch", Warning, "文件长度与头声明不符", new_span(2, 6)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(BmpSizeFieldMismatch, new_span(2, 6)))
     }
     let skip_reserved: DataOutcome<usize> = cursor.skip(4)
     if data_outcome_has_errors(skip_reserved) {
@@ -165,42 +165,42 @@ micro media_bmp_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     let header_size: u64 = data_outcome_value_or(cursor.read_u32(Little), 0 as u32) as u64
     if header_size != media_bmp_info_header_bytes() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.unsupported_header_size", Error, "信息头尺寸不是 40（仅支持 BITMAPINFOHEADER）", new_span(14, 18))]
+            [media_diagnostic(BmpUnsupportedHeaderSize, new_span(14, 18))]
         )
     }
     let raw_width: u64 = data_outcome_value_or(cursor.read_u32(Little), 0 as u32) as u64
     let raw_height: u64 = data_outcome_value_or(cursor.read_u32(Little), 0 as u32) as u64
     if raw_width == 0 || raw_height == 0 {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.invalid_dimension", Error, "宽度或高度为 0", new_span(18, 26))]
+            [media_diagnostic(BmpInvalidDimensionZero, new_span(18, 26))]
         )
     }
     if raw_width >= media_bmp_signed_positive_limit() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.invalid_dimension", Error, "宽度为负值（非法）", new_span(18, 22))]
+            [media_diagnostic(BmpInvalidDimensionNegative, new_span(18, 22))]
         )
     }
     if raw_height >= media_bmp_signed_positive_limit() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.unsupported_layout", Error, "高度为负（top-down 行序）暂不提供", new_span(22, 26))]
+            [media_diagnostic(BmpUnsupportedLayout, new_span(22, 26))]
         )
     }
     let planes: u64 = data_outcome_value_or(cursor.read_u16(Little), 0 as u16) as u64
     if planes != media_bmp_planes_expected() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.bad_planes", Error, "planes 字段不是 1", new_span(26, 28))]
+            [media_diagnostic(BmpBadPlanes, new_span(26, 28))]
         )
     }
     let bit_depth: u64 = data_outcome_value_or(cursor.read_u16(Little), 0 as u16) as u64
     if bit_depth != media_bmp_bit_depth_supported() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.unsupported_bit_depth", Error, "位深不是 24", new_span(28, 30))]
+            [media_diagnostic(BmpUnsupportedBitDepth, new_span(28, 30))]
         )
     }
     let compression: u64 = data_outcome_value_or(cursor.read_u32(Little), 0 as u32) as u64
     if compression != media_bmp_compression_rgb() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.unsupported_compression", Error, "压缩方式不是 0（BI_RGB）", new_span(30, 34))]
+            [media_diagnostic(BmpUnsupportedCompression, new_span(30, 34))]
         )
     }
     # 信息头剩余字段（图像大小、分辨率、色表）无语义消费，跳到数据偏移。
@@ -210,13 +210,13 @@ micro media_bmp_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     }
     if data_offset < media_bmp_header_total_bytes() {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.bad_data_offset", Error, "像素数据偏移小于头长", new_span(10, 14))]
+            [media_diagnostic(BmpBadDataOffsetSmall, new_span(10, 14))]
         )
     }
     let skip_gap: DataOutcome<usize> = cursor.skip((data_offset - media_bmp_header_total_bytes()) as usize)
     if data_outcome_has_errors(skip_gap) {
         return data_outcome_failed(
-            [new_diagnostic("media.bmp.bad_data_offset", Error, "像素数据偏移越出输入", new_span(10, 14))]
+            [media_diagnostic(BmpBadDataOffsetBeyond, new_span(10, 14))]
         )
     }
     let raster_outcome: DataOutcome<MediaRaster> = media_raster(raw_width as usize, raw_height as usize, Rgb8)
@@ -255,7 +255,7 @@ micro media_bmp_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     }
     if truncated {
         let at: usize = cursor.position()
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.bmp.truncated_raster", Error, "行数据（含 4 字节对齐填充）不足", new_span(at, at)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(BmpTruncatedRaster, new_span(at, at)))
     }
     return data_outcome_partial(raster, diagnostics)
 }

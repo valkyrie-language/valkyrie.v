@@ -1,6 +1,6 @@
 namespace std.data;
 
-using std.diagnostic::{Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Error, new_span};
 
 # 三段独立 trait 的最小探针（DataFormat 抽象的语言前置）。
 # 验证：关联类型声明与引用、impl 侧关联类型绑定、where bound 静态派发。
@@ -98,7 +98,7 @@ imply ProbeFormatA: ProbeBuilder {
             case Node(payload):
                 return data_outcome_of(ProbeAstA { token_count: payload.children.length() })
             case Token(payload):
-                return data_outcome_partial::<ProbeAstA>(ProbeAstA { token_count: 0 }, [new_diagnostic("probe.builder.root_not_node", Error, "root must be a node", payload.token.span)])
+                return data_outcome_partial::<ProbeAstA>(ProbeAstA { token_count: 0 }, [Diagnostic { code: "probe.builder.root_not_node", severity: Error, message: "root must be a node", span: payload.token.span, related: new_span(0, 0) }])
         }
     }
 }
@@ -172,7 +172,7 @@ imply ProbeBuilderB: ProbeBuilder {
             case Node(payload):
                 return data_outcome_of(ProbeAstB { token_count: payload.children.length() })
             case Token(payload):
-                return data_outcome_partial::<ProbeAstB>(ProbeAstB { token_count: 0 }, [new_diagnostic("probe.builder.root_not_node", Error, "root must be a node", payload.token.span)])
+                return data_outcome_partial::<ProbeAstB>(ProbeAstB { token_count: 0 }, [Diagnostic { code: "probe.builder.root_not_node", severity: Error, message: "root must be a node", span: payload.token.span, related: new_span(0, 0) }])
         }
     }
 }

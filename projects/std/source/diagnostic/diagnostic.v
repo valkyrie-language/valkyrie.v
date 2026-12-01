@@ -67,26 +67,6 @@ structure Diagnostic {
     related: Span
 }
 
-micro new_diagnostic(code: utf8, severity: Severity, message: utf8, span: Span) -> Diagnostic {
-    return Diagnostic {
-        code: code,
-        severity: severity,
-        message: message,
-        span: span,
-        related: new_span(0, 0)
-    }
-}
-
-micro diagnostic_with_related(code: utf8, severity: Severity, message: utf8, span: Span, related: Span) -> Diagnostic {
-    return Diagnostic {
-        code: code,
-        severity: severity,
-        message: message,
-        span: span,
-        related: related
-    }
-}
-
 micro diagnostic_code(diagnostic: Diagnostic) -> utf8 {
     return diagnostic.code
 }

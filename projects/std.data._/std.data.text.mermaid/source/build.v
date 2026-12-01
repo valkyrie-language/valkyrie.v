@@ -1,7 +1,7 @@
 namespace std.data.text.mermaid;
 
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{new_span};
 using document.plot::{PlotDecl, PlotEdge, PlotSeqEvent, SeqActivate, SeqDeactivate, SeqFrameBegin, SeqFrameElse, SeqFrameEnd, SeqMessage, SeqNote, plot_decl, plot_decl_clustered, plot_edge, plot_edge_full, plot_emit_svg, plot_flowchart, plot_sequence_full, plot_sequence_spec};
 
 # 图装配与便捷管线。header 词定图类：`graph TD/TB`、`flowchart TD/TB`、
@@ -31,7 +31,7 @@ micro mermaid_build(node: DataCstNode<MermaidTokenKind>, source: DataSource, set
             }
             return data_outcome_failed(out.state.diagnostics)
         case Bytes(payload):
-            return data_outcome_failed([new_diagnostic("mermaid.build.binary_source", Error, "binary source is not mermaid input", new_span(0, 0))])
+            return data_outcome_failed([mermaid_diagnostic(BuildBinarySource, new_span(0, 0))])
     }
 }
 
@@ -39,7 +39,7 @@ micro mermaid_build_diagram(node: DataCstNode<MermaidTokenKind>, state: MermaidB
     match node {
         case Node(payload):
             if payload.children.length() == 0 {
-                let diagnosed: MermaidBuildState = mermaid_diagnose(state, "mermaid.build.empty_diagram", "no diagram header found", new_span(0, 0))
+                let diagnosed: MermaidBuildState = mermaid_diagnose(state, BuildEmptyDiagram, new_span(0, 0))
                 return MermaidDiagramOut {
                     state: diagnosed,
                     has_value: false,
@@ -49,7 +49,7 @@ micro mermaid_build_diagram(node: DataCstNode<MermaidTokenKind>, state: MermaidB
             let header: DataCstNode<MermaidTokenKind> = payload.children⁅0⁆
             let words: [utf8] = mermaid_header_words(header, state)
             if words.length() == 0 {
-                let diagnosed: MermaidBuildState = mermaid_diagnose(state, "mermaid.build.unsupported_header", "diagram header is empty", new_span(0, 0))
+                let diagnosed: MermaidBuildState = mermaid_diagnose(state, BuildUnsupportedHeaderEmpty, new_span(0, 0))
                 return MermaidDiagramOut {
                     state: diagnosed,
                     has_value: false,
@@ -67,14 +67,14 @@ micro mermaid_build_diagram(node: DataCstNode<MermaidTokenKind>, state: MermaidB
             if is_flowchart && words.length() >= 2 && (words⁅1⁆.equals("TD") || words⁅1⁆.equals("TB")) {
                 return mermaid_build_flowchart(payload.children, state)
             }
-            let diagnosed: MermaidBuildState = mermaid_diagnose(state, "mermaid.build.unsupported_header", "diagram header outside the supported subset", new_span(0, 0))
+            let diagnosed: MermaidBuildState = mermaid_diagnose(state, BuildUnsupportedHeaderSubset, new_span(0, 0))
             return MermaidDiagramOut {
                 state: diagnosed,
                 has_value: false,
                 diagram: None
             }
         else:
-            let diagnosed: MermaidBuildState = mermaid_diagnose(state, "mermaid.build.malformed_cst", "diagram root is not a container", new_span(0, 0))
+            let diagnosed: MermaidBuildState = mermaid_diagnose(state, BuildMalformedCstRoot, new_span(0, 0))
             return MermaidDiagramOut {
                 state: diagnosed,
                 has_value: false,
@@ -121,7 +121,7 @@ micro mermaid_build_flowchart(children: [DataCstNode<MermaidTokenKind>], state: 
                         } else {
                             let spec: Option<MermaidEdgeSpec> = mermaid_interpret_flow_statement(tokens, current)
                             if spec.is_none() {
-                                current = mermaid_diagnose(current, "mermaid.build.malformed_statement", "flowchart statement could not be interpreted", payload.span)
+                                current = mermaid_diagnose(current, BuildMalformedStatement, payload.span)
                             } else {
                                 let edge: MermaidEdgeSpec = spec.unwrap()
                                 let cluster: utf8 = if cluster_stack.length() > 0 { cluster_stack⁅cluster_stack.length() - 1⁆ } else { "" }
@@ -165,7 +165,7 @@ micro mermaid_build_sequence(children: [DataCstNode<MermaidTokenKind>], state: M
                         if words.length() > 0 && words⁅0⁆.equals("participant") {
                             let participant: Option<MermaidNodeSpec> = mermaid_interpret_participant(tokens, current)
                             if participant.is_none() {
-                                current = mermaid_diagnose(current, "mermaid.build.malformed_participant", "participant statement could not be interpreted", payload.span)
+                                current = mermaid_diagnose(current, BuildMalformedParticipant, payload.span)
                             } else {
                                 decls = mermaid_register(decls, participant.unwrap(), "")
                             }
@@ -181,7 +181,7 @@ micro mermaid_build_sequence(children: [DataCstNode<MermaidTokenKind>], state: M
                         } else if words.length() >= 4 && words⁅0⁆.equals("note") {
                             let event: Option<PlotSeqEvent> = mermaid_interpret_note(tokens, current)
                             if event.is_none() {
-                                current = mermaid_diagnose(current, "mermaid.build.malformed_note", "note statement could not be interpreted", payload.span)
+                                current = mermaid_diagnose(current, BuildMalformedNote, payload.span)
                             } else {
                                 events = push(events, event.unwrap())
                             }
@@ -216,7 +216,7 @@ micro mermaid_build_sequence(children: [DataCstNode<MermaidTokenKind>], state: M
                         } else {
                             let message: Option<MermaidEdgeSpec> = mermaid_interpret_message(tokens, current)
                             if message.is_none() {
-                                current = mermaid_diagnose(current, "mermaid.build.malformed_message", "sequence message could not be interpreted", payload.span)
+                                current = mermaid_diagnose(current, BuildMalformedMessage, payload.span)
                             } else {
                                 let spec: MermaidEdgeSpec = message.unwrap()
                                 decls = mermaid_register(decls, spec.source, "")

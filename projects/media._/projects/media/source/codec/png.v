@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data.binary.codec::{DataByteCursor, Big, data_byte_cursor, data_byte_view_of};
 using std.data.digest::{digest_crc32};
 
@@ -77,7 +77,7 @@ micro media_png_parse_ihdr(data: [u8], chunk_start: usize) -> DataOutcome<MediaP
     let mut header: MediaPngImageHeader = media_png_header_absent()
     let mut diagnostics: [Diagnostic] = []
     if std::collection::array::length(data) as u64 != media_png_ihdr_data_bytes() {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.bad_ihdr_length", Error, "IHDR 数据不是 13 字节", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngBadIhdrLength, new_span(chunk_start, chunk_start)))
         return data_outcome_partial(header, diagnostics)
     }
     let mut cursor: DataByteCursor = data_byte_cursor(data_byte_view_of(data))
@@ -90,15 +90,15 @@ micro media_png_parse_ihdr(data: [u8], chunk_start: usize) -> DataOutcome<MediaP
     let interlace: u64 = data_outcome_value_or(cursor.read_u8(), 0 as u8) as u64
     let mut valid: bool = true
     if raw_width == 0 || raw_height == 0 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.invalid_dimension", Error, "IHDR 宽度或高度为 0", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngInvalidDimension, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if raw_width > media_raster_max_side() as u64 || raw_height > media_raster_max_side() as u64 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.image.too_large", Error, "IHDR 单侧尺寸超过 2^24 上限", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(ImageTooLargePngSide, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if bit_depth != media_png_bit_depth_supported() {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.unsupported_bit_depth", Error, "位深不是 8", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngUnsupportedBitDepth, new_span(chunk_start, chunk_start)))
         valid = false
     }
     let mut format: MediaPixelFormat = Rgb8
@@ -109,19 +109,19 @@ micro media_png_parse_ihdr(data: [u8], chunk_start: usize) -> DataOutcome<MediaP
     } else if color_type == 6 {
         format = Rgba8
     } else {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.unsupported_color_type", Error, "颜色类型非 0/2/6（调色板与 gray+alpha 未落地）", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngUnsupportedColorType, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if compression != 0 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.bad_compression_method", Error, "压缩方法字节非 0", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngBadCompressionMethod, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if filter_method != 0 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.bad_filter_method", Error, "滤波方法字节非 0", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngBadFilterMethod, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if interlace != 0 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.unsupported_interlace", Error, "Adam7 隔行暂不提供", new_span(chunk_start, chunk_start)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngUnsupportedInterlace, new_span(chunk_start, chunk_start)))
         valid = false
     }
     if valid {
@@ -138,14 +138,14 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     let total: usize = std::collection::array::length(bytes)
     if (total as u64) < 8 {
         return data_outcome_failed(
-            [new_diagnostic("media.png.truncated_signature", Error, "输入不足 8 字节签名", new_span(0, 0))]
+            [media_diagnostic(PngTruncatedSignature, new_span(0, 0))]
         )
     }
     let mut signature_index: usize = 0
     while signature_index < 8 {
         if (std::collection::array::get(bytes, signature_index) as u64) != (std::collection::array::get(signature, signature_index) as u64) {
             return data_outcome_failed(
-                [new_diagnostic("media.png.bad_signature", Error, "签名不符", new_span(0, 8))]
+                [media_diagnostic(PngBadSignature, new_span(0, 8))]
             )
         }
         signature_index = signature_index + 1
@@ -165,7 +165,7 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
         if (cursor.remaining() as u64) < 8 {
             if cursor.remaining() > 0 {
                 let at: usize = cursor.position()
-                diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.truncated_chunk", Error, "尾部不足 chunk 头（4+4）", new_span(at, at)))
+                diagnostics = std::collection::push(diagnostics, media_diagnostic(PngTruncatedChunkHead, new_span(at, at)))
             }
             walking = false
         } else {
@@ -173,7 +173,7 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
             let chunk_length: u64 = data_outcome_value_or(cursor.read_u32(Big), 0 as u32) as u64
             let chunk_type: u64 = data_outcome_value_or(cursor.read_u32(Big), 0 as u32) as u64
             if (cursor.remaining() as u64) < chunk_length + 4 {
-                diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.truncated_chunk", Error, "chunk 数据或 CRC 截断", new_span(chunk_start, chunk_start)))
+                diagnostics = std::collection::push(diagnostics, media_diagnostic(PngTruncatedChunkData, new_span(chunk_start, chunk_start)))
                 walking = false
             } else {
                 let mut data: [u8] = []
@@ -186,7 +186,7 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
                 let crc_read: u64 = data_outcome_value_or(cursor.read_u32(Big), 0 as u32) as u64
                 let crc_actual: u64 = digest_crc32(media_png_chunk_crc_bytes(chunk_type, data)) as u64
                 if crc_actual != crc_read {
-                    diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.crc_mismatch", Error, "chunk CRC-32 校验不符", new_span(chunk_start, chunk_start)))
+                    diagnostics = std::collection::push(diagnostics, media_diagnostic(PngCrcMismatch, new_span(chunk_start, chunk_start)))
                 }
                 if chunk_type == media_png_chunk_ihdr() {
                     if !header.seen {
@@ -211,22 +211,22 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
                 } else {
                     # 关键位：类型首字节的第 5 位（大端 32 位值的第 29 位）为 0 即关键 chunk
                     if ((chunk_type >> 29) & 1) == 0 {
-                        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.unknown_critical_chunk", Error, "未知关键 chunk", new_span(chunk_start, chunk_start)))
+                        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngUnknownCriticalChunk, new_span(chunk_start, chunk_start)))
                     }
                 }
             }
         }
     }
     if !header.seen {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.missing_ihdr", Error, "首个 chunk 非 IHDR 或 IHDR 非法", new_span(8, 8)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngMissingIhdr, new_span(8, 8)))
         return data_outcome_failed(diagnostics)
     }
     if std::collection::array::length(idat) == 0 {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.missing_idat", Error, "无 IDAT", new_span(8, 8)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngMissingIdat, new_span(8, 8)))
     }
     if !iend_seen {
         let at: usize = cursor.position()
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.missing_iend", Error, "流结束于 IEND 之前", new_span(at, at)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PngMissingIend, new_span(at, at)))
     }
     # 几何已知：分配零初始化栅格承载部分结果
     let raster_outcome: DataOutcome<MediaRaster> = media_raster(header.width, header.height, header.format)
@@ -240,7 +240,7 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     # 当前未落地：IDAT 是 zlib 流，解压归 `std.data.binary.codec` 的 deflate。
     # codec 落地前如实停在结构化诊断，几何信息随上面的零初始化栅格返回。
     let at: usize = cursor.position()
-    diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.inflate_unavailable", Error, "IDAT 解压依赖 std.data.binary.codec 的 deflate（当前未落地，见 readme）", new_span(at, at)))
+    diagnostics = std::collection::push(diagnostics, media_diagnostic(PngInflateUnavailable, new_span(at, at)))
     return data_outcome_partial(raster, diagnostics)
 }
 
@@ -277,12 +277,12 @@ micro media_png_unfilter(raw: [u8], width: usize, height: usize, channels: usize
     let expected: u64 = (height as u64) * (1 + row_bytes)
     if std::collection::array::length(raw) as u64 != expected {
         return data_outcome_failed(
-            [new_diagnostic("media.png.unfilter_length_mismatch", Error, "滤波流长度不等于 高×(1+行字节)", new_span(0, 0))]
+            [media_diagnostic(PngUnfilterLengthMismatch, new_span(0, 0))]
         )
     }
     if expected > media_raster_max_bytes() {
         return data_outcome_failed(
-            [new_diagnostic("media.image.too_large", Error, "重建像素字节总量超过 2^32-1 上限", new_span(0, 0))]
+            [media_diagnostic(ImageTooLargePngReconstructed, new_span(0, 0))]
         )
     }
     let out: [u8] = std::collection::array::new::<u8>(((height as u64) * row_bytes) as usize)
@@ -295,7 +295,7 @@ micro media_png_unfilter(raw: [u8], width: usize, height: usize, channels: usize
         let out_base: usize = ((row as u64) * row_bytes) as usize
         let filter_type: u64 = std::collection::array::get(raw, raw_base) as u64
         if filter_type > 4 {
-            diagnostics = std::collection::push(diagnostics, new_diagnostic("media.png.unknown_filter_type", Error, "扫描线滤波类型大于 4", new_span(raw_base, raw_base)))
+            diagnostics = std::collection::push(diagnostics, media_diagnostic(PngUnknownFilterType, new_span(raw_base, raw_base)))
         } else {
             let mut column: usize = 0
             while column < row_size {

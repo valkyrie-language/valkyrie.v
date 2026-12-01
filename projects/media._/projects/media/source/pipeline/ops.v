@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_failed, data_outcome_value_or};
-using std.diagnostic::{Error, new_diagnostic, new_span};
+using std.diagnostic::{new_span};
 
 # 处理管线：图像 → 图像变换（crop、resize）。
 # 入口一律先过源一致性门禁；区域/尺寸非法时 `Failed`（无值失败），
@@ -11,18 +11,18 @@ using std.diagnostic::{Error, new_diagnostic, new_span};
 micro media_pipeline_crop(source: MediaRaster, x: usize, y: usize, width: usize, height: usize) -> DataOutcome<MediaRaster> {
     if !media_raster_is_consistent(source) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "源栅格几何与像素缓冲长度不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatch, new_span(0, 0))]
         )
     }
     if width == 0 || height == 0 {
         return data_outcome_failed(
-            [new_diagnostic("media.pipeline.empty_target", Error, "裁剪目标尺寸为 0", new_span(0, 0))]
+            [media_diagnostic(PipelineEmptyTargetCrop, new_span(0, 0))]
         )
     }
     # u64 载道防 x + width 溢出后误判为界内
     if (x as u64) + (width as u64) > source.width as u64 || (y as u64) + (height as u64) > source.height as u64 {
         return data_outcome_failed(
-            [new_diagnostic("media.pipeline.crop_out_of_bounds", Error, "裁剪区域越出源图", new_span(0, 0))]
+            [media_diagnostic(PipelineCropOutOfBounds, new_span(0, 0))]
         )
     }
     let target: MediaRaster = data_outcome_value_or(media_raster(width, height, source.format), media_raster_empty_sentinel(source.format))
@@ -46,12 +46,12 @@ micro media_pipeline_crop(source: MediaRaster, x: usize, y: usize, width: usize,
 micro media_pipeline_resize_nearest(source: MediaRaster, new_width: usize, new_height: usize) -> DataOutcome<MediaRaster> {
     if !media_raster_is_consistent(source) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "源栅格几何与像素缓冲长度不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatch, new_span(0, 0))]
         )
     }
     if new_width == 0 || new_height == 0 {
         return data_outcome_failed(
-            [new_diagnostic("media.pipeline.empty_target", Error, "缩放目标尺寸为 0", new_span(0, 0))]
+            [media_diagnostic(PipelineEmptyTargetResize, new_span(0, 0))]
         )
     }
     let target: MediaRaster = data_outcome_value_or(media_raster(new_width, new_height, source.format), media_raster_empty_sentinel(source.format))

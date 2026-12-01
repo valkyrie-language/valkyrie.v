@@ -1,6 +1,6 @@
 namespace template;
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_of, data_outcome_has_errors, data_outcome_partial, data_outcome_value_or};
 using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, OpAdd, OpAnd, OpDivide, OpEqual, OpGreater, OpGreaterEqual, OpIdentity, OpIn, OpLess, OpLessEqual, OpMultiply, OpNegate, OpNot, OpNotEqual, OpOr, OpRemainder, OpSubtract, PartialNode, Pipe, PoisonNode, SuperNode, TemplateBinaryOperator, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TemplateUnaryOperator, TextNode, Unary};
 
@@ -160,9 +160,9 @@ micro template_evaluation(value: TemplateValue) -> TemplateEvaluation {
     return TemplateEvaluation { value: value, diagnostics: [] }
 }
 
-micro template_evaluation_failed(code: utf8, message: utf8) -> TemplateEvaluation {
+micro template_evaluation_failed(kind: TemplateDiagnostic) -> TemplateEvaluation {
     let mut diagnostics: [Diagnostic] = []
-    diagnostics = push(diagnostics, new_diagnostic(code, Error, message, new_span(0, 0)))
+    diagnostics = push(diagnostics, template_diagnostic(kind, new_span(0, 0)))
     return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
 }
 
@@ -230,7 +230,7 @@ micro template_empty_assembly() -> TemplateAssembly {
 micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, frames: [TemplateFrame], context: TemplateValue, settings: TemplateRenderSettings, depth: usize) -> TemplateChunk {
     if depth > settings.max_depth {
         let mut diagnostics: [Diagnostic] = []
-        diagnostics = push(diagnostics, new_diagnostic("template.render.max_depth_exceeded", Error, "渲染嵌套深度超限", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(RenderMaxDepthExceededNodes, new_span(0, 0)))
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
     let mut text: utf8 = ""
@@ -263,13 +263,13 @@ micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, fra
                 signal = SignalContinue
                 index = nodes.length()
             case ExtendsNode(payload):
-                diagnostics = push(diagnostics, new_diagnostic("template.render.unassembled_extends", Error, "extends 未经装配展开", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderUnassembledExtends, new_span(0, 0)))
             case BlockNode(payload):
                 let blocked: TemplateChunk = template_render_nodes(payload.body, runtime, frames, context, settings, depth + 1)
                 text = text + blocked.text
                 diagnostics = template_merge_diagnostics(diagnostics, blocked.diagnostics)
             case SuperNode:
-                diagnostics = push(diagnostics, new_diagnostic("template.render.unassembled_super", Error, "super 未经装配展开", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderUnassembledSuper, new_span(0, 0)))
             case IncludeNode(payload):
                 let included: TemplateChunk = template_render_include(payload.path, payload.with_expression, payload.only, runtime, frames, context, settings, depth)
                 text = text + included.text
@@ -286,11 +286,11 @@ micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, fra
                 text = text + called.text
                 diagnostics = template_merge_diagnostics(diagnostics, called.diagnostics)
             case ImportNode(payload):
-                diagnostics = push(diagnostics, new_diagnostic("template.render.unassembled_import", Error, "import 未经装配登记", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderUnassembledImport, new_span(0, 0)))
             case MissingNode(payload):
-                diagnostics = push(diagnostics, new_diagnostic("template.render.broken_node", Error, "渲染遇到缺席占位节点", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderBrokenNodeMissing, new_span(0, 0)))
             case PoisonNode(payload):
-                diagnostics = push(diagnostics, new_diagnostic("template.render.broken_node", Error, "渲染遇到污染节点", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderBrokenNodePoison, new_span(0, 0)))
             else: {
                 # CommentNode：注释不进入渲染输出。
             }
@@ -361,7 +361,7 @@ micro template_render_loop(item: utf8, iterable: usize, body: [TemplateNode], ru
             }
             return TemplateChunk { text: text, signal: SignalNone, diagnostics: diagnostics }
         else:
-            diagnostics = push(diagnostics, new_diagnostic("template.render.invalid_iterable", Error, "loop 的 iterable 必须是数组", new_span(0, 0)))
+            diagnostics = push(diagnostics, template_diagnostic(RenderInvalidIterable, new_span(0, 0)))
             return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
 }
@@ -413,7 +413,7 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
             reference_ok = true
         }
         else: {
-            diagnostics = push(diagnostics, new_diagnostic("template.render.invalid_include_path", Error, "include 路径必须求值为文本", new_span(0, 0)))
+            diagnostics = push(diagnostics, template_diagnostic(RenderInvalidIncludePath, new_span(0, 0)))
         }
     }
     if !reference_ok {
@@ -445,7 +445,7 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
                 }
             }
             else: {
-                diagnostics = push(diagnostics, new_diagnostic("template.render.context_not_object", Error, "include 的 with 必须是对象或 null", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderIncludeWithNotObject, new_span(0, 0)))
                 if only {
                     include_context = ObjectValue { fields: [] }
                 }
@@ -469,11 +469,11 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
     let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
     let target: TemplateResolution = data_outcome_value_or(resolved, fallback_resolution)
     if template_include_stack_contains(runtime.include_stack, target.canonical) {
-        diagnostics = push(diagnostics, new_diagnostic("template.render.include_cycle", Error, "include 存在循环", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(RenderIncludeCycle, new_span(0, 0)))
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
     if !template_runtime_has_document(runtime.documents, target.canonical) {
-        diagnostics = push(diagnostics, new_diagnostic("template.render.unresolved_include", Error, "include 目标未经装配入运行时", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(RenderUnresolvedInclude, new_span(0, 0)))
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
     let inner_runtime: TemplateRuntime = TemplateRuntime {
@@ -580,7 +580,7 @@ micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNod
                         fields = push(fields, template_field(parameter.name, defaulted.value))
                     }
                     else {
-                        diagnostics = push(diagnostics, new_diagnostic("template.render.missing_parameter", Error, "partial 缺少参数: " + parameter.name, new_span(0, 0)))
+                        diagnostics = push(diagnostics, template_diagnostic(RenderMissingParameterPartial { detail: "partial 缺少参数: " + parameter.name }, new_span(0, 0)))
                         fields = push(fields, template_field(parameter.name, NullValue))
                     }
                 }
@@ -591,7 +591,7 @@ micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNod
                 while field_index < payload.fields.length() {
                     let field: TemplateField = payload.fields⁅field_index⁆.unwrap()
                     if !template_parameters_have(parameters, field.name) {
-                        diagnostics = push(diagnostics, new_diagnostic("template.render.unknown_parameter", Error, "partial 不接受参数: " + field.name, new_span(0, 0)))
+                        diagnostics = push(diagnostics, template_diagnostic(RenderUnknownParameterPartial { detail: "partial 不接受参数: " + field.name }, new_span(0, 0)))
                     }
                     field_index = field_index + 1
                 }
@@ -605,7 +605,7 @@ micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNod
             return template_partial_chunk(parameters, body, ObjectValue { fields: [] }, strict_keys, runtime, settings, depth)
         }
         else:
-            diagnostics = push(diagnostics, new_diagnostic("template.render.context_not_object", Error, "partial 绑定源必须是对象或 null", new_span(0, 0)))
+            diagnostics = push(diagnostics, template_diagnostic(RenderPartialSourceNotObject, new_span(0, 0)))
             return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
 }
@@ -626,14 +626,14 @@ micro template_parameters_have(parameters: [TemplateParameter], name: utf8) -> b
 micro template_render_call(callee: usize, caller_parameters: [utf8], body: [TemplateNode], runtime: TemplateRuntime, frames: [TemplateFrame], context: TemplateValue, settings: TemplateRenderSettings, depth: usize) -> TemplateChunk {
     let mut diagnostics: [Diagnostic] = []
     if callee >= runtime.arena.length() {
-        diagnostics = push(diagnostics, new_diagnostic("template.render.broken_expression", Error, "调用目标句柄越界", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(RenderBrokenExpressionCallTarget, new_span(0, 0)))
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
     let callee_expression: TemplateExpression = runtime.arena⁅callee⁆.unwrap()
     match callee_expression {
         case Call(call): {
             if call.callee >= runtime.arena.length() {
-                diagnostics = push(diagnostics, new_diagnostic("template.render.broken_expression", Error, "调用目标句柄越界", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderBrokenExpressionCallTarget, new_span(0, 0)))
                 return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
             }
             let name_expression: TemplateExpression = runtime.arena⁅call.callee⁆.unwrap()
@@ -649,7 +649,7 @@ micro template_render_call(callee: usize, caller_parameters: [utf8], body: [Temp
                     }
                     let macro_entry: TemplateMacroEntry? = template_find_macro(runtime, identifier.name)
                     if macro_entry.is_none() {
-                        diagnostics = push(diagnostics, new_diagnostic("template.render.unknown_macro", Error, "未定义的宏: " + identifier.name, new_span(0, 0)))
+                        diagnostics = push(diagnostics, template_diagnostic(RenderUnknownMacro { detail: "未定义的宏: " + identifier.name }, new_span(0, 0)))
                         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
                     }
                     let caller_block: TemplateCallerBlock = TemplateCallerBlock { available: true, parameters: caller_parameters, body: body, frames: frames, context: context }
@@ -657,13 +657,13 @@ micro template_render_call(callee: usize, caller_parameters: [utf8], body: [Temp
                     return TemplateChunk { text: invoked.text, signal: SignalNone, diagnostics: template_merge_diagnostics(diagnostics, invoked.diagnostics) }
                 }
                 else: {
-                    diagnostics = push(diagnostics, new_diagnostic("template.render.invalid_macro_call", Error, "call 目标必须是 `name(args)` 形的宏调用", new_span(0, 0)))
+                    diagnostics = push(diagnostics, template_diagnostic(RenderInvalidMacroCall, new_span(0, 0)))
                     return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
                 }
             }
         }
         else: {
-            diagnostics = push(diagnostics, new_diagnostic("template.render.invalid_macro_call", Error, "call 目标必须是 `name(args)` 形的宏调用", new_span(0, 0)))
+            diagnostics = push(diagnostics, template_diagnostic(RenderInvalidMacroCall, new_span(0, 0)))
             return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
         }
     }
@@ -688,14 +688,14 @@ micro template_invoke_macro(macro_entry: TemplateMacroEntry, arguments: [Templat
                 fields = push(fields, template_field(parameter.name, defaulted.value))
             }
             else {
-                diagnostics = push(diagnostics, new_diagnostic("template.render.missing_parameter", Error, "宏缺少实参: " + parameter.name, new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderMissingParameterMacro { detail: "宏缺少实参: " + parameter.name }, new_span(0, 0)))
                 fields = push(fields, template_field(parameter.name, NullValue))
             }
         }
         index = index + 1
     }
     if arguments.length() > macro_entry.parameters.length() {
-        diagnostics = push(diagnostics, new_diagnostic("template.render.unknown_parameter", Error, "宏实参多于参数", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(RenderUnknownParameterMacroArity, new_span(0, 0)))
     }
     let frame: TemplateFrame = TemplateFrame { fields: fields }
     let inner_runtime: TemplateRuntime = TemplateRuntime {
@@ -714,14 +714,14 @@ micro template_invoke_macro(macro_entry: TemplateMacroEntry, arguments: [Templat
 # `caller(...)`：调用点块体在其词法作用域快照内渲染，caller 参数逐个绑定。
 micro template_evaluate_caller(call_arguments: [usize], runtime: TemplateRuntime, frames: [TemplateFrame], context: TemplateValue, settings: TemplateRenderSettings, depth: usize) -> TemplateEvaluation {
     if runtime.caller.length() == 0 {
-        return template_evaluation_failed("template.render.caller_unavailable", "`caller` 只在带块宏调用内可用")
+        return template_evaluation_failed(RenderCallerUnavailable)
     }
     let block: TemplateCallerBlock = runtime.caller⁅runtime.caller.length() - 1⁆.unwrap()
     if !block.available {
-        return template_evaluation_failed("template.render.caller_unavailable", "`caller` 只在带块宏调用内可用")
+        return template_evaluation_failed(RenderCallerUnavailable)
     }
     if call_arguments.length() != block.parameters.length() {
-        return template_evaluation_failed("template.render.caller_arity", "`caller` 实参与 caller 参数数量不符")
+        return template_evaluation_failed(RenderCallerArity)
     }
     let mut diagnostics: [Diagnostic] = []
     let mut fields: [TemplateField] = []
@@ -747,7 +747,7 @@ micro template_interpolation_output(value: TemplateValue) -> TemplateChunk {
             let rendered: utf8? = template_number_to_text_option(payload.value)
             if rendered.is_none() {
                 let mut diagnostics: [Diagnostic] = []
-                diagnostics = push(diagnostics, new_diagnostic("template.render.number_fraction", Error, "非整数/非有限数字的字符串化当前未支持", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(RenderNumberFraction, new_span(0, 0)))
                 return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
             }
             return template_chunk(template_escape_html(rendered.unwrap()))
@@ -760,10 +760,10 @@ micro template_interpolation_output(value: TemplateValue) -> TemplateChunk {
 
 micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [TemplateFrame], context: TemplateValue, settings: TemplateRenderSettings, depth: usize) -> TemplateEvaluation {
     if depth > settings.max_depth {
-        return template_evaluation_failed("template.render.max_depth_exceeded", "表达式求值深度超限")
+        return template_evaluation_failed(RenderMaxDepthExceededEvaluation)
     }
     if index >= runtime.arena.length() {
-        return template_evaluation_failed("template.render.broken_expression", "表达式句柄越界")
+        return template_evaluation_failed(RenderBrokenExpressionHandle)
     }
     let expression: TemplateExpression = runtime.arena⁅index⁆.unwrap()
     match expression {
@@ -781,7 +781,7 @@ micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [Templat
             let found: TemplateValue? = template_lookup(payload.name, frames, context)
             if found.is_none() {
                 if settings.strict_undefined {
-                    return template_evaluation_failed("template.render.undefined_variable", "未定义的标识符")
+                    return template_evaluation_failed(RenderUndefinedVariable)
                 }
                 return template_evaluation(NullValue)
             }
@@ -818,9 +818,9 @@ micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [Templat
         case Test(payload):
             return template_evaluate_test(payload.expression, payload.name, payload.arguments, payload.negated, runtime, frames, context, settings, depth)
         case ExpressionMissing(payload):
-            return template_evaluation_failed("template.render.broken_expression", "求值遇到缺席占位表达式")
+            return template_evaluation_failed(RenderBrokenExpressionMissing)
         case ExpressionPoison(payload):
-            return template_evaluation_failed("template.render.broken_expression", "求值遇到污染表达式")
+            return template_evaluation_failed(RenderBrokenExpressionPoison)
     }
 }
 
@@ -861,7 +861,7 @@ micro template_evaluate_index(object_index: usize, index_index: usize, runtime: 
 # caller 占位（其内 `caller(...)` 产 caller_unavailable）；宏返回 SafeTextValue。
 micro template_evaluate_call(callee: usize, call_arguments: [usize], runtime: TemplateRuntime, frames: [TemplateFrame], context: TemplateValue, settings: TemplateRenderSettings, depth: usize) -> TemplateEvaluation {
     if callee >= runtime.arena.length() {
-        return template_evaluation_failed("template.render.broken_expression", "调用目标句柄越界")
+        return template_evaluation_failed(RenderBrokenExpressionCallTarget)
     }
     let callee_expression: TemplateExpression = runtime.arena⁅callee⁆.unwrap()
     match callee_expression {
@@ -889,7 +889,7 @@ micro template_evaluate_call(callee: usize, call_arguments: [usize], runtime: Te
             diagnostics = template_merge_diagnostics(diagnostics, result.diagnostics)
             return TemplateEvaluation { value: result.value, diagnostics: diagnostics }
         else:
-            return template_evaluation_failed("template.render.member_call", "只接受裸标识符调用，成员调用一律拒绝")
+            return template_evaluation_failed(RenderMemberCall)
     }
 }
 

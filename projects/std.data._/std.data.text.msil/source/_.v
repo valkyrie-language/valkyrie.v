@@ -6,7 +6,7 @@ structure TextSpan {
     stop: usize
 }
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 
 # 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
 # 旧轨包：诊断码表随错误容许改造补齐，暂以单码占位。
@@ -23,5 +23,5 @@ unite MsilParseResult<T> {
 }
 
 micro new_msil_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
-    return new_diagnostic("std.data.text.msil.defect", Error, message, new_span(start, stop))
+    return msil_diagnostic(MsilDefect { detail: message }, new_span(start, stop))
 }

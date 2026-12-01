@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
-using std.diagnostic::{Diagnostic, Error, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data.binary.codec::{DataByteCursor, data_byte_cursor, data_byte_view_of};
 
 # ppm.v — PPM（P6 二进制栅格）读写适配器。
@@ -84,19 +84,19 @@ micro media_ppm_read_token(cursor: DataByteCursor) -> DataOutcome<MediaPpmToken>
     if failure == 1 {
         let at: usize = current.position()
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.truncated_header", Error, "头段 token 未读完输入即耗尽", new_span(at, at))]
+            [media_diagnostic(PpmTruncatedHeaderExhausted, new_span(at, at))]
         )
     }
     if failure == 2 {
         let at: usize = current.position()
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.bad_header_byte", Error, "头段出现非数字非空白字节", new_span(at, at))]
+            [media_diagnostic(PpmBadHeaderByte, new_span(at, at))]
         )
     }
     if !in_token {
         let at: usize = current.position()
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.truncated_header", Error, "头段 token 缺失（全空白或全注释）", new_span(at, at))]
+            [media_diagnostic(PpmTruncatedHeaderMissing, new_span(at, at))]
         )
     }
     return data_outcome_of(MediaPpmToken { value: value, cursor: current })
@@ -131,7 +131,7 @@ micro media_internal_write_decimal(bytes: [u8], offset: usize, value: u64, count
 micro media_ppm_write(source: MediaRaster) -> DataOutcome<[u8]> {
     if !media_raster_is_consistent(source) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "源栅格几何与像素缓冲长度不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatch, new_span(0, 0))]
         )
     }
     let rgb: MediaRaster = data_outcome_value_or(media_color_convert(source, Rgb8), media_raster_empty_sentinel(Rgb8))
@@ -169,24 +169,24 @@ micro media_ppm_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     let mut cursor: DataByteCursor = data_byte_cursor(data_byte_view_of(bytes))
     if (cursor.remaining() as u64) < 2 {
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.bad_magic", Error, "输入不足 2 字节，无 PPM 魔数", new_span(0, 0))]
+            [media_diagnostic(PpmBadMagicShort, new_span(0, 0))]
         )
     }
     let magic_head: u32 = data_outcome_value_or(cursor.read_u8(), 0 as u8) as u32
     let magic_tail: u32 = data_outcome_value_or(cursor.read_u8(), 0 as u8) as u32
     if magic_head != 'P' {
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.bad_magic", Error, "魔数非 P6/P3", new_span(0, 2))]
+            [media_diagnostic(PpmBadMagicNotP6, new_span(0, 2))]
         )
     }
     if magic_tail == '3' {
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.unsupported_variant", Error, "P3（ASCII 栅格）暂不提供", new_span(0, 2))]
+            [media_diagnostic(PpmUnsupportedVariant, new_span(0, 2))]
         )
     }
     if magic_tail != '6' {
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.bad_magic", Error, "魔数非 P6/P3", new_span(0, 2))]
+            [media_diagnostic(PpmBadMagicNotP6, new_span(0, 2))]
         )
     }
     let width_outcome: DataOutcome<MediaPpmToken> = media_ppm_read_token(cursor)
@@ -207,7 +207,7 @@ micro media_ppm_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     if data_outcome_value_or(maxval_outcome, MediaPpmToken { value: 0, cursor: cursor }).value != media_ppm_maxval_supported() {
         let at: usize = cursor.position()
         return data_outcome_failed(
-            [new_diagnostic("media.ppm.unsupported_maxval", Error, "maxval 不等于 255", new_span(at, at))]
+            [media_diagnostic(PpmUnsupportedMaxval, new_span(at, at))]
         )
     }
     let width: u64 = data_outcome_value_or(width_outcome, MediaPpmToken { value: 0, cursor: cursor }).value
@@ -231,11 +231,11 @@ micro media_ppm_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
         }
     }
     if truncated {
-        diagnostics = std::collection::push(diagnostics, new_diagnostic("media.ppm.truncated_raster", Error, "栅格字节数不足 宽×高×3", new_span(index, index)))
+        diagnostics = std::collection::push(diagnostics, media_diagnostic(PpmTruncatedRaster, new_span(index, index)))
     } else {
         if cursor.remaining() > 0 {
             let at: usize = cursor.position()
-            diagnostics = std::collection::push(diagnostics, new_diagnostic("media.ppm.trailing_bytes", Warning, "栅格后有多余字节", new_span(at, at)))
+            diagnostics = std::collection::push(diagnostics, media_diagnostic(PpmTrailingBytes, new_span(at, at)))
         }
     }
     return data_outcome_partial(raster, diagnostics)

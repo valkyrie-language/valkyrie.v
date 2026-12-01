@@ -1,7 +1,7 @@
 namespace std.data.text.markdown;
 
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, data_cst_missing, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
-using std.diagnostic::{Error, new_diagnostic, new_span};
+using std.diagnostic::{new_span};
 using document::{Block, Document, FootnoteDefinition, block_thematic_break, empty_document_metadata, new_document};
 
 # 构建入口：`NodeDocument` -> `document::Document`。
@@ -72,7 +72,7 @@ micro markdown_build(node: DataCstNode<MarkdownTokenKind>, source: DataSource, s
             }
             return data_outcome_partial(new_document(empty_document_metadata(), blocks, footnotes, []), [])
         case Bytes(payload):
-            return data_outcome_failed([new_diagnostic("markdown.build.binary_source", Error, "binary source is not markdown input", new_span(0, 0))])
+            return data_outcome_failed([markdown_diagnostic(BuildBinarySource, new_span(0, 0))])
     }
 }
 

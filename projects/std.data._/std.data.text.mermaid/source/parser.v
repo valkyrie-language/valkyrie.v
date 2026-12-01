@@ -1,7 +1,7 @@
 namespace std.data.text.mermaid;
 
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataToken, data_cst_node, data_cst_poison, data_cst_span, data_cst_token, data_outcome_partial};
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span, new_span};
 
 # 语法段：token 流 -> 语句级 CST。`Newline` 为语句分隔；首条非注释语句为
 # `NodeHeader`；行首连续 `Percent` 起至行尾折为 `NodeComment`；空行丢弃。
@@ -125,7 +125,7 @@ micro mermaid_parse(tokens: [DataToken<MermaidTokenKind>], settings: DataSetting
                     }
                 }
                 if is_poison {
-                    diagnostics = push(diagnostics, new_diagnostic("mermaid.parse.unexpected_statement", Error, "statement outside the supported mermaid subset", mermaid_line_span(line)))
+                    diagnostics = push(diagnostics, mermaid_diagnostic(ParseUnexpectedStatement, mermaid_line_span(line)))
                 }
                 statements = push(statements, statement)
             }

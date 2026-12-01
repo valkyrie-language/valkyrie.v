@@ -55,7 +55,7 @@ micro tex_parse_delimited(tokens: [DataToken<TexTokenKind>], state: TexParseStat
         case true:
             return tex_out(data_cst_node(NodeDelimited, new_span(left_command.span.start, end), children), current)
         else:
-            current = tex_diagnose(current, "tex.parse.unclosed_delimiter", "delimited group misses its right delimiter", new_span(end, end))
+            current = tex_diagnose(current, ParseUnclosedDelimiter, new_span(end, end))
             children = push(children, data_cst_missing(new_span(end, end), "right delimiter expected"))
             return tex_out(data_cst_node(NodeDelimited, new_span(left_command.span.start, end), children), current)
     }
@@ -116,7 +116,7 @@ micro tex_parse_environment(tokens: [DataToken<TexTokenKind>], state: TexParseSt
         current = end_name.state
         end = data_cst_span(end_name.node).end
     } else {
-        current = tex_diagnose(current, "tex.parse.unclosed_environment", "environment misses its end command", new_span(end, end))
+        current = tex_diagnose(current, ParseUnclosedEnvironment, new_span(end, end))
         children = push(children, data_cst_missing(new_span(end, end), "end command expected"))
     }
     return tex_out(data_cst_node(NodeEnvironment, new_span(begin_command.span.start, end), children), current)

@@ -1,7 +1,7 @@
 namespace std.data.text.mermaid;
 
 using std.data::{DataOutcome, DataSource, DataSettings, DataToken, data_outcome_failed, data_outcome_partial, new_data_token};
-using std.diagnostic::{Diagnostic, Error, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
 # 词法段：源文本 -> token 流。`\r\n` 合并为单个 `Newline`。
@@ -13,7 +13,7 @@ micro mermaid_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[Da
         case Text(payload):
             return mermaid_scan(payload.text)
         case Bytes(payload):
-            return data_outcome_failed([new_diagnostic("mermaid.lex.binary_source", Error, "binary source is not mermaid input", new_span(0, 0))])
+            return data_outcome_failed([mermaid_diagnostic(LexBinarySource, new_span(0, 0))])
     }
 }
 
@@ -75,22 +75,22 @@ micro mermaid_scan(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
                             pending = iter.next()
                         } else {
                             tokens = push(tokens, new_data_token(Illegal, start, index))
-                            diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "bidirectional arrow misses its head", new_span(start, index)))
+                            diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, index)))
                             pending = fourth
                         }
                     } else {
                         tokens = push(tokens, new_data_token(Illegal, start, index))
-                        diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "bidirectional arrow misses its head", new_span(start, index)))
+                        diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, index)))
                         pending = third
                     }
                 } else {
                     tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "bidirectional arrow misses its body", new_span(start, index)))
+                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingBody, new_span(start, index)))
                     pending = second
                 }
             } else {
                 tokens = push(tokens, new_data_token(Illegal, start, index))
-                diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "lone angle bracket", new_span(start, index)))
+                diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneAngleBracket, new_span(start, index)))
                 pending = first
             }
         } else if ch == '-' {
@@ -104,7 +104,7 @@ micro mermaid_scan(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
                     pending = iter.next()
                 } else {
                     tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "dash run without its arrow head", new_span(start, index)))
+                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowDashRunWithoutHead, new_span(start, index)))
                     pending = second
                 }
             } else if first.is_some() && first.unwrap().1 == '>' {
@@ -116,17 +116,17 @@ micro mermaid_scan(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
                     pending = iter.next()
                 } else {
                     tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "sequence arrow misses its second head", new_span(start, index)))
+                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowSequenceWithoutSecondHead, new_span(start, index)))
                     pending = second
                 }
             } else {
                 tokens = push(tokens, new_data_token(Illegal, start, index))
-                diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "lone dash outside an arrow", new_span(start, index)))
+                diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneDashOutsideArrow, new_span(start, index)))
                 pending = first
             }
         } else if ch == '>' {
             tokens = push(tokens, new_data_token(Illegal, start, index))
-            diagnostics = push(diagnostics, new_diagnostic("mermaid.lex.malformed_arrow", Warning, "lone arrow head", new_span(start, index)))
+            diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneArrowHead, new_span(start, index)))
             pending = iter.next()
         } else if ch == '|' {
             tokens = push(tokens, new_data_token(Pipe, start, index))

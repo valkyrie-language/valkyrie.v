@@ -2,7 +2,7 @@ namespace std.data.text.tex;
 
 using std.collection::{HashMap};
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_cst_missing, data_cst_span, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
-using std.diagnostic::{Diagnostic, Error, Warning, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span, new_span};
 using vutex::{MathNode, math_aligned, math_big_op, math_delimited, math_frac, math_matrix, math_row, math_scripts, math_sqrt, math_symbol};
 
 # 语义段：CST -> `vutex::MathNode`。词素按 span 从源切回。
@@ -75,10 +75,10 @@ micro tex_lexeme(state: TexBuildState, span: Span) -> utf8 {
     return state.text.slice(span.start, span.end - span.start)
 }
 
-micro tex_diagnose(state: TexBuildState, code: utf8, message: utf8, span: Span) -> TexBuildState {
+micro tex_diagnose(state: TexBuildState, kind: TexDiagnostic, span: Span) -> TexBuildState {
     return TexBuildState {
         text: state.text,
-        diagnostics: push(state.diagnostics, new_diagnostic(code, Warning, message, span))
+        diagnostics: push(state.diagnostics, tex_diagnostic(kind, span))
     }
 }
 
@@ -167,7 +167,7 @@ micro tex_build_atom(children: [DataCstNode<TexTokenKind>], state: TexBuildState
                     if glyph.is_some() {
                         return tex_map_some(state, math_symbol(glyph.unwrap()))
                     }
-                    let diagnosed: TexBuildState = tex_diagnose(state, "tex.build.unknown_command", "command outside the supported subset, kept as plain symbol", payload.token.span)
+                    let diagnosed: TexBuildState = tex_diagnose(state, BuildUnknownCommand, payload.token.span)
                     return tex_map_some(diagnosed, math_symbol(name))
                 case Symbol:
                     return tex_map_some(state, math_symbol(tex_lexeme(state, payload.token.span)))
@@ -365,7 +365,7 @@ micro tex_build_environment(children: [DataCstNode<TexTokenKind>], state: TexBui
     if name.equals("aligned") {
         return tex_map_some(current, math_aligned(rows))
     }
-    let diagnosed: TexBuildState = tex_diagnose(current, "tex.build.unknown_environment", "environment outside the supported subset, kept as a matrix grid", data_cst_span(children⁅0⁆))
+    let diagnosed: TexBuildState = tex_diagnose(current, BuildUnknownEnvironment, data_cst_span(children⁅0⁆))
     return tex_map_some(diagnosed, math_matrix(rows))
 }
 
@@ -382,7 +382,7 @@ micro tex_build(node: DataCstNode<TexTokenKind>, source: DataSource, settings: D
             }
             return data_outcome_partial(math_row([]), mapped.state.diagnostics)
         case Bytes(payload):
-            return data_outcome_failed([new_diagnostic("tex.build.binary_source", Error, "binary source is not TeX math input", new_span(0, 0))])
+            return data_outcome_failed([tex_diagnostic(BuildBinarySource, new_span(0, 0))])
     }
 }
 

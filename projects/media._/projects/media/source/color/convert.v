@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_failed, data_outcome_value_or};
-using std.diagnostic::{Error, new_diagnostic, new_span};
+using std.diagnostic::{new_span};
 
 # 颜色格式转换：Gray8 / Rgb8 / Rgba8 之间的像素级映射。
 #
@@ -29,7 +29,7 @@ micro media_color_alpha_opaque() -> u8 {
 micro media_color_convert(source: MediaRaster, target: MediaPixelFormat) -> DataOutcome<MediaRaster> {
     if !media_raster_is_consistent(source) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "源栅格几何与像素缓冲长度不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatch, new_span(0, 0))]
         )
     }
     match source.format {

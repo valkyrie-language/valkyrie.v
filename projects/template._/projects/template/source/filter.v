@@ -1,6 +1,6 @@
 namespace template;
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 
 # 内置过滤器 / 函数 / 测试注册表与实现（纯计算，不读上下文、不访问宿主）。
 #
@@ -31,14 +31,14 @@ micro template_filter_result(value: TemplateValue) -> TemplateFilterResult {
     return TemplateFilterResult { value: value, diagnostics: [] }
 }
 
-micro template_filter_failure(code: utf8, message: utf8) -> TemplateFilterResult {
+micro template_filter_failure(kind: TemplateDiagnostic) -> TemplateFilterResult {
     let mut diagnostics: [Diagnostic] = []
-    diagnostics = push(diagnostics, new_diagnostic(code, Error, message, new_span(0, 0)))
+    diagnostics = push(diagnostics, template_diagnostic(kind, new_span(0, 0)))
     return TemplateFilterResult { value: NullValue, diagnostics: diagnostics }
 }
 
-micro template_function_failure(code: utf8, message: utf8) -> TemplateFilterResult {
-    return template_filter_failure(code, message)
+micro template_function_failure(kind: TemplateDiagnostic) -> TemplateFilterResult {
+    return template_filter_failure(kind)
 }
 
 # ── 数字辅助 ──
@@ -93,11 +93,11 @@ micro template_is_known_filter(name: utf8) -> bool {
 
 micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [TemplateValue]) -> TemplateFilterResult {
     if !template_is_known_filter(name) {
-        return template_filter_failure("template.render.unknown_filter", "未知过滤器")
+        return template_filter_failure(FilterUnknown)
     }
     let arity: usize = arguments.length()
     if arity < template_filter_min_arguments(name) || arity > template_filter_max_arguments(name) {
-        return template_filter_failure("template.render.filter_arity", "过滤器参数个数越界")
+        return template_filter_failure(FilterArity)
     }
 
     if name == "uppercase" || name == "upper" {
@@ -179,7 +179,7 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
                 return template_filter_result(SafeTextValue { value: template_stringify(value) })
         }
     }
-    return template_filter_failure("template.render.unknown_filter", "未知过滤器")
+    return template_filter_failure(FilterUnknown)
 }
 
 # 全部替换（不依赖 `Utf8Text.replace` 的首次/全部语义歧义）。
@@ -224,11 +224,11 @@ micro template_is_known_function(name: utf8) -> bool {
 
 micro template_call_function(name: utf8, arguments: [TemplateValue]) -> TemplateFilterResult {
     if !template_is_known_function(name) {
-        return template_function_failure("template.render.unknown_function", "未知函数")
+        return template_function_failure(FilterUnknownFunction)
     }
     let arity: usize = arguments.length()
     if arity < template_function_min_arguments(name) || arity > template_function_max_arguments(name) {
-        return template_function_failure("template.render.function_arity", "函数参数个数越界")
+        return template_function_failure(FilterFunctionArity)
     }
     if name == "min" || name == "max" {
         let left: TemplateValue = arguments⁅0⁆.unwrap()
@@ -319,7 +319,7 @@ micro template_call_function(name: utf8, arguments: [TemplateValue]) -> Template
                 return template_filter_result(NullValue)
         }
     }
-    return template_function_failure("template.render.unknown_function", "未知函数")
+    return template_function_failure(FilterUnknownFunction)
 }
 
 # ── 测试（谓词命名空间，is / is not；不读上下文、不渲染输出）──
@@ -333,12 +333,12 @@ micro template_is_known_test(name: utf8) -> bool {
 micro template_call_test(name: utf8, value: TemplateValue, arguments: [TemplateValue]) -> TemplateTestResult {
     if !template_is_known_test(name) {
         let mut diagnostics: [Diagnostic] = []
-        diagnostics = push(diagnostics, new_diagnostic("template.render.unknown_test", Error, "未知测试", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(FilterUnknownTest, new_span(0, 0)))
         return TemplateTestResult { passed: false, diagnostics: diagnostics }
     }
     if arguments.length() != 0 {
         let mut diagnostics: [Diagnostic] = []
-        diagnostics = push(diagnostics, new_diagnostic("template.render.test_arity", Error, "内置测试不接受参数", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(FilterTestArity, new_span(0, 0)))
         return TemplateTestResult { passed: false, diagnostics: diagnostics }
     }
     return TemplateTestResult { passed: template_run_test(name, value), diagnostics: [] }

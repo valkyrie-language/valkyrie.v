@@ -1,7 +1,7 @@
 namespace std.data.binary.codec;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_value_or};
-using std.diagnostic::{Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Span, new_span};
 
 # std.data.binary.codec — 二进制字节编解码能力层。
 #
@@ -63,14 +63,14 @@ micro data_byte_view(bytes: [u8], base: usize, length: usize) -> DataOutcome<Dat
         let span: Span = new_span(capacity, capacity)
         return data_outcome_partial(
             DataByteView { bytes: bytes, base: 0, length: 0 },
-            [new_diagnostic("std.data.codec.invalid_view", Error, "视图基址越出底层数组", span)]
+            [codec_diagnostic(ViewBaseBeyondBuffer, span)]
         )
     }
     if length > capacity - base {
         let span: Span = new_span(base, capacity)
         return data_outcome_partial(
             DataByteView { bytes: bytes, base: 0, length: 0 },
-            [new_diagnostic("std.data.codec.invalid_view", Error, "视图长度越出底层数组", span)]
+            [codec_diagnostic(ViewLengthBeyondBuffer, span)]
         )
     }
     return data_outcome_of(DataByteView { bytes: bytes, base: base, length: length })
@@ -137,7 +137,7 @@ micro codec_input_exhausted<T>(placeholder: T, at: usize) -> DataOutcome<T> {
     let span: Span = new_span(at, at)
     return data_outcome_partial(
         placeholder,
-        [new_diagnostic("std.data.codec.input_exhausted", Error, "读取越界：输入耗尽，游标未推进", span)]
+        [codec_diagnostic(InputExhausted, span)]
     )
 }
 
@@ -237,7 +237,7 @@ imply DataByteCursor: DataByteReader {
             let span: Span = new_span(self.view.base + self.offset, self.view.base + self.offset)
             return data_outcome_partial(
                 self.offset,
-                [new_diagnostic("std.data.codec.invalid_alignment", Error, "对齐宽度不能为 0", span)]
+                [codec_diagnostic(AlignmentZeroWidth, span)]
             )
         }
         let rem: usize = self.offset % alignment
@@ -296,7 +296,7 @@ imply DataBitCursor: DataBitReader {
             let span: Span = new_span(self.view.base + self.byte_index, self.view.base + self.byte_index)
             return data_outcome_partial(
                 0 as u64,
-                [new_diagnostic("std.data.codec.invalid_bit_width", Error, "单次读取位宽超过 64", span)]
+                [codec_diagnostic(ReadBitWidthExceeded, span)]
             )
         }
         # 越界前置校验：按当前位位点算出剩余位数（不变量：字节消费完时
@@ -365,7 +365,7 @@ imply DataBitWriter {
             let span: Span = new_span(written, written)
             return data_outcome_partial(
                 written,
-                [new_diagnostic("std.data.codec.invalid_bit_width", Error, "单次写入位宽超过 64", span)]
+                [codec_diagnostic(WriteBitWidthExceeded, span)]
             )
         }
         let mut index: usize = 0

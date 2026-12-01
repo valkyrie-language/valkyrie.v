@@ -1,7 +1,7 @@
 namespace std.data.text.tex;
 
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_poison, data_cst_span, data_cst_token, data_outcome_partial};
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span, new_span};
 
 # 语法段：token 流 -> 无损 CST。`Space`/`Illegal` 原样挂入（trivia 不丢）。
 # 恢复语义：未闭合编组以 `Missing` 占位闭合并登记 `tex.parse.unclosed_group`；
@@ -41,10 +41,10 @@ micro tex_advance(state: TexParseState) -> TexParseState {
     }
 }
 
-micro tex_diagnose(state: TexParseState, code: utf8, message: utf8, span: Span) -> TexParseState {
+micro tex_diagnose(state: TexParseState, kind: TexDiagnostic, span: Span) -> TexParseState {
     return TexParseState {
         position: state.position,
-        diagnostics: push(state.diagnostics, new_diagnostic(code, Error, message, span))
+        diagnostics: push(state.diagnostics, tex_diagnostic(kind, span))
     }
 }
 
@@ -75,7 +75,7 @@ micro tex_parse_atom(tokens: [DataToken<TexTokenKind>], state: TexParseState, de
     let maybe: Option<DataToken<TexTokenKind>> = tex_peek(tokens, state)
     if maybe.is_none() {
         let position: usize = tex_end_position(tokens)
-        return tex_out(data_cst_missing(new_span(position, position), "atom expected at end of input"), tex_diagnose(state, "tex.parse.missing_atom", "script or command expects an atom", new_span(position, position)))
+        return tex_out(data_cst_missing(new_span(position, position), "atom expected at end of input"), tex_diagnose(state, ParseMissingAtom, new_span(position, position)))
     }
     let token: DataToken<TexTokenKind> = maybe.unwrap()
     if tex_kind_is_atom(token.kind) {
@@ -95,7 +95,7 @@ micro tex_parse_atom(tokens: [DataToken<TexTokenKind>], state: TexParseState, de
         case BeginCommand:
             return tex_parse_environment(tokens, state, depth, settings)
         else:
-            return tex_out(data_cst_missing(token.span, "atom expected"), tex_diagnose(state, "tex.parse.missing_atom", "script or command expects an atom", token.span))
+            return tex_out(data_cst_missing(token.span, "atom expected"), tex_diagnose(state, ParseMissingAtom, token.span))
     }
 }
 
@@ -136,7 +136,7 @@ micro tex_parse_group(tokens: [DataToken<TexTokenKind>], state: TexParseState, d
                 }
             }
         }
-        current = tex_diagnose(current, "tex.parse.depth_exceeded", "group nesting exceeds the depth budget", new_span(open.span.start, end))
+        current = tex_diagnose(current, ParseDepthExceeded, new_span(open.span.start, end))
         return tex_out(data_cst_poison(new_span(open.span.start, end), poisoned, "depth exceeded"), current)
     }
     let row: TexOut = tex_parse_row(tokens, current, true, depth + 1, settings)
@@ -153,11 +153,11 @@ micro tex_parse_group(tokens: [DataToken<TexTokenKind>], state: TexParseState, d
                 current = tex_advance(current)
             else:
                 children = push(children, data_cst_missing(new_span(end, end), "close brace expected"))
-                current = tex_diagnose(current, "tex.parse.unclosed_group", "group misses its close brace", new_span(end, end))
+                current = tex_diagnose(current, ParseUnclosedGroup, new_span(end, end))
         }
     } else {
         children = push(children, data_cst_missing(new_span(end, end), "close brace expected"))
-        current = tex_diagnose(current, "tex.parse.unclosed_group", "group misses its close brace", new_span(end, end))
+        current = tex_diagnose(current, ParseUnclosedGroup, new_span(end, end))
     }
     return tex_out(data_cst_node(NodeGroup, new_span(open.span.start, end), children), current)
 }
@@ -198,14 +198,14 @@ micro tex_parse_row(tokens: [DataToken<TexTokenKind>], state: TexParseState, in_
                             running = false
                         } else {
                             children = push(children, data_cst_token(token))
-                            current = tex_diagnose(tex_advance(current), "tex.parse.stray_close", "close brace without an open group", token.span)
+                            current = tex_diagnose(tex_advance(current), ParseStrayClose, token.span)
                         }
                     case Sup:
                         children = push(children, data_cst_token(token))
-                        current = tex_diagnose(tex_advance(current), "tex.parse.script_without_base", "script marker without a base atom", token.span)
+                        current = tex_diagnose(tex_advance(current), ParseScriptWithoutBase, token.span)
                     case Sub:
                         children = push(children, data_cst_token(token))
-                        current = tex_diagnose(tex_advance(current), "tex.parse.script_without_base", "script marker without a base atom", token.span)
+                        current = tex_diagnose(tex_advance(current), ParseScriptWithoutBase, token.span)
                     else:
                         let item: TexOut = tex_parse_item(tokens, current, depth, settings)
                         children = push(children, item.node)
@@ -262,7 +262,7 @@ micro tex_parse_item(tokens: [DataToken<TexTokenKind>], state: TexParseState, de
             if duplicate {
                 let poison_span: Span = new_span(marker.span.start, data_cst_span(script.node).end)
                 children = push(children, data_cst_poison(poison_span, [data_cst_token(marker), script.node], "duplicate script slot"))
-                current = tex_diagnose(current, "tex.parse.duplicate_script", "script slot already assigned on this base", marker.span)
+                current = tex_diagnose(current, ParseDuplicateScript, marker.span)
             } else {
                 children = push(children, data_cst_token(marker))
                 children = push(children, script.node)

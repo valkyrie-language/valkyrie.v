@@ -1,7 +1,7 @@
 namespace std.data.text.mermaid;
 
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_cst_missing, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span};
 using document.plot::{PlotDecl, PlotEdge, plot_decl, plot_edge};
 
 # 语义段：CST -> `MermaidDiagram`。词素按 span 从源切回。
@@ -19,10 +19,10 @@ micro mermaid_lexeme(state: MermaidBuildState, span: Span) -> utf8 {
     return state.text.slice(span.start, span.end - span.start)
 }
 
-micro mermaid_diagnose(state: MermaidBuildState, code: utf8, message: utf8, span: Span) -> MermaidBuildState {
+micro mermaid_diagnose(state: MermaidBuildState, kind: MermaidDiagnostic, span: Span) -> MermaidBuildState {
     return MermaidBuildState {
         text: state.text,
-        diagnostics: push(state.diagnostics, new_diagnostic(code, Error, message, span))
+        diagnostics: push(state.diagnostics, mermaid_diagnostic(kind, span))
     }
 }
 

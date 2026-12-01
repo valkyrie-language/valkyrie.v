@@ -1,6 +1,6 @@
 namespace std.data.text.dejavu;
 
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span, new_span};
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_poison, data_cst_span, data_cst_token, data_outcome_partial};
 
 # 语法段：token 流 -> 无损 CST。
@@ -95,8 +95,8 @@ imply TemplateParser {
         self._cursor = self._cursor + 1
     }
 
-    micro diagnose(mut self, code: utf8, message: utf8, start: usize, stop: usize) -> unit {
-        self._diagnostics = push(self._diagnostics, new_diagnostic(code, Error, message, new_span(start, stop)))
+    micro diagnose(mut self, kind: DejavuDiagnostic, start: usize, stop: usize) -> unit {
+        self._diagnostics = push(self._diagnostics, dejavu_diagnostic(kind, new_span(start, stop)))
     }
 
     # 当前 token 出流为 CST 叶子并追加。
@@ -169,7 +169,7 @@ imply TemplateParser {
         let start: usize = self.current_start()
         let leaves: [DataCstNode<TemplateTokenKind>] = self.consume_tag_tokens()
         let span: Span = self.span_of(leaves, start)
-        self.diagnose("template.parse.unmatched_closer", "闭合标记没有匹配的开放结构", span.start, span.end)
+        self.diagnose(ParseUnmatchedCloser, span.start, span.end)
         return data_cst_poison(span, leaves, "unmatched closer")
     }
 
@@ -310,10 +310,10 @@ imply TemplateParser {
                     case TrimNone:
                         let marker_free: bool = true
                     else:
-                        self.diagnose("template.parse.closer_trim_marker", "闭合标记禁止携带 trim marker", open.span.start, open.span.end)
+                        self.diagnose(ParseCloserTrimMarker, open.span.start, open.span.end)
                 }
             else:
-                self.diagnose("template.parse.unexpected_token", "内部状态错误：closer 校验不在标签起点", open.span.start, open.span.end)
+                self.diagnose(ParseUnexpectedTokenCloserNotAtStart, open.span.start, open.span.end)
         }
         # 闭标侧。
         let mut ahead: usize = self._cursor + 1
@@ -326,7 +326,7 @@ imply TemplateParser {
                         case TrimNone:
                             scanning = false
                         else:
-                            self.diagnose("template.parse.closer_trim_marker", "闭合标记禁止携带 trim marker", candidate.span.start, candidate.span.end)
+                            self.diagnose(ParseCloserTrimMarker, candidate.span.start, candidate.span.end)
                             scanning = false
                     }
                 else:
@@ -373,12 +373,12 @@ imply TemplateParser {
                 case StopEnd:
                     let position: usize = self.end_position()
                     children = push(children, data_cst_missing(new_span(position, position), "if 语句缺少 `end if`"))
-                    self.diagnose("template.parse.missing_end_if", "if 语句缺少 `end if`", start, position)
+                    self.diagnose(ParseMissingEndIf, start, position)
                     continuing = false
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "if 语句缺少 `end if`"))
-                    self.diagnose("template.parse.missing_end_if", "if 语句缺少 `end if`", start, position)
+                    self.diagnose(ParseMissingEndIf, start, position)
                     continuing = false
             }
         }
@@ -433,7 +433,7 @@ imply TemplateParser {
                         }
                     }
                     let span: Span = self.span_of(leaves, error_start)
-                    self.diagnose("template.parse.unexpected_token", "`else` 后不接受其他内容", span.start, span.end)
+                    self.diagnose(ParseUnexpectedTokenAfterElse, span.start, span.end)
                     children = push(children, data_cst_poison(span, leaves, "unexpected tokens after else"))
                     children = self.close_tag(children, start)
             }
@@ -467,7 +467,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "loop 缺少 item 标识符"))
-                    self.diagnose("template.parse.loop_requires_item", "loop 需要 item 标识符", start, position)
+                    self.diagnose(ParseLoopRequiresItem, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -479,7 +479,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "loop 缺少 `in`"))
-                    self.diagnose("template.parse.loop_requires_in", "loop 需要 `item in iterable`", start, position)
+                    self.diagnose(ParseLoopRequiresIn, start, position)
             }
         }
         children = self.parse_tag_expression(children, start, statement_depth + 1)
@@ -498,11 +498,11 @@ imply TemplateParser {
             case StopEnd:
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "loop 缺少 `end loop`"))
-                self.diagnose("template.parse.missing_end_loop", "loop 缺少 `end loop`", start, position)
+                self.diagnose(ParseMissingEndLoop, start, position)
             else:
                 let position: usize = self.current_start()
                 children = push(children, data_cst_missing(new_span(position, position), "loop 缺少 `end loop`"))
-                self.diagnose("template.parse.missing_end_loop", "loop 缺少 `end loop`", start, position)
+                self.diagnose(ParseMissingEndLoop, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeLoop, span, children)
@@ -513,7 +513,7 @@ imply TemplateParser {
         let mut children: [DataCstNode<TemplateTokenKind>] = []
         let start: usize = self.current_start()
         if loop_depth == 0 {
-            self.diagnose("template.parse.control_outside_loop", "break/continue 只可用于同一词法单元内的 loop", start, start)
+            self.diagnose(ParseControlOutsideLoop, start, start)
         }
         children = self.emit_leaf(children)
         children = self.collect_trivia(children)
@@ -536,7 +536,7 @@ imply TemplateParser {
                         }
                     }
                     let span: Span = self.span_of(leaves, error_start)
-                    self.diagnose("template.parse.unexpected_token", "break/continue 后不接受其他内容", span.start, span.end)
+                    self.diagnose(ParseUnexpectedTokenAfterBreakContinue, span.start, span.end)
                     children = push(children, data_cst_poison(span, leaves, "unexpected tokens after control"))
                     children = self.close_tag(children, start)
             }
@@ -553,7 +553,7 @@ imply TemplateParser {
         let start: usize = self.current_start()
         let leaves: [DataCstNode<TemplateTokenKind>] = self.consume_tag_tokens()
         let span: Span = self.span_of(leaves, start)
-        self.diagnose("template.parse.unsupported_statement", name, span.start, span.end)
+        self.diagnose(ParseUnsupportedStatement { detail: name }, span.start, span.end)
         return data_cst_node(NodeUnsupported, span, leaves)
     }
 
@@ -578,13 +578,13 @@ imply TemplateParser {
                 else:
                     let position: usize = self.end_position()
                     result = push(result, data_cst_missing(new_span(position, position), "代码标签未闭合"))
-                    self.diagnose("template.parse.unclosed_code_tag", "代码标签未闭合", tag_start, position)
+                    self.diagnose(ParseUnclosedCodeTag, tag_start, position)
             }
         }
         else {
             let position: usize = self.end_position()
             result = push(result, data_cst_missing(new_span(position, position), "代码标签未闭合"))
-            self.diagnose("template.parse.unclosed_code_tag", "代码标签未闭合", tag_start, position)
+            self.diagnose(ParseUnclosedCodeTag, tag_start, position)
         }
         return result
     }
@@ -616,7 +616,7 @@ imply TemplateParser {
                         }
                     }
                     let span: Span = self.span_of(leaves, error_start)
-                    self.diagnose("template.parse.unexpected_token", "闭合标记后不接受其他内容", span.start, span.end)
+                    self.diagnose(ParseUnexpectedTokenAfterCloser, span.start, span.end)
                     result = push(result, data_cst_poison(span, leaves, "unexpected tokens in end tag"))
                     result = self.close_tag(result, start)
             }
@@ -644,20 +644,20 @@ imply TemplateParser {
                 }
             }
             let span: Span = self.span_of(leaves, tag_start)
-            self.diagnose("template.parse.max_depth_exceeded", "表达式嵌套深度超限", span.start, span.end)
+            self.diagnose(ParseMaxDepthExceeded, span.start, span.end)
             result = push(result, data_cst_poison(span, leaves, "max depth exceeded"))
             return result
         }
         if self.at_end() {
             let position: usize = self.end_position()
-            self.diagnose("template.parse.empty_code_tag", "标签内缺少表达式", tag_start, position)
+            self.diagnose(ParseEmptyCodeTag, tag_start, position)
             result = push(result, data_cst_missing(new_span(position, position), "缺少表达式"))
             return result
         }
         match self.current_kind() {
             case CodeClose(payload):
                 let position: usize = self.current_start()
-                self.diagnose("template.parse.empty_code_tag", "标签内缺少表达式", tag_start, position)
+                self.diagnose(ParseEmptyCodeTag, tag_start, position)
                 result = push(result, data_cst_missing(new_span(position, position), "缺少表达式"))
             else:
                 let expression: DataCstNode<TemplateTokenKind> = self.parse_expression(depth)
@@ -676,7 +676,7 @@ imply TemplateParser {
                         }
                     }
                     let span: Span = self.span_of(leaves, error_start)
-                    self.diagnose("template.parse.trailing_input", "表达式后存在多余内容", span.start, span.end)
+                    self.diagnose(ParseTrailingInputAfterExpression, span.start, span.end)
                     result = push(result, data_cst_poison(span, leaves, "trailing input"))
                 }
         }
@@ -721,13 +721,13 @@ imply TemplateParser {
                             else:
                                 let position: usize = self.current_start()
                                 children = push(children, data_cst_missing(new_span(position, position), "缺少过滤器名"))
-                                self.diagnose("template.parse.expected_filter_name", "管道后需要过滤器名", position, position)
+                                self.diagnose(ParseExpectedFilterName, position, position)
                         }
                     }
                     else {
                         let position: usize = self.end_position()
                         children = push(children, data_cst_missing(new_span(position, position), "缺少过滤器名"))
-                        self.diagnose("template.parse.expected_filter_name", "管道后需要过滤器名", position, position)
+                        self.diagnose(ParseExpectedFilterName, position, position)
                     }
                     children = self.collect_trivia(children)
                     # 参数：`(args)` 或 `: arg`（冒号形式）。
@@ -744,7 +744,7 @@ imply TemplateParser {
                         else {
                             let position: usize = self.end_position()
                             children = push(children, data_cst_missing(new_span(position, position), "冒号形式缺少参数"))
-                            self.diagnose("template.parse.unexpected_token", "冒号形式缺少参数", position, position)
+                            self.diagnose(ParseUnexpectedTokenColonParams, position, position)
                         }
                     }
                     let span: Span = self.span_of(children, data_cst_span(left).start)
@@ -806,14 +806,14 @@ imply TemplateParser {
             if self.at_end() {
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "二元运算符缺少右操作数"))
-                self.diagnose("template.parse.unexpected_token", "二元运算符缺少右操作数", position, position)
+                self.diagnose(ParseUnexpectedTokenBinaryOperand, position, position)
             }
             else {
                 match self.current_kind() {
                     case CodeClose(payload):
                         let position: usize = self.current_start()
                         children = push(children, data_cst_missing(new_span(position, position), "二元运算符缺少右操作数"))
-                        self.diagnose("template.parse.unexpected_token", "二元运算符缺少右操作数", position, position)
+                        self.diagnose(ParseUnexpectedTokenBinaryOperand, position, position)
                     else:
                         let right: DataCstNode<TemplateTokenKind> = self.parse_operand_for_level(level, depth)
                         children = push(children, right)
@@ -913,13 +913,13 @@ imply TemplateParser {
                         else:
                             let position: usize = self.current_start()
                             children = push(children, data_cst_missing(new_span(position, position), "缺少测试名"))
-                            self.diagnose("template.parse.expected_test_name", "`is` 后需要测试名", position, position)
+                            self.diagnose(ParseExpectedTestName, position, position)
                     }
                 }
                 else {
                     let position: usize = self.end_position()
                     children = push(children, data_cst_missing(new_span(position, position), "缺少测试名"))
-                    self.diagnose("template.parse.expected_test_name", "`is` 后需要测试名", position, position)
+                    self.diagnose(ParseExpectedTestName, position, position)
                 }
                 children = self.collect_trivia(children)
                 # 可选参数列表。
@@ -961,14 +961,14 @@ imply TemplateParser {
         if self.at_end() {
             let position: usize = self.end_position()
             children = push(children, data_cst_missing(new_span(position, position), "比较运算符缺少右操作数"))
-            self.diagnose("template.parse.unexpected_token", "比较运算符缺少右操作数", position, position)
+            self.diagnose(ParseUnexpectedTokenCompareOperand, position, position)
         }
         else {
             match self.current_kind() {
                 case CodeClose(payload):
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "比较运算符缺少右操作数"))
-                    self.diagnose("template.parse.unexpected_token", "比较运算符缺少右操作数", position, position)
+                    self.diagnose(ParseUnexpectedTokenCompareOperand, position, position)
                 else:
                     let right: DataCstNode<TemplateTokenKind> = self.parse_additive(depth)
                     children = push(children, right)
@@ -999,14 +999,14 @@ imply TemplateParser {
         if self.at_end() {
             let position: usize = self.end_position()
             children = push(children, data_cst_missing(new_span(position, position), "一元运算符缺少操作数"))
-            self.diagnose("template.parse.unexpected_token", "一元运算符缺少操作数", position, position)
+            self.diagnose(ParseUnexpectedTokenUnaryOperand, position, position)
         }
         else {
             match self.current_kind() {
                 case CodeClose(payload):
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "一元运算符缺少操作数"))
-                    self.diagnose("template.parse.unexpected_token", "一元运算符缺少操作数", position, position)
+                    self.diagnose(ParseUnexpectedTokenUnaryOperand, position, position)
                 else:
                     let operand: DataCstNode<TemplateTokenKind> = self.parse_unary(depth + 1)
                     children = push(children, operand)
@@ -1045,13 +1045,13 @@ imply TemplateParser {
                             else:
                                 let position: usize = self.current_start()
                                 children = push(children, data_cst_missing(new_span(position, position), "成员访问缺少属性名"))
-                                self.diagnose("template.parse.expected_property_name", "`.` 后需要属性名", position, position)
+                                self.diagnose(ParseExpectedPropertyName, position, position)
                         }
                     }
                     else {
                         let position: usize = self.end_position()
                         children = push(children, data_cst_missing(new_span(position, position), "成员访问缺少属性名"))
-                        self.diagnose("template.parse.expected_property_name", "`.` 后需要属性名", position, position)
+                        self.diagnose(ParseExpectedPropertyName, position, position)
                     }
                     let span: Span = self.span_of(children, data_cst_span(left).start)
                     left = data_cst_node(NodeExpressionMember, span, children)
@@ -1070,7 +1070,7 @@ imply TemplateParser {
                             case BracketClose:
                                 let position: usize = self.current_start()
                                 children = push(children, data_cst_missing(new_span(position, position), "下标缺少表达式"))
-                                self.diagnose("template.parse.unexpected_token", "下标缺少表达式", position, position)
+                                self.diagnose(ParseUnexpectedTokenIndexExpression, position, position)
                             else:
                                 let index_expression: DataCstNode<TemplateTokenKind> = self.parse_pipe(depth + 1)
                                 children = push(children, index_expression)
@@ -1084,13 +1084,13 @@ imply TemplateParser {
                             else:
                                 let position: usize = self.current_start()
                                 children = push(children, data_cst_missing(new_span(position, position), "缺少 `]`"))
-                                self.diagnose("template.parse.unclosed_expression", "下标缺少 `]`", position, position)
+                                self.diagnose(ParseUnclosedExpressionIndex, position, position)
                         }
                     }
                     else {
                         let position: usize = self.end_position()
                         children = push(children, data_cst_missing(new_span(position, position), "缺少 `]`"))
-                        self.diagnose("template.parse.unclosed_expression", "下标缺少 `]`", position, position)
+                        self.diagnose(ParseUnclosedExpressionIndex, position, position)
                     }
                     let span: Span = self.span_of(children, data_cst_span(left).start)
                     left = data_cst_node(NodeExpressionIndex, span, children)
@@ -1123,7 +1123,7 @@ imply TemplateParser {
             if self.at_end() {
                 let position: usize = self.end_position()
                 result = push(result, data_cst_missing(new_span(position, position), "缺少 `)`"))
-                self.diagnose("template.parse.unclosed_expression", "参数列表缺少 `)`", position, position)
+                self.diagnose(ParseUnclosedExpressionParameters, position, position)
                 looping = false
                 continue
             }
@@ -1146,7 +1146,7 @@ imply TemplateParser {
     micro parse_primary(mut self, depth: usize) -> DataCstNode<TemplateTokenKind> {
         if self.at_end() {
             let position: usize = self.end_position()
-            self.diagnose("template.parse.unexpected_token", "缺少表达式", position, position)
+            self.diagnose(ParseUnexpectedTokenMissingExpression, position, position)
             return data_cst_missing(new_span(position, position), "缺少表达式")
         }
         match self.current_kind() {
@@ -1168,11 +1168,11 @@ imply TemplateParser {
                 return self.parse_object_literal(depth)
             case Illegal:
                 let token: DataToken<TemplateTokenKind> = self.current()
-                self.diagnose("template.parse.unexpected_token", "非法 token 不能参与表达式", token.span.start, token.span.end)
+                self.diagnose(ParseUnexpectedTokenIllegal, token.span.start, token.span.end)
                 return self.parse_leaf()
             else:
                 let token: DataToken<TemplateTokenKind> = self.current()
-                self.diagnose("template.parse.unexpected_token", "表达式中的意外 token", token.span.start, token.span.end)
+                self.diagnose(ParseUnexpectedTokenExpression, token.span.start, token.span.end)
                 # 恢复：消费该 token 挂 Poison（字节不丢），继续。
                 let mut leaves: [DataCstNode<TemplateTokenKind>] = []
                 leaves = self.emit_leaf(leaves)
@@ -1196,7 +1196,7 @@ imply TemplateParser {
                 case ParenClose:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "括号内缺少表达式"))
-                    self.diagnose("template.parse.unexpected_token", "括号内缺少表达式", position, position)
+                    self.diagnose(ParseUnexpectedTokenParenEmpty, position, position)
                 else:
                     let inner: DataCstNode<TemplateTokenKind> = self.parse_pipe(depth + 1)
                     children = push(children, inner)
@@ -1210,13 +1210,13 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "缺少 `)`"))
-                    self.diagnose("template.parse.unclosed_expression", "分组缺少 `)`", position, position)
+                    self.diagnose(ParseUnclosedExpressionGrouping, position, position)
             }
         }
         else {
             let position: usize = self.end_position()
             children = push(children, data_cst_missing(new_span(position, position), "缺少 `)`"))
-            self.diagnose("template.parse.unclosed_expression", "分组缺少 `)`", position, position)
+            self.diagnose(ParseUnclosedExpressionGrouping, position, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeExpressionGroup, span, children)
@@ -1234,7 +1234,7 @@ imply TemplateParser {
             if self.at_end() {
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "缺少 `\}`"))
-                self.diagnose("template.parse.unclosed_expression", "对象字面量缺少 `\}`", position, position)
+                self.diagnose(ParseUnclosedExpressionObject, position, position)
                 looping = false
                 continue
             }
@@ -1248,7 +1248,7 @@ imply TemplateParser {
                     children = self.parse_object_entry(children, depth)
                 else:
                     let token: DataToken<TemplateTokenKind> = self.current()
-                    self.diagnose("template.parse.unexpected_token", "对象字面量需要键", token.span.start, token.span.end)
+                    self.diagnose(ParseUnexpectedTokenObjectKey, token.span.start, token.span.end)
                     let mut leaves: [DataCstNode<TemplateTokenKind>] = []
                     leaves = self.emit_leaf(leaves)
                     children = push(children, data_cst_poison(token.span, leaves, "unexpected object key"))
@@ -1270,7 +1270,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     entry = push(entry, data_cst_missing(new_span(position, position), "缺少 `:`"))
-                    self.diagnose("template.parse.unexpected_token", "对象键后需要 `:`", position, position)
+                    self.diagnose(ParseUnexpectedTokenObjectKeyColon, position, position)
             }
         }
         entry = self.collect_trivia(entry)
@@ -1279,7 +1279,7 @@ imply TemplateParser {
                 case BraceClose:
                     let position: usize = self.current_start()
                     entry = push(entry, data_cst_missing(new_span(position, position), "缺少对象值"))
-                    self.diagnose("template.parse.unexpected_token", "缺少对象值", position, position)
+                    self.diagnose(ParseUnexpectedTokenMissingObjectValue, position, position)
                 else:
                     let value: DataCstNode<TemplateTokenKind> = self.parse_pipe(depth + 1)
                     entry = push(entry, value)
@@ -1316,19 +1316,19 @@ imply TemplateParser {
                         case TrimNone:
                             children = self.emit_leaf(children)
                         else:
-                            self.diagnose("template.parse.extends_trim_marker", "`extends` 只允许左侧 trim marker", self.current_start(), self.current().span.end)
+                            self.diagnose(ParseExtendsTrimMarker, self.current_start(), self.current().span.end)
                             children = self.emit_leaf(children)
                     }
                 else:
                     let position: usize = self.end_position()
                     children = push(children, data_cst_missing(new_span(position, position), "代码标签未闭合"))
-                    self.diagnose("template.parse.unclosed_code_tag", "代码标签未闭合", start, position)
+                    self.diagnose(ParseUnclosedCodeTag, start, position)
             }
         }
         else {
             let position: usize = self.end_position()
             children = push(children, data_cst_missing(new_span(position, position), "代码标签未闭合"))
-            self.diagnose("template.parse.unclosed_code_tag", "代码标签未闭合", start, position)
+            self.diagnose(ParseUnclosedCodeTag, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeExtends, span, children)
@@ -1350,7 +1350,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "block 缺少名称"))
-                    self.diagnose("template.parse.block_requires_name", "block 需要恰好一个名称标识符", start, position)
+                    self.diagnose(ParseBlockRequiresNameExactly, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -1368,7 +1368,7 @@ imply TemplateParser {
                 }
             }
             let span: Span = self.span_of(leaves, error_start)
-            self.diagnose("template.parse.block_requires_name", "block 名称后不接受其他内容", span.start, span.end)
+            self.diagnose(ParseBlockRequiresNameContent, span.start, span.end)
             children = push(children, data_cst_poison(span, leaves, "unexpected tokens after block name"))
         }
         children = self.close_tag(children, start)
@@ -1387,11 +1387,11 @@ imply TemplateParser {
             case StopEnd:
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "block 缺少 `end block`"))
-                self.diagnose("template.parse.missing_end_block", "block 缺少 `end block`", start, position)
+                self.diagnose(ParseMissingEndBlock, start, position)
             else:
                 let position: usize = self.current_start()
                 children = push(children, data_cst_missing(new_span(position, position), "block 缺少 `end block`"))
-                self.diagnose("template.parse.missing_end_block", "block 缺少 `end block`", start, position)
+                self.diagnose(ParseMissingEndBlock, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeBlock, span, children)
@@ -1402,7 +1402,7 @@ imply TemplateParser {
         let mut children: [DataCstNode<TemplateTokenKind>] = []
         let start: usize = self.current_start()
         if self._block_depth == 0 {
-            self.diagnose("template.parse.super_outside_block", "`super` 只可用于覆盖中的 block", start, start)
+            self.diagnose(ParseSuperOutsideBlock, start, start)
         }
         children = self.emit_leaf(children)
         children = self.collect_trivia(children)
@@ -1421,7 +1421,7 @@ imply TemplateParser {
                 }
             }
             let span: Span = self.span_of(leaves, error_start)
-            self.diagnose("template.parse.unexpected_token", "`super` 后不接受其他内容", span.start, span.end)
+            self.diagnose(ParseUnexpectedTokenAfterSuper, span.start, span.end)
             children = push(children, data_cst_poison(span, leaves, "unexpected tokens after super"))
         }
         children = self.close_tag(children, start)
@@ -1446,11 +1446,11 @@ imply TemplateParser {
             let position: usize = self.current_start()
             if self.at_end() {
                 children = push(children, data_cst_missing(new_span(position, position), "include 缺少路径表达式"))
-                self.diagnose("template.parse.include_requires_path", "include 需要路径表达式", start, position)
+                self.diagnose(ParseIncludeRequiresPath, start, position)
             }
             else {
                 children = push(children, data_cst_missing(new_span(position, position), "include 缺少路径表达式"))
-                self.diagnose("template.parse.include_requires_path", "include 需要路径表达式", start, position)
+                self.diagnose(ParseIncludeRequiresPath, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -1468,7 +1468,7 @@ imply TemplateParser {
                     else {
                         let position: usize = self.current_start()
                         children = push(children, data_cst_missing(new_span(position, position), "`with` 缺少表达式"))
-                        self.diagnose("template.parse.include_with_requires_expression", "`with` 需要上下文表达式", start, position)
+                        self.diagnose(ParseIncludeWithRequiresExpression, start, position)
                     }
                     children = self.collect_trivia(children)
                 case KeywordOnly:
@@ -1485,7 +1485,7 @@ imply TemplateParser {
                             else:
                                 let position: usize = self.current_start()
                                 children = push(children, data_cst_missing(new_span(position, position), "`without` 需要 `context`"))
-                                self.diagnose("template.parse.include_without_requires_context", "`without` 需要 `context`", start, position)
+                                self.diagnose(ParseIncludeWithoutRequiresContext, start, position)
                         }
                     }
                     children = self.collect_trivia(children)
@@ -1508,7 +1508,7 @@ imply TemplateParser {
                 }
             }
             let span: Span = self.span_of(leaves, error_start)
-            self.diagnose("template.parse.trailing_input", "include 修饰后存在多余内容", span.start, span.end)
+            self.diagnose(ParseTrailingInputAfterInclude, span.start, span.end)
             children = push(children, data_cst_poison(span, leaves, "trailing input in include"))
         }
         children = self.close_tag(children, start)
@@ -1522,7 +1522,7 @@ imply TemplateParser {
         let mut children: [DataCstNode<TemplateTokenKind>] = []
         let start: usize = self.current_start()
         if statement_depth > 0 {
-            self.diagnose("template.parse.partial_nested", "partial 只可用于模板顶层", start, start)
+            self.diagnose(ParsePartialNested, start, start)
         }
         children = self.emit_leaf(children)
         children = self.collect_trivia(children)
@@ -1543,11 +1543,11 @@ imply TemplateParser {
             case StopEnd:
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "partial 缺少 `end partial`"))
-                self.diagnose("template.parse.missing_end_partial", "partial 缺少 `end partial`", start, position)
+                self.diagnose(ParseMissingEndPartial, start, position)
             else:
                 let position: usize = self.current_start()
                 children = push(children, data_cst_missing(new_span(position, position), "partial 缺少 `end partial`"))
-                self.diagnose("template.parse.missing_end_partial", "partial 缺少 `end partial`", start, position)
+                self.diagnose(ParseMissingEndPartial, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodePartial, span, children)
@@ -1569,7 +1569,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "macro 缺少名称"))
-                    self.diagnose("template.parse.macro_requires_name", "macro 需要名称标识符", start, position)
+                    self.diagnose(ParseMacroRequiresName, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -1585,19 +1585,19 @@ imply TemplateParser {
                     else:
                         let position: usize = self.current_start()
                         children = push(children, data_cst_missing(new_span(position, position), "参数列表缺少 `)`"))
-                        self.diagnose("template.parse.unclosed_expression", "macro 参数列表缺少 `)`", start, position)
+                        self.diagnose(ParseUnclosedExpressionMacroParameters, start, position)
                 }
             }
             else {
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "参数列表缺少 `)`"))
-                self.diagnose("template.parse.unclosed_expression", "macro 参数列表缺少 `)`", start, position)
+                self.diagnose(ParseUnclosedExpressionMacroParameters, start, position)
             }
         }
         else {
             let position: usize = self.current_start()
             children = push(children, data_cst_missing(new_span(position, position), "macro 参数必须写在括号内"))
-            self.diagnose("template.parse.macro_requires_parentheses", "macro 参数必须写在括号内", start, position)
+            self.diagnose(ParseMacroRequiresParentheses, start, position)
         }
         children = self.close_tag(children, start)
         let body: TemplateSequence = self.parse_sequence(statement_depth + 1, 0)
@@ -1613,11 +1613,11 @@ imply TemplateParser {
             case StopEnd:
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "macro 缺少 `end macro`"))
-                self.diagnose("template.parse.missing_end_macro", "macro 缺少 `end macro`", start, position)
+                self.diagnose(ParseMissingEndMacro, start, position)
             else:
                 let position: usize = self.current_start()
                 children = push(children, data_cst_missing(new_span(position, position), "macro 缺少 `end macro`"))
-                self.diagnose("template.parse.missing_end_macro", "macro 缺少 `end macro`", start, position)
+                self.diagnose(ParseMissingEndMacro, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeMacro, span, children)
@@ -1644,7 +1644,7 @@ imply TemplateParser {
                     else:
                         let position: usize = self.current_start()
                         children = push(children, data_cst_missing(new_span(position, position), "caller 参数缺少 `)`"))
-                        self.diagnose("template.parse.unclosed_expression", "caller 参数缺少 `)`", start, position)
+                        self.diagnose(ParseUnclosedExpressionCallerParameters, start, position)
                 }
             }
             children = self.collect_trivia(children)
@@ -1657,7 +1657,7 @@ imply TemplateParser {
         else {
             let position: usize = self.current_start()
             children = push(children, data_cst_missing(new_span(position, position), "call 缺少宏调用"))
-            self.diagnose("template.parse.call_requires_macro", "call 需要 `name(args)` 形的宏调用", start, position)
+            self.diagnose(ParseCallRequiresMacro, start, position)
         }
         children = self.collect_trivia(children)
         # 多余内容挂 Poison。
@@ -1674,7 +1674,7 @@ imply TemplateParser {
                 }
             }
             let span: Span = self.span_of(leaves, error_start)
-            self.diagnose("template.parse.trailing_input", "call 宏调用后存在多余内容", span.start, span.end)
+            self.diagnose(ParseTrailingInputAfterCall, span.start, span.end)
             children = push(children, data_cst_poison(span, leaves, "trailing input in call"))
         }
         children = self.close_tag(children, start)
@@ -1691,11 +1691,11 @@ imply TemplateParser {
             case StopEnd:
                 let position: usize = self.end_position()
                 children = push(children, data_cst_missing(new_span(position, position), "call 缺少 `end call`"))
-                self.diagnose("template.parse.missing_end_call", "call 缺少 `end call`", start, position)
+                self.diagnose(ParseMissingEndCall, start, position)
             else:
                 let position: usize = self.current_start()
                 children = push(children, data_cst_missing(new_span(position, position), "call 缺少 `end call`"))
-                self.diagnose("template.parse.missing_end_call", "call 缺少 `end call`", start, position)
+                self.diagnose(ParseMissingEndCall, start, position)
         }
         let span: Span = self.span_of(children, start)
         return data_cst_node(NodeCall, span, children)
@@ -1717,7 +1717,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "`from` 需要字符串路径"))
-                    self.diagnose("template.parse.from_requires_path", "`from` 需要字符串路径", start, position)
+                    self.diagnose(ParseFromRequiresPath, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -1729,7 +1729,7 @@ imply TemplateParser {
                 else:
                     let position: usize = self.current_start()
                     children = push(children, data_cst_missing(new_span(position, position), "`from` 后需要 `import`"))
-                    self.diagnose("template.parse.from_requires_import", "`from` 后需要 `import`", start, position)
+                    self.diagnose(ParseFromRequiresImport, start, position)
             }
         }
         children = self.collect_trivia(children)
@@ -1753,7 +1753,7 @@ imply TemplateParser {
                                 else:
                                     let position: usize = self.current_start()
                                     children = push(children, data_cst_missing(new_span(position, position), "`as` 需要本地名"))
-                                    self.diagnose("template.parse.from_as_requires_name", "`as` 需要本地名", start, position)
+                                    self.diagnose(ParseFromAsRequiresName, start, position)
                             }
                         }
                         children = self.collect_trivia(children)
@@ -1761,7 +1761,7 @@ imply TemplateParser {
                 case Comma:
                     if expecting_name {
                         let position: usize = self.current_start()
-                        self.diagnose("template.parse.from_requires_name", "导入名列表需要标识符", position, position)
+                        self.diagnose(ParseFromRequiresNameIdentifier, position, position)
                     }
                     expecting_name = true
                     children = self.emit_leaf(children)
@@ -1769,12 +1769,12 @@ imply TemplateParser {
                 case CodeClose(payload):
                     if expecting_name {
                         let position: usize = self.current_start()
-                        self.diagnose("template.parse.from_requires_name", "逗号后需要标识符", position, position)
+                        self.diagnose(ParseFromRequiresNameAfterComma, position, position)
                     }
                     scanning = false
                 else:
                     let position: usize = self.current_start()
-                    self.diagnose("template.parse.unexpected_token", "导入名列表中的意外内容", position, position)
+                    self.diagnose(ParseUnexpectedTokenImportList, position, position)
                     children = self.emit_leaf(children)
                     children = self.collect_trivia(children)
             }
@@ -1806,7 +1806,7 @@ imply TemplateParser {
                         else {
                             let position: usize = self.current_start()
                             result = push(result, data_cst_missing(new_span(position, position), "默认值只许字面量"))
-                            self.diagnose("template.parse.default_must_be_literal", "参数默认值只许字面量", start, position)
+                            self.diagnose(ParseDefaultMustBeLiteral, start, position)
                         }
                         result = self.collect_trivia(result)
                     }
@@ -1819,13 +1819,13 @@ imply TemplateParser {
                     scanning = false
                 else:
                     let position: usize = self.current_start()
-                    self.diagnose("template.parse.unexpected_token", "参数列表中的意外内容", position, position)
+                    self.diagnose(ParseUnexpectedTokenParameterList, position, position)
                     result = self.emit_leaf(result)
                     result = self.collect_trivia(result)
             }
         }
         if count == 0 && !in_parentheses {
-            self.diagnose("template.parse.partial_requires_parameter", "partial 至少需要一个参数", start, start)
+            self.diagnose(ParsePartialRequiresParameter, start, start)
         }
         return result
     }
@@ -1845,14 +1845,14 @@ imply TemplateParser {
                     result = self.collect_trivia(result)
                 case Assign:
                     let position: usize = self.current_start()
-                    self.diagnose("template.parse.caller_param_default", "caller 参数不允许默认值", position, position)
+                    self.diagnose(ParseCallerParamDefault, position, position)
                     result = self.emit_leaf(result)
                     result = self.collect_trivia(result)
                 case ParenClose:
                     scanning = false
                 else:
                     let position: usize = self.current_start()
-                    self.diagnose("template.parse.unexpected_token", "caller 参数只许裸标识符", position, position)
+                    self.diagnose(ParseUnexpectedTokenCallerBareIdentifier, position, position)
                     result = self.emit_leaf(result)
                     result = self.collect_trivia(result)
             }

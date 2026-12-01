@@ -1,6 +1,6 @@
 namespace std.data.text.dejavu;
 
-using std.diagnostic::{Diagnostic, Error, Severity, Span, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data::{DataOutcome, DataSource, DataToken, data_outcome_partial, new_data_token};
 
 # 词法段：模板源文本 -> token 流。
@@ -252,8 +252,8 @@ imply TemplateLexer {
         self._tokens = push(self._tokens, new_data_token(kind, start, stop))
     }
 
-    micro diagnose(mut self, code: utf8, severity: Severity, message: utf8, start: usize, stop: usize) -> unit {
-        self._diagnostics = push(self._diagnostics, new_diagnostic(code, severity, message, new_span(start, stop)))
+    micro diagnose(mut self, kind: DejavuDiagnostic, start: usize, stop: usize) -> unit {
+        self._diagnostics = push(self._diagnostics, dejavu_diagnostic(kind, new_span(start, stop)))
     }
 
     # 冲刷 [self._text_start, stop) 的文本：头部应用上一标签的右 marker，
@@ -316,7 +316,7 @@ imply TemplateLexer {
         }
         self.emit(Comment, start, cursor)
         if !closed {
-            self.diagnose("template.lex.unclosed_comment", Error, "注释定界 `<#` 未闭合", start, cursor)
+            self.diagnose(LexUnclosedComment, start, cursor)
         }
         self._cursor = cursor
         self._text_start = cursor
@@ -408,7 +408,7 @@ imply TemplateLexer {
                 let quote_close: usize = template_string_close_at(self._text, cursor, stop)
                 if quote_close >= stop {
                     self.emit(String, cursor, stop)
-                    self.diagnose("template.lex.unclosed_string", Warning, "字符串字面量未闭合", cursor, stop)
+                    self.diagnose(LexUnclosedString, cursor, stop)
                     cursor = stop
                     continue
                 }
@@ -499,10 +499,10 @@ imply TemplateLexer {
             match single {
                 case Illegal:
                     if c == '|' {
-                        self.diagnose("template.lex.single_pipe", Warning, "单独的 `|` 不是管道，管道写作 `|>`", cursor, cursor + 1)
+                        self.diagnose(LexSinglePipe, cursor, cursor + 1)
                     }
                     else {
-                        self.diagnose("template.lex.illegal_code_point", Warning, "代码区内无法识别的码位", cursor, cursor + 1)
+                        self.diagnose(LexIllegalCodePoint, cursor, cursor + 1)
                     }
                     self.emit(Illegal, cursor, cursor + 1)
                     cursor = cursor + 1
@@ -674,7 +674,7 @@ micro template_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[D
             return template_lex_text(payload.text)
         case Bytes(payload):
             let mut diagnostics: [Diagnostic] = []
-            diagnostics = push(diagnostics, new_diagnostic("template.lex.binary_source", Error, "模板是文本格式，不接受字节源", new_span(0, 0)))
+            diagnostics = push(diagnostics, dejavu_diagnostic(LexBinarySource, new_span(0, 0)))
             let empty: [DataToken<TemplateTokenKind>] = []
             return data_outcome_partial(empty, diagnostics)
     }

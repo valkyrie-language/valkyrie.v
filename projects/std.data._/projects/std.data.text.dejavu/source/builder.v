@@ -2,7 +2,7 @@ namespace std.data.text.dejavu;
 
 using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, OpAdd, OpAnd, OpDivide, OpEqual, OpGreater, OpGreaterEqual, OpIdentity, OpIn, OpLess, OpLessEqual, OpMultiply, OpNegate, OpNot, OpNotEqual, OpOr, OpRemainder, OpSubtract, PartialNode, Pipe, PoisonNode, SuperNode, Test, TemplateBinaryOperator, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TemplateUnaryOperator, TextNode, Unary};
 
-using std.diagnostic::{Diagnostic, Error, Span, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, Span, new_span};
 using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, data_cst_span, data_outcome_partial};
 
 # 语义段：CST -> AST。唯一做语法到语义结构映射的一层。
@@ -51,8 +51,8 @@ imply TemplateBuilder {
         return self._expressions
     }
 
-    micro diagnose(mut self, code: utf8, message: utf8, span: Span) -> unit {
-        self._diagnostics = push(self._diagnostics, new_diagnostic(code, Error, message, span))
+    micro diagnose(mut self, kind: DejavuDiagnostic, span: Span) -> unit {
+        self._diagnostics = push(self._diagnostics, dejavu_diagnostic(kind, span))
     }
 
     micro lexeme(self, span: Span) -> utf8 {
@@ -173,7 +173,7 @@ imply TemplateBuilder {
         }
         # 结构性缺席：parser 必然已插入 Missing，此处兜底。
         let span: Span = data_cst_span(node)
-        self.diagnose("template.build.missing_expression", "插值缺少表达式子树", span)
+        self.diagnose(BuildMissingExpressionInterpolation, span)
         return InterpolationNode { expression: self.add_expression(ExpressionMissing { reason: "missing interpolation expression" }) }
     }
 
@@ -353,7 +353,7 @@ imply TemplateBuilder {
         }
         # 结构性缺席：parser 必然已插入 Missing 并被上面捕获，此处兜底。
         let span: Span = data_cst_span(node)
-        self.diagnose("template.build.missing_expression", "extends 缺少父模板表达式", span)
+        self.diagnose(BuildMissingExpressionExtends, span)
         return ExtendsNode { parent: self.add_expression(ExpressionMissing { reason: "missing extends expression" }) }
     }
 
@@ -426,7 +426,7 @@ imply TemplateBuilder {
         }
         if !path_found {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.missing_expression", "include 缺少路径表达式", span)
+            self.diagnose(BuildMissingExpressionInclude, span)
             path = self.add_expression(ExpressionMissing { reason: "missing include path" })
         }
         if with_found {
@@ -526,10 +526,10 @@ imply TemplateBuilder {
                         at = at + 1
                     }
                     if duplicate {
-                        self.diagnose("template.build.duplicate_parameter", "caller 参数名重复", data_cst_span(child))
+                        self.diagnose(BuildDuplicateParameterCaller, data_cst_span(child))
                     }
                     if parameter_name == "caller" {
-                        self.diagnose("template.build.caller_reserved", "`caller` 为保留名，不可用作参数", data_cst_span(child))
+                        self.diagnose(BuildCallerReserved, data_cst_span(child))
                     }
                     caller_parameters = push(caller_parameters, parameter_name)
                 }
@@ -555,7 +555,7 @@ imply TemplateBuilder {
         }
         if !callee_found {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.missing_expression", "call 缺少宏调用表达式", span)
+            self.diagnose(BuildMissingExpressionCall, span)
             callee = self.add_expression(ExpressionMissing { reason: "missing call callee" })
         }
         let body: [TemplateNode] = self.build_body_segment(children, index)
@@ -618,7 +618,7 @@ imply TemplateBuilder {
         }
         if !path_found {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.missing_expression", "`from` 缺少路径", span)
+            self.diagnose(BuildMissingExpressionFrom, span)
             path = self.add_expression(ExpressionMissing { reason: "missing import path" })
         }
         return ImportNode { path: path, names: names }
@@ -696,10 +696,10 @@ imply TemplateBuilder {
             index = index + 1
         }
         if duplicate {
-            self.diagnose("template.build.duplicate_parameter", "参数名重复", span)
+            self.diagnose(BuildDuplicateParameter, span)
         }
         if name == "caller" {
-            self.diagnose("template.build.caller_reserved", "`caller` 为保留名，不可用作参数", span)
+            self.diagnose(BuildCallerReserved, span)
         }
         if has_default {
             return push(existing, TemplateParameter { name: name, default: default })
@@ -727,7 +727,7 @@ imply TemplateBuilder {
     micro build_expression(mut self, node: DataCstNode<TemplateTokenKind>, depth: usize) -> usize {
         if depth > self._max_depth {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.max_depth_exceeded", "表达式嵌套深度超限", span)
+            self.diagnose(BuildMaxDepthExceeded, span)
             return self.add_expression(ExpressionPoison { reason: "max depth exceeded" })
         }
         let leaf_kind: TemplateTokenKind? = template_cst_token_kind(node)
@@ -769,7 +769,7 @@ imply TemplateBuilder {
             return self.build_group(node, depth)
         }
         let span: Span = data_cst_span(node)
-        self.diagnose("template.build.unexpected_node", "表达式位出现非表达式节点", span)
+        self.diagnose(BuildUnexpectedNode, span)
         return self.add_expression(ExpressionPoison { reason: "unexpected node in expression" })
     }
 
@@ -795,7 +795,7 @@ imply TemplateBuilder {
         if kind == Illegal {
             return self.add_expression(ExpressionPoison { reason: "illegal token" })
         }
-        self.diagnose("template.build.unexpected_token", "表达式位的意外 token", span)
+        self.diagnose(BuildUnexpectedToken, span)
         return self.add_expression(ExpressionPoison { reason: "unexpected token in expression" })
     }
 
@@ -839,7 +839,7 @@ imply TemplateBuilder {
         let right: usize = self.build_expression(children⁅children.length() - 1⁆.unwrap(), depth + 1)
         if !operator_found {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.missing_operator", "二元表达式缺少运算符", span)
+            self.diagnose(BuildMissingOperator, span)
         }
         return self.add_expression(Binary { operator: operator, left: left, right: right })
     }
@@ -900,7 +900,7 @@ imply TemplateBuilder {
         }
         if filter.length() == 0 {
             let span: Span = data_cst_span(node)
-            self.diagnose("template.build.missing_filter", "管道缺少过滤器名", span)
+            self.diagnose(BuildMissingFilter, span)
         }
         return self.add_expression(Pipe { expression: source_expression, filter: filter, arguments: arguments })
     }
@@ -1028,7 +1028,7 @@ imply TemplateBuilder {
                     existing = existing + 1
                 }
                 if duplicate {
-                    self.diagnose("template.build.duplicate_key", "对象字面量键重复", data_cst_span(child))
+                    self.diagnose(BuildDuplicateKey, data_cst_span(child))
                 }
                 entries = push(entries, entry)
             }
@@ -1271,7 +1271,7 @@ micro template_build(node: DataCstNode<TemplateTokenKind>, source: DataSource, s
             return data_outcome_partial(document, builder.diagnostics())
         case Bytes(payload):
             let mut diagnostics: [Diagnostic] = []
-            diagnostics = push(diagnostics, new_diagnostic("template.build.binary_source", Error, "模板是文本格式，不接受字节源", new_span(0, 0)))
+            diagnostics = push(diagnostics, dejavu_diagnostic(BuildBinarySource, new_span(0, 0)))
             let empty: TemplateDocument = TemplateDocument { body: [], expressions: [] }
             return data_outcome_partial(empty, diagnostics)
     }

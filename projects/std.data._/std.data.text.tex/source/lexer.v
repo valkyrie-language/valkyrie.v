@@ -2,7 +2,7 @@ namespace std.data.text.tex;
 
 using std.collection::{HashMap};
 using std.data::{DataOutcome, DataSource, DataSettings, DataToken, data_outcome_failed, data_outcome_partial, new_data_token};
-using std.diagnostic::{Diagnostic, Error, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
 # 词法段：源文本 -> token 流。每字符恰好属于一个 token（无损）；
@@ -55,7 +55,7 @@ micro tex_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[DataTo
         case Text(payload):
             return tex_scan(payload.text)
         case Bytes(payload):
-            return data_outcome_failed([new_diagnostic("tex.lex.binary_source", Error, "binary source is not TeX math input", new_span(0, 0))])
+            return data_outcome_failed([tex_diagnostic(LexBinarySource, new_span(0, 0))])
     }
 }
 
@@ -152,7 +152,7 @@ micro tex_scan(text: utf8) -> DataOutcome<[DataToken<TexTokenKind>]> {
             tokens = push(tokens, new_data_token(Symbol, start, cursor.position))
         } else {
             tokens = push(tokens, new_data_token(Illegal, start, cursor.position))
-            diagnostics = push(diagnostics, new_diagnostic("tex.lex.illegal_code_point", Warning, "code point outside the TeX math subset", new_span(start, cursor.position)))
+            diagnostics = push(diagnostics, tex_diagnostic(LexIllegalCodePoint, new_span(start, cursor.position)))
         }
     }
 

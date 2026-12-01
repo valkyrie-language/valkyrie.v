@@ -1,7 +1,7 @@
 namespace std.data.text.markdown;
 
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using document::{Block, DocumentIndex, Inline, TableCell, TableRow, attribute_value};
 using document.render::{html_emit_block, html_emit_inline, render_anchor_of, render_number};
 using std.data.text.mermaid::{mermaid_render_svg};
@@ -76,7 +76,7 @@ micro weave_render_math(tex: utf8, display: bool, diagnostics: [Diagnostic]) -> 
             }
             return weave_out("<span class='math'>" + svg + "</span>", weave_concat(diagnostics, payload.diagnostics))
         case Failed(payload):
-            let collected: [Diagnostic] = push(weave_concat(diagnostics, payload.diagnostics), new_diagnostic("markdown.weave.math_malformed", Error, "math source failed to typeset", new_span(0, 0)))
+            let collected: [Diagnostic] = push(weave_concat(diagnostics, payload.diagnostics), markdown_diagnostic(WeaveMathMalformed, new_span(0, 0)))
             return weave_out("<code>" + svg_escape_text(tex) + "</code>", collected)
     }
 }
@@ -89,7 +89,7 @@ micro weave_render_mermaid(source: utf8, fallback: Block, index: DocumentIndex, 
         case Partial(payload):
             return weave_out("<div class='mermaid'>" + payload.value + "</div>", weave_concat(diagnostics, payload.diagnostics))
         case Failed(payload):
-            let collected: [Diagnostic] = push(weave_concat(diagnostics, payload.diagnostics), new_diagnostic("markdown.weave.mermaid_unsupported", Error, "mermaid source is outside the supported subset", new_span(0, 0)))
+            let collected: [Diagnostic] = push(weave_concat(diagnostics, payload.diagnostics), markdown_diagnostic(WeaveMermaidUnsupported, new_span(0, 0)))
             return weave_out(html_emit_block(fallback, index), collected)
     }
 }

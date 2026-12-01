@@ -1,7 +1,7 @@
 namespace std.data.text.markdown;
 
 using std.data::{DataOutcome, data_outcome_failed, data_outcome_partial};
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using document::{Document, DocumentError, DocumentIndex};
 using document.render::{RenderResult, html_emit_fields, render_number, render_prepare};
 
@@ -10,8 +10,10 @@ using document.render::{RenderResult, html_emit_fields, render_number, render_pr
 # - `weave_render_html`：预检/编号（`document.render` 管线）；预检硬失败 → `Failed`
 #   （`DocumentError` 原码转为 `Diagnostic`）；发射期诊断非空 → `Partial`，否则 `Fine`。
 
+# 诊断投影：code 与说明都是 `DocumentError` 从领域变体投影出的字段，
+# 不再反解 message 文案。
 micro weave_error_to_diagnostic(error: DocumentError) -> Diagnostic {
-    return new_diagnostic(error.code, Error, error.message + " (node " + format("\{}", error.node_id) + ")", new_span(0, 0))
+    return markdown_diagnostic(WeaveDocumentError { code: error.code, detail: error.message + " (node " + format("\{}", error.node_id) + ")" }, new_span(0, 0))
 }
 
 micro weave_emit_document(document: Document, index: DocumentIndex) -> WeaveOut {

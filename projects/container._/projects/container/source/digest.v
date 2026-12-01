@@ -2,7 +2,7 @@ namespace container;
 
 using std.data::{DataOutcome, data_outcome_partial};
 using std.data.digest::{digest_sha256, digest_sha512, digest_hex_text};
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 
 # 内容寻址摘要（算法无关，算法族可扩展）。
 #
@@ -112,7 +112,7 @@ micro container_digest_parse(text: utf8) -> DataOutcome<Digest> {
     if length == 0 {
         return data_outcome_partial(
             Digest { algorithm: "", encoded: "" },
-            [new_diagnostic("container.digest.empty", Error, "digest 不能为空", new_span(0, 0))]
+            [container_diagnostic(DigestEmpty, new_span(0, 0))]
         )
     }
 
@@ -130,17 +130,17 @@ micro container_digest_parse(text: utf8) -> DataOutcome<Digest> {
     }
 
     if !found {
-        diagnostics = push(diagnostics, new_diagnostic("container.digest.missing_separator", Error, "digest 缺少 `:` 分隔符", new_span(0, length)))
+        diagnostics = push(diagnostics, container_diagnostic(DigestMissingSeparator, new_span(0, length)))
         return data_outcome_partial(Digest { algorithm: "", encoded: "" }, diagnostics)
     }
 
     if separator == 0 {
-        diagnostics = push(diagnostics, new_diagnostic("container.digest.empty_algorithm", Error, "digest 算法段为空", new_span(0, 0)))
+        diagnostics = push(diagnostics, container_diagnostic(DigestEmptyAlgorithm, new_span(0, 0)))
     } else {
         index = 0
         while index < separator {
             if !container_digest_is_algorithm_char(text⁅index⁆ as u32) {
-                diagnostics = push(diagnostics, new_diagnostic("container.digest.bad_algorithm_character", Error, "digest 算法段含非法字符", new_span(index, index + 1)))
+                diagnostics = push(diagnostics, container_diagnostic(DigestBadAlgorithmCharacter, new_span(index, index + 1)))
             }
             index = index + 1
         }
@@ -148,12 +148,12 @@ micro container_digest_parse(text: utf8) -> DataOutcome<Digest> {
 
     let encoded_start: usize = separator + 1
     if encoded_start >= length {
-        diagnostics = push(diagnostics, new_diagnostic("container.digest.empty_encoded", Error, "digest 编码段为空", new_span(length, length)))
+        diagnostics = push(diagnostics, container_diagnostic(DigestEmptyEncoded, new_span(length, length)))
     } else {
         index = encoded_start
         while index < length {
             if !container_digest_is_generic_encoded_char(text⁅index⁆ as u32) {
-                diagnostics = push(diagnostics, new_diagnostic("container.digest.bad_encoded_character", Error, "digest 编码段含非法字符", new_span(index, index + 1)))
+                diagnostics = push(diagnostics, container_diagnostic(DigestBadEncodedCharacterParse, new_span(index, index + 1)))
             }
             index = index + 1
         }
@@ -179,21 +179,21 @@ micro container_digest_validate_with_registrations(registrations: [DigestAlgorit
     let found: Option<DigestAlgorithmRegistration> = container_digest_lookup_registration(registrations, algorithm)
     match found {
         case None: {
-            diagnostics = push(diagnostics, new_diagnostic("container.digest.unsupported_algorithm", Error, "未注册的摘要算法", new_span(0, algorithm.length())))
+            diagnostics = push(diagnostics, container_diagnostic(DigestUnsupportedAlgorithm, new_span(0, algorithm.length())))
             return data_outcome_partial(digest, diagnostics)
         }
         case Some(registration): {
             if encoded_length != registration.encoded_length {
-                diagnostics = push(diagnostics, new_diagnostic("container.digest.bad_encoded_length", Error, "摘要编码段长度不符", new_span(0, encoded_length)))
+                diagnostics = push(diagnostics, container_diagnostic(DigestBadEncodedLength, new_span(0, encoded_length)))
             }
             if registration.lower_hex {
                 let mut index: usize = 0
                 while index < encoded_length {
                     let code_point: u32 = encoded⁅index⁆ as u32
                     if code_point >= 'A' && code_point <= 'Z' {
-                        diagnostics = push(diagnostics, new_diagnostic("container.digest.bad_encoded_case", Error, "digest 编码段必须为小写", new_span(index, index + 1)))
+                        diagnostics = push(diagnostics, container_diagnostic(DigestBadEncodedCase, new_span(index, index + 1)))
                     } else if !container_digest_is_lower_hex(code_point) {
-                        diagnostics = push(diagnostics, new_diagnostic("container.digest.bad_encoded_character", Error, "digest 编码段含非法字符", new_span(index, index + 1)))
+                        diagnostics = push(diagnostics, container_diagnostic(DigestBadEncodedCharacterValidate, new_span(index, index + 1)))
                     }
                     index = index + 1
                 }

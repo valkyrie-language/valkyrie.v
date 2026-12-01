@@ -1,6 +1,6 @@
 namespace std.data.binary.wasm;
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8Builder};
 
 # 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
@@ -19,7 +19,7 @@ unite WasmBinaryResult<T> {
 }
 
 micro wasm_binary_diagnostic(message: utf8, offset: usize) -> Diagnostic {
-    return new_diagnostic("std.data.binary.wasm.defect", Error, message, new_span(offset, offset))
+    return wasm_diagnostic(Defect { detail: message }, new_span(offset, offset))
 }
 
 structure Leb128Decoded<T> {

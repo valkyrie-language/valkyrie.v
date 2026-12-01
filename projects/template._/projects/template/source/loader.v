@@ -1,6 +1,6 @@
 namespace template;
 
-using std.diagnostic::{Diagnostic, Error, diagnostic_code, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, diagnostic_code, new_span};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_has_errors, data_outcome_of, data_outcome_partial, data_outcome_value_or};
 
 # 加载段（纯策略）：模板引用 -> 源条目命中。模板源访问一律经 source.v 的
@@ -40,9 +40,9 @@ structure TemplateSegments {
     escaped: bool
 }
 
-micro template_loader_failure(code: utf8, message: utf8) -> DataOutcome<TemplateResolution> {
+micro template_loader_failure(kind: TemplateDiagnostic) -> DataOutcome<TemplateResolution> {
     let mut diagnostics: [Diagnostic] = []
-    diagnostics = push(diagnostics, new_diagnostic(code, Error, message, new_span(0, 0)))
+    diagnostics = push(diagnostics, template_diagnostic(kind, new_span(0, 0)))
     return data_outcome_failed(diagnostics)
 }
 
@@ -51,7 +51,7 @@ micro template_loader_failure(code: utf8, message: utf8) -> DataOutcome<Template
 micro template_classify_ref(reference: utf8) -> DataOutcome<TemplateRef> {
     if reference.length() == 0 {
         let mut diagnostics: [Diagnostic] = []
-        diagnostics = push(diagnostics, new_diagnostic("template.loader.invalid_ref", Error, "模板引用为空", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(LoaderInvalidRefEmpty, new_span(0, 0)))
         return data_outcome_failed(diagnostics)
     }
     if template_text_has_prefix(reference, "./") || template_text_has_prefix(reference, "../") {
@@ -104,35 +104,35 @@ micro template_resolve(reference: utf8, from_canonical: utf8, catalog: TemplateC
 micro template_resolve_scheme(reference_form: TemplateRef, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
     let root: TemplateRoot? = template_source_root(catalog, reference_form.scheme)
     if root.is_none() {
-        return template_loader_failure("template.loader.unknown_scheme", "未知模板根: " + reference_form.scheme)
+        return template_loader_failure(LoaderUnknownScheme { detail: "未知模板根: " + reference_form.scheme })
     }
     let normalized: TemplateSegments = template_normalize_segments(template_split_segments(reference_form.path))
     if normalized.escaped {
-        return template_loader_failure("template.loader.relative_escape_root", "模板引用越过根")
+        return template_loader_failure(LoaderRelativeEscapeRoot)
     }
     return template_probe_root(root.unwrap(), template_join_segments(normalized.segments), catalog)
 }
 
 micro template_resolve_relative(reference_form: TemplateRef, from_canonical: utf8, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
     if from_canonical.length() == 0 {
-        return template_loader_failure("template.loader.relative_without_from", "相对模板引用缺少基准模板")
+        return template_loader_failure(LoaderRelativeWithoutFrom)
     }
     let colon: usize = template_text_index_of(from_canonical, ":")
     if colon == 0 {
-        return template_loader_failure("template.loader.invalid_ref", "基准模板规范 id 形态非法")
+        return template_loader_failure(LoaderInvalidRefCanonical)
     }
     let root_name: utf8 = from_canonical.slice(0, colon)
     let from_path: utf8 = from_canonical.slice(colon + 1, from_canonical.length() - colon - 1)
     let root: TemplateRoot? = template_source_root(catalog, root_name)
     if root.is_none() {
-        return template_loader_failure("template.loader.unknown_scheme", "未知模板根: " + root_name)
+        return template_loader_failure(LoaderUnknownScheme { detail: "未知模板根: " + root_name })
     }
     # 基准目录 = 基准路径去末段。
     let base_segments: [utf8] = template_drop_last(template_split_segments(from_path))
     let combined: [utf8] = template_concat_text(base_segments, template_split_segments(reference_form.path))
     let normalized: TemplateSegments = template_normalize_segments(combined)
     if normalized.escaped {
-        return template_loader_failure("template.loader.relative_escape_root", "模板引用越过根")
+        return template_loader_failure(LoaderRelativeEscapeRoot)
     }
     return template_probe_root(root.unwrap(), template_join_segments(normalized.segments), catalog)
 }
@@ -140,7 +140,7 @@ micro template_resolve_relative(reference_form: TemplateRef, from_canonical: utf
 micro template_resolve_bare(reference_form: TemplateRef, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
     let normalized: TemplateSegments = template_normalize_segments(template_split_segments(reference_form.path))
     if normalized.escaped {
-        return template_loader_failure("template.loader.relative_escape_root", "模板引用越过根")
+        return template_loader_failure(LoaderRelativeEscapeRoot)
     }
     let path: utf8 = template_join_segments(normalized.segments)
     let ordered: [TemplateRoot] = template_roots_by_priority(catalog)
@@ -152,13 +152,13 @@ micro template_resolve_bare(reference_form: TemplateRef, catalog: TemplateCatalo
         }
         index = index + 1
     }
-    return template_loader_failure("template.loader.template_not_found", "模板未找到: " + path)
+    return template_loader_failure(LoaderTemplateNotFound { detail: "模板未找到: " + path })
 }
 
 # 单 root 探测：扩展序 原文、`.html`、`.dejavu`；非 memory root fail-closed。
 micro template_probe_root(root: TemplateRoot, path: utf8, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
     if root.kind != "memory" {
-        return template_loader_failure("template.loader.host_capability", "模板根需要宿主能力: " + root.name)
+        return template_loader_failure(LoaderHostCapability { detail: "模板根需要宿主能力: " + root.name })
     }
     let probes: [utf8] = ["", ".html", ".dejavu"]
     let mut index: usize = 0
@@ -171,7 +171,7 @@ micro template_probe_root(root: TemplateRoot, path: utf8, catalog: TemplateCatal
         }
         index = index + 1
     }
-    return template_loader_failure("template.loader.template_not_found", "模板未找到: " + root.name + ":" + path)
+    return template_loader_failure(LoaderTemplateNotFound { detail: "模板未找到: " + root.name + ":" + path })
 }
 
 # not_found 之外的失败（host_capability 等）直接上抛，不继续探测下一 root。

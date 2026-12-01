@@ -1,7 +1,7 @@
 namespace std.data.text.markdown;
 
 using std.data::{DataOutcome, data_outcome_partial};
-using std.diagnostic::{Diagnostic, Warning, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
 # Markdown 词法分析：源文本 -> token 流（`MarkdownToken`）。
@@ -141,7 +141,7 @@ micro markdown_lex(source: utf8) -> DataOutcome<[MarkdownToken]> {
         # 小于空格码位的不可见控制字符归为非法。
         else if ch < ' ' {
             tokens = push(tokens, new_markdown_token(Illegal, start, index))
-            diagnostics = push(diagnostics, new_diagnostic("markdown.lex.illegal_code_point", Warning, "不可见控制字符", new_span(start, index)))
+            diagnostics = push(diagnostics, markdown_diagnostic(LexIllegalCodePoint, new_span(start, index)))
             pending = iter.next()
         }
         else {

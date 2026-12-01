@@ -12,7 +12,7 @@ structure JvmEncodedMethod {
     code_bytes: [i32]
 }
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 
 # 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
 # 旧轨包：诊断码表随错误容许改造补齐，暂以单码占位。
@@ -26,7 +26,7 @@ unite ClassBinaryResult<T> {
 }
 
 micro class_binary_diagnostic(message: utf8, offset: usize) -> Diagnostic {
-    return new_diagnostic("std.data.binary.class.defect", Error, message, new_span(offset, offset))
+    return class_diagnostic(ClassDefect { detail: message }, new_span(offset, offset))
 }
 
 # Encode a ClassFile from method plans + constant-pool string/class/methodref tables.

@@ -1,6 +1,6 @@
 namespace template;
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_has_errors, data_outcome_of, data_outcome_partial, data_outcome_value_or};
 using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, PartialNode, Pipe, PoisonNode, SuperNode, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, Test, TextNode, Unary};
 
@@ -91,7 +91,7 @@ micro template_assemble(root: utf8, path: utf8, catalog: TemplateCatalog) -> Dat
         }
         else {
             if template_chain_contains(chain, step.canonical) {
-                diagnostics = push(diagnostics, new_diagnostic("template.assemble.extends_cycle", Error, "模板继承链存在循环", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(AssembleExtendsCycle, new_span(0, 0)))
                 walking = false
             }
             else {
@@ -188,7 +188,7 @@ micro template_assemble_single(document: TemplateDocument) -> DataOutcome<Templa
                 body = push(body, node)
             }
             case ImportNode(payload): {
-                diagnostics = push(diagnostics, new_diagnostic("template.assemble.import_without_catalog", Error, "无模板目录，`from`/`import` 不可解析", new_span(0, 0)))
+                diagnostics = push(diagnostics, template_diagnostic(AssembleImportWithoutCatalog, new_span(0, 0)))
             }
             else: {
                 body = push(body, node)
@@ -220,7 +220,7 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
             case ExtendsNode(payload): {
                 if payload.parent >= arena.length() {
                     let mut broken: [Diagnostic] = []
-                    broken = push(broken, new_diagnostic("template.assemble.broken_extends", Error, "extends 表达式句柄越界", new_span(0, 0)))
+                    broken = push(broken, template_diagnostic(AssembleBrokenExtends, new_span(0, 0)))
                     return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: broken }
                 }
                 let expression: TemplateExpression = arena⁅payload.parent⁆.unwrap()
@@ -236,7 +236,7 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
                     }
                     else: {
                         let mut not_literal: [Diagnostic] = []
-                        not_literal = push(not_literal, new_diagnostic("template.assemble.extends_not_literal", Error, "extends 路径必须是字符串字面量", new_span(0, 0)))
+                        not_literal = push(not_literal, template_diagnostic(AssembleExtendsNotLiteral, new_span(0, 0)))
                         return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: not_literal }
                     }
                 }
@@ -312,7 +312,7 @@ micro template_expand_super_nodes(nodes: [TemplateNode], bodies: [[TemplateNode]
         match node {
             case SuperNode: {
                 if version == 0 {
-                    diagnostics = push(diagnostics, new_diagnostic("template.assemble.super_without_parent", Error, "`super` 没有可引用的父版本块", new_span(0, 0)))
+                    diagnostics = push(diagnostics, template_diagnostic(AssembleSuperWithoutParent, new_span(0, 0)))
                 }
                 else {
                     let expanded: TemplateExpansion = template_expand_super(bodies, version - 1)
@@ -402,7 +402,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
     let mut macros: [TemplateMacroEntry] = []
     let mut diagnostics: [Diagnostic] = []
     if path >= arena.length() {
-        diagnostics = push(diagnostics, new_diagnostic("template.assemble.broken_import", Error, "import 路径句柄越界", new_span(0, 0)))
+        diagnostics = push(diagnostics, template_diagnostic(AssembleBrokenImport, new_span(0, 0)))
         return TemplateMacroCollection { macros: macros, diagnostics: diagnostics }
     }
     let expression: TemplateExpression = arena⁅path⁆.unwrap()
@@ -421,7 +421,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
                 let import_name: TemplateImportName = names⁅index⁆.unwrap()
                 let target_macro: TemplateMacroEntry? = template_find_macro_in_body(target_body, import_name.name)
                 if target_macro.is_none() {
-                    diagnostics = push(diagnostics, new_diagnostic("template.assemble.unknown_import", Error, "导入目标没有该宏: " + import_name.name, new_span(0, 0)))
+                    diagnostics = push(diagnostics, template_diagnostic(AssembleUnknownImport { detail: "导入目标没有该宏: " + import_name.name }, new_span(0, 0)))
                 }
                 else {
                     let entry: TemplateMacroEntry = target_macro.unwrap()
@@ -436,7 +436,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
             }
         }
         else: {
-            diagnostics = push(diagnostics, new_diagnostic("template.assemble.import_not_literal", Error, "import 路径必须是字符串字面量", new_span(0, 0)))
+            diagnostics = push(diagnostics, template_diagnostic(AssembleImportNotLiteral, new_span(0, 0)))
         }
     }
     return TemplateMacroCollection { macros: macros, diagnostics: diagnostics }

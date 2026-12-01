@@ -1,7 +1,7 @@
 namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
-using std.diagnostic::{Error, new_diagnostic, new_span};
+using std.diagnostic::{new_span};
 
 # 图像栅格：宽度 × 高度 × 像素格式的打包行布局。
 # 行主序（row-major），行内像素连续，像素内通道按格式顺序；
@@ -37,18 +37,18 @@ micro media_raster_empty_sentinel(format: MediaPixelFormat) -> MediaRaster {
 micro media_raster(width: usize, height: usize, format: MediaPixelFormat) -> DataOutcome<MediaRaster> {
     if width == 0 || height == 0 {
         return data_outcome_failed(
-            [new_diagnostic("media.image.empty_dimension", Error, "宽度或高度为 0", new_span(0, 0))]
+            [media_diagnostic(ImageEmptyDimension, new_span(0, 0))]
         )
     }
     if width > media_raster_max_side() || height > media_raster_max_side() {
         return data_outcome_failed(
-            [new_diagnostic("media.image.too_large", Error, "单侧尺寸超过 2^24 上限", new_span(0, 0))]
+            [media_diagnostic(ImageTooLargeSide, new_span(0, 0))]
         )
     }
     let total: u64 = (width as u64) * (height as u64) * (media_pixel_format_channels(format) as u64)
     if total > media_raster_max_bytes() {
         return data_outcome_failed(
-            [new_diagnostic("media.image.too_large", Error, "像素字节总量超过 2^32-1 上限", new_span(0, 0))]
+            [media_diagnostic(ImageTooLargeBytes, new_span(0, 0))]
         )
     }
     return data_outcome_of(MediaRaster { width: width, height: height, format: format, pixels: std::collection::array::new::<u8>(total as usize) })
@@ -59,12 +59,12 @@ micro media_raster_of_pixels(width: usize, height: usize, format: MediaPixelForm
     let expected: u64 = (width as u64) * (height as u64) * (media_pixel_format_channels(format) as u64)
     if std::collection::array::length(pixels) as u64 != expected {
         return data_outcome_failed(
-            [new_diagnostic("media.image.buffer_length_mismatch", Error, "像素缓冲长度与 宽×高×通道 不符", new_span(0, 0))]
+            [media_diagnostic(ImageBufferLengthMismatchExpected, new_span(0, 0))]
         )
     }
     if width == 0 || height == 0 {
         return data_outcome_failed(
-            [new_diagnostic("media.image.empty_dimension", Error, "宽度或高度为 0", new_span(0, 0))]
+            [media_diagnostic(ImageEmptyDimension, new_span(0, 0))]
         )
     }
     return data_outcome_of(MediaRaster { width: width, height: height, format: format, pixels: pixels })
@@ -86,13 +86,13 @@ micro media_raster_stride(raster: MediaRaster) -> usize {
 micro media_raster_offset_of(raster: MediaRaster, x: usize, y: usize) -> DataOutcome<usize> {
     if x >= raster.width || y >= raster.height {
         return data_outcome_failed(
-            [new_diagnostic("media.image.out_of_bounds", Error, "像素坐标越界", new_span(0, 0))]
+            [media_diagnostic(ImageOutOfBoundsCoordinate, new_span(0, 0))]
         )
     }
     let offset: u64 = (((y as u64) * (raster.width as u64)) + (x as u64)) * (media_pixel_format_channels(raster.format) as u64)
     if offset >= std::collection::array::length(raster.pixels) as u64 {
         return data_outcome_failed(
-            [new_diagnostic("media.image.out_of_bounds", Error, "像素偏移越出缓冲（几何与长度不一致）", new_span(0, 0))]
+            [media_diagnostic(ImageOutOfBoundsOffset, new_span(0, 0))]
         )
     }
     return data_outcome_of(offset as usize)
@@ -102,7 +102,7 @@ micro media_raster_offset_of(raster: MediaRaster, x: usize, y: usize) -> DataOut
 micro media_raster_read_channel(raster: MediaRaster, x: usize, y: usize, channel: usize) -> DataOutcome<u8> {
     if channel >= media_pixel_format_channels(raster.format) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.bad_channel", Error, "通道下标越出像素格式通道数", new_span(0, 0))]
+            [media_diagnostic(ImageBadChannel, new_span(0, 0))]
         )
     }
     let offset_outcome: DataOutcome<usize> = media_raster_offset_of(raster, x, y)
@@ -116,7 +116,7 @@ micro media_raster_read_channel(raster: MediaRaster, x: usize, y: usize, channel
 micro media_raster_write_channel(raster: MediaRaster, x: usize, y: usize, channel: usize, value: u8) -> DataOutcome<usize> {
     if channel >= media_pixel_format_channels(raster.format) {
         return data_outcome_failed(
-            [new_diagnostic("media.image.bad_channel", Error, "通道下标越出像素格式通道数", new_span(0, 0))]
+            [media_diagnostic(ImageBadChannel, new_span(0, 0))]
         )
     }
     let offset_outcome: DataOutcome<usize> = media_raster_offset_of(raster, x, y)

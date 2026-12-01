@@ -1,6 +1,6 @@
 namespace std.data.binary.clr;
 
-using std.diagnostic::{Diagnostic, Error, new_diagnostic, new_span};
+using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8Builder};
 
 # 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
@@ -19,7 +19,7 @@ unite ClrBinaryResult<T> {
 }
 
 micro clr_binary_diagnostic(message: utf8, offset: usize) -> Diagnostic {
-    return new_diagnostic("std.data.binary.clr.defect", Error, message, new_span(offset, offset))
+    return clr_diagnostic(ClrDefect { detail: message }, new_span(offset, offset))
 }
 
 micro clr_read_u8(data: [i32], offset: usize) -> ClrBinaryResult<i32> {
