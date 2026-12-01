@@ -16,16 +16,26 @@ on:
       - '**.md'
       - 'documentation/**'
 
+# legion / asgard 现在由 Rust 工具链提供：
+#   valkyrie.rs → valkyrie-napi → Boost language.valkyrie
+# CI 不再检出或构建 NyarVM.cs（C#）。
 env:
-  DOTNET_VERSION: '10.0'
+  VALKYRIE_RS_REF: dev
+  NODE_VERSION: '22.18'
 
 jobs:
   # ─────────────────────────────────────────────────────────────
-  # 构建 legion CLI（编译器 + 构建系统）
+  # 构建 Rust legion CLI，并用它解析 valkyrie.v 的包图
+  #
+  # 注意：`legion test` 暂不进 CI 门禁。当前 Rust 前端对 .v 测试源仍有
+  # 缺口（引号模板插值、跨包 structure 字面量构造等），跑测试必然大面积
+  # COMPILE ERROR，与被测代码无关。等前端补齐后再把测试纳入门禁。
   # ─────────────────────────────────────────────────────────────
-  build:
-    name: 构建
+  toolchain:
+    name: Rust 工具链
     runs-on: ubuntu-latest
+    env:
+      LEGION: ${{ github.workspace }}/valkyrie.rs/projects/ts/emulators/valkyrie/bin/legion.mjs
 
     steps:
       - name: 检出 valkyrie.v
@@ -33,93 +43,67 @@ jobs:
         with:
           path: valkyrie.v
 
-      - name: 检出 NyarVM.cs
+      - name: 检出 valkyrie.rs（Rust 工具链）
         uses: actions/checkout@v4
         with:
-          repository: oovm/NyarVM.cs
-          path: NyarVM.cs
-          ref: master
+          repository: valkyrie-language/valkyrie.rs
+          ref: ${{ env.VALKYRIE_RS_REF }}
+          path: valkyrie.rs
 
-      - name: 设置 .NET
-        uses: actions/setup-dotnet@v4
+      # pnpm 版本由 valkyrie.rs 的 packageManager 字段决定
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          package_json_file: valkyrie.rs/package.json
 
-      - name: 还原 NyarVM.cs 依赖
-        working-directory: NyarVM.cs
-        run: dotnet restore
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: valkyrie.rs/pnpm-lock.yaml
 
-      - name: 构建 NyarVM.cs
-        working-directory: NyarVM.cs
-        run: dotnet build --configuration Release --no-restore
+      - name: 安装 Rust（nightly）
+        uses: dtolnay/rust-toolchain@nightly
 
-      - name: 构建 legion CLI
-        working-directory: valkyrie.v
+      - name: 缓存 Rust 构建
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: valkyrie.rs
+
+      - name: 安装 valkyrie.rs 依赖
+        working-directory: valkyrie.rs
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建 valkyrie-napi
+        working-directory: valkyrie.rs
+        run: pnpm run build:napi
+
+      - name: 构建 legion / asgard CLI
+        working-directory: valkyrie.rs
+        run: pnpm run build:js
+
+      - name: 校验 CLI 可用
+        shell: bash
+        run: node "$LEGION" version
+
+      - name: 解析核心包的项目图
+        shell: bash
         run: |
-          dotnet publish ../NyarVM.cs/tools/legion/Legion.CLI.csproj \
-            -c Release \
-            --nologo \
-            -o ./dist/legion \
-            -p:UseAppHost=true
-
-      - name: 上传 legion CLI 产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: legion-cli
-          path: valkyrie.v/dist/legion/
-          retention-days: 7
-
-  # ─────────────────────────────────────────────────────────────
-  # 运行测试（通过 legion CLI 编译并运行 valkyrie.v 测试包）
-  # ─────────────────────────────────────────────────────────────
-  test:
-    name: 测试
-    runs-on: ubuntu-latest
-    needs: build
-
-    steps:
-      - name: 检出 valkyrie.v
-        uses: actions/checkout@v4
-        with:
-          path: valkyrie.v
-
-      - name: 检出 NyarVM.cs（用于运行时）
-        uses: actions/checkout@v4
-        with:
-          repository: oovm/NyarVM.cs
-          path: NyarVM.cs
-          ref: master
-
-      - name: 设置 .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: 下载 legion CLI
-        uses: actions/download-artifact@v4
-        with:
-          name: legion-cli
-          path: ./legion
-
-      - name: 赋予执行权限
-        run: chmod +x ./legion/legion
-
-      - name: 运行单元测试（NyarVM 原生 bytecode 目标）
-        working-directory: valkyrie.v
-        env:
-          LEGION_PATH: ${{ github.workspace }}/legion/legion
-        run: |
-          echo "运行 valkyrie.v 全量测试..."
-          ./legion/legion test --target ovm --verbose
-
-      - name: 上传测试结果
-        uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results
-          path: |
-            valkyrie.v/**/dist/legion-test/
-          retention-days: 14
+          set -euo pipefail
+          for project in \
+            valkyrie.v/projects/std \
+            valkyrie.v/projects/unicode._/unicode.types \
+            valkyrie.v/projects/media._/projects/media \
+            valkyrie.v/projects/database._/projects/database \
+            valkyrie.v/projects/plotter._/projects/plotter \
+            valkyrie.v/projects/nyar._/projects/nyar \
+            valkyrie.v/projects/template._/projects/template
+          do
+            echo "::group::legion plan ${project#valkyrie.v/}"
+            node "$LEGION" plan "$project"
+            echo "::endgroup::"
+          done
 
   # ─────────────────────────────────────────────────────────────
   # 代码格式检查（Valkyrie 源码格式化）
@@ -156,7 +140,7 @@ jobs:
       - name: 安装 Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: 运行 Valkyrie 语法检查
         run: |
@@ -169,51 +153,6 @@ jobs:
             fi
           done
           echo "语法检查完成"
-
-  # ─────────────────────────────────────────────────────────────
-  # 性能基准测试
-  # ─────────────────────────────────────────────────────────────
-  benchmark:
-    name: 性能基准测试
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: test
-
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          path: valkyrie.v
-
-      - name: 设置 .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: 下载 legion CLI
-        uses: actions/download-artifact@v4
-        with:
-          name: legion-cli
-          path: ./legion
-
-      - name: 赋予执行权限
-        run: chmod +x ./legion/legion
-
-      - name: 运行基准测试
-        working-directory: valkyrie.v
-        env:
-          LEGION_PATH: ${{ github.workspace }}/legion/legion
-        run: |
-          mkdir -p ./benchmark-results
-          ./legion/legion bench examples/feature-matrix --target ovm
-          cp -r examples/feature-matrix/dist/legion-benchmark ./benchmark-results/ 2>/dev/null || true
-
-      - name: 上传基准结果
-        uses: actions/upload-artifact@v4
-        with:
-          name: benchmark-results
-          path: ./benchmark-results/**
-          retention-days: 30
 
   # ─────────────────────────────────────────────────────────────
   # 安全审计
@@ -230,11 +169,6 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 设置 .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
       - name: 审计依赖
         run: |
           echo "Valkyrie 依赖安全审计..."
@@ -250,55 +184,12 @@ jobs:
           ! grep -rE '(password|secret|token|key)\s*=\s*"[^"]+"' --include='*.v' . || echo "扫描通过"
 
   # ─────────────────────────────────────────────────────────────
-  # 发布预览产物
-  # ─────────────────────────────────────────────────────────────
-  publish-artifacts:
-    name: 发布预览产物
-    runs-on: ubuntu-latest
-    needs: [build, test, format, lint]
-    if: github.event_name == 'pull_request'
-
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 下载 legion CLI
-        uses: actions/download-artifact@v4
-        with:
-          name: legion-cli
-          path: ./legion
-
-      - name: 赋予执行权限
-        run: chmod +x ./legion/legion
-
-      - name: 创建预览包
-        run: |
-          echo "创建 valkyrie.v 发布预览包..."
-          echo "当前阶段：legion pack 功能待实现"
-          mkdir -p ./artifacts
-          # 生成源码 tarball 作为预览包
-          tar -czf ./artifacts/valkyrie-preview.tar.gz \
-            --exclude='.cache' \
-            --exclude='dist' \
-            --exclude='vendors' \
-            --exclude='.git' \
-            legions.von projects/ examples/ documentation/ scripts/ 2>/dev/null || true
-          echo "预览包已生成"
-
-      - name: 上传预览包
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-packages
-          path: ./artifacts/
-          retention-days: 5
-
-  # ─────────────────────────────────────────────────────────────
   # 构建总结
   # ─────────────────────────────────────────────────────────────
   summary:
     name: 构建总结
     runs-on: ubuntu-latest
-    needs: [build, test, format, lint]
+    needs: [toolchain, format, lint]
     if: always()
 
     steps:
@@ -309,13 +200,13 @@ jobs:
             echo ""
             echo "| Job | Status |"
             echo "|------|--------|"
-            echo "| Build | ${{ needs.build.result }} |"
-            echo "| Test | ${{ needs.test.result }} |"
+            echo "| Rust 工具链 | ${{ needs.toolchain.result }} |"
             echo "| Format | ${{ needs.format.result }} |"
             echo "| Lint | ${{ needs.lint.result }} |"
             echo ""
-            echo "### 产物"
+            echo "### 工具链"
             echo ""
-            echo "- legion CLI: \`legion-cli\` artifact"
-            echo "- 测试报告: \`test-results\` artifact（仅在失败时）"
+            echo "- legion / asgard: valkyrie.rs（Rust，N-API）"
+            echo "- 门禁内容：构建 CLI + \`legion version\` + 核心包 \`legion plan\`"
+            echo "- \`legion test\` 待 Rust 前端补齐 .v 测试源能力后纳入"
           } >> $GITHUB_STEP_SUMMARY
