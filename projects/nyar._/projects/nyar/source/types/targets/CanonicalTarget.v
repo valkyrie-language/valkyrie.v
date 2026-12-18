@@ -7,56 +7,29 @@ structure CanonicalTarget {
     abi: utf8
 }
 
-micro parse_target(triple: utf8) -> CanonicalTarget {
-    let mut arch: utf8 = ""
-    let mut vendor: utf8 = ""
-    let mut sys: utf8 = ""
+micro parse_target(triple: utf8) -> Option<CanonicalTarget> {
+    let parts: [utf8] = triple.split("-")
+    let count: usize = parts.length()
+    if count != 3 && count != 4 {
+        return None
+    }
+    let architecture: utf8 = parts⁅0⁆
+    let vendor: utf8 = parts⁅1⁆
+    let system: utf8 = parts⁅2⁆
+    if architecture.is_empty() || vendor.is_empty() || system.is_empty() {
+        return None
+    }
     let mut abi: utf8 = ""
-
-    let mut part: i32 = 0
-    let mut i: usize = 0
-    let length: usize = triple.length()
-    while i < length {
-        let ch: utf8 = triple⁅i⁆
-        if ch == "-" {
-            part = part + 1
+    if count == 4 {
+        abi = parts⁅3⁆
+        if abi.is_empty() {
+            return None
         }
-        if ch != "-" && part == 0 {
-            arch = arch + ch
-        }
-        if ch != "-" && part == 1 {
-            vendor = vendor + ch
-        }
-        if ch != "-" && part == 2 {
-            sys = sys + ch
-        }
-        if ch != "-" && part == 3 {
-            abi = abi + ch
-        }
-        i = i + 1
     }
-
-    return CanonicalTarget {
-        architecture: arch,
+    return Some(CanonicalTarget {
+        architecture: architecture,
         vendor: vendor,
-        system: sys,
+        system: system,
         abi: abi
-    }
+    })
 }
-
-micro format_target(target: CanonicalTarget) -> utf8 {
-    let mut result: utf8 = target.architecture
-    result = result + "-"
-    result = result + target.vendor
-    result = result + "-"
-    result = result + target.system
-    if target.abi.length() > 0 {
-        result = result + "-"
-        result = result + target.abi
-    }
-    return result
-}
-
-# 已删除 `default_target()`：它让「未知 target」有默认成功目标。
-# 需要 `ovm-unknown-unknown` 的调用方须显式 `parse_target("ovm-unknown-unknown")`，
-# 未知目标一律由调用方结构化失败，不得回落默认值。

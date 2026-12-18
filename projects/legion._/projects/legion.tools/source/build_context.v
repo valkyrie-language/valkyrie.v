@@ -56,16 +56,9 @@ micro legion_normalize_short_target(value: utf8) -> utf8 {
 # 已删除 `legion_parse_canonical_target`：未知 target 不得回落到 `default_target()` 成功。
 # 目标解析只有一条路径 `legion_canonical_target`（未支持返回空串，由调用方结构化失败）。
 
-# 返回规范化的目标三元组字符串。
-# 内部使用 nyar.parse_target 和 nyar.format_target 完成结构化解析与格式化。
+# 展开作者面目标名；结构化目标由 nyar 解析。
 micro legion_canonical_target(target: utf8) -> utf8 {
-    let value: utf8 = target.trim().to_lower()
-    let canonical: utf8 = legion_normalize_short_target(value)
-    if canonical.length() == 0 {
-        return ""
-    }
-    let parsed: CanonicalTarget = parse_target(canonical)
-    return format_target(parsed)
+    return legion_normalize_short_target(target.trim().to_lower())
 }
 
 # Explicit loops — CLR anon-micro→Delegate still InvalidProgram (uninit int32 locals).
@@ -249,7 +242,11 @@ micro legion_build_contexts(
 
         # declared options 只在 manifest 声明确实存在该 target 时赋值；
         # 未声明即失败，不得使用合成的空 options 继续构建。
-        let parsed: CanonicalTarget = parse_target(canonical)
+        let target_parts: Option<CanonicalTarget> = parse_target(canonical)
+        if target_parts.is_none() {
+            return Fail(new_von_diagnostic("无效的规范目标", 0, 0))
+        }
+        let parsed: CanonicalTarget = target_parts.unwrap()
         let mut declared: bool = false
         let mut declared_options: LegionBuildTargetOptions = legion_empty_build_target_options()
         let mut ti: usize = 0
