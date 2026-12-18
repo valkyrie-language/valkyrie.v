@@ -111,7 +111,7 @@ micro empty_lock(path: utf8) -> LockFile {
 }
 
 micro path_join(base: utf8, child: utf8) -> utf8 {
-    let sep: utf8 = "\u{5c}"
+    let sep: utf8 = "\u005c"
     let left: utf8 = base.replace(sep, "/")
     let right: utf8 = child.replace(sep, "/")
     if left.length() == 0 {
@@ -222,13 +222,13 @@ micro load_package_manifest(root: utf8) -> PmResult<PackageManifest> {
 }
 
 micro save_lock_file(lock: LockFile) -> bool {
-    let q: utf8 = "\u{22}"
-    let mut content: utf8 = "{\n    version: " + q + lock.version + q + ",\n    packages: {\n"
+    let q: utf8 = "\u0022"
+    let mut content: utf8 = "\{\n    version: " + q + lock.version + q + ",\n    packages: \{\n"
     let mut i: usize = 0
     while i < lock.packages.length() {
         let entry: LockEntry = lock.packages⁅i⁆
         let key: utf8 = entry.name + "@" + entry.version
-        content = content + "        " + q + key + q + ": {\n"
+        content = content + "        " + q + key + q + ": \{\n"
         content = content + "            name: " + q + entry.name + q + ",\n"
         content = content + "            version: " + q + entry.version + q + ",\n"
         content = content + "            registry: " + q + entry.registry + q + ",\n"
@@ -238,10 +238,10 @@ micro save_lock_file(lock: LockFile) -> bool {
         if entry.is_workspace {
             content = content + "            is_workspace: true,\n"
         }
-        content = content + "        },\n"
+        content = content + "        \},\n"
         i = i + 1
     }
-    content = content + "    },\n}\n"
+    content = content + "    \},\n\}\n"
     return std.io.write_file_text(lock.path, content)
 }
 
@@ -320,7 +320,7 @@ micro pack_package(package_path: utf8) -> PackResult {
     let mut count: usize = 0
     let mut i: usize = 0
     while i < files.length() {
-        let file: utf8 = files⁅i⁆.replace("\u{5c}", "/")
+        let file: utf8 = files⁅i⁆.replace("\u005c", "/")
         if file.contains("/vendors/") || file.contains("/.git/") || file.ends_with("legion-lock.von") {
             i = i + 1
             continue

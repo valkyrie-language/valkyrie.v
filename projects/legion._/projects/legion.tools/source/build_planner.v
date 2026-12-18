@@ -440,7 +440,7 @@ micro append_line(buffer: utf8, line: utf8) -> utf8 {
 
 micro append_prefixed_lines(buffer: utf8, title: utf8, values: [utf8]) -> utf8 {
     # Do not use `string + length()` — CLR currently emits raw `add` then `castclass string` (AV).
-    let mut result: utf8 = append_line(buffer, title + ": " + format("{}", values.length()) + " 项")
+    let mut result: utf8 = append_line(buffer, title ++ ": " ++ "{values.length()}" ++ " 项")
     let mut i: usize = 0
     while i < values.length() {
         result = append_line(result, "  " + values⁅i⁆)
@@ -527,8 +527,8 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     content = append_line(content, "build_options.msil: " + if request.build_options.msil { "true" } else { "false" })
     content = append_prefixed_lines(content, "dependency_names", request.dependency_names)
     content = append_prefixed_lines(content, "dependency_order", request.dependency_order)
-    content = append_line(content, "package_count: " + format("{}", request.package_count))
-    content = append_line(content, "file_count: " + format("{}", request.file_count))
+    content = append_line(content, "package_count: " ++ "{request.package_count}")
+    content = append_line(content, "file_count: " ++ "{request.file_count}")
     content = append_line(content, "executor_mode: " + request.executor_mode)
     content = append_line(content, "verbose: " + if request.verbose { "true" } else { "false" })
     content = append_line(content, "compile_plan_snapshot: " + compile_plan_snapshot_path(request.output_dir))

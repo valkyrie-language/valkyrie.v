@@ -30,7 +30,7 @@ micro empty_publish_target() -> LegionPublishTarget {
 }
 
 micro normalize_path(path: utf8) -> utf8 {
-    return path.replace("\u{5c}", "/")
+    return path.replace("\u005c", "/")
 }
 
 micro path_has_drive_separator(path: utf8) -> bool {
@@ -301,10 +301,10 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     + ", msil=" + if context.build_options.msil { "true" } else { "false" })
                             }
                             if context.dependency_names.length() > 0 {
-                                std.io.print_line("  直接依赖：" + format("{}", context.dependency_names.length()) + " 个")
+                                std.io.print_line("  直接依赖：" ++ "{context.dependency_names.length()}" ++ " 个")
                             }
                             if context.dependency_order.length() > 0 {
-                                std.io.print_line("  编译拓扑序：" + format("{}", context.dependency_order.length()) + " 个包")
+                                std.io.print_line("  编译拓扑序：" ++ "{context.dependency_order.length()}" ++ " 个包")
                                 let mut dep_idx: usize = 0
                                 while dep_idx < context.dependency_order.length() {
                                     std.io.print_line("    " + context.dependency_order⁅dep_idx⁆)
@@ -332,7 +332,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     std.io.error("错误：写入后端执行结果快照失败 - " + execution_request.output_dir)
                                     return 1
                                 }
-                                std.io.print_line("  源码闭包：" + format("{}", compile_plan.source_closure.package_names.length()) + " 个包，" + format("{}", compile_plan.source_closure.files.length()) + " 个文件")
+                                std.io.print_line("  源码闭包：" ++ "{compile_plan.source_closure.package_names.length()}" ++ " 个包，" ++ "{compile_plan.source_closure.files.length()}" ++ " 个文件")
                                 if context.verbose {
                                     let mut pkg_idx: usize = 0
                                     while pkg_idx < compile_plan.source_closure.package_names.length() {
@@ -399,7 +399,7 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
                 return 1
             }
 
-            std.io.print_line("发现 workspace `" + workspace_dir + "`，共 " + format("{}", members.length()) + " 个成员")
+            std.io.print_line("发现 workspace `" ++ workspace_dir ++ "`，共 " ++ "{members.length()}" ++ " 个成员")
             let mut member_index: usize = 0
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)

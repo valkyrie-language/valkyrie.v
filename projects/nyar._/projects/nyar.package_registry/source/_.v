@@ -147,7 +147,7 @@ micro normalize_endpoint(endpoint: utf8) -> utf8 {
 }
 
 micro path_join(base: utf8, child: utf8) -> utf8 {
-    let sep: utf8 = "\u{5c}"
+    let sep: utf8 = "\u005c"
     let left: utf8 = base.replace(sep, "/")
     let right: utf8 = child.replace(sep, "/")
     if left.length() == 0 {
@@ -163,7 +163,7 @@ micro path_join(base: utf8, child: utf8) -> utf8 {
 }
 
 micro path_file_name(path: utf8) -> utf8 {
-    let normalized: utf8 = path.replace("\u{5c}", "/")
+    let normalized: utf8 = path.replace("\u005c", "/")
     let mut best: utf8 = normalized
     let mut i: usize = 0
     while i < normalized.length() {
@@ -177,7 +177,7 @@ micro path_file_name(path: utf8) -> utf8 {
 }
 
 micro path_parent(path: utf8) -> utf8 {
-    let normalized: utf8 = path.replace("\u{5c}", "/")
+    let normalized: utf8 = path.replace("\u005c", "/")
     let name: utf8 = path_file_name(normalized)
     if name.length() == 0 || name.length() >= normalized.length() {
         return ""
@@ -194,9 +194,9 @@ micro package_meta_path(registry: Registry, package_name: utf8, version: utf8) -
 }
 
 micro write_package_meta(path: utf8, package: Package) -> bool {
-    let q: utf8 = "\u{22}"
+    let q: utf8 = "\u0022"
     # One assignment per statement — CLR body splitter cannot take multi-line `+` continuations.
-    let mut content: utf8 = "{\n"
+    let mut content: utf8 = "\{\n"
     content = content + "    name: " + q + package.name + q + ",\n"
     content = content + "    version: " + q + package.version + q + ",\n"
     content = content + "    description: " + q + package.description + q + ",\n"
@@ -205,7 +205,7 @@ micro write_package_meta(path: utf8, package: Package) -> bool {
     content = content + "    license: " + q + package.license + q + ",\n"
     content = content + "    dist_path: " + q + package.dist_path + q + ",\n"
     content = content + "    integrity: " + q + package.integrity + q + ",\n"
-    content = content + "}\n"
+    content = content ++ "\}\n"
     return std.io.write_file_text(path, content)
 }
 
@@ -341,8 +341,8 @@ micro copy_directory_files(source_directory: utf8, target_directory: utf8) -> us
     while i < files.length() {
         let file: utf8 = files⁅i⁆
         let content: utf8 = std.io.read_file_text(file)
-        let source_prefix: utf8 = source_directory.replace("\u{5c}", "/")
-        let normalized: utf8 = file.replace("\u{5c}", "/")
+        let source_prefix: utf8 = source_directory.replace("\u005c", "/")
+        let normalized: utf8 = file.replace("\u005c", "/")
         let mut relative: utf8 = normalized
         if normalized.starts_with(source_prefix) {
             relative = normalized.slice(source_prefix.length(), normalized.length())
@@ -438,8 +438,8 @@ micro registry_download(registry: Registry, package: Package, target_directory: 
         return target_directory
     }
 
-    let q: utf8 = "\u{22}"
-    let manifest: utf8 = "{\n    name: " + q + package.name + q + ",\n    version: " + q + package.version + q + ",\n}\n"
+    let q: utf8 = "\u0022"
+    let manifest: utf8 = "\{\n    name: " + q + package.name + q + ",\n    version: " + q + package.version + q + ",\n\}\n"
     std.io.write_file_text(path_join(target_directory, "legion.von"), manifest)
     if package.dist_path.length() > 0 && std.io.file_exists(package.dist_path) {
         std.io.write_file_text(path_join(target_directory, "payload.tgz.txt"), std.io.read_file_text(package.dist_path))

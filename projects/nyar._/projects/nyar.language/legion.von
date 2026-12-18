@@ -6,10 +6,10 @@
     dependencies: { "std": { version: "workspace" },
         "nyar": { version: "workspace" },
         "nyar.analyzer": { version: "workspace" },
-        "std.data.text.valkyrie": { version: "workspace" },
-        "std.data.text.msil": { version: "workspace" }
+        "std.data.text.valkyrie": { version: "workspace" }
     },
     build: [
+        { target: "wasm-node" },
         {
             target: "clr"
         }

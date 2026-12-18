@@ -119,7 +119,7 @@ micro parse_package_command_request(args: [utf8]) -> PackageCommandRequest {
             if request.package_name.length() == 0 && (arg.contains("@") || arg.contains(".") || arg.contains("-") || arg.contains("_")) {
                 # package name or project path: prefer package when looks like identifier, else project
             }
-            if request.project.length() == 0 && (arg.contains("/") || arg.contains("\u{5c}") || arg == "." || arg == "..") {
+            if request.project.length() == 0 && (arg.contains("/") || arg.contains("\u005c") || arg == "." || arg == "..") {
                 request.project = arg
             } else if request.package_name.length() == 0 {
                 request.package_name = arg

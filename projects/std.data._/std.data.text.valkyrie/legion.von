@@ -5,6 +5,7 @@
     type: "library",
     dependencies: {},
     build: [
+        { target: "wasm-node" },
         { target: "ovm" },
         { target: "clr" }
     ]

@@ -8,6 +8,7 @@
         "nyar.analyzer": { version: "workspace" }
     },
     build: [
+        { target: "wasm-node" },
         { target: "clr" },
         { target: "ovm" }
     ]

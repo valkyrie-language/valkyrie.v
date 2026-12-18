@@ -5,6 +5,7 @@
     type: "library",
     dependencies: { "std": { version: "workspace" } },
     build: [
+        { target: "wasm-node" },
         {
             target: "ovm"
         },
