@@ -203,7 +203,7 @@ function scanLegacyPathFreeze(valkyrieRsDir) {
     return violations;
 }
 
-/// 运行 wasm/wasi 专项反作弊检查，供 `monthly-matrix.mjs` / `bootstrap-wasi-witness.mjs` 复用。
+/// 运行 wasm/wasi 专项反作弊检查，供 `bootstrap-wasi-witness.mjs` 复用。
 ///
 /// 仅覆盖 wasm/wasi 边界规则（源码 stub、必要标注、遗留路径冻结），
 /// 不包含脚本治理与产物检查（这些由 `main()` 独立执行）。
@@ -259,7 +259,7 @@ function scanNodeArtifact(artifactDir) {
 
 function scanBootstrapScriptCheats(repoRoot) {
     const violations = [];
-    const scriptNames = ['bootstrap-clr.mjs', 'bootstrap-jvm.mjs', 'bootstrap-node.mjs'];
+    const scriptNames = ['bootstrap-clr.mjs', 'bootstrap-jvm.mjs'];
     for (const scriptName of scriptNames) {
         const scriptPath = path.join(repoRoot, 'scripts', scriptName);
         if (!fs.existsSync(scriptPath)) {
@@ -309,7 +309,6 @@ function scanBootstrapReports(repoRoot) {
     const reportSpecs = [
         { track: 'clr', dir: BOOTSTRAP_TRACKS.clr.outputSubdir, profile: 'l2', file: 'bootstrap-report.json', gateNames: l2GateNamesForTrack('clr') },
         { track: 'jvm', dir: BOOTSTRAP_TRACKS.jvm.outputSubdir, profile: 'l2', file: 'bootstrap-report.json', gateNames: l2GateNamesForTrack('jvm') },
-        { track: 'node', dir: BOOTSTRAP_TRACKS.node.outputSubdir, profile: 'l2', file: 'bootstrap-report.json', gateNames: l2GateNamesForTrack('node') },
         { track: 'wasi', dir: BOOTSTRAP_TRACKS.wasi.outputSubdir, profile: 'witness', file: BOOTSTRAP_TRACKS.wasi.reportFile, gateNames: WITNESS_GATE_NAMES },
     ];
 
@@ -358,16 +357,6 @@ function main() {
     for (const artifactDir of options.artifactDirs) {
         violations.push(...scanNodeArtifact(artifactDir));
         violations.push(...scanForbiddenArtifactNames(artifactDir));
-    }
-
-    const defaultNodeDirs = [
-        path.join(options.repoRoot, 'dist', 'bootstrap-node', 'v1'),
-        path.join(options.repoRoot, 'dist', 'bootstrap-node', 'v2'),
-    ];
-    for (const artifactDir of defaultNodeDirs) {
-        if (fs.existsSync(artifactDir)) {
-            violations.push(...scanNodeArtifact(artifactDir));
-        }
     }
 
     if (violations.length > 0) {

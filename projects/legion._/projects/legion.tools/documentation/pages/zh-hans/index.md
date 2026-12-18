@@ -1,18 +1,11 @@
 # legion.tools 文档
 
-`legion.tools` 是用 Valkyrie 重写的 `legion` CLI 与编译器前端，也是 **L2 编译器自举** 的验收目标。
-
-## 核心契约
-
-- [bootstrap-contract.md](./bootstrap-contract.md) — CLR / Node 双轨自举、假自举边界、npm/JSR 发布与 `legions/legion` 依赖约束
-
-## 验收命令
+`legion.tools` 是 Valkyrie 源码版 Legion CLI。当前入口用已安装的 Rust 种子编译完整工作区：
 
 ```bash
-# CLR 轨（NuGet / CI 发布门）
-node scripts/bootstrap-clr.mjs
-
-# Node 轨（npm / JSR 发布门）
-node scripts/bootstrap-node.mjs
-
+node scripts/bootstrap-node.mjs --legion /absolute/path/to/installed/@nyar/valkyrie/bin/legion.mjs
 ```
+
+探针解析 workspace 的依赖与目标配置，要求编译器相关包均实际进入构建，再让种子尝试发射 G1。每次运行保留独立目录、种子身份、结构化构建计划和失败诊断。目标为 `wasm-node`（`wasm32-node-unknown-wasm`）；`node` 是原生 Node-API 扩展的宿主占位符。
+
+G1 构建、G1 执行及独立生成 G2 分别验收。见[编译器自举证明合同](./bootstrap-contract.md)。

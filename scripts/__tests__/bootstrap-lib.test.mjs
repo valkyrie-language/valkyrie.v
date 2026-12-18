@@ -76,17 +76,17 @@ describe('bootstrap-clr.mjs module guard', () => {
 });
 
 describe('gate schema', () => {
-    it('defines four-target L2 and WASI witness profiles', async () => {
+    it('defines the independent managed and WASI diagnostic profiles', async () => {
         const {
             BOOTSTRAP_TRACKS,
             L2_GATE_NAMES,
             WITNESS_GATE_NAMES,
             l2GateNamesForTrack,
         } = await import('../bootstrap-lib.mjs');
-        assert.equal(Object.keys(BOOTSTRAP_TRACKS).length, 4);
+        assert.deepEqual(Object.keys(BOOTSTRAP_TRACKS), ['clr', 'jvm', 'wasi']);
         assert.equal(L2_GATE_NAMES.length, 7);
         assert.equal(WITNESS_GATE_NAMES.length, 6);
-        assert.equal(l2GateNamesForTrack('node').at(-1), 'v1 / v2 比对');
+        assert.equal(l2GateNamesForTrack('jvm').at(-1), 'v1 / v2 比对');
     });
 });
 

@@ -76,7 +76,6 @@ export const OFFICIAL_SCRIPT_ENTRIES = [
     'bootstrap-node.mjs',
     'bootstrap-wasi-witness.mjs',
     'check-bootstrap-integrity.mjs',
-    'monthly-matrix.mjs',
     'run-runtime-matrix.mjs',
 ];
 
@@ -413,7 +412,7 @@ export function createWitnessMatrix(overrides = {}) {
 }
 
 /**
- * 构�?L2 bootstrap-report 骨架（早期失败也必须写全字段）�? * @param {'clr'|'jvm'|'node'|'wasi'} trackKey
+ * 构�?L2 bootstrap-report 骨架（早期失败也必须写全字段）�? * @param {'clr'|'jvm'|'wasi'} trackKey
  * @param {Object} [extra]
  */
 export function createL2ReportSkeleton(trackKey, extra = {}) {
@@ -645,7 +644,7 @@ export function validateModuleSystem(rootDir, verbose = false) {
     };
 }
 
-/// 四目标自举轨配置（统一 gate schema）。
+/// 托管与 WASI 诊断轨配置（统一 gate schema）。
 export const BOOTSTRAP_TRACKS = {
     clr: {
         track: 'clr',
@@ -665,15 +664,6 @@ export const BOOTSTRAP_TRACKS = {
         v1Gate: '源码 -> v1.jvm',
         v2Gate: 'v1 -> v2.jvm',
     },
-    node: {
-        track: 'node',
-        targetTriple: 'wasm32-node-unknown-wasm',
-        targetAlias: 'node',
-        profile: 'l2',
-        outputSubdir: 'bootstrap-node',
-        v1Gate: '源码 -> v1.node',
-        v2Gate: 'v1 -> v2.node',
-    },
     wasi: {
         track: 'wasi',
         targetTriple: 'wasm32-unknown-wasi-wasip3',
@@ -685,7 +675,7 @@ export const BOOTSTRAP_TRACKS = {
     },
 };
 
-/// L2 完整七门（CLR / JVM / Node 共享 schema）。
+/// L2 完整七门（CLR / JVM 诊断 schema）。
 export const L2_GATE_NAMES = [
     '模块系统前置门',
     '上一代编译器入口',
@@ -707,7 +697,7 @@ export const WITNESS_GATE_NAMES = [
 ];
 
 /**
- * �?track 配置构�?L2 gate 名称列表�? * @param {'clr'|'jvm'|'node'|'wasi'} trackKey
+ * �?track 配置构�?L2 gate 名称列表�? * @param {'clr'|'jvm'|'wasi'} trackKey
  * @returns {string[]}
  */
 export function l2GateNamesForTrack(trackKey) {
@@ -724,7 +714,7 @@ export function l2GateNamesForTrack(trackKey) {
 }
 
 /**
- * 构造上游门禁未通过时的跳过 gate 列表�? * @param {'clr'|'jvm'|'node'} trackKey
+ * 构造上游门禁未通过时的跳过 gate 列表�? * @param {'clr'|'jvm'} trackKey
  * @param {number} fromIndex - 从哪一门开始标记跳过（0-based�? * @param {string} reason
  * @returns {Array<{name: string, status: string, detail: string}>}
  */
