@@ -9,6 +9,6 @@
         { target: "clr" },
         { target: "jvm" },
         { target: "wasm" },
-        { target: "node" }
+        { target: "wasm-node" }
     ]
 }

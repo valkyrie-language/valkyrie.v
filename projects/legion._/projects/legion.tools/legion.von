@@ -9,7 +9,6 @@
         "nyar.language": { version: "workspace" },
         "nyar.package_manager": { version: "workspace" },
         "nyar.package_registry": { version: "workspace" },
-        "std": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" },
         "std.data.text.von": { version: "workspace" }
     },
@@ -22,7 +21,7 @@
             target: "jvm"
         },
         {
-            target: "node"
+            target: "wasm-node"
         },
         {
             target: "wasi"
@@ -36,13 +35,13 @@
     ],
     publish: [
         {
-            target: "node",
+            target: "wasm-node",
             type: "npm",
             package_id: "@valkyrie-language/legion",
             version: "2020.0.0"
         },
         {
-            target: "node",
+            target: "wasm-node",
             type: "jsr",
             package_id: "@valkyrie/legion",
             version: "2020.0.0"
