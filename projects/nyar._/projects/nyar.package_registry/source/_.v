@@ -215,9 +215,7 @@ micro read_package_meta(path: utf8) -> Package {
     }
     let source: utf8 = std.io.read_file_text(path)
     let parsed: VonParseResult<VonValue> = parse_von(source)
-    let failure: VonDiagnostic? = von_parse_take_fail(parsed)
-    if failure.is_some() {
-        let unused: utf8 = failure.unwrap().message
+    if von_parse_take_fail(parsed).is_some() {
         return empty_package()
     }
     let document: VonValue = von_parse_take_fine(parsed).unwrap()

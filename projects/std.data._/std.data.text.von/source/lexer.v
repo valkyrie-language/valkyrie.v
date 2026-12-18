@@ -93,16 +93,15 @@ imply VonLexCursor {
                     return Fail(new_von_diagnostic("字符串转义缺少后续字符", start, self.position))
                 }
 
-                let esc: char = self.advance()
+                let mut esc: char = self.advance()
                 if esc == 'n' {
-                    builder.append('\n')
+                    esc = '\n'
                 } else if esc == 'r' {
-                    builder.append('\r')
+                    esc = '\r'
                 } else if esc == 't' {
-                    builder.append('\t')
-                } else {
-                    builder.append(esc)
+                    esc = '\t'
                 }
+                builder.append(esc)
             } else {
                 builder.append(c)
             }
