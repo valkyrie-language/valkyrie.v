@@ -197,7 +197,8 @@ micro read_file_text(path: utf8) -> Result<utf8, IoError> {
 }
 
 micro write_file_text(path: utf8, text: utf8) -> Result<usize, IoError> {
-    return write_file(path, Utf8Text::bytes(text))
+    let bytes: [u8] = text.bytes()
+    return write_file(path, bytes)
 }
 
 # ── 路径与目录操作（结构化终态）──────────────────────────────────────

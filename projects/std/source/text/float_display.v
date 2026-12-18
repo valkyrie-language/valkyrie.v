@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.collection::{ArrayStorage};
+
 # 浮点 `Display`：最短可回读十进制文本，纯 V 实现（Dragon4 自由格式）。
 #
 # 口径：
@@ -18,7 +20,7 @@ class FloatBig {
 
 imply FloatBig {
     micro new(): Self {
-        let mut storage: std::collection::ArrayStorage<u32> = std::collection::ArrayStorage::<u32>::with_capacity(40)
+        let mut storage: ArrayStorage<u32> = ArrayStorage::with_capacity(40)
         let mut index: usize = 0
         while index < 40 {
             storage.initialize(0 as u32)
