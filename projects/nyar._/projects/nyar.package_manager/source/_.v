@@ -121,9 +121,9 @@ micro path_join(base: utf8, child: utf8) -> utf8 {
         return left
     }
     if left.ends_with("/") {
-        return left + right
+        return left ++ right
     }
-    return left + "/" + right
+    return left ++ "/" ++ right
 }
 
 micro manifest_path(root: utf8) -> utf8 {
@@ -223,25 +223,25 @@ micro load_package_manifest(root: utf8) -> PmResult<PackageManifest> {
 
 micro save_lock_file(lock: LockFile) -> bool {
     let q: utf8 = "\u0022"
-    let mut content: utf8 = "\{\n    version: " + q + lock.version + q + ",\n    packages: \{\n"
+    let mut content: utf8 = "\{\n    version: " ++ q ++ lock.version ++ q ++ ",\n    packages: \{\n"
     let mut i: usize = 0
     while i < lock.packages.length() {
         let entry: LockEntry = lock.packages⁅i⁆
-        let key: utf8 = entry.name + "@" + entry.version
-        content = content + "        " + q + key + q + ": \{\n"
-        content = content + "            name: " + q + entry.name + q + ",\n"
-        content = content + "            version: " + q + entry.version + q + ",\n"
-        content = content + "            registry: " + q + entry.registry + q + ",\n"
-        content = content + "            resolved: " + q + entry.resolved + q + ",\n"
-        content = content + "            integrity: " + q + entry.integrity + q + ",\n"
-        content = content + "            install_path: " + q + entry.install_path + q + ",\n"
+        let key: utf8 = entry.name ++ "@" ++ entry.version
+        content = content ++ "        " ++ q ++ key ++ q ++ ": \{\n"
+        content = content ++ "            name: " ++ q ++ entry.name ++ q ++ ",\n"
+        content = content ++ "            version: " ++ q ++ entry.version ++ q ++ ",\n"
+        content = content ++ "            registry: " ++ q ++ entry.registry ++ q ++ ",\n"
+        content = content ++ "            resolved: " ++ q ++ entry.resolved ++ q ++ ",\n"
+        content = content ++ "            integrity: " ++ q ++ entry.integrity ++ q ++ ",\n"
+        content = content ++ "            install_path: " ++ q ++ entry.install_path ++ q ++ ",\n"
         if entry.is_workspace {
-            content = content + "            is_workspace: true,\n"
+            content = content ++ "            is_workspace: true,\n"
         }
-        content = content + "        \},\n"
+        content = content ++ "        \},\n"
         i = i + 1
     }
-    content = content + "    \},\n\}\n"
+    content = content ++ "    \},\n\}\n"
     return std.io.write_file_text(lock.path, content)
 }
 
@@ -326,8 +326,8 @@ micro pack_package(package_path: utf8) -> PackResult {
             continue
         }
         let content: utf8 = std.io.read_file_text(files⁅i⁆)
-        payload = payload + "FILE " + file + "\n"
-        payload = payload + content + "\nEND\n"
+        payload = payload ++ "FILE " ++ file ++ "\n"
+        payload = payload ++ content ++ "\nEND\n"
         count = count + 1
         i = i + 1
     }
@@ -341,13 +341,13 @@ micro pack_package(package_path: utf8) -> PackResult {
 
 micro bump_version(version: utf8, bump: utf8) -> utf8 {
     if bump == "major" {
-        return version + "+major"
+        return version ++ "+major"
     }
     if bump == "minor" {
-        return version + "+minor"
+        return version ++ "+minor"
     }
     if bump == "patch" {
-        return version + "+patch"
+        return version ++ "+patch"
     }
     return version
 }
@@ -374,7 +374,7 @@ micro manager_install_one_attempt(mut manager: PackageManager, package_name: utf
         return PackageInstallAttempt {
             ok: false,
             package: empty_package(),
-            error: "frozen lockfile missing " + package_name + "@" + version
+            error: "frozen lockfile missing " ++ package_name ++ "@" ++ version
         }
     }
 
@@ -387,7 +387,7 @@ micro manager_install_one_attempt(mut manager: PackageManager, package_name: utf
         }
     }
     let package: Package = lookup.package
-    let install_dir: utf8 = path_join(path_join(vendors_path(manager.root), manager.registry.name), package.name + "@" + package.version)
+    let install_dir: utf8 = path_join(path_join(vendors_path(manager.root), manager.registry.name), package.name ++ "@" ++ package.version)
     std.io.create_directory(vendors_path(manager.root))
     std.io.create_directory(path_join(vendors_path(manager.root), manager.registry.name))
     let unused_path: utf8 = registry_download(manager.registry, package, install_dir)

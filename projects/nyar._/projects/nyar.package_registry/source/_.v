@@ -157,9 +157,9 @@ micro path_join(base: utf8, child: utf8) -> utf8 {
         return left
     }
     if left.ends_with("/") {
-        return left + right
+        return left ++ right
     }
-    return left + "/" + right
+    return left ++ "/" ++ right
 }
 
 micro path_file_name(path: utf8) -> utf8 {
@@ -197,14 +197,14 @@ micro write_package_meta(path: utf8, package: Package) -> bool {
     let q: utf8 = "\u0022"
     # One assignment per statement — CLR body splitter cannot take multi-line `+` continuations.
     let mut content: utf8 = "\{\n"
-    content = content + "    name: " + q + package.name + q + ",\n"
-    content = content + "    version: " + q + package.version + q + ",\n"
-    content = content + "    description: " + q + package.description + q + ",\n"
-    content = content + "    homepage: " + q + package.homepage + q + ",\n"
-    content = content + "    author: " + q + package.author + q + ",\n"
-    content = content + "    license: " + q + package.license + q + ",\n"
-    content = content + "    dist_path: " + q + package.dist_path + q + ",\n"
-    content = content + "    integrity: " + q + package.integrity + q + ",\n"
+    content = content ++ "    name: " ++ q ++ package.name ++ q ++ ",\n"
+    content = content ++ "    version: " ++ q ++ package.version ++ q ++ ",\n"
+    content = content ++ "    description: " ++ q ++ package.description ++ q ++ ",\n"
+    content = content ++ "    homepage: " ++ q ++ package.homepage ++ q ++ ",\n"
+    content = content ++ "    author: " ++ q ++ package.author ++ q ++ ",\n"
+    content = content ++ "    license: " ++ q ++ package.license ++ q ++ ",\n"
+    content = content ++ "    dist_path: " ++ q ++ package.dist_path ++ q ++ ",\n"
+    content = content ++ "    integrity: " ++ q ++ package.integrity ++ q ++ ",\n"
     content = content ++ "\}\n"
     return std.io.write_file_text(path, content)
 }
@@ -235,7 +235,7 @@ micro new_local_registry(name: utf8, root: utf8) -> Registry {
     std.io.create_directory(root)
     return Registry {
         name: name,
-        endpoint: "file://" + root,
+        endpoint: "file://" ++ root,
         kind: "local",
         root: root
     }
@@ -245,7 +245,7 @@ micro new_mock_registry(name: utf8, root: utf8) -> Registry {
     std.io.create_directory(root)
     return Registry {
         name: name,
-        endpoint: "mock://" + root,
+        endpoint: "mock://" ++ root,
         kind: "mock",
         root: root
     }
@@ -288,17 +288,17 @@ micro registry_get_package_attempt(registry: Registry, package_name: utf8, versi
     if version == "latest" {
         let versions: [utf8] = registry_list_versions(registry, package_name)
         if versions.length() == 0 {
-            return registry_package_attempt_fail("package not found: " + package_name)
+            return registry_package_attempt_fail("package not found: " ++ package_name)
         }
         resolved = versions⁅versions.length() - 1⁆
     }
     let meta_path: utf8 = package_meta_path(registry, package_name, resolved)
     if !std.io.file_exists(meta_path) {
-        return registry_package_attempt_fail("package not found: " + package_name + "@" + resolved)
+        return registry_package_attempt_fail("package not found: " ++ package_name ++ "@" ++ resolved)
     }
     let package: Package = read_package_meta(meta_path)
     if package.name.length() == 0 {
-        return registry_package_attempt_fail("invalid package metadata: " + package_name)
+        return registry_package_attempt_fail("invalid package metadata: " ++ package_name)
     }
     return registry_package_attempt_ok(package)
 }
@@ -411,7 +411,7 @@ micro registry_publish(registry: Registry, options: PublishOptions, payload: utf
         author: "",
         license: "",
         dist_path: payload_path,
-        integrity: "sha256-len-" + options.package_name
+        integrity: "sha256-len-" ++ options.package_name
     }
     write_package_meta(meta_path, package)
 
@@ -420,7 +420,7 @@ micro registry_publish(registry: Registry, options: PublishOptions, payload: utf
         package_name: options.package_name,
         version: options.version,
         message: "published",
-        published_url: path_join(registry.endpoint, options.package_name + "/" + options.version),
+        published_url: path_join(registry.endpoint, options.package_name ++ "/" ++ options.version),
         dry_run: false,
         size: payload.length(),
         file_count: 1,
@@ -437,7 +437,7 @@ micro registry_download(registry: Registry, package: Package, target_directory: 
     }
 
     let q: utf8 = "\u0022"
-    let manifest: utf8 = "\{\n    name: " + q + package.name + q + ",\n    version: " + q + package.version + q + ",\n\}\n"
+    let manifest: utf8 = "\{\n    name: " ++ q ++ package.name ++ q ++ ",\n    version: " ++ q ++ package.version ++ q ++ ",\n\}\n"
     std.io.write_file_text(path_join(target_directory, "legion.von"), manifest)
     if package.dist_path.length() > 0 && std.io.file_exists(package.dist_path) {
         std.io.write_file_text(path_join(target_directory, "payload.tgz.txt"), std.io.read_file_text(package.dist_path))
