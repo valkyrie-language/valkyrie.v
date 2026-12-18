@@ -57,12 +57,18 @@ structure WorkspaceAutoLinkResult {
 }
 
 micro legion_read_von_document(path: utf8) -> VonParseResult<VonValue> {
-    if !std.io.file_exists(path) {
-        return Fail(new_von_diagnostic("找不到清单文件", 0, 0))
+    let source: Result<utf8, IoError> = std.io.read_file_text(path)
+    match source {
+        case Fine(text):
+            return parse_von(text)
+        case Fail(error):
+            match std.io.io_error_kind(error) {
+                case InvalidEncoding:
+                    return Fail(new_von_diagnostic("清单文件不是有效的 UTF-8：{path}", 0, 0))
+                else:
+                    return Fail(new_von_diagnostic("无法读取清单文件：{path}", 0, 0))
+            }
     }
-
-    let source: utf8 = std.io.read_file_text(path)
-    return parse_von(source)
 }
 
 micro legion_empty_build_target_options() -> LegionBuildTargetOptions {
