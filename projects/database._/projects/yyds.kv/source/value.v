@@ -39,7 +39,7 @@ micro kv_stored_value_is_object(value: KvStoredValue) -> bool {
 micro kv_stored_value_inline_bytes(value: KvStoredValue) -> Option<[u8]> {
     match value {
         case Inline(payload):
-            Some(payload.bytes)
+            Some(payload)
         case Object(payload):
             None
     }

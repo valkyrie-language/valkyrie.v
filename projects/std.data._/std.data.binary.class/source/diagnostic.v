@@ -22,7 +22,7 @@ micro class_diagnostic_severity(kind: ClassDiagnostic) -> Severity {
 
 micro class_diagnostic_message(kind: ClassDiagnostic) -> utf8 {
     match kind {
-        case ClassDefect(payload): payload.detail
+        case ClassDefect(payload): payload
     }
 }
 

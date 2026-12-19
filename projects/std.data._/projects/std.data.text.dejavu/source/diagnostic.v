@@ -363,7 +363,7 @@ micro dejavu_diagnostic_message(kind: DejavuDiagnostic) -> utf8 {
         case ParseUnexpectedTokenAfterBreakContinue: "break/continue 后不接受其他内容"
         case ParseUnexpectedTokenCallerBareIdentifier: "caller 参数只许裸标识符"
         case ParseUnmatchedCloser: "闭合标记没有匹配的开放结构"
-        case ParseUnsupportedStatement(payload): payload.detail
+        case ParseUnsupportedStatement(payload): payload
     }
 }
 

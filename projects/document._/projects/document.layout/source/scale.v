@@ -13,11 +13,11 @@ micro box_scale(node: BoxNode, factor: f64) -> BoxNode {
             }
         case BoxRule(payload):
             return BoxRule {
-                metrics: box_metrics_of(payload.metrics.width * factor, payload.metrics.height * factor, payload.metrics.depth * factor)
+                metrics: box_metrics_of(payload.width * factor, payload.height * factor, payload.depth * factor)
             }
         case BoxGlue(payload):
             return BoxGlue {
-                natural: payload.natural * factor
+                natural: payload * factor
             }
         case BoxHBox(payload):
             let mut children: [BoxNode] = []

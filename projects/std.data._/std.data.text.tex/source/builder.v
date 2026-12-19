@@ -262,7 +262,7 @@ micro tex_build_delimited(children: [DataCstNode<TexTokenKind>], state: TexBuild
     current = left_out.state
     match left_out.node.unwrap() {
         case MathSymbol(payload):
-            left = payload.text
+            left = payload
         else:
             left = "("
     }
@@ -279,7 +279,7 @@ micro tex_build_delimited(children: [DataCstNode<TexTokenKind>], state: TexBuild
         current = right_out.state
         match right_out.node.unwrap() {
             case MathSymbol(payload):
-                right = payload.text
+                right = payload
             else:
                 right = ")"
         }
@@ -289,7 +289,7 @@ micro tex_build_delimited(children: [DataCstNode<TexTokenKind>], state: TexBuild
     }
     match content⁅0⁆ {
         case MathRow(payload):
-            return tex_map_some(current, math_delimited(left, right, payload.children))
+            return tex_map_some(current, math_delimited(left, right, payload))
         else:
             return tex_map_some(current, math_delimited(left, right, content))
     }

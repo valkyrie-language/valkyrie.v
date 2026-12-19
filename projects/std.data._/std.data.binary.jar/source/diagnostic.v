@@ -22,7 +22,7 @@ micro jar_diagnostic_severity(kind: JarDiagnostic) -> Severity {
 
 micro jar_diagnostic_message(kind: JarDiagnostic) -> utf8 {
     match kind {
-        case JarDefect(payload): payload.detail
+        case JarDefect(payload): payload
     }
 }
 

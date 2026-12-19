@@ -218,15 +218,15 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
         let node: TemplateNode = body⁅index⁆.unwrap()
         match node {
             case ExtendsNode(payload): {
-                if payload.parent >= arena.length() {
+                if payload >= arena.length() {
                     let mut broken: [Diagnostic] = []
                     broken = push(broken, template_diagnostic(AssembleBrokenExtends, new_span(0, 0)))
                     return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: broken }
                 }
-                let expression: TemplateExpression = arena⁅payload.parent⁆.unwrap()
+                let expression: TemplateExpression = arena⁅payload⁆.unwrap()
                 match expression {
                     case LiteralString(text): {
-                        let resolved: DataOutcome<TemplateResolution> = template_resolve(text.value, canonical, catalog)
+                        let resolved: DataOutcome<TemplateResolution> = template_resolve(text, canonical, catalog)
                         if data_outcome_has_errors(resolved) {
                             return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: data_outcome_diagnostics(resolved) }
                         }
@@ -408,7 +408,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
     let expression: TemplateExpression = arena⁅path⁆.unwrap()
     match expression {
         case LiteralString(text): {
-            let resolved: DataOutcome<TemplateResolution> = template_resolve(text.value, canonical, catalog)
+            let resolved: DataOutcome<TemplateResolution> = template_resolve(text, canonical, catalog)
             if data_outcome_has_errors(resolved) {
                 diagnostics = template_merge_diagnostics(diagnostics, data_outcome_diagnostics(resolved))
                 return TemplateMacroCollection { macros: macros, diagnostics: diagnostics }
@@ -493,11 +493,11 @@ micro template_remap_nodes(nodes: [TemplateNode], offset: usize) -> [TemplateNod
 micro template_remap_node(node: TemplateNode, offset: usize) -> TemplateNode {
     match node {
         case TextNode(payload):
-            return TextNode { text: payload.text }
+            return TextNode { text: payload }
         case CommentNode(payload):
-            return CommentNode { text: payload.text }
+            return CommentNode { text: payload }
         case InterpolationNode(payload):
-            return InterpolationNode { expression: payload.expression + offset }
+            return InterpolationNode { expression: payload + offset }
         case IfNode(payload):
             return IfNode { branches: template_remap_branches(payload.branches, offset), alternate: template_remap_nodes(payload.alternate, offset) }
         case LoopNode(payload):
@@ -507,7 +507,7 @@ micro template_remap_node(node: TemplateNode, offset: usize) -> TemplateNode {
         case ContinueNode:
             return ContinueNode
         case ExtendsNode(payload):
-            return ExtendsNode { parent: payload.parent + offset }
+            return ExtendsNode { parent: payload + offset }
         case BlockNode(payload):
             return BlockNode { name: payload.name, body: template_remap_nodes(payload.body, offset) }
         case SuperNode:
@@ -526,9 +526,9 @@ micro template_remap_node(node: TemplateNode, offset: usize) -> TemplateNode {
         case ImportNode(payload):
             return ImportNode { path: payload.path + offset, names: payload.names }
         case MissingNode(payload):
-            return MissingNode { reason: payload.reason }
+            return MissingNode { reason: payload }
         case PoisonNode(payload):
-            return PoisonNode { reason: payload.reason }
+            return PoisonNode { reason: payload }
     }
 }
 
@@ -588,16 +588,16 @@ micro template_remap_expression(expression: TemplateExpression, offset: usize) -
         case LiteralFalse:
             return LiteralFalse
         case LiteralNumber(payload):
-            return LiteralNumber { value: payload.value }
+            return LiteralNumber { value: payload }
         case LiteralString(payload):
-            return LiteralString { value: payload.value }
+            return LiteralString { value: payload }
         case Identifier(payload):
-            return Identifier { name: payload.name }
+            return Identifier { name: payload }
         case ObjectLiteral(payload):
             let mut entries: [TemplateObjectEntry] = []
             let mut entry_index: usize = 0
-            while entry_index < payload.entries.length() {
-                let entry: TemplateObjectEntry = payload.entries⁅entry_index⁆.unwrap()
+            while entry_index < payload.length() {
+                let entry: TemplateObjectEntry = payload⁅entry_index⁆.unwrap()
                 entries = push(entries, TemplateObjectEntry { key: entry.key, value: entry.value + offset })
                 entry_index = entry_index + 1
             }
@@ -617,8 +617,8 @@ micro template_remap_expression(expression: TemplateExpression, offset: usize) -
         case Test(payload):
             return Test { expression: payload.expression + offset, name: payload.name, arguments: template_remap_handles(payload.arguments, offset), negated: payload.negated }
         case ExpressionMissing(payload):
-            return ExpressionMissing { reason: payload.reason }
+            return ExpressionMissing { reason: payload }
         case ExpressionPoison(payload):
-            return ExpressionPoison { reason: payload.reason }
+            return ExpressionPoison { reason: payload }
     }
 }

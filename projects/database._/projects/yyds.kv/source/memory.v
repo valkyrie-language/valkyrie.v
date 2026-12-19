@@ -62,7 +62,7 @@ private micro kv_memory_slot(shard: KvMemoryShard, key: KvKey) -> KvSlot {
 micro kv_memory_get(shard: KvMemoryShard, key: KvKey) -> Option<KvRecord> {
     match kv_memory_slot(shard, key) {
         case Found(slot):
-            Some(shard.records⁅slot.index⁆)
+            Some(shard.records⁅slot⁆)
         case Absent(slot):
             None
     }
@@ -86,7 +86,7 @@ micro kv_memory_put(shard: KvMemoryShard, key: KvKey, value: KvStoredValue) -> K
         case Found(slot):
             KvPutOutcome {
                 shard: KvMemoryShard {
-                    records: kv_replace_at(shard.records, slot.index, record),
+                    records: kv_replace_at(shard.records, slot, record),
                     next_revision: revision
                 },
                 revision: revision
@@ -94,7 +94,7 @@ micro kv_memory_put(shard: KvMemoryShard, key: KvKey, value: KvStoredValue) -> K
         case Absent(slot):
             KvPutOutcome {
                 shard: KvMemoryShard {
-                    records: kv_insert_at(shard.records, slot.insert_at, record),
+                    records: kv_insert_at(shard.records, slot, record),
                     next_revision: revision
                 },
                 revision: revision
@@ -108,7 +108,7 @@ micro kv_memory_delete(shard: KvMemoryShard, key: KvKey) -> KvDeleteOutcome {
         case Found(slot):
             KvDeleteOutcome {
                 shard: KvMemoryShard {
-                    records: kv_remove_at(shard.records, slot.index),
+                    records: kv_remove_at(shard.records, slot),
                     next_revision: shard.next_revision
                 },
                 removed: true

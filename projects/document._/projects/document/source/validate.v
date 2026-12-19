@@ -81,19 +81,19 @@ micro validate_inline_tree(item: Inline, document: Document, state: ValidateStat
         case Break(payload):
             return result
         case FootnoteRef(payload):
-            if !document_has_footnote(document, payload.key) {
-                return validate_state_with_error(result, document_error(UndefinedFootnote { node_id: item.id, key: payload.key }))
+            if !document_has_footnote(document, payload) {
+                return validate_state_with_error(result, document_error(UndefinedFootnote { node_id: item.id, key: payload }))
             }
             return result
         case CitationRef(payload):
-            if payload.keys.length() == 0 {
+            if payload.length() == 0 {
                 result = validate_state_with_error(result, document_error(MissingCitationKey { node_id: item.id }))
                 return result
             }
             let mut index: usize = 0
-            while index < payload.keys.length() {
-                if !document_has_bibliography(document, payload.keys⁅index⁆) {
-                    result = validate_state_with_error(result, document_error(UndefinedCitation { node_id: item.id, key: payload.keys⁅index⁆ }))
+            while index < payload.length() {
+                if !document_has_bibliography(document, payload⁅index⁆) {
+                    result = validate_state_with_error(result, document_error(UndefinedCitation { node_id: item.id, key: payload⁅index⁆ }))
                 }
                 index = index + 1
             }
@@ -150,7 +150,7 @@ micro validate_block_tree(block: Block, document: Document, state: ValidateState
             }
             return validate_inline_list(payload.content, document, result)
         case Paragraph(payload):
-            return validate_inline_list(payload.content, document, result)
+            return validate_inline_list(payload, document, result)
         case ListBlock(payload):
             if payload.ordered && payload.start < 1 {
                 result = validate_state_with_error(result, document_error(ListStart { node_id: block.id, start: payload.start }))
@@ -167,7 +167,7 @@ micro validate_block_tree(block: Block, document: Document, state: ValidateState
         case CodeBlock(payload):
             return result
         case QuoteBlock(payload):
-            return validate_block_list(payload.content, document, result)
+            return validate_block_list(payload, document, result)
         case ThematicBreak:
             return result
         case ImageBlock(payload):

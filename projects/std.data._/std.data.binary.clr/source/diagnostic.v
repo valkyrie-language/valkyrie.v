@@ -22,7 +22,7 @@ micro clr_diagnostic_severity(kind: ClrDiagnostic) -> Severity {
 
 micro clr_diagnostic_message(kind: ClrDiagnostic) -> utf8 {
     match kind {
-        case ClrDefect(payload): payload.detail
+        case ClrDefect(payload): payload
     }
 }
 

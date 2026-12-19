@@ -195,7 +195,7 @@ micro open_trim_of(children: [DataCstNode<TemplateTokenKind>]) -> TemplateTrim {
             if template_kind_is_code_open(kind) {
                 match kind {
                     case CodeOpen(payload):
-                        return payload.trim
+                        return payload
                     else:
                         return TrimNone
                 }
@@ -217,7 +217,7 @@ micro close_trim_of(children: [DataCstNode<TemplateTokenKind>]) -> TemplateTrim 
             if template_kind_is_code_close(kind) {
                 match kind {
                     case CodeClose(payload):
-                        return payload.trim
+                        return payload
                     else:
                         return TrimNone
                 }

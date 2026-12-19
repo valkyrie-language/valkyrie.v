@@ -21,7 +21,7 @@ micro commit_changes_is_structurally_unsupported() -> unit {
         case Applied(payload):
             panic("memory shard must refuse the durable commit boundary")
         case Unsupported(payload):
-            if payload.feature.length() == 0 {
+            if payload.length() == 0 {
                 panic("unsupported outcome should carry a reason")
             }
     }
@@ -35,7 +35,7 @@ micro cas_conflicts_when_expecting_absent_but_present() -> unit {
         case Applied(payload):
             panic("expecting an absent key must conflict with an existing record")
         case Conflict(payload):
-            if !kv_key_equals(payload.key, kv_key("n", [1])) {
+            if !kv_key_equals(payload, kv_key("n", [1])) {
                 panic("conflict should echo the contested key")
             }
     }
@@ -49,7 +49,7 @@ micro cas_conflicts_on_revision_mismatch() -> unit {
         case Applied(payload):
             panic("stale revision expectation must conflict")
         case Conflict(payload):
-            if !kv_key_equals(payload.key, kv_key("n", [1])) {
+            if !kv_key_equals(payload, kv_key("n", [1])) {
                 panic("conflict should echo the contested key")
             }
     }

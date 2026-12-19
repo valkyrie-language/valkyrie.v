@@ -78,7 +78,7 @@ micro html_emit_block(block: Block, index: DocumentIndex) -> utf8 {
             }
             return open + ">" + html_emit_inlines(payload.content, index) + "</h" + level + ">"
         case Paragraph(payload):
-            return "<p>" + html_emit_inlines(payload.content, index) + "</p>"
+            return "<p>" + html_emit_inlines(payload, index) + "</p>"
         case ListBlock(payload):
             let mut tag: utf8 = "ul"
             let mut open: utf8 = "<ul"
@@ -113,7 +113,7 @@ micro html_emit_block(block: Block, index: DocumentIndex) -> utf8 {
             }
             return open + ">" + svg_escape_text(payload.text) + "</code></pre>"
         case QuoteBlock(payload):
-            return "<blockquote>" + html_emit_blocks(payload.content, index) + "</blockquote>"
+            return "<blockquote>" + html_emit_blocks(payload, index) + "</blockquote>"
         case ThematicBreak:
             return "<hr/>"
         case ImageBlock(payload):
@@ -172,7 +172,7 @@ micro html_emit_inlines(items: [Inline], index: DocumentIndex) -> utf8 {
 micro html_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
     match item.kind {
         case Text(payload):
-            return svg_escape_text(payload.text)
+            return svg_escape_text(payload)
         case Styled(payload):
             let content: utf8 = html_emit_inlines(payload.content, index)
             match payload.style {
@@ -194,12 +194,12 @@ micro html_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
         case InlineImage(payload):
             return html_emit_image(payload.source, payload.alt, payload.title)
         case Break(payload):
-            if payload.hard {
+            if payload {
                 return "<br/>"
             }
             return " "
         case FootnoteRef(payload):
-            let number: Option<usize> = document_index_footnote_number(index, payload.key)
+            let number: Option<usize> = document_index_footnote_number(index, payload)
             if number.is_none() {
                 return ""
             }
@@ -208,11 +208,11 @@ micro html_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
         case CitationRef(payload):
             let mut out: utf8 = "<sup>["
             let mut position: usize = 0
-            while position < payload.keys.length() {
+            while position < payload.length() {
                 if position > 0 {
                     out = out + ","
                 }
-                let number: Option<usize> = document_index_citation_number(index, payload.keys⁅position⁆)
+                let number: Option<usize> = document_index_citation_number(index, payload⁅position⁆)
                 if number.is_some() {
                     let label: utf8 = render_number(number.unwrap())
                     out = out + "<a href='#bib-" + label + "'>" + label + "</a>"

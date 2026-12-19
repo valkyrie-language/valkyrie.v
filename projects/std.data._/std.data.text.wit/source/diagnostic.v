@@ -22,7 +22,7 @@ micro wit_diagnostic_severity(kind: WitDiagnostic) -> Severity {
 
 micro wit_diagnostic_message(kind: WitDiagnostic) -> utf8 {
     match kind {
-        case WitDefect(payload): payload.detail
+        case WitDefect(payload): payload
     }
 }
 

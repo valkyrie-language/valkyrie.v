@@ -141,7 +141,7 @@ micro inline_citation_ref(id: u64, keys: [utf8]) -> Inline {
 micro inline_plain_text(item: Inline) -> utf8 {
     match item.kind {
         case Text(payload):
-            return payload.text
+            return payload
         case Styled(payload):
             return inline_plain_all(payload.content)
         case Link(payload):
@@ -149,7 +149,7 @@ micro inline_plain_text(item: Inline) -> utf8 {
         case InlineImage(payload):
             return inline_plain_all(payload.alt)
         case Break(payload):
-            if payload.hard {
+            if payload {
                 return "\n"
             }
             return " "

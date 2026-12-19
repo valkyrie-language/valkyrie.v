@@ -99,9 +99,9 @@ micro box_metrics(node: BoxNode) -> BoxMetrics {
         case BoxAtom(payload):
             return payload.metrics
         case BoxRule(payload):
-            return payload.metrics
+            return payload
         case BoxGlue(payload):
-            return box_metrics_of(payload.natural, 0.0, 0.0)
+            return box_metrics_of(payload, 0.0, 0.0)
         case BoxHBox(payload):
             return payload.metrics
         case BoxVBox(payload):

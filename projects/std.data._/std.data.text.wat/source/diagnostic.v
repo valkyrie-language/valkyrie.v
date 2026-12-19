@@ -22,7 +22,7 @@ micro wat_diagnostic_severity(kind: WatDiagnostic) -> Severity {
 
 micro wat_diagnostic_message(kind: WatDiagnostic) -> utf8 {
     match kind {
-        case WatDefect(payload): payload.detail
+        case WatDefect(payload): payload
     }
 }
 

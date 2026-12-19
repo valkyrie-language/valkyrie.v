@@ -143,11 +143,11 @@ micro weave_emit_block(block: Block, index: DocumentIndex, diagnostics: [Diagnos
             let step: WeaveOut = weave_emit_inlines(payload.content, index, diagnostics)
             return weave_out(open + ">" + step.text + "</h" + level + ">", step.diagnostics)
         case Paragraph(payload):
-            if payload.content.length() == 1 && weave_is_math(payload.content⁅0⁆) && weave_classes_have(payload.content⁅0⁆, "math-display") {
+            if payload.length() == 1 && weave_is_math(payload⁅0⁆) && weave_classes_have(payload⁅0⁆, "math-display") {
                 # 展示级数学独占段落：直发 `<div class='math'>`，不套 `<p>`。
-                return weave_emit_inline(payload.content⁅0⁆, index, diagnostics)
+                return weave_emit_inline(payload⁅0⁆, index, diagnostics)
             }
-            let step: WeaveOut = weave_emit_inlines(payload.content, index, diagnostics)
+            let step: WeaveOut = weave_emit_inlines(payload, index, diagnostics)
             return weave_out("<p>" + step.text + "</p>", step.diagnostics)
         case CodeBlock(payload):
             let mut is_mermaid: bool = false
@@ -163,7 +163,7 @@ micro weave_emit_block(block: Block, index: DocumentIndex, diagnostics: [Diagnos
         case Table(payload):
             return weave_emit_table(block, payload.caption, payload.header, payload.rows, index, diagnostics)
         case QuoteBlock(payload):
-            let step: WeaveOut = weave_emit_blocks(payload.content, index, diagnostics)
+            let step: WeaveOut = weave_emit_blocks(payload, index, diagnostics)
             return weave_out("<blockquote>" + step.text + "</blockquote>", step.diagnostics)
         case ThematicBreak:
             return weave_out(html_emit_block(block, index), diagnostics)

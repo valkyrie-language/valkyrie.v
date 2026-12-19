@@ -241,9 +241,9 @@ micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, fra
         let node: TemplateNode = nodes⁅index⁆.unwrap()
         match node {
             case TextNode(payload):
-                text = text + payload.text
+                text = text + payload
             case InterpolationNode(payload):
-                let evaluated: TemplateEvaluation = template_evaluate(payload.expression, runtime, frames, context, settings, depth + 1)
+                let evaluated: TemplateEvaluation = template_evaluate(payload, runtime, frames, context, settings, depth + 1)
                 diagnostics = template_merge_diagnostics(diagnostics, evaluated.diagnostics)
                 let output: TemplateChunk = template_interpolation_output(evaluated.value)
                 text = text + output.text
@@ -327,7 +327,7 @@ micro template_render_loop(item: utf8, iterable: usize, body: [TemplateNode], ru
     diagnostics = template_merge_diagnostics(diagnostics, evaluated.diagnostics)
     match evaluated.value {
         case ArrayValue(payload):
-            let items: [TemplateValue] = payload.items
+            let items: [TemplateValue] = payload
             let total: usize = items.length()
             let loop_depth_value: usize = template_forloop_depth(frames, context)
             let mut text: utf8 = ""
@@ -374,14 +374,14 @@ micro template_forloop_depth(frames: [TemplateFrame], context: TemplateValue) ->
     }
     match visible.unwrap() {
         case ObjectValue(payload):
-            let depth_value: TemplateValue? = template_object_get(ObjectValue { fields: payload.fields }, "depth")
+            let depth_value: TemplateValue? = template_object_get(ObjectValue { fields: payload }, "depth")
             if depth_value.is_none() {
                 return 1
             }
             match depth_value.unwrap() {
                 case NumberValue(number):
-                    if template_number_is_integral(number.value) && number.value >= 1.0 {
-                        return template_number_as_i64(number.value) as usize + 1
+                    if template_number_is_integral(number) && number >= 1.0 {
+                        return template_number_as_i64(number) as usize + 1
                     }
                     return 1
                 else:
@@ -405,11 +405,11 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
     let mut reference_ok: bool = false
     match evaluated.value {
         case TextValue(payload): {
-            reference = payload.value
+            reference = payload
             reference_ok = true
         }
         case SafeTextValue(payload): {
-            reference = payload.value
+            reference = payload
             reference_ok = true
         }
         else: {
@@ -515,9 +515,9 @@ micro template_merge_context(base: TemplateValue, overlay: TemplateValue) -> Tem
             match base {
                 case ObjectValue(base_payload): {
                     let mut index: usize = 0
-                    while index < base_payload.fields.length() {
-                        let field: TemplateField = base_payload.fields⁅index⁆.unwrap()
-                        if !template_object_has(overlay_payload.fields, field.name) {
+                    while index < base_payload.length() {
+                        let field: TemplateField = base_payload⁅index⁆.unwrap()
+                        if !template_object_has(overlay_payload, field.name) {
                             fields = push(fields, field)
                         }
                         index = index + 1
@@ -528,8 +528,8 @@ micro template_merge_context(base: TemplateValue, overlay: TemplateValue) -> Tem
                 }
             }
             let mut overlay_index: usize = 0
-            while overlay_index < overlay_payload.fields.length() {
-                fields = push(fields, overlay_payload.fields⁅overlay_index⁆.unwrap())
+            while overlay_index < overlay_payload.length() {
+                fields = push(fields, overlay_payload⁅overlay_index⁆.unwrap())
                 overlay_index = overlay_index + 1
             }
             return ObjectValue { fields: fields }
@@ -588,8 +588,8 @@ micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNod
             }
             if strict_keys {
                 let mut field_index: usize = 0
-                while field_index < payload.fields.length() {
-                    let field: TemplateField = payload.fields⁅field_index⁆.unwrap()
+                while field_index < payload.length() {
+                    let field: TemplateField = payload⁅field_index⁆.unwrap()
                     if !template_parameters_have(parameters, field.name) {
                         diagnostics = push(diagnostics, template_diagnostic(RenderUnknownParameterPartial { detail: "partial 不接受参数: " + field.name }, new_span(0, 0)))
                     }
@@ -647,9 +647,9 @@ micro template_render_call(callee: usize, caller_parameters: [utf8], body: [Temp
                         arguments = push(arguments, evaluated.value)
                         index = index + 1
                     }
-                    let macro_entry: TemplateMacroEntry? = template_find_macro(runtime, identifier.name)
+                    let macro_entry: TemplateMacroEntry? = template_find_macro(runtime, identifier)
                     if macro_entry.is_none() {
-                        diagnostics = push(diagnostics, template_diagnostic(RenderUnknownMacro { detail: "未定义的宏: " + identifier.name }, new_span(0, 0)))
+                        diagnostics = push(diagnostics, template_diagnostic(RenderUnknownMacro { detail: "未定义的宏: " + identifier }, new_span(0, 0)))
                         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
                     }
                     let caller_block: TemplateCallerBlock = TemplateCallerBlock { available: true, parameters: caller_parameters, body: body, frames: frames, context: context }
@@ -742,9 +742,9 @@ micro template_evaluate_caller(call_arguments: [usize], runtime: TemplateRuntime
 micro template_interpolation_output(value: TemplateValue) -> TemplateChunk {
     match value {
         case SafeTextValue(payload):
-            return template_chunk(payload.value)
+            return template_chunk(payload)
         case NumberValue(payload):
-            let rendered: utf8? = template_number_to_text_option(payload.value)
+            let rendered: utf8? = template_number_to_text_option(payload)
             if rendered.is_none() {
                 let mut diagnostics: [Diagnostic] = []
                 diagnostics = push(diagnostics, template_diagnostic(RenderNumberFraction, new_span(0, 0)))
@@ -774,11 +774,11 @@ micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [Templat
         case LiteralFalse:
             return template_evaluation(BooleanValue { value: false })
         case LiteralNumber(payload):
-            return template_evaluation(NumberValue { value: payload.value })
+            return template_evaluation(NumberValue { value: payload })
         case LiteralString(payload):
-            return template_evaluation(TextValue { value: payload.value })
+            return template_evaluation(TextValue { value: payload })
         case Identifier(payload):
-            let found: TemplateValue? = template_lookup(payload.name, frames, context)
+            let found: TemplateValue? = template_lookup(payload, frames, context)
             if found.is_none() {
                 if settings.strict_undefined {
                     return template_evaluation_failed(RenderUndefinedVariable)
@@ -790,8 +790,8 @@ micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [Templat
             let mut fields: [TemplateField] = []
             let mut diagnostics: [Diagnostic] = []
             let mut entry_index: usize = 0
-            while entry_index < payload.entries.length() {
-                let entry: TemplateObjectEntry = payload.entries⁅entry_index⁆.unwrap()
+            while entry_index < payload.length() {
+                let entry: TemplateObjectEntry = payload⁅entry_index⁆.unwrap()
                 let evaluated: TemplateEvaluation = template_evaluate(entry.value, runtime, frames, context, settings, depth + 1)
                 diagnostics = template_merge_diagnostics(diagnostics, evaluated.diagnostics)
                 fields = push(fields, template_field(entry.key, evaluated.value))
@@ -833,20 +833,20 @@ micro template_evaluate_index(object_index: usize, index_index: usize, runtime: 
         case ArrayValue(payload):
             match index_value.value {
                 case NumberValue(number):
-                    if !template_number_is_integral(number.value) {
+                    if !template_number_is_integral(number) {
                         return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
                     }
-                    let at: i64 = template_number_as_i64(number.value)
-                    if at < 0 || at as usize >= payload.items.length() {
+                    let at: i64 = template_number_as_i64(number)
+                    if at < 0 || at as usize >= payload.length() {
                         return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
                     }
-                    return TemplateEvaluation { value: payload.items⁅at as usize⁆.unwrap(), diagnostics: diagnostics }
+                    return TemplateEvaluation { value: payload⁅at as usize⁆.unwrap(), diagnostics: diagnostics }
                 else:
                     return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
             }
         case ObjectValue(payload):
             let key: utf8 = template_stringify(index_value.value)
-            let found: TemplateValue? = template_object_get(ObjectValue { fields: payload.fields }, key)
+            let found: TemplateValue? = template_object_get(ObjectValue { fields: payload }, key)
             if found.is_none() {
                 return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
             }
@@ -866,7 +866,7 @@ micro template_evaluate_call(callee: usize, call_arguments: [usize], runtime: Te
     let callee_expression: TemplateExpression = runtime.arena⁅callee⁆.unwrap()
     match callee_expression {
         case Identifier(payload):
-            if payload.name == "caller" {
+            if payload == "caller" {
                 return template_evaluate_caller(call_arguments, runtime, frames, context, settings, depth)
             }
             let mut arguments: [TemplateValue] = []
@@ -878,14 +878,14 @@ micro template_evaluate_call(callee: usize, call_arguments: [usize], runtime: Te
                 arguments = push(arguments, evaluated.value)
                 index = index + 1
             }
-            let macro_entry: TemplateMacroEntry? = template_find_macro(runtime, payload.name)
+            let macro_entry: TemplateMacroEntry? = template_find_macro(runtime, payload)
             if macro_entry.is_some() {
                 let empty_frames: [TemplateFrame] = []
                 let caller_block: TemplateCallerBlock = TemplateCallerBlock { available: false, parameters: [], body: [], frames: empty_frames, context: NullValue }
                 let invoked: TemplateChunk = template_invoke_macro(macro_entry.unwrap(), arguments, caller_block, runtime, context, settings, depth)
                 return TemplateEvaluation { value: SafeTextValue { value: invoked.text }, diagnostics: template_merge_diagnostics(diagnostics, invoked.diagnostics) }
             }
-            let result: TemplateFilterResult = template_call_function(payload.name, arguments)
+            let result: TemplateFilterResult = template_call_function(payload, arguments)
             diagnostics = template_merge_diagnostics(diagnostics, result.diagnostics)
             return TemplateEvaluation { value: result.value, diagnostics: diagnostics }
         else:
@@ -941,7 +941,7 @@ micro template_add_apply(left: TemplateValue, right: TemplateValue) -> TemplateV
         case NumberValue(first):
             match right {
                 case NumberValue(second):
-                    let sum: f64 = first.value + second.value
+                    let sum: f64 = first + second
                     let check: f64 = sum - sum
                     if check != 0.0 {
                         return NullValue
@@ -962,25 +962,25 @@ micro template_numeric_apply(left: TemplateValue, right: TemplateValue, kind: us
             match right {
                 case NumberValue(second):
                     if kind == 2 {
-                        let result: f64 = first.value - second.value
+                        let result: f64 = first - second
                         return template_finite_number(result)
                     }
                     if kind == 3 {
-                        let result: f64 = first.value * second.value
+                        let result: f64 = first * second
                         return template_finite_number(result)
                     }
                     if kind == 4 {
-                        if second.value == 0.0 {
+                        if second == 0.0 {
                             return NullValue
                         }
-                        let result: f64 = first.value / second.value
+                        let result: f64 = first / second
                         return template_finite_number(result)
                     }
                     # 余数：截断式（商向零取整）；除数为零或商溢出 i64 范围 -> null。
-                    if second.value == 0.0 {
+                    if second == 0.0 {
                         return NullValue
                     }
-                    let quotient: f64 = first.value / second.value
+                    let quotient: f64 = first / second
                     let quotient_check: f64 = quotient - quotient
                     if quotient_check != 0.0 {
                         return NullValue
@@ -990,7 +990,7 @@ micro template_numeric_apply(left: TemplateValue, right: TemplateValue, kind: us
                         return NullValue
                     }
                     let truncated: i64 = quotient as i64
-                    let remainder: f64 = first.value - second.value * (truncated as f64)
+                    let remainder: f64 = first - second * (truncated as f64)
                     return template_finite_number(remainder)
                 else:
                     return NullValue
@@ -1015,15 +1015,15 @@ micro template_compare_apply(left: TemplateValue, right: TemplateValue, kind: us
             match right {
                 case NumberValue(second):
                     if kind == 1 {
-                        return BooleanValue { value: first.value < second.value }
+                        return BooleanValue { value: first < second }
                     }
                     if kind == 2 {
-                        return BooleanValue { value: first.value <= second.value }
+                        return BooleanValue { value: first <= second }
                     }
                     if kind == 3 {
-                        return BooleanValue { value: first.value > second.value }
+                        return BooleanValue { value: first > second }
                     }
-                    return BooleanValue { value: first.value >= second.value }
+                    return BooleanValue { value: first >= second }
                 else:
                     return BooleanValue { value: false }
             }
@@ -1037,22 +1037,22 @@ micro template_in_apply(left: TemplateValue, right: TemplateValue) -> bool {
     match right {
         case ArrayValue(payload):
             let mut index: usize = 0
-            while index < payload.items.length() {
-                if template_values_equal(left, payload.items⁅index⁆.unwrap()) {
+            while index < payload.length() {
+                if template_values_equal(left, payload⁅index⁆.unwrap()) {
                     return true
                 }
                 index = index + 1
             }
             return false
         case TextValue(payload):
-            return template_text_contains(payload.value, template_stringify(left))
+            return template_text_contains(payload, template_stringify(left))
         case SafeTextValue(payload):
-            return template_text_contains(payload.value, template_stringify(left))
+            return template_text_contains(payload, template_stringify(left))
         case ObjectValue(payload):
             let key: utf8 = template_stringify(left)
             let mut index: usize = 0
-            while index < payload.fields.length() {
-                if payload.fields⁅index⁆.unwrap().name == key {
+            while index < payload.length() {
+                if payload⁅index⁆.unwrap().name == key {
                     return true
                 }
                 index = index + 1
@@ -1074,7 +1074,7 @@ micro template_evaluate_unary(operator: TemplateUnaryOperator, operand: usize, r
         case OpNegate:
             match value.value {
                 case NumberValue(payload):
-                    return TemplateEvaluation { value: NumberValue { value: 0.0 - payload.value }, diagnostics: value.diagnostics }
+                    return TemplateEvaluation { value: NumberValue { value: 0.0 - payload }, diagnostics: value.diagnostics }
                 else:
                     return TemplateEvaluation { value: NullValue, diagnostics: value.diagnostics }
             }

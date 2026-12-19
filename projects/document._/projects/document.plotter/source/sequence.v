@@ -113,7 +113,7 @@ micro plot_sequence_full(spec: PlotSequenceSpec) -> PlotScene {
             case SeqActivate(payload):
                 y = y + 12.0
                 open_activations = push(open_activations, PlotActivation {
-                    center_x: plot_sequence_center_of(nodes, payload.target),
+                    center_x: plot_sequence_center_of(nodes, payload),
                     y1: y,
                     y2: 0.0 - 1.0
                 })
@@ -122,7 +122,7 @@ micro plot_sequence_full(spec: PlotSequenceSpec) -> PlotScene {
                 let mut found: i32 = -1
                 let mut scan: usize = 0
                 while scan < open_activations.length() {
-                    if open_activations⁅scan⁆.center_x == plot_sequence_center_of(nodes, payload.target) {
+                    if open_activations⁅scan⁆.center_x == plot_sequence_center_of(nodes, payload) {
                         found = scan as i32
                     }
                     scan = scan + 1
@@ -158,7 +158,7 @@ micro plot_sequence_full(spec: PlotSequenceSpec) -> PlotScene {
                 y = y + 20.0
             case SeqFrameBegin(payload):
                 y = y + 12.0
-                open_frames = push(open_frames, payload.label)
+                open_frames = push(open_frames, payload)
                 frame_start_ys = push(frame_start_ys, y)
                 frame_dividers = push(frame_dividers, -1.0)
             case SeqFrameElse(payload):

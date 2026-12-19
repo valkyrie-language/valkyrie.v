@@ -224,8 +224,8 @@ micro database_slot_is_absent(slot: DatabaseSlot) -> bool {
 # 命中返回下标，缺失返回插入位置（调用方先以 `database_slot_is_absent` 区分）。
 micro database_slot_index(slot: DatabaseSlot) -> i64 {
     return match slot {
-        case Found(payload): payload.index
-        case Absent(payload): payload.insert_at
+        case Found(payload): payload
+        case Absent(payload): payload
     }
 }
 

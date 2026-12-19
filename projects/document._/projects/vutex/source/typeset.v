@@ -42,15 +42,15 @@ micro math_center_in(child: BoxNode, width: f64) -> BoxNode {
 micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
     match node {
         case MathSymbol(payload):
-            return box_atom(payload.text, font)
+            return box_atom(payload, font)
         case MathRow(payload):
             let mut children: [BoxNode] = []
             let mut index: usize = 0
-            while index < payload.children.length() {
+            while index < payload.length() {
                 if index > 0 {
                     children = push(children, box_glue(math_thin_glue(font)))
                 }
-                children = push(children, math_typeset(payload.children⁅index⁆, font))
+                children = push(children, math_typeset(payload⁅index⁆, font))
                 index = index + 1
             }
             return box_hbox(children)
@@ -66,7 +66,7 @@ micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
             let rule: BoxNode = box_rule(width, math_rule_thickness(font), 0.0)
             return box_vbox([math_center_in(numerator, width), rule, math_center_in(denominator, width)])
         case MathSqrt(payload):
-            let inner: BoxNode = math_typeset(payload.radicand⁅0⁆, font)
+            let inner: BoxNode = math_typeset(payload⁅0⁆, font)
             let bar: BoxNode = box_rule(box_metrics(inner).width, math_rule_thickness(font), 0.0)
             return box_hbox([box_atom("√", font), box_glue(font.em * 0.1), box_vbox([bar, inner])])
         case MathScripts(payload):
@@ -102,13 +102,13 @@ micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
             }
             return base
         case MathMatrix(payload):
-            return math_typeset_matrix(payload.rows, font)
+            return math_typeset_matrix(payload, font)
         case MathBigOp(payload):
             return math_typeset_big_op(payload.symbol, payload.under, payload.over, font)
         case MathDelimited(payload):
             return math_typeset_delimited(payload.left, payload.right, payload.content, font)
         case MathAligned(payload):
-            return math_typeset_aligned(payload.rows, font)
+            return math_typeset_aligned(payload, font)
     }
 }
 

@@ -149,7 +149,7 @@ micro text_emit_block(block: Block, index: DocumentIndex) -> utf8 {
         case Heading(payload):
             return text_emit_inlines(payload.content, index)
         case Paragraph(payload):
-            return text_emit_inlines(payload.content, index)
+            return text_emit_inlines(payload, index)
         case ListBlock(payload):
             let mut out: utf8 = ""
             let mut position: usize = 0
@@ -175,7 +175,7 @@ micro text_emit_block(block: Block, index: DocumentIndex) -> utf8 {
             }
             return fence + "\n" + payload.text + "\n```"
         case QuoteBlock(payload):
-            return text_prefix_lines(text_emit_blocks(payload.content, index), "> ", "> ")
+            return text_prefix_lines(text_emit_blocks(payload, index), "> ", "> ")
         case ThematicBreak:
             return "---"
         case ImageBlock(payload):
@@ -264,7 +264,7 @@ micro text_emit_inlines(items: [Inline], index: DocumentIndex) -> utf8 {
 micro text_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
     match item.kind {
         case Text(payload):
-            return payload.text
+            return payload
         case Styled(payload):
             return text_emit_inlines(payload.content, index)
         case Link(payload):
@@ -272,12 +272,12 @@ micro text_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
         case InlineImage(payload):
             return "[image: " + text_emit_inlines(payload.alt, index) + "]"
         case Break(payload):
-            if payload.hard {
+            if payload {
                 return "\n"
             }
             return " "
         case FootnoteRef(payload):
-            let number: Option<usize> = document_index_footnote_number(index, payload.key)
+            let number: Option<usize> = document_index_footnote_number(index, payload)
             if number.is_none() {
                 return ""
             }
@@ -285,11 +285,11 @@ micro text_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
         case CitationRef(payload):
             let mut out: utf8 = "["
             let mut position: usize = 0
-            while position < payload.keys.length() {
+            while position < payload.length() {
                 if position > 0 {
                     out = out + ","
                 }
-                let number: Option<usize> = document_index_citation_number(index, payload.keys⁅position⁆)
+                let number: Option<usize> = document_index_citation_number(index, payload⁅position⁆)
                 if number.is_some() {
                     out = out + render_number(number.unwrap())
                 }

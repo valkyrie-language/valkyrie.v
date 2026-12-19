@@ -22,7 +22,7 @@ micro msil_diagnostic_severity(kind: MsilDiagnostic) -> Severity {
 
 micro msil_diagnostic_message(kind: MsilDiagnostic) -> utf8 {
     match kind {
-        case MsilDefect(payload): payload.detail
+        case MsilDefect(payload): payload
     }
 }
 

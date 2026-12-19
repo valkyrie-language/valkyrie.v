@@ -93,7 +93,7 @@ micro markdown_emit_block(block: Block, index: DocumentIndex) -> utf8 {
         case Heading(payload):
             return markdown_repeat("#", payload.level) + " " + markdown_emit_inlines(payload.content, index)
         case Paragraph(payload):
-            return markdown_emit_inlines(payload.content, index)
+            return markdown_emit_inlines(payload, index)
         case ListBlock(payload):
             let mut out: utf8 = ""
             let mut position: usize = 0
@@ -119,7 +119,7 @@ micro markdown_emit_block(block: Block, index: DocumentIndex) -> utf8 {
             }
             return fence + "\n" + payload.text + "\n```"
         case QuoteBlock(payload):
-            return text_prefix_lines(text_emit_blocks_markdown(payload.content, index), "> ", "> ")
+            return text_prefix_lines(text_emit_blocks_markdown(payload, index), "> ", "> ")
         case ThematicBreak:
             return "---"
         case ImageBlock(payload):
@@ -253,7 +253,7 @@ micro markdown_emit_inlines(items: [Inline], index: DocumentIndex) -> utf8 {
 micro markdown_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
     match item.kind {
         case Text(payload):
-            return payload.text
+            return payload
         case Styled(payload):
             let content: utf8 = markdown_emit_inlines(payload.content, index)
             match payload.style {
@@ -275,20 +275,20 @@ micro markdown_emit_inline(item: Inline, index: DocumentIndex) -> utf8 {
         case InlineImage(payload):
             return markdown_emit_image(payload.source, markdown_emit_inlines(payload.alt, index), payload.title)
         case Break(payload):
-            if payload.hard {
+            if payload {
                 return "  \n"
             }
             return " "
         case FootnoteRef(payload):
-            return "[^" + payload.key + "]"
+            return "[^" + payload + "]"
         case CitationRef(payload):
             let mut out: utf8 = "["
             let mut position: usize = 0
-            while position < payload.keys.length() {
+            while position < payload.length() {
                 if position > 0 {
                     out = out + ","
                 }
-                let number: Option<usize> = document_index_citation_number(index, payload.keys⁅position⁆)
+                let number: Option<usize> = document_index_citation_number(index, payload⁅position⁆)
                 if number.is_some() {
                     out = out + render_number(number.unwrap())
                 }

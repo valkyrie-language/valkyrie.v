@@ -67,8 +67,8 @@ micro template_object_get(value: TemplateValue, name: utf8) -> TemplateValue? {
     match value {
         case ObjectValue(payload):
             let mut index: usize = 0
-            while index < payload.fields.length() {
-                let field: TemplateField = payload.fields⁅index⁆.unwrap()
+            while index < payload.length() {
+                let field: TemplateField = payload⁅index⁆.unwrap()
                 if field.name == name {
                     return field.value
                 }
@@ -87,17 +87,17 @@ micro template_truthy(value: TemplateValue) -> bool {
         case NullValue:
             return false
         case BooleanValue(payload):
-            return payload.value
+            return payload
         case NumberValue(payload):
-            return payload.value != 0.0
+            return payload != 0.0
         case TextValue(payload):
-            return payload.value.length() > 0
+            return payload.length() > 0
         case SafeTextValue(payload):
-            return payload.value.length() > 0
+            return payload.length() > 0
         case ArrayValue(payload):
-            return payload.items.length() > 0
+            return payload.length() > 0
         case ObjectValue(payload):
-            return payload.fields.length() > 0
+            return payload.length() > 0
     }
 }
 
@@ -115,40 +115,40 @@ micro template_values_equal(left: TemplateValue, right: TemplateValue) -> bool {
         case BooleanValue(payload):
             match right {
                 case BooleanValue(other):
-                    return payload.value == other.value
+                    return payload == other
                 else:
                     return false
             }
         case NumberValue(payload):
             match right {
                 case NumberValue(other):
-                    return payload.value == other.value
+                    return payload == other
                 else:
                     return false
             }
         case TextValue(payload):
             match right {
                 case TextValue(other):
-                    return payload.value == other.value
+                    return payload == other
                 else:
                     return false
             }
         case SafeTextValue(payload):
             match right {
                 case SafeTextValue(other):
-                    return payload.value == other.value
+                    return payload == other
                 else:
                     return false
             }
         case ArrayValue(payload):
             match right {
                 case ArrayValue(other):
-                    if payload.items.length() != other.items.length() {
+                    if payload.length() != other.length() {
                         return false
                     }
                     let mut index: usize = 0
-                    while index < payload.items.length() {
-                        if !template_values_equal(payload.items⁅index⁆.unwrap(), other.items⁅index⁆.unwrap()) {
+                    while index < payload.length() {
+                        if !template_values_equal(payload⁅index⁆.unwrap(), other⁅index⁆.unwrap()) {
                             return false
                         }
                         index = index + 1
@@ -160,13 +160,13 @@ micro template_values_equal(left: TemplateValue, right: TemplateValue) -> bool {
         case ObjectValue(payload):
             match right {
                 case ObjectValue(other):
-                    if payload.fields.length() != other.fields.length() {
+                    if payload.length() != other.length() {
                         return false
                     }
                     let mut index: usize = 0
-                    while index < payload.fields.length() {
-                        let field: TemplateField = payload.fields⁅index⁆.unwrap()
-                        let other_field: TemplateField = other.fields⁅index⁆.unwrap()
+                    while index < payload.length() {
+                        let field: TemplateField = payload⁅index⁆.unwrap()
+                        let other_field: TemplateField = other⁅index⁆.unwrap()
                         if field.name != other_field.name {
                             return false
                         }
@@ -190,35 +190,35 @@ micro template_stringify(value: TemplateValue) -> utf8 {
         case NullValue:
             return ""
         case BooleanValue(payload):
-            if payload.value {
+            if payload {
                 return "true"
             }
             return "false"
         case NumberValue(payload):
-            return template_number_to_text(payload.value)
+            return template_number_to_text(payload)
         case TextValue(payload):
-            return payload.value
+            return payload
         case SafeTextValue(payload):
-            return payload.value
+            return payload
         case ArrayValue(payload):
             let mut output: utf8 = "["
             let mut index: usize = 0
-            while index < payload.items.length() {
+            while index < payload.length() {
                 if index > 0 {
                     output = output + ","
                 }
-                output = output + template_stringify_json(payload.items⁅index⁆.unwrap())
+                output = output + template_stringify_json(payload⁅index⁆.unwrap())
                 index = index + 1
             }
             return output + "]"
         case ObjectValue(payload):
             let mut output: utf8 = "{"
             let mut index: usize = 0
-            while index < payload.fields.length() {
+            while index < payload.length() {
                 if index > 0 {
                     output = output + ","
                 }
-                let field: TemplateField = payload.fields⁅index⁆.unwrap()
+                let field: TemplateField = payload⁅index⁆.unwrap()
                 output = output + template_stringify_json(TextValue { value: field.name })
                 output = output + ":"
                 output = output + template_stringify_json(field.value)
@@ -232,9 +232,9 @@ micro template_stringify(value: TemplateValue) -> utf8 {
 micro template_stringify_json(value: TemplateValue) -> utf8 {
     match value {
         case TextValue(payload):
-            return template_double_quote() + payload.value + template_double_quote()
+            return template_double_quote() + payload + template_double_quote()
         case SafeTextValue(payload):
-            return template_double_quote() + payload.value + template_double_quote()
+            return template_double_quote() + payload + template_double_quote()
         else:
             return template_stringify(value)
     }

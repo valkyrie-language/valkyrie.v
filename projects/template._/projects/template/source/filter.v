@@ -115,7 +115,7 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
             case NullValue:
                 return template_filter_result(arguments⁅0⁆.unwrap())
             case TextValue(payload):
-                if payload.value.length() == 0 {
+                if payload.length() == 0 {
                     return template_filter_result(arguments⁅0⁆.unwrap())
                 }
                 return template_filter_result(value)
@@ -127,13 +127,13 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
         # 字符串按码点计数（Utf8Text.length 即码点数），数组按元素，对象按 key，其他为 0。
         match value {
             case TextValue(payload):
-                return template_filter_result(NumberValue { value: payload.value.length() as f64 })
+                return template_filter_result(NumberValue { value: payload.length() as f64 })
             case SafeTextValue(payload):
-                return template_filter_result(NumberValue { value: payload.value.length() as f64 })
+                return template_filter_result(NumberValue { value: payload.length() as f64 })
             case ArrayValue(payload):
-                return template_filter_result(NumberValue { value: payload.items.length() as f64 })
+                return template_filter_result(NumberValue { value: payload.length() as f64 })
             case ObjectValue(payload):
-                return template_filter_result(NumberValue { value: payload.fields.length() as f64 })
+                return template_filter_result(NumberValue { value: payload.length() as f64 })
             else:
                 return template_filter_result(NumberValue { value: 0.0 })
         }
@@ -147,11 +147,11 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
             case ArrayValue(payload):
                 let mut output: utf8 = ""
                 let mut index: usize = 0
-                while index < payload.items.length() {
+                while index < payload.length() {
                     if index > 0 {
                         output = output + separator
                     }
-                    output = output + template_stringify(payload.items⁅index⁆.unwrap())
+                    output = output + template_stringify(payload⁅index⁆.unwrap())
                     index = index + 1
                 }
                 return template_filter_result(TextValue { value: output })
@@ -174,7 +174,7 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
             case SafeTextValue(payload):
                 return template_filter_result(value)
             case TextValue(payload):
-                return template_filter_result(SafeTextValue { value: payload.value })
+                return template_filter_result(SafeTextValue { value: payload })
             else:
                 return template_filter_result(SafeTextValue { value: template_stringify(value) })
         }
@@ -238,18 +238,18 @@ micro template_call_function(name: utf8, arguments: [TemplateValue]) -> Template
                 match right {
                     case NumberValue(second):
                         # 有限即可比较；min/max 不限整数，仅拒绝非数字与非有限值。
-                        let first_difference: f64 = first.value - first.value
-                        let second_difference: f64 = second.value - second.value
+                        let first_difference: f64 = first - first
+                        let second_difference: f64 = second - second
                         if first_difference != 0.0 || second_difference != 0.0 {
                             return template_filter_result(NullValue)
                         }
                         if name == "min" {
-                            if first.value <= second.value {
+                            if first <= second {
                                 return template_filter_result(left)
                             }
                             return template_filter_result(right)
                         }
-                        if first.value >= second.value {
+                        if first >= second {
                             return template_filter_result(left)
                         }
                         return template_filter_result(right)
@@ -274,14 +274,14 @@ micro template_call_function(name: utf8, arguments: [TemplateValue]) -> Template
                     case NumberValue(stop_payload):
                         match step_value {
                             case NumberValue(step_payload):
-                                if !template_number_is_integral(start_payload.value)
-                                    || !template_number_is_integral(stop_payload.value)
-                                    || !template_number_is_integral(step_payload.value) {
+                                if !template_number_is_integral(start_payload)
+                                    || !template_number_is_integral(stop_payload)
+                                    || !template_number_is_integral(step_payload) {
                                     return template_filter_result(NullValue)
                                 }
-                                let start: i64 = template_number_as_i64(start_payload.value)
-                                let stop: i64 = template_number_as_i64(stop_payload.value)
-                                let step: i64 = template_number_as_i64(step_payload.value)
+                                let start: i64 = template_number_as_i64(start_payload)
+                                let stop: i64 = template_number_as_i64(stop_payload)
+                                let step: i64 = template_number_as_i64(step_payload)
                                 if step == 0 {
                                     return template_filter_result(NullValue)
                                 }
@@ -360,13 +360,13 @@ micro template_run_test(name: utf8, value: TemplateValue) -> bool {
         # ""、[]、{}；null 不算 empty。
         match value {
             case TextValue(payload):
-                return payload.value.length() == 0
+                return payload.length() == 0
             case SafeTextValue(payload):
-                return payload.value.length() == 0
+                return payload.length() == 0
             case ArrayValue(payload):
-                return payload.items.length() == 0
+                return payload.length() == 0
             case ObjectValue(payload):
-                return payload.fields.length() == 0
+                return payload.length() == 0
             else:
                 return false
         }
@@ -417,10 +417,10 @@ micro template_run_test(name: utf8, value: TemplateValue) -> bool {
         # 仅整数参与奇偶；非整数数字两者都为 false。
         match value {
             case NumberValue(payload):
-                if !template_number_is_integral(payload.value) {
+                if !template_number_is_integral(payload) {
                     return false
                 }
-                let integral: i64 = template_number_as_i64(payload.value)
+                let integral: i64 = template_number_as_i64(payload)
                 let remainder: i64 = integral % 2
                 if name == "even" {
                     return remainder == 0

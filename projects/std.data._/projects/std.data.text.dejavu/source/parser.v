@@ -306,7 +306,7 @@ imply TemplateParser {
         let open: DataToken<TemplateTokenKind> = self.current()
         match open.kind {
             case CodeOpen(payload):
-                match payload.trim {
+                match payload {
                     case TrimNone:
                         let marker_free: bool = true
                     else:
@@ -322,7 +322,7 @@ imply TemplateParser {
             let candidate: DataToken<TemplateTokenKind> = self._tokens⁅ahead⁆.unwrap()
             match candidate.kind {
                 case CodeClose(payload):
-                    match payload.trim {
+                    match payload {
                         case TrimNone:
                             scanning = false
                         else:
@@ -1312,7 +1312,7 @@ imply TemplateParser {
         if !self.at_end() {
             match self.current_kind() {
                 case CodeClose(payload):
-                    match payload.trim {
+                    match payload {
                         case TrimNone:
                             children = self.emit_leaf(children)
                         else:

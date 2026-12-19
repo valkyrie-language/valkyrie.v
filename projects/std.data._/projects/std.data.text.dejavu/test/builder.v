@@ -29,7 +29,7 @@ micro test_build_text_and_interpolation() -> unit {
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
         case TextNode(payload): {
-            if payload.text != "Hello " {
+            if payload != "Hello " {
                 panic("text content mismatch")
             }
         }
@@ -40,10 +40,10 @@ micro test_build_text_and_interpolation() -> unit {
     let second_node: TemplateNode = document.body⁅1⁆.unwrap()
     match second_node {
         case InterpolationNode(payload): {
-            let expression: TemplateExpression = document.expressions⁅payload.expression⁆.unwrap()
+            let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
                 case Identifier(identifier): {
-                    if identifier.name != "name" {
+                    if identifier != "name" {
                         panic("identifier name mismatch")
                     }
                 }
@@ -104,10 +104,10 @@ micro test_build_literals() -> unit {
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
         case InterpolationNode(payload): {
-            let expression: TemplateExpression = document.expressions⁅payload.expression⁆.unwrap()
+            let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
                 case LiteralNumber(number): {
-                    if number.value != 42.0 {
+                    if number != 42.0 {
                         panic("number literal mismatch")
                     }
                 }
@@ -125,10 +125,10 @@ micro test_build_literals() -> unit {
     let text_node: TemplateNode = text_document.body⁅0⁆.unwrap()
     match text_node {
         case InterpolationNode(payload): {
-            let text_expression: TemplateExpression = text_document.expressions⁅payload.expression⁆.unwrap()
+            let text_expression: TemplateExpression = text_document.expressions⁅payload⁆.unwrap()
             match text_expression {
                 case LiteralString(string): {
-                    if string.value != "hi" {
+                    if string != "hi" {
                         panic("string literal mismatch")
                     }
                 }
@@ -162,10 +162,10 @@ micro test_build_missing_maps_faithfully() -> unit {
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
         case InterpolationNode(payload): {
-            let expression: TemplateExpression = document.expressions⁅payload.expression⁆.unwrap()
+            let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
                 case ExpressionMissing(missing): {
-                    if missing.reason.length() == 0 {
+                    if missing.length() == 0 {
                         panic("missing expression must carry a reason")
                     }
                 }
@@ -204,10 +204,10 @@ micro test_build_extends_block_super() -> unit {
     let extends_node: TemplateNode = document.body⁅0⁆.unwrap()
     match extends_node {
         case ExtendsNode(payload): {
-            let parent: TemplateExpression = document.expressions⁅payload.parent⁆.unwrap()
+            let parent: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match parent {
                 case LiteralString(text): {
-                    if text.value != "base" {
+                    if text != "base" {
                         panic("extends parent mismatch")
                     }
                 }
@@ -265,7 +265,7 @@ micro test_build_include_modifiers() -> unit {
             let path: TemplateExpression = document.expressions⁅payload.path⁆.unwrap()
             match path {
                 case LiteralString(text): {
-                    if text.value != "item" {
+                    if text != "item" {
                         panic("include path mismatch")
                     }
                 }
@@ -279,7 +279,7 @@ micro test_build_include_modifiers() -> unit {
             let with_expression: TemplateExpression = document.expressions⁅payload.with_expression.unwrap()⁆.unwrap()
             match with_expression {
                 case Identifier(identifier): {
-                    if identifier.name != "ctx" {
+                    if identifier != "ctx" {
                         panic("with expression mismatch")
                     }
                 }
@@ -338,7 +338,7 @@ micro test_build_partial_parameters() -> unit {
             let default_expression: TemplateExpression = document.expressions⁅payload.parameters⁅1⁆.unwrap().default.unwrap()⁆.unwrap()
             match default_expression {
                 case LiteralNumber(number): {
-                    if number.value != 2.0 {
+                    if number != 2.0 {
                         panic("default value mismatch")
                     }
                 }
@@ -381,7 +381,7 @@ micro test_build_macro_and_call() -> unit {
             let default_expression: TemplateExpression = document.expressions⁅payload.parameters⁅0⁆.unwrap().default.unwrap()⁆.unwrap()
             match default_expression {
                 case LiteralString(text): {
-                    if text.value != "world" {
+                    if text != "world" {
                         panic("macro default mismatch")
                     }
                 }
@@ -414,7 +414,7 @@ micro test_build_macro_and_call() -> unit {
                     let callee_name: TemplateExpression = call_document.expressions⁅call.callee⁆.unwrap()
                     match callee_name {
                         case Identifier(identifier): {
-                            if identifier.name != "render" {
+                            if identifier != "render" {
                                 panic("callee name mismatch")
                             }
                         }
@@ -453,7 +453,7 @@ micro test_build_import_names() -> unit {
             let path: TemplateExpression = document.expressions⁅payload.path⁆.unwrap()
             match path {
                 case LiteralString(text): {
-                    if text.value != "forms" {
+                    if text != "forms" {
                         panic("import path mismatch")
                     }
                 }
@@ -511,7 +511,7 @@ micro test_build_parameter_name_rules() -> unit {
 micro text_of(node: TemplateNode) -> utf8 {
     match node {
         case TextNode(payload): {
-            return payload.text
+            return payload
         }
         else: {
             panic("text node expected")

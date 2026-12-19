@@ -186,12 +186,12 @@ micro template_diagnostic_message(kind: TemplateDiagnostic) -> utf8 {
         case RenderIncludeCycle: "include 存在循环"
         case RenderUnresolvedInclude: "include 目标未经装配入运行时"
         case RenderPartialSourceNotObject: "partial 绑定源必须是对象或 null"
-        case RenderMissingParameterPartial(payload): payload.detail
-        case RenderUnknownParameterPartial(payload): payload.detail
+        case RenderMissingParameterPartial(payload): payload
+        case RenderUnknownParameterPartial(payload): payload
         case RenderBrokenExpressionCallTarget: "调用目标句柄越界"
-        case RenderMissingParameterMacro(payload): payload.detail
+        case RenderMissingParameterMacro(payload): payload
         case RenderUnknownParameterMacroArity: "宏实参多于参数"
-        case RenderUnknownMacro(payload): payload.detail
+        case RenderUnknownMacro(payload): payload
         case RenderInvalidMacroCall: "call 目标必须是 `name(args)` 形的宏调用"
         case RenderNumberFraction: "非整数/非有限数字的字符串化当前未支持"
         case RenderCallerUnavailable: "`caller` 只在带块宏调用内可用"
@@ -208,7 +208,7 @@ micro template_diagnostic_message(kind: TemplateDiagnostic) -> utf8 {
         case AssembleExtendsNotLiteral: "extends 路径必须是字符串字面量"
         case AssembleSuperWithoutParent: "`super` 没有可引用的父版本块"
         case AssembleBrokenImport: "import 路径句柄越界"
-        case AssembleUnknownImport(payload): payload.detail
+        case AssembleUnknownImport(payload): payload
         case AssembleImportNotLiteral: "import 路径必须是字符串字面量"
         case FilterUnknown: "未知过滤器"
         case FilterArity: "过滤器参数个数越界"
@@ -218,11 +218,11 @@ micro template_diagnostic_message(kind: TemplateDiagnostic) -> utf8 {
         case FilterTestArity: "内置测试不接受参数"
         case LoaderInvalidRefEmpty: "模板引用为空"
         case LoaderInvalidRefCanonical: "基准模板规范 id 形态非法"
-        case LoaderUnknownScheme(payload): payload.detail
+        case LoaderUnknownScheme(payload): payload
         case LoaderRelativeEscapeRoot: "模板引用越过根"
         case LoaderRelativeWithoutFrom: "相对模板引用缺少基准模板"
-        case LoaderTemplateNotFound(payload): payload.detail
-        case LoaderHostCapability(payload): payload.detail
+        case LoaderTemplateNotFound(payload): payload
+        case LoaderHostCapability(payload): payload
     }
 }
 

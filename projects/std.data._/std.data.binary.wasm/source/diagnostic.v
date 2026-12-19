@@ -22,7 +22,7 @@ micro wasm_diagnostic_severity(kind: WasmDiagnostic) -> Severity {
 
 micro wasm_diagnostic_message(kind: WasmDiagnostic) -> utf8 {
     match kind {
-        case Defect(payload): payload.detail
+        case Defect(payload): payload
     }
 }
 

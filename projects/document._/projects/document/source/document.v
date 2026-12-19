@@ -165,13 +165,13 @@ micro document_issue_node_id(issue: DocumentIssue) -> u64 {
         case CellSpan(payload):
             return payload.node_id
         case DuplicateId(payload):
-            return payload.node_id
+            return payload
         case DuplicateAttribute(payload):
             return payload.node_id
         case UndefinedFootnote(payload):
             return payload.node_id
         case MissingCitationKey(payload):
-            return payload.node_id
+            return payload
         case UndefinedCitation(payload):
             return payload.node_id
         case DuplicateFootnoteKey(_):
