@@ -58,7 +58,17 @@ micro legion_normalize_short_target(value: utf8) -> utf8 {
 
 # 展开作者面目标名；结构化目标由 nyar 解析。
 micro legion_canonical_target(target: utf8) -> utf8 {
-    return legion_normalize_short_target(target.trim().to_lower())
+    let value: utf8 = target.trim().to_lower()
+    let short: utf8 = legion_normalize_short_target(value)
+    if short.length() > 0 {
+        return short
+    }
+    # 已写成规范三/四元组的目标（如 `x86_64-pc-windows-msvc`）直接交给 parse_target 结构化校验。
+    let parts: [utf8] = value.split("-")
+    if parts.length() == 3 || parts.length() == 4 {
+        return value
+    }
+    return ""
 }
 
 # Explicit loops — CLR anon-micro→Delegate still InvalidProgram (uninit int32 locals).
@@ -140,6 +150,9 @@ micro legion_target_arch_tag(architecture: utf8) -> utf8 {
     }
     if architecture == "ovm" {
         return "ovm"
+    }
+    if architecture == "x86_64" || architecture == "aarch64" {
+        return architecture
     }
     return ""
 }

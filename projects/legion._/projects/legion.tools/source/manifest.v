@@ -161,7 +161,7 @@ micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
 }
 
 # 从 VON 对象中解析 auto_link 配置
-# 优先级：项目级 auto_link > workspace_auto_link > 默认值 (true, true)
+# 清单合同已移除隐式 auto_link：依赖必须显式声明，默认不注入 core/std。
 micro legion_parse_auto_link(value: VonValue, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> AutoLinkResult {
     let auto_link: VonValue = von_find_field(value, "auto_link")
     match auto_link {
@@ -175,7 +175,7 @@ micro legion_parse_auto_link(value: VonValue, workspace_auto_core: bool, workspa
             if has_workspace_default {
                 return AutoLinkResult { core: workspace_auto_core, std: workspace_auto_std }
             }
-            return AutoLinkResult { core: true, std: true }
+            return AutoLinkResult { core: false, std: false }
     }
 }
 
@@ -191,10 +191,10 @@ micro legion_parse_workspace_auto_link(document: VonValue) -> WorkspaceAutoLinkR
                     let std_val: VonValue = von_find_field(auto_link, "std")
                     return WorkspaceAutoLinkResult { core: von_as_bool(core_val), std: von_as_bool(std_val), has_default: true }
                 default:
-                    return WorkspaceAutoLinkResult { core: true, std: true, has_default: false }
+                    return WorkspaceAutoLinkResult { core: false, std: false, has_default: false }
             }
         default:
-            return WorkspaceAutoLinkResult { core: true, std: true, has_default: false }
+            return WorkspaceAutoLinkResult { core: false, std: false, has_default: false }
     }
 }
 
