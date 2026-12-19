@@ -22,7 +22,7 @@ using std.io::{
     io_unsupported,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
-using std.collection::{ArrayView};
+using std.collection::{ArrayView, ArrayList};
 using std.text::{utf8, Utf8Text};
 
 # 外部不透明原生文件对象占位：仅作为指针被指类型，不构造、不解引用。
@@ -56,6 +56,18 @@ private micro __fs_v0_create_directory(path: ◇u8, length: usize): u32
 
 [c("interpreter_runtime_native", "nyar_fs_v0_current_directory")]
 private micro __fs_v0_current_directory(buffer: ◆u8, capacity: usize, length: ◆usize): u32
+
+[c("interpreter_runtime_native", "nyar_fs_v0_list_directory")]
+private micro __fs_v0_list_directory(
+    path: ◇u8,
+    path_length: usize,
+    pattern: ◇u8,
+    pattern_length: usize,
+    recursive: u8,
+    buffer: ◆u8,
+    capacity: usize,
+    length: ◆usize
+): u32
 
 # ── 目标适配器私有类型化桥（x86-64 机器 lane 的物理访存/分配/数组视图）──
 # 签名全部使用语言原始指针与数组类型；不暴露 u64 地址伪装。
@@ -115,6 +127,32 @@ private micro mode_code(mode: FileOpenMode) -> u32 {
 
 private micro handle_of(handle: FileHandle) -> ◆NativeFileHandle {
     return handle._host as ◆NativeFileHandle
+}
+
+# 把运行时输出的 NUL 终止 UTF-8 路径串切成 [utf8]；运行时保证每条都是合法 UTF-8。
+private micro split_listed_paths(data: [u8], total: usize) -> [utf8] {
+    let mut paths: ArrayList<utf8> = ArrayList::new(0)
+    let mut start: usize = 0
+    let mut index: usize = 0
+    while index < total {
+        if data⁅index⁆ == 0 as u8 {
+            if index > start {
+                let length: usize = index - start
+                let packed: ◆u8 = __bytes_pack_range(data, start, length)
+                let bytes: [u8] = __bytes_unpack(packed as ◇u8, length)
+                __memory_release(packed)
+                match Utf8Text::from_bytes(bytes) {
+                    case Fine(text):
+                        paths.push(text)
+                    case Fail(decoding):
+                        break
+                }
+            }
+            start = index + 1 as usize
+        }
+        index = index + 1 as usize
+    }
+    return paths.to_array()
 }
 
 # ── std.io 文件合同 provider ───────────────────────────────────────────
@@ -262,4 +300,74 @@ micro fs_current_directory() -> Result<utf8, IoError> {
         case Fail(decoding):
             return Fail { error: io_invalid_encoding() }
     }
+}
+
+[host_provider(std::io::fs_list_directory)]
+micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[utf8], IoError> {
+    let path_length: usize = path.byte_length()
+    let packed_path: ◆u8 = __utf8_pack(path)
+    let pattern_length: usize = pattern.byte_length()
+    let packed_pattern: ◆u8 = __utf8_pack(pattern)
+    let recursive_flag: u8 = if recursive { 1 as u8 } else { 0 as u8 }
+    let length: ◆usize = __usize_slot()
+    # 零容量 sizing 查询：运行时写入所需字节数并返回 BufferTooSmall(4)。
+    let probe_buffer: ◆u8 = __memory_alloc(0 as usize)
+    let probe_status: u32 = __fs_v0_list_directory(
+        packed_path as ◇u8,
+        path_length,
+        packed_pattern as ◇u8,
+        pattern_length,
+        recursive_flag,
+        probe_buffer,
+        0 as usize,
+        length
+    )
+    __memory_release(probe_buffer)
+    if probe_status != 0 as u32 && probe_status != 4 as u32 {
+        __memory_release(packed_path)
+        __memory_release(packed_pattern)
+        return Fail { error: status_error(probe_status) }
+    }
+    let mut capacity: usize = length.◇
+    let mut buffer: ◆u8 = __memory_alloc(capacity)
+    let mut status: u32 = __fs_v0_list_directory(
+        packed_path as ◇u8,
+        path_length,
+        packed_pattern as ◇u8,
+        pattern_length,
+        recursive_flag,
+        buffer,
+        capacity,
+        length
+    )
+    let mut retried: bool = false
+    while status == 4 as u32 {
+        if retried {
+            break
+        }
+        retried = true
+        __memory_release(buffer)
+        capacity = length.◇
+        buffer = __memory_alloc(capacity)
+        status = __fs_v0_list_directory(
+            packed_path as ◇u8,
+            path_length,
+            packed_pattern as ◇u8,
+            pattern_length,
+            recursive_flag,
+            buffer,
+            capacity,
+            length
+        )
+    }
+    __memory_release(packed_path)
+    __memory_release(packed_pattern)
+    if status != 0 as u32 {
+        __memory_release(buffer)
+        return Fail { error: status_error(status) }
+    }
+    let total: usize = length.◇
+    let data: [u8] = __bytes_unpack(buffer as ◇u8, total)
+    __memory_release(buffer)
+    return Fine { value: split_listed_paths(data, total) }
 }
