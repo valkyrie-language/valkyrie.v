@@ -31,6 +31,8 @@ structure LegionProjectManifest {
     auto_link_core: bool
     auto_link_std: bool
     dependencies: [LegionDependency]
+    sdk_kind: utf8
+    sdk_targets: [utf8]
 }
 
 structure LegionPublishTarget {
@@ -168,6 +170,38 @@ micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
     return result.to_array()
 }
 
+micro legion_manifest_with_dependency(manifest: LegionProjectManifest, dependency_name: utf8) -> LegionProjectManifest {
+    if dependency_name.length() == 0 || manifest.name == dependency_name {
+        return manifest
+    }
+    let mut deps: ArrayList<LegionDependency> = ArrayList::new(manifest.dependencies.length() + 1)
+    let mut found: bool = false
+    let mut i: usize = 0
+    while i < manifest.dependencies.length() {
+        let dep: LegionDependency = manifest.dependencies⁅i⁆
+        if dep.name == dependency_name {
+            found = true
+        }
+        deps.push(dep)
+        i = i + 1
+    }
+    if !found {
+        deps.push(LegionDependency { name: dependency_name, version: "workspace", abi: "" })
+    }
+    return LegionProjectManifest {
+        name: manifest.name,
+        version: manifest.version,
+        description: manifest.description,
+        build_targets: manifest.build_targets,
+        publish_targets: manifest.publish_targets,
+        auto_link_core: manifest.auto_link_core,
+        auto_link_std: manifest.auto_link_std,
+        dependencies: deps.to_array(),
+        sdk_kind: manifest.sdk_kind,
+        sdk_targets: manifest.sdk_targets
+    }
+}
+
 # 从 VON 对象中解析 auto_link 配置
 # 清单合同已移除隐式 auto_link：依赖必须显式声明，默认不注入 core/std。
 micro legion_parse_auto_link(value: VonValue, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> AutoLinkResult {
@@ -206,12 +240,29 @@ micro legion_parse_workspace_auto_link(document: VonValue) -> WorkspaceAutoLinkR
     }
 }
 
+micro legion_collect_manifest_sdk_targets(value: VonValue) -> [utf8] {
+    let items: [VonValue] = von_as_array(value)
+    let mut result: ArrayList<utf8> = ArrayList::new(items.length())
+    let mut i: usize = 0
+    while i < items.length() {
+        let target: utf8 = von_as_text(items⁅i⁆)
+        if target.length() > 0 {
+            result.push(target)
+        }
+        i = i + 1
+    }
+    return result.to_array()
+}
+
 micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
     match document {
         case Object(fields):
             let auto_link_result: AutoLinkResult = legion_parse_auto_link(document, workspace_auto_core, workspace_auto_std, has_workspace_default)
             let deps_value: VonValue = von_find_field(document, "dependencies")
             let project_version: utf8 = von_as_text(von_find_field(document, "version"))
+            let sdk_vendor: VonValue = von_find_field(document, "sdk_vendor")
+            let sdk_kind: utf8 = von_as_text(von_find_field(sdk_vendor, "kind"))
+            let sdk_targets: [utf8] = legion_collect_manifest_sdk_targets(von_find_field(sdk_vendor, "targets"))
 
             return Fine(LegionProjectManifest {
                 name: von_as_text(von_find_field(document, "name")),
@@ -221,7 +272,9 @@ micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: 
                 publish_targets: legion_collect_publish_targets(von_find_field(document, "publish"), project_version),
                 auto_link_core: auto_link_result.core,
                 auto_link_std: auto_link_result.std,
-                dependencies: legion_collect_dependencies(deps_value)
+                dependencies: legion_collect_dependencies(deps_value),
+                sdk_kind: sdk_kind,
+                sdk_targets: sdk_targets
             })
         else:
             return Fail(new_von_diagnostic("legion.von 根节点必须是对象", 0, 0))

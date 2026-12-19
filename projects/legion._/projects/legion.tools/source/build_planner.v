@@ -1,6 +1,7 @@
 namespace legion;
 
 using std.io;
+using std.collection;
 
 structure LegionSourceClosurePlan {
     package_names: [utf8]
@@ -358,6 +359,8 @@ micro collect_source_closure_recursive(
         }
         dep_idx = dep_idx + 1
     }
+    let default_sdk: utf8 = legion_root_default_sdk(context.project_dir, context.canonical_target)
+    let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
 
     return Fine(SourceClosureState {
         visited_package_names: visited,
@@ -365,6 +368,77 @@ micro collect_source_closure_recursive(
         package_dirs: package_dirs,
         files: files
     })
+}
+
+micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_target: utf8) -> utf8 {
+    let workspace_dir: utf8 = workspace_root_dir(workspace_manifest_path)
+    match legion_read_workspace_manifest(workspace_manifest_path) {
+        case Fine(workspace_manifest):
+            let mut member_index: usize = 0
+            while member_index < workspace_manifest.members.length() {
+                let member_dir: utf8 = path_join(workspace_dir, workspace_manifest.members⁅member_index⁆)
+                let member_manifest_path: utf8 = path_join(member_dir, "legion.von")
+                if std.io.file_exists(member_manifest_path) {
+                    match legion_read_project_manifest(member_manifest_path, false, false, false) {
+                        case Fine(member_manifest):
+                            if member_manifest.sdk_kind == "distribution-default" {
+                                if member_manifest.sdk_targets.length() == 0 {
+                                    return member_manifest.name
+                                }
+                                let mut target_index: usize = 0
+                                while target_index < member_manifest.sdk_targets.length() {
+                                    if legion_canonical_target(member_manifest.sdk_targets⁅target_index⁆) == canonical_target {
+                                        return member_manifest.name
+                                    }
+                                    target_index = target_index + 1
+                                }
+                            }
+                        case Fail(_):
+                            ()
+                    }
+                }
+                else {
+                    let nested_workspace: utf8 = path_join(member_dir, "legions.von")
+                    if std.io.file_exists(nested_workspace) {
+                        let hit: utf8 = find_default_sdk_in_workspace(nested_workspace, canonical_target)
+                        if hit.length() > 0 {
+                            return hit
+                        }
+                    }
+                }
+                member_index = member_index + 1
+            }
+        case Fail(_):
+            ()
+    }
+    return ""
+}
+
+micro legion_root_default_sdk(project_dir: utf8, canonical_target: utf8) -> utf8 {
+    let mut workspace_manifest_path: utf8 = find_workspace_manifest_path(project_dir)
+    while workspace_manifest_path.length() > 0 {
+        let hit: utf8 = find_default_sdk_in_workspace(workspace_manifest_path, canonical_target)
+        if hit.length() > 0 {
+            return hit
+        }
+        let workspace_dir: utf8 = workspace_root_dir(workspace_manifest_path)
+        let mut climb: utf8 = parent_path(workspace_dir)
+        let mut next_workspace: utf8 = ""
+        while climb.length() > 0 {
+            let candidate: utf8 = path_join(climb, "legions.von")
+            if std.io.file_exists(candidate) && candidate != workspace_manifest_path {
+                next_workspace = candidate
+                break
+            }
+            let parent: utf8 = parent_path(climb)
+            if parent.length() == 0 || parent == climb {
+                break
+            }
+            climb = parent
+        }
+        workspace_manifest_path = next_workspace
+    }
+    return ""
 }
 
 micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionSourceClosurePlan> {
@@ -377,7 +451,7 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
 
     match collect_source_closure_recursive(
         context.project_dir,
-        manifest,
+        effective_manifest,
         context.include_test_sources,
         initial_state) {
         case Fail(error):
