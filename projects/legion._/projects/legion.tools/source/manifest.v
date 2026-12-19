@@ -2,6 +2,7 @@ namespace legion;
 
 using std.data.text.von;
 using std.io;
+using std.collection;
 
 structure LegionBuildTargetOptions {
     source_map: bool
@@ -130,14 +131,21 @@ micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> 
     return result
 }
 
-# 从 VON 值中解析依赖对象，过滤掉 core/std 布尔标志
+# 从 VON 值中解析依赖对象；旧式布尔 auto_link 标志跳过，显式 `std`/`core` 依赖照常保留
 micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
     let fields: [VonField] = von_as_object(deps_value)
-    let mut result: [LegionDependency] = []
+    let mut result: ArrayList<LegionDependency> = ArrayList::new(fields.length())
     let mut i: usize = 0
     while i < fields.length() {
         let field: VonField = fields⁅i⁆
-        if field.name != "core" && field.name != "std" && field.name.length() > 0 {
+        let mut is_flag: bool = false
+        match field.value {
+            case Flag(_):
+                is_flag = true
+            default:
+                ()
+        }
+        if !is_flag && field.name.length() > 0 {
             let mut version: utf8 = ""
             let mut abi: utf8 = ""
             match field.value {
@@ -149,7 +157,7 @@ micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
                 default:
                     version = von_as_text(field.value)
             }
-            result = push(result, LegionDependency {
+            result.push(LegionDependency {
                 name: field.name,
                 version: version,
                 abi: abi
@@ -157,7 +165,7 @@ micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
         }
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 # 从 VON 对象中解析 auto_link 配置
