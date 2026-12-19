@@ -22,7 +22,7 @@ micro von_diagnostic_severity(kind: VonDiagnostic) -> Severity {
 
 micro von_diagnostic_message(kind: VonDiagnostic) -> utf8 {
     match kind {
-        case VonDefect(payload): payload.detail
+        case VonDefect(payload): payload
     }
 }
 
