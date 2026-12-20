@@ -214,15 +214,18 @@ imply AtlasHost {
         deframer.feed(data)
         let mut open: bool = true
         while deframer.try_get_next_frame() {
-            if deframer.current_opcode == opcode_text() {
-                let message: utf8 = deframer.current_text()
-                self.feed_ws_text(connection_id, message)
-            } else if deframer.current_opcode == opcode_close() {
-                open = false
-            } else if deframer.current_opcode == opcode_ping() {
-                let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)
-                let _handler: utf8 = handler_id
-                let _path: utf8 = conn.path
+            match deframer.current_opcode {
+                case Text:
+                    let message: utf8 = deframer.current_text()
+                    self.feed_ws_text(connection_id, message)
+                case Close:
+                    open = false
+                case Ping:
+                    let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)
+                    let _handler: utf8 = handler_id
+                    let _path: utf8 = conn.path
+                else:
+                    ()
             }
         }
         let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)

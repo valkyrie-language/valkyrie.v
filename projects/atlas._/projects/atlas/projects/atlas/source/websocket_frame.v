@@ -4,12 +4,37 @@ namespace atlas.ws;
 
 using std.text;
 
-micro opcode_continuation(): i32 { return 0 }
-micro opcode_text(): i32 { return 1 }
-micro opcode_binary(): i32 { return 2 }
-micro opcode_close(): i32 { return 8 }
-micro opcode_ping(): i32 { return 9 }
-micro opcode_pong(): i32 { return 10 }
+enums WebSocketOpcode {
+    Continuation
+    Text
+    Binary
+    Close
+    Ping
+    Pong
+    Unknown
+}
+
+micro websocket_opcode_code(op: WebSocketOpcode): i32 {
+    match op {
+        case Continuation: return 0
+        case Text: return 1
+        case Binary: return 2
+        case Close: return 8
+        case Ping: return 9
+        case Pong: return 10
+        case Unknown: return 15
+    }
+}
+
+micro websocket_opcode_from_code(code: i32): WebSocketOpcode {
+    if code == 0 { return Continuation }
+    if code == 1 { return Text }
+    if code == 2 { return Binary }
+    if code == 8 { return Close }
+    if code == 9 { return Ping }
+    if code == 10 { return Pong }
+    return Unknown
+}
 
 micro close_normal(): i32 { return 1000 }
 micro close_going_away(): i32 { return 1001 }
@@ -23,7 +48,7 @@ class WebSocketDeframer {
     is_server: bool
     buffer: [i32]
     count: i32
-    current_opcode: i32
+    current_opcode: WebSocketOpcode
     current_frame: [i32]
     has_frame: bool
 }
@@ -38,23 +63,26 @@ imply WebSocketEnframer {
     }
 
     micro enframe(self, payload: [i32]): [i32] {
-        let opcode: i32 = frame_fin_opcode(self.is_text)
+        let mut opcode: WebSocketOpcode = Binary
+        if self.is_text {
+            opcode = Text
+        }
         return enframe_with_opcode(payload, opcode)
     }
 
     micro enframe_text(self, message: utf8): [i32] {
-        return enframe_with_opcode(utf8_to_bytes(message), frame_fin_opcode(true))
+        return enframe_with_opcode(utf8_to_bytes(message), Text)
     }
 
     micro enframe_close(self, status: i32): [i32] {
         let mut payload: [i32] = []
         push(payload, (status >> 8) & 255)
         push(payload, status & 255)
-        return enframe_with_opcode(payload, 0x88)
+        return enframe_with_opcode(payload, Close)
     }
 
     micro enframe_pong(self, payload: [i32]): [i32] {
-        return enframe_with_opcode(payload, 0x8A)
+        return enframe_with_opcode(payload, Pong)
     }
 }
 
@@ -64,7 +92,7 @@ imply WebSocketDeframer {
             is_server: true,
             buffer: [],
             count: 0,
-            current_opcode: 0,
+            current_opcode: Continuation,
             current_frame: [],
             has_frame: false
         }
@@ -91,7 +119,7 @@ imply WebSocketDeframer {
 
         let first_byte: i32 = self.buffer[0]
         let second_byte: i32 = self.buffer[1]
-        let opcode: i32 = first_byte & 15
+        let opcode: WebSocketOpcode = websocket_opcode_from_code(first_byte & 15)
         let is_masked: bool = (second_byte & 128) != 0
         let mut payload_length: i32 = second_byte & 127
         let mut header_size: i32 = 2
@@ -158,22 +186,19 @@ imply WebSocketDeframer {
     micro reset(mut self): unit {
         self.buffer = []
         self.count = 0
-        self.current_opcode = 0
+        self.current_opcode = Continuation
         self.current_frame = []
         self.has_frame = false
     }
 }
 
-micro frame_fin_opcode(is_text: bool): i32 {
-    if is_text {
-        return 0x81
-    }
-    return 0x82
+micro websocket_first_byte(opcode: WebSocketOpcode): i32 {
+    return 0x80 | websocket_opcode_code(opcode)
 }
 
-micro enframe_with_opcode(payload: [i32], opcode: i32): [i32] {
+micro enframe_with_opcode(payload: [i32], opcode: WebSocketOpcode): [i32] {
     let mut out: [i32] = []
-    push(out, opcode)
+    push(out, websocket_first_byte(opcode))
     let payload_length: i32 = payload.length
     if payload_length <= 125 {
         push(out, payload_length)

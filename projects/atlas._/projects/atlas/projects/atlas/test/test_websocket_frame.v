@@ -32,7 +32,14 @@ micro `deframe text round trip`() {
     if deframer.try_get_next_frame() == false {
         panic("expected frame")
     }
-    if deframer.current_opcode != opcode_text() {
+    let mut matched_text: bool = false
+    match deframer.current_opcode {
+        case Text:
+            matched_text = true
+        else:
+            ()
+    }
+    if !matched_text {
         panic("opcode text")
     }
     if deframer.current_text().equals("hello") == false {
