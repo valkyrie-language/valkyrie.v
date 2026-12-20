@@ -11,6 +11,11 @@ enums CodecDiagnostic {
     AlignmentZeroWidth
     ReadBitWidthExceeded
     WriteBitWidthExceeded
+    WriteLimitExceeded
+    WritePatchOutOfRange
+    WritePatchWidthInvalid
+    WritePatchDuplicate
+    WritePatchMissing
 }
 
 micro codec_diagnostic_code(kind: CodecDiagnostic) -> utf8 {
@@ -21,6 +26,11 @@ micro codec_diagnostic_code(kind: CodecDiagnostic) -> utf8 {
         case AlignmentZeroWidth: "std.data.codec.invalid_alignment"
         case ReadBitWidthExceeded: "std.data.codec.invalid_bit_width"
         case WriteBitWidthExceeded: "std.data.codec.invalid_bit_width"
+        case WriteLimitExceeded: "std.data.codec.write_limit_exceeded"
+        case WritePatchOutOfRange: "std.data.codec.invalid_patch"
+        case WritePatchWidthInvalid: "std.data.codec.invalid_patch"
+        case WritePatchDuplicate: "std.data.codec.invalid_patch"
+        case WritePatchMissing: "std.data.codec.invalid_patch"
     }
 }
 
@@ -32,6 +42,11 @@ micro codec_diagnostic_severity(kind: CodecDiagnostic) -> Severity {
         case AlignmentZeroWidth: Error
         case ReadBitWidthExceeded: Error
         case WriteBitWidthExceeded: Error
+        case WriteLimitExceeded: Error
+        case WritePatchOutOfRange: Error
+        case WritePatchWidthInvalid: Error
+        case WritePatchDuplicate: Error
+        case WritePatchMissing: Error
     }
 }
 
@@ -43,6 +58,11 @@ micro codec_diagnostic_message(kind: CodecDiagnostic) -> utf8 {
         case AlignmentZeroWidth: "对齐宽度不能为 0"
         case ReadBitWidthExceeded: "单次读取位宽超过 64"
         case WriteBitWidthExceeded: "单次写入位宽超过 64"
+        case WriteLimitExceeded: "写出超出容量上限"
+        case WritePatchOutOfRange: "回填偏移不在已写出的字节范围内"
+        case WritePatchWidthInvalid: "回填宽度与预留槽不一致"
+        case WritePatchDuplicate: "回填槽已被填写"
+        case WritePatchMissing: "存在未填写的预留回填槽"
     }
 }
 
