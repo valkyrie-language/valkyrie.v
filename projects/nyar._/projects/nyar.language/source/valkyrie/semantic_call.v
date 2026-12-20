@@ -4,8 +4,8 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
-    micro check_binary_type(mut self, op: utf8, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
-        if op == "&&" || op == "||" {
+    micro check_binary_type(mut self, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
+        if valkyrie_binary_operator_is_logical(op) {
             if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
                     "逻辑运算需要 bool 操作数，实际 " ++ left_type ++ " 与 " ++ right_type,
@@ -14,9 +14,9 @@ imply ValkyrieAnalyzer {
             }
             return "bool"
         }
-        if op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" {
+        if valkyrie_binary_operator_is_comparison(op) {
             if left_type == right_type && self.flags_type_exists(left_type) {
-                if op == "==" || op == "!=" {
+                if valkyrie_binary_operator_is_equality(op) {
                     return "bool"
                 }
                 self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
@@ -32,10 +32,10 @@ imply ValkyrieAnalyzer {
             }
             return "bool"
         }
-        if op == ".." {
+        if valkyrie_binary_operator_is_range(op) {
             return "range"
         }
-        if op == "++" {
+        if valkyrie_binary_operator_is_concat(op) {
             if (left_type == "utf8" || left_type == "string") && (right_type == "utf8" || right_type == "string") {
                 return "utf8"
             }
@@ -54,17 +54,17 @@ imply ValkyrieAnalyzer {
                 return common
             }
         }
-        if (op == "&" || op == "|") && valkyrie_is_integer_type(left_type) && valkyrie_is_integer_type(right_type) {
+        if valkyrie_binary_operator_is_bitwise(op) && valkyrie_is_integer_type(left_type) && valkyrie_is_integer_type(right_type) {
             let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
             if common.length() > 0 {
                 return common
             }
         }
-        if (op == "&" || op == "|" || op == "^") && left_type == right_type && self.flags_type_exists(left_type) {
+        if valkyrie_binary_operator_is_flags_combine(op) && left_type == right_type && self.flags_type_exists(left_type) {
             return left_type
         }
         self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-            "二元运算类型不匹配：" ++ left_type ++ " " ++ op ++ " " ++ right_type,
+            "二元运算类型不匹配：" ++ left_type ++ " " ++ valkyrie_binary_operator_text(op) ++ " " ++ right_type,
             self._current_module, self.span_of_expr(left_id))
         return ""
     }
@@ -209,12 +209,15 @@ imply ValkyrieAnalyzer {
             let expr: ValkyrieExpression = module.expressions⁅iterable_id as usize⁆
             match expr.kind {
                 case Binary { op, left, right }:
-                    if op == ".." {
-                        let left_type: utf8 = self.expr_type(left)
-                        if left_type.length() > 0 {
-                            return left_type
-                        }
-                        return "usize"
+                    match op {
+                        case Range:
+                            let left_type: utf8 = self.expr_type(left)
+                            if left_type.length() > 0 {
+                                return left_type
+                            }
+                            return "usize"
+                        else:
+                            ()
                     }
                 else:
                     ()

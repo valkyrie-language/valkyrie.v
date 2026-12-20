@@ -305,9 +305,9 @@ imply ValkyrieAnalyzer {
             case LocaleRef { key, arguments }:
                 return hir_expr_call("__locale.resolve", key, arguments)
             case Unary { op, operand }:
-                return hir_expr_unary(op, operand)
+                return hir_expr_unary(valkyrie_unary_operator_text(op), operand)
             case Binary { op, left, right }:
-                return hir_expr_binary(op, left, right)
+                return hir_expr_binary(valkyrie_binary_operator_text(op), left, right)
             case Call { callee, arguments }:
                 let mut symbol_text: utf8 = ""
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 {

@@ -2,6 +2,195 @@ namespace std.data.text.valkyrie;
 
 # Valkyrie 表达式/语句层：全部以模块级索引引用，递归关系由数组索引表达。
 
+enums ValkyrieUnaryOperator {
+    Negate
+    LogicalNot
+}
+
+enums ValkyrieBinaryOperator {
+    LogicalOr
+    LogicalAnd
+    Equal
+    NotEqual
+    Less
+    LessEqual
+    Greater
+    GreaterEqual
+    Range
+    BitOr
+    BitXor
+    BitAnd
+    ShiftLeft
+    ShiftRight
+    Add
+    Subtract
+    Concat
+    Multiply
+    Divide
+    Remainder
+}
+
+micro valkyrie_unary_operator_text(op: ValkyrieUnaryOperator) -> utf8 {
+    match op {
+        case Negate:
+            return "-"
+        case LogicalNot:
+            return "!"
+    }
+}
+
+micro valkyrie_binary_operator_text(op: ValkyrieBinaryOperator) -> utf8 {
+    match op {
+        case LogicalOr:
+            return "||"
+        case LogicalAnd:
+            return "&&"
+        case Equal:
+            return "=="
+        case NotEqual:
+            return "!="
+        case Less:
+            return "<"
+        case LessEqual:
+            return "<="
+        case Greater:
+            return ">"
+        case GreaterEqual:
+            return ">="
+        case Range:
+            return ".."
+        case BitOr:
+            return "|"
+        case BitXor:
+            return "^"
+        case BitAnd:
+            return "&"
+        case ShiftLeft:
+            return "<<"
+        case ShiftRight:
+            return ">>"
+        case Add:
+            return "+"
+        case Subtract:
+            return "-"
+        case Concat:
+            return "++"
+        case Multiply:
+            return "*"
+        case Divide:
+            return "/"
+        case Remainder:
+            return "%"
+    }
+}
+
+micro valkyrie_binary_operator_is_logical(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case LogicalAnd:
+            return true
+        case LogicalOr:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_comparison(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Equal:
+            return true
+        case NotEqual:
+            return true
+        case Less:
+            return true
+        case LessEqual:
+            return true
+        case Greater:
+            return true
+        case GreaterEqual:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_range(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Range:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_concat(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Concat:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_flags_combine(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case BitAnd:
+            return true
+        case BitOr:
+            return true
+        case BitXor:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_equal(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Equal:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_bit_and(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case BitAnd:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_equality(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Equal:
+            return true
+        case NotEqual:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_binary_operator_is_bitwise(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case BitAnd:
+            return true
+        case BitOr:
+            return true
+        case BitXor:
+            return true
+        case ShiftLeft:
+            return true
+        case ShiftRight:
+            return true
+        else:
+            return false
+    }
+}
+
 unite ValkyrieExprKind {
     [constructor]
     IntegerLiteral { value: utf8 }
@@ -20,9 +209,9 @@ unite ValkyrieExprKind {
     [constructor]
     LocaleRef { key: utf8, arguments: [i32] }
     [constructor]
-    Unary { op: utf8, operand: i32 }
+    Unary { op: ValkyrieUnaryOperator, operand: i32 }
     [constructor]
-    Binary { op: utf8, left: i32, right: i32 }
+    Binary { op: ValkyrieBinaryOperator, left: i32, right: i32 }
     [constructor]
     Call { callee: i32, arguments: [i32] }
     [constructor]

@@ -507,22 +507,32 @@ micro valkyrie_flags_eval(module: ValkyrieModule, flags_decl: ValkyrieFlags, exp
             if operand_value < 0 {
                 return -1
             }
-            if op == "-" {
-                return -operand_value
+            match op {
+                case Negate:
+                    return -operand_value
+                else:
+                    return -1
             }
-            return -1
         case Binary { op, left, right }:
             let left_value: i64 = valkyrie_flags_eval(module, flags_decl, left, depth + 1)
             let right_value: i64 = valkyrie_flags_eval(module, flags_decl, right, depth + 1)
             if left_value < 0 || right_value < 0 {
                 return -1
             }
-            if op == "|" { return left_value | right_value }
-            if op == "&" { return left_value & right_value }
-            if op == "^" { return left_value ^ right_value }
-            if op == "<<" { return left_value << right_value }
-            if op == ">>" { return left_value >> right_value }
-            return -1
+            match op {
+                case BitOr:
+                    return left_value | right_value
+                case BitAnd:
+                    return left_value & right_value
+                case BitXor:
+                    return left_value ^ right_value
+                case ShiftLeft:
+                    return left_value << right_value
+                case ShiftRight:
+                    return left_value >> right_value
+                else:
+                    return -1
+            }
         case Name { path }:
             let normalized: utf8 = path.replace("::", ".")
             let sep: i32 = valkyrie_last_separator_index(normalized)
@@ -1622,8 +1632,11 @@ imply ValkyrieAnalyzer {
             case IntegerLiteral { value }:
                 return !valkyrie_has_integer_suffix(value)
             case Unary { op, operand }:
-                if op != "-" {
-                    return false
+                match op {
+                    case Negate:
+                        ()
+                    else:
+                        return false
                 }
                 if operand < 0 || operand as usize >= self._modules⁅self._current_module⁆.expressions.length() {
                     return false

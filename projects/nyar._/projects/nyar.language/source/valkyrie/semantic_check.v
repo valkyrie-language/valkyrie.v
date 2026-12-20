@@ -574,26 +574,24 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if op == "-" {
-                    if !valkyrie_is_numeric_type(operand_type) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
-                            "负号需要数值操作数，实际 " ++ operand_type, self._current_module, expr.span)
-                        return ""
-                    }
-                    self.set_expr_type(expr_id, operand_type)
-                    return operand_type
+                match op {
+                    case Negate:
+                        if !valkyrie_is_numeric_type(operand_type) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
+                                "负号需要数值操作数，实际 " ++ operand_type, self._current_module, expr.span)
+                            return ""
+                        }
+                        self.set_expr_type(expr_id, operand_type)
+                        return operand_type
+                    case LogicalNot:
+                        if !valkyrie_type_is_bool(operand_type) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
+                                "逻辑非需要 bool，实际 " ++ operand_type, self._current_module, expr.span)
+                            return ""
+                        }
+                        self.set_expr_type(expr_id, "bool")
+                        return "bool"
                 }
-                if op == "!" {
-                    if !valkyrie_type_is_bool(operand_type) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
-                            "逻辑非需要 bool，实际 " ++ operand_type, self._current_module, expr.span)
-                        return ""
-                    }
-                    self.set_expr_type(expr_id, "bool")
-                    return "bool"
-                }
-                self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY", "不支持的一元运算：" ++ op, self._current_module, expr.span)
-                return ""
             case Binary { op, left, right }:
                 let left_type: utf8 = self.check_expr(left)
                 if self._failed {

@@ -82,10 +82,36 @@ imply ValkyrieParser {
             if self._failed {
                 return -1
             }
+            let mut op_kind: ValkyrieBinaryOperator = LogicalOr
+            let mut op_valid: bool = false
+            if op_text == "||" { op_kind = LogicalOr; op_valid = true }
+            if op_text == "&&" { op_kind = LogicalAnd; op_valid = true }
+            if op_text == "==" { op_kind = Equal; op_valid = true }
+            if op_text == "!=" { op_kind = NotEqual; op_valid = true }
+            if op_text == "<" { op_kind = Less; op_valid = true }
+            if op_text == "<=" { op_kind = LessEqual; op_valid = true }
+            if op_text == ">" { op_kind = Greater; op_valid = true }
+            if op_text == ">=" { op_kind = GreaterEqual; op_valid = true }
+            if op_text == ".." { op_kind = Range; op_valid = true }
+            if op_text == "|" { op_kind = BitOr; op_valid = true }
+            if op_text == "^" { op_kind = BitXor; op_valid = true }
+            if op_text == "&" { op_kind = BitAnd; op_valid = true }
+            if op_text == "<<" { op_kind = ShiftLeft; op_valid = true }
+            if op_text == ">>" { op_kind = ShiftRight; op_valid = true }
+            if op_text == "+" { op_kind = Add; op_valid = true }
+            if op_text == "-" { op_kind = Subtract; op_valid = true }
+            if op_text == "++" { op_kind = Concat; op_valid = true }
+            if op_text == "*" { op_kind = Multiply; op_valid = true }
+            if op_text == "/" { op_kind = Divide; op_valid = true }
+            if op_text == "%" { op_kind = Remainder; op_valid = true }
+            if !op_valid {
+                self.fail(op_tok, "VAL_PARSE_OPERATOR", "不支持的二元运算符：" ++ op_text)
+                return -1
+            }
             let left_span: ValkyrieSpan = self.expression_span(left)
             let right_span: ValkyrieSpan = self.expression_span(right)
             let span: ValkyrieSpan = ValkyrieSpan { start: left_span.start, stop: right_span.stop }
-            left = self.push_expression(Binary { op: op_text, left: left, right: right }, span)
+            left = self.push_expression(Binary { op: op_kind, left: left, right: right }, span)
         }
         return left
     }
@@ -94,6 +120,8 @@ imply ValkyrieParser {
         if self.is_symbol("-") || self.is_symbol("!") || self.is_word("not") {
             let op_tok: ValToken = self.current()
             let op_text: utf8 = if op_tok.text == "not" { "!" } else { op_tok.text }
+            let mut op_kind: ValkyrieUnaryOperator = Negate
+            if op_text == "!" { op_kind = LogicalNot }
             self.advance()
             let operand: i32 = self.parse_unary_expression()
             if self._failed {
@@ -101,7 +129,7 @@ imply ValkyrieParser {
             }
             let operand_span: ValkyrieSpan = self.expression_span(operand)
             let span: ValkyrieSpan = ValkyrieSpan { start: op_tok.span.start, stop: operand_span.stop }
-            return self.push_expression(Unary { op: op_text, operand: operand }, span)
+            return self.push_expression(Unary { op: op_kind, operand: operand }, span)
         }
         return self.parse_postfix_expression()
     }

@@ -23,7 +23,7 @@ micro valkyrie_lint_comparison_name(module: ValkyrieModule, expr_id: i32) -> utf
     let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
     match expr.kind {
         case Binary { op, left, right }:
-            if op != "==" {
+            if !valkyrie_binary_operator_is_equal(op) {
                 return ""
             }
             let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
@@ -53,7 +53,7 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
     let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
     match expr.kind {
         case Binary { op, left, right }:
-            if op != "==" {
+            if !valkyrie_binary_operator_is_equal(op) {
                 return ""
             }
             let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
@@ -216,7 +216,7 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
         match expr.kind {
             case Binary { op, left, right }:
-                if op == "&" {
+                if valkyrie_binary_operator_is_bit_and(op) {
                     let mut name: utf8 = ""
                     let mut literal: utf8 = ""
                     let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
@@ -288,7 +288,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
         match expr.kind {
             case Binary { op, left, right }:
-                if op == "==" || op == "!=" {
+                if valkyrie_binary_operator_is_equality(op) {
                     let mut name: utf8 = ""
                     let mut literal: utf8 = ""
                     let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
