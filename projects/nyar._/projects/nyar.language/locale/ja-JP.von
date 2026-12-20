@@ -508,5 +508,22 @@
     "legion.check.missing_manifest":
         "エラー：プロジェクトマニフェストが見つかりません。ディレクトリに legion.von または legions.von があるか確認してください。",
     "legion.check.completed":
-        "チェック完了"
+        "チェック完了",
+    "legion.pkg.install_failed": "インストール失敗：{0}",
+    "legion.pkg.installed": "インストール済み：{0}@{1}",
+    "legion.pkg.dependencies_install_failed": "依存関係のインストール失敗：{0}",
+    "legion.pkg.no_dependencies": "インストールが必要な依存関係はありません。",
+    "legion.pkg.dependencies_installed": "依存関係のインストール完了",
+    "legion.pkg.remove_requires_name": "エラー：削除するパッケージ名を指定してください。",
+    "legion.pkg.removed": "依存関係を削除しました：{0}",
+    "legion.pkg.update_requires_name": "エラー：更新するパッケージ名を指定してください。",
+    "legion.pkg.update_failed": "更新失敗：{0}",
+    "legion.pkg.updated": "更新済み：{0}@{1}",
+    "legion.pkg.no_match": "一致するパッケージが見つかりません。",
+    "legion.pkg.info_requires_name": "エラー：パッケージ名を指定してください。",
+    "legion.pkg.query_failed": "照会失敗：{0}",
+    "legion.vendor.usage": "使用方法：legion vendor login|logout|list|whoami",
+    "legion.vendor.logged_in": "{0} に {1} としてログインしました。",
+    "legion.vendor.login_failed": "ログイン失敗：{0}",
+    "legion.vendor.unknown_subcommand": "未知の vendor サブコマンド：{0}"
 }

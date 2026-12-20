@@ -508,5 +508,22 @@
     "legion.check.missing_manifest":
         "Error: project manifest not found; ensure legion.von or legions.von exists in the directory.",
     "legion.check.completed":
-        "Check completed."
+        "Check completed.",
+    "legion.pkg.install_failed": "Install failed: {0}",
+    "legion.pkg.installed": "Installed {0}@{1}",
+    "legion.pkg.dependencies_install_failed": "Dependency install failed: {0}",
+    "legion.pkg.no_dependencies": "No dependencies to install.",
+    "legion.pkg.dependencies_installed": "Dependencies installed.",
+    "legion.pkg.remove_requires_name": "Error: specify the package name to remove.",
+    "legion.pkg.removed": "Removed dependency {0}.",
+    "legion.pkg.update_requires_name": "Error: specify the package name to update.",
+    "legion.pkg.update_failed": "Update failed: {0}",
+    "legion.pkg.updated": "Updated {0}@{1}",
+    "legion.pkg.no_match": "No matching package found.",
+    "legion.pkg.info_requires_name": "Error: specify a package name.",
+    "legion.pkg.query_failed": "Query failed: {0}",
+    "legion.vendor.usage": "Usage: legion vendor login|logout|list|whoami",
+    "legion.vendor.logged_in": "Logged in to {0} as {1}.",
+    "legion.vendor.login_failed": "Login failed: {0}",
+    "legion.vendor.unknown_subcommand": "Unknown vendor subcommand: {0}."
 }

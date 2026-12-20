@@ -508,5 +508,22 @@
     "legion.check.missing_manifest":
         "错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von",
     "legion.check.completed":
-        "检查完成"
+        "检查完成",
+    "legion.pkg.install_failed": "安装失败: {0}",
+    "legion.pkg.installed": "已安装 {0}@{1}",
+    "legion.pkg.dependencies_install_failed": "依赖安装失败: {0}",
+    "legion.pkg.no_dependencies": "没有需要安装的依赖",
+    "legion.pkg.dependencies_installed": "依赖安装完成",
+    "legion.pkg.remove_requires_name": "错误：请指定要移除的包名",
+    "legion.pkg.removed": "已移除依赖 {0}",
+    "legion.pkg.update_requires_name": "错误：请指定要更新的包名",
+    "legion.pkg.update_failed": "更新失败: {0}",
+    "legion.pkg.updated": "已更新 {0}@{1}",
+    "legion.pkg.no_match": "未找到匹配包",
+    "legion.pkg.info_requires_name": "错误：请指定包名",
+    "legion.pkg.query_failed": "查询失败: {0}",
+    "legion.vendor.usage": "用法：legion vendor login|logout|list|whoami",
+    "legion.vendor.logged_in": "已登录 {0} 为 {1}",
+    "legion.vendor.login_failed": "登录失败: {0}",
+    "legion.vendor.unknown_subcommand": "未知 vendor 子命令：{0}"
 }

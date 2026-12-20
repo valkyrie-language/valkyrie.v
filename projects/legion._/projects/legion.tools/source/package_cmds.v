@@ -525,6 +525,23 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "legion.check.parse_workspace_manifest_failed" { return "legion.check.parse_workspace_manifest_failed" }
     if key == "legion.check.missing_manifest" { return "legion.check.missing_manifest" }
     if key == "legion.check.completed" { return "legion.check.completed" }
+    if key == "legion.pkg.install_failed" { return "legion.pkg.install_failed" }
+    if key == "legion.pkg.installed" { return "legion.pkg.installed" }
+    if key == "legion.pkg.dependencies_install_failed" { return "legion.pkg.dependencies_install_failed" }
+    if key == "legion.pkg.no_dependencies" { return "legion.pkg.no_dependencies" }
+    if key == "legion.pkg.dependencies_installed" { return "legion.pkg.dependencies_installed" }
+    if key == "legion.pkg.remove_requires_name" { return "legion.pkg.remove_requires_name" }
+    if key == "legion.pkg.removed" { return "legion.pkg.removed" }
+    if key == "legion.pkg.update_requires_name" { return "legion.pkg.update_requires_name" }
+    if key == "legion.pkg.update_failed" { return "legion.pkg.update_failed" }
+    if key == "legion.pkg.updated" { return "legion.pkg.updated" }
+    if key == "legion.pkg.no_match" { return "legion.pkg.no_match" }
+    if key == "legion.pkg.info_requires_name" { return "legion.pkg.info_requires_name" }
+    if key == "legion.pkg.query_failed" { return "legion.pkg.query_failed" }
+    if key == "legion.vendor.usage" { return "legion.vendor.usage" }
+    if key == "legion.vendor.logged_in" { return "legion.vendor.logged_in" }
+    if key == "legion.vendor.login_failed" { return "legion.vendor.login_failed" }
+    if key == "legion.vendor.unknown_subcommand" { return "legion.vendor.unknown_subcommand" }
     return ""
 }
 
@@ -805,23 +822,30 @@ micro execute_install(args: [utf8]) -> unit {
     if request.package_name.length() > 0 {
         let install_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, request.package_name, request.version)
         if !install_attempt.ok {
-            std.io.error("安装失败: " ++ install_attempt.error)
+            std.io.error(legion_builtin_message("legion.pkg.install_failed", [
+                DiagnosticArgument { name: "detail", value: install_attempt.error }
+            ], "zh-CN"))
         } else {
             let package: Package = install_attempt.package
-            std.io.print_line("已安装 " ++ package.name ++ "@" ++ package.version)
+            std.io.print_line(legion_builtin_message("legion.pkg.installed", [
+                DiagnosticArgument { name: "name", value: package.name },
+                DiagnosticArgument { name: "version", value: package.version }
+            ], "zh-CN"))
         }
         return
     }
     let deps_attempt: CountInstallAttempt = manager_install_dependencies_attempt(manager)
     if !deps_attempt.ok {
-        std.io.error("安装失败: " ++ deps_attempt.error)
+        std.io.error(legion_builtin_message("legion.pkg.dependencies_install_failed", [
+            DiagnosticArgument { name: "detail", value: deps_attempt.error }
+        ], "zh-CN"))
         return
     }
     let count: usize = deps_attempt.count
     if count == 0 {
-        std.io.print_line("没有需要安装的依赖")
+        std.io.print_line(legion_builtin_message("legion.pkg.no_dependencies", [], "zh-CN"))
     } else {
-        std.io.print_line("依赖安装完成")
+        std.io.print_line(legion_builtin_message("legion.pkg.dependencies_installed", [], "zh-CN"))
     }
 }
 
@@ -832,7 +856,7 @@ micro execute_add(args: [utf8]) -> unit {
 micro execute_remove(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error("错误：请指定要移除的包名")
+        std.io.error(legion_builtin_message("legion.pkg.remove_requires_name", [], "zh-CN"))
         return
     }
     let mut manager: PackageManager = match open_default_manager(request) {
@@ -844,7 +868,9 @@ micro execute_remove(args: [utf8]) -> unit {
     }
     lock_remove_package(manager.lock_file, request.package_name)
     save_lock_file(manager.lock_file)
-    std.io.print_line("已移除依赖 " ++ request.package_name)
+    std.io.print_line(legion_builtin_message("legion.pkg.removed", [
+        DiagnosticArgument { name: "name", value: request.package_name }
+    ], "zh-CN"))
 }
 
 micro execute_update(args: [utf8]) -> unit {
@@ -858,17 +884,22 @@ micro execute_update(args: [utf8]) -> unit {
     }
     let package_name: utf8 = request.package_name
     if package_name.length() == 0 {
-        std.io.error("错误：请指定要更新的包名")
+        std.io.error(legion_builtin_message("legion.pkg.update_requires_name", [], "zh-CN"))
         return
     }
     lock_remove_package(manager.lock_file, package_name)
     let update_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, package_name, request.version)
     if !update_attempt.ok {
-        std.io.error("更新失败: " ++ update_attempt.error)
+        std.io.error(legion_builtin_message("legion.pkg.update_failed", [
+            DiagnosticArgument { name: "detail", value: update_attempt.error }
+        ], "zh-CN"))
         return
     }
     let package: Package = update_attempt.package
-    std.io.print_line("已更新 " ++ package.name ++ "@" ++ package.version)
+    std.io.print_line(legion_builtin_message("legion.pkg.updated", [
+        DiagnosticArgument { name: "name", value: package.name },
+        DiagnosticArgument { name: "version", value: package.version }
+    ], "zh-CN"))
 }
 
 micro execute_search(args: [utf8]) -> unit {
@@ -891,7 +922,7 @@ micro execute_search(args: [utf8]) -> unit {
 
 private micro print_search_results(packages: [Package]) -> unit {
     if packages.length() == 0 {
-        std.io.print_line("未找到匹配包")
+        std.io.print_line(legion_builtin_message("legion.pkg.no_match", [], "zh-CN"))
         return
     }
     let mut i: usize = 0
@@ -905,7 +936,7 @@ private micro print_search_results(packages: [Package]) -> unit {
 micro execute_info(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error("错误：请指定包名")
+        std.io.error(legion_builtin_message("legion.pkg.info_requires_name", [], "zh-CN"))
         return
     }
     let manager: PackageManager = match open_default_manager(request) {
@@ -917,7 +948,9 @@ micro execute_info(args: [utf8]) -> unit {
     }
     let info_attempt: RegistryPackageAttempt = manager_info_attempt(manager, request.package_name)
     if !info_attempt.ok {
-        std.io.error("查询失败: " ++ info_attempt.error)
+        std.io.error(legion_builtin_message("legion.pkg.query_failed", [
+            DiagnosticArgument { name: "detail", value: info_attempt.error }
+        ], "zh-CN"))
         return
     }
     let package: Package = info_attempt.package
@@ -928,7 +961,7 @@ micro execute_info(args: [utf8]) -> unit {
 
 micro execute_vendor(args: [utf8]) -> unit {
     if args.length() == 0 {
-        std.io.error("用法：legion vendor login|logout|list|whoami")
+        std.io.error(legion_builtin_message("legion.vendor.usage", [], "zh-CN"))
         return
     }
     let sub: utf8 = args⁅0⁆
@@ -944,9 +977,14 @@ micro execute_vendor(args: [utf8]) -> unit {
     if sub == "login" {
         let result: TokenVerifyResult = manager_vendor_login(manager, request.token)
         if result.valid {
-            std.io.print_line("已登录 " ++ request.registry ++ " 为 " ++ result.username)
+            std.io.print_line(legion_builtin_message("legion.vendor.logged_in", [
+                DiagnosticArgument { name: "registry", value: request.registry },
+                DiagnosticArgument { name: "username", value: result.username }
+            ], "zh-CN"))
         } else {
-            std.io.error("登录失败: " ++ result.error_message)
+            std.io.error(legion_builtin_message("legion.vendor.login_failed", [
+                DiagnosticArgument { name: "detail", value: result.error_message }
+            ], "zh-CN"))
         }
         return
     }
@@ -963,5 +1001,7 @@ micro execute_vendor(args: [utf8]) -> unit {
         std.io.print_line("vendor " ++ sub ++ "：本地注册表无需持久化凭证")
         return
     }
-    std.io.error("未知 vendor 子命令：" ++ sub)
+    std.io.error(legion_builtin_message("legion.vendor.unknown_subcommand", [
+        DiagnosticArgument { name: "subcommand", value: sub }
+    ], "zh-CN"))
 }
