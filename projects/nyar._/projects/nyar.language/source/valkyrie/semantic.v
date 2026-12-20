@@ -760,8 +760,14 @@ imply ValkyrieAnalyzer {
                 let is_exported: bool = hir_function_is_exported(function_decl.attributes)
                 let existing: i32 = self.find_symbol_exact(symbol_name, param_types)
                 if existing >= 0 {
-                    self.fail_at(Bind, "VAL_BIND_DUPLICATE_FUNCTION",
-                        "重复的函数声明：" ++ symbol_name, module_index, function_decl.span)
+                    self.fail_at_with_arguments(
+                        Bind,
+                        "VAL_BIND_DUPLICATE_FUNCTION",
+                        "",
+                        [DiagnosticArgument { name: "name", value: symbol_name }],
+                        module_index,
+                        function_decl.span
+                    )
                     return
                 }
                 let mut type_params: [utf8] = []
@@ -845,8 +851,14 @@ imply ValkyrieAnalyzer {
             let item: ValkyrieImport = module.imports⁅import_index⁆
             let normalized: utf8 = item.path.replace("::", ".")
             if !self.import_target_exists(normalized) {
-                self.fail_at(Bind, "VAL_BIND_MISSING_DEPENDENCY",
-                    "未找到依赖包或命名空间：" ++ item.path, module_index, item.span)
+                self.fail_at_with_arguments(
+                    Bind,
+                    "VAL_BIND_MISSING_DEPENDENCY",
+                    "",
+                    [DiagnosticArgument { name: "path", value: item.path }],
+                    module_index,
+                    item.span
+                )
                 return
             }
             import_index = import_index + 1
@@ -937,8 +949,14 @@ imply ValkyrieAnalyzer {
             while field_index < item.fields.length() {
                 let field: ValkyrieField = item.fields⁅field_index⁆
                 if field.ty.length() > 0 && !self.type_is_known(field.ty) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                        "未知字段类型：" ++ field.ty, module_index, field.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE",
+                        "",
+                        [DiagnosticArgument { name: "type", value: field.ty }],
+                        module_index,
+                        field.span
+                    )
                     return
                 }
                 field_index = field_index + 1
@@ -953,9 +971,17 @@ imply ValkyrieAnalyzer {
                 let mut previous: usize = 0
                 while previous < variant_index {
                     if item.variants⁅previous⁆ == item.variants⁅variant_index⁆ {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ENUM_DUPLICATE",
-                            "枚举 " ++ item.name.name ++ " 存在重复变体：" ++ item.variants⁅variant_index⁆,
-                            module_index, item.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_ENUM_DUPLICATE",
+                            "",
+                            [
+                                DiagnosticArgument { name: "enum", value: item.name.name },
+                                DiagnosticArgument { name: "variant", value: item.variants⁅variant_index⁆ }
+                            ],
+                            module_index,
+                            item.span
+                        )
                         return
                     }
                     previous = previous + 1
@@ -980,9 +1006,14 @@ imply ValkyrieAnalyzer {
                 }
                 if constructor_attr >= 0 && (!variant.has_payload || variant.fields.length() == 0) {
                     let attr_span: ValkyrieSpan = variant.attributes⁅constructor_attr as usize⁆.span
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONSTRUCTOR_ATTR",
-                        "[constructor] 只能标注具名字段变体：" ++ item.name.name ++ "." ++ variant.name,
-                        module_index, attr_span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_CONSTRUCTOR_ATTR",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: item.name.name ++ "." ++ variant.name }],
+                        module_index,
+                        attr_span
+                    )
                     return
                 }
                 variant_index = variant_index + 1
@@ -998,24 +1029,48 @@ imply ValkyrieAnalyzer {
                 let mut previous: usize = 0
                 while previous < member_index {
                     if item.members⁅previous⁆.name == member.name {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DUPLICATE",
-                            "flags " ++ item.name.name ++ " 存在重复成员：" ++ member.name,
-                            module_index, item.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_FLAGS_DUPLICATE",
+                            "",
+                            [
+                                DiagnosticArgument { name: "flags", value: item.name.name },
+                                DiagnosticArgument { name: "member", value: member.name }
+                            ],
+                            module_index,
+                            item.span
+                        )
                         return
                     }
                     previous = previous + 1
                 }
                 if member.value_expr < 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_VALUE",
-                        "flags 成员需要显式位值：" ++ item.name.name ++ "." ++ member.name,
-                        module_index, member.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_FLAGS_VALUE_MISSING",
+                        "",
+                        [
+                            DiagnosticArgument { name: "flags", value: item.name.name },
+                            DiagnosticArgument { name: "member", value: member.name }
+                        ],
+                        module_index,
+                        member.span
+                    )
                     return
                 }
                 let value: i64 = valkyrie_flags_eval(module, item, member.value_expr, 0)
                 if value < 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_VALUE",
-                        "flags 位值无效：" ++ item.name.name ++ "." ++ member.name,
-                        module_index, member.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_FLAGS_VALUE_INVALID",
+                        "",
+                        [
+                            DiagnosticArgument { name: "flags", value: item.name.name },
+                            DiagnosticArgument { name: "member", value: member.name }
+                        ],
+                        module_index,
+                        member.span
+                    )
                     return
                 }
                 if value > 0 && (value & (value - (1 as i64))) == 0 {
@@ -1025,9 +1080,17 @@ imply ValkyrieAnalyzer {
                         if previous_member.value_expr >= 0 {
                             let previous_value: i64 = valkyrie_flags_eval(module, item, previous_member.value_expr, 0)
                             if previous_value == value {
-                                self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT",
-                                    "flags 单比特位值重复：" ++ item.name.name ++ "." ++ member.name,
-                                    module_index, member.span)
+                                self.fail_at_with_arguments(
+                                    Typecheck,
+                                    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT",
+                                    "",
+                                    [
+                                        DiagnosticArgument { name: "flags", value: item.name.name },
+                                        DiagnosticArgument { name: "member", value: member.name }
+                                    ],
+                                    module_index,
+                                    member.span
+                                )
                                 return
                             }
                         }
@@ -1581,13 +1644,25 @@ imply ValkyrieAnalyzer {
                 p_ty = function_decl.owner_type
             }
             if p_ty.length() == 0 {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_MISSING_PARAM_TYPE",
-                    "参数缺少类型标注：" ++ param.name.name, module_index, param.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_MISSING_PARAM_TYPE",
+                    "",
+                    [DiagnosticArgument { name: "param", value: param.name.name }],
+                    module_index,
+                    param.span
+                )
                 return
             }
             if !self.type_is_known(p_ty) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                    "未知参数类型：" ++ p_ty, module_index, param.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE",
+                    "",
+                    [DiagnosticArgument { name: "type", value: p_ty }],
+                    module_index,
+                    param.span
+                )
                 return
             }
             self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
@@ -1598,8 +1673,14 @@ imply ValkyrieAnalyzer {
             param_index = param_index + 1
         }
         if !self.type_is_known(self._current_return_type) {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                "未知返回类型：" ++ self._current_return_type, module_index, function_decl.span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE",
+                "",
+                [DiagnosticArgument { name: "type", value: self._current_return_type }],
+                module_index,
+                function_decl.span
+            )
             return
         }
 
@@ -1610,16 +1691,30 @@ imply ValkyrieAnalyzer {
         let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
         if !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
-                    "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
-                    module_index, function_decl.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_RETURN_MISMATCH",
+                    "",
+                    [
+                        DiagnosticArgument { name: "expected", value: self._current_return_type },
+                        DiagnosticArgument { name: "actual", value: body_type }
+                    ],
+                    module_index,
+                    function_decl.span
+                )
                 return
             }
             self._current_has_return = true
         }
         if !valkyrie_type_is_unit(self._current_return_type) && !self._current_has_return {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_MISSING_RETURN",
-                "非 unit 函数缺少 return：" ++ function_decl.name.name, module_index, function_decl.span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_MISSING_RETURN",
+                "",
+                [DiagnosticArgument { name: "function", value: function_decl.name.name }],
+                module_index,
+                function_decl.span
+            )
         }
     }
 
@@ -1659,9 +1754,17 @@ imply ValkyrieAnalyzer {
         let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
         if !self._failed && !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
-                    "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
-                    self._current_module, fn_decl.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_RETURN_MISMATCH",
+                    "",
+                    [
+                        DiagnosticArgument { name: "expected", value: self._current_return_type },
+                        DiagnosticArgument { name: "actual", value: body_type }
+                    ],
+                    self._current_module,
+                    fn_decl.span
+                )
             }
         }
         self._current_locals = saved_locals
@@ -1831,7 +1934,14 @@ imply ValkyrieAnalyzer {
 
     micro check_block(mut self, block_id: i32) -> utf8 {
         if block_id < 0 || block_id as usize >= self._modules⁅self._current_module⁆.blocks.length() {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_BLOCK", "未知代码块", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_BLOCK",
+                "",
+                [],
+                self._current_module,
+                ValkyrieSpan { start: 0, stop: 0 }
+            )
             return ""
         }
         let block: ValkyrieBlock = self._modules⁅self._current_module⁆.blocks⁅block_id as usize⁆

@@ -88,5 +88,33 @@
     "valkyrie.typecheck.if_expression_missing_else":
         "If expression requires an else branch.",
     "valkyrie.typecheck.if_expression_branch_mismatch":
-        "If branch type mismatch: {0} and {1}."
+        "If branch type mismatch: {0} and {1}.",
+    "valkyrie.bind.duplicate_function":
+        "Duplicate function declaration: {0}.",
+    "valkyrie.bind.missing_dependency":
+        "Missing dependency package or namespace: {0}.",
+    "valkyrie.typecheck.unknown_field_type":
+        "Unknown field type: {0}.",
+    "valkyrie.typecheck.unknown_parameter_type":
+        "Unknown parameter type: {0}.",
+    "valkyrie.typecheck.unknown_return_type":
+        "Unknown return type: {0}.",
+    "valkyrie.typecheck.duplicate_enum_variant":
+        "Enum {0} has duplicate variant {1}.",
+    "valkyrie.typecheck.constructor_attribute":
+        "[constructor] may only annotate named-field variants: {0}.",
+    "valkyrie.typecheck.duplicate_flags_member":
+        "Flags {0} has duplicate member {1}.",
+    "valkyrie.typecheck.flags_value_missing":
+        "Flags member requires an explicit bit value: {0}.{1}",
+    "valkyrie.typecheck.flags_value_invalid":
+        "Invalid flags bit value: {0}.{1}.",
+    "valkyrie.typecheck.duplicate_flags_bit":
+        "Duplicate single-bit flags value: {0}.{1}.",
+    "valkyrie.typecheck.missing_parameter_type":
+        "Parameter is missing a type annotation: {0}.",
+    "valkyrie.typecheck.missing_return":
+        "Non-unit function is missing a return: {0}.",
+    "valkyrie.typecheck.unknown_block":
+        "Unknown block."
 }

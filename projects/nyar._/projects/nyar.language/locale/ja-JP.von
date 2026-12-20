@@ -88,5 +88,33 @@
     "valkyrie.typecheck.if_expression_missing_else":
         "if 式には else 分岐が必要です。",
     "valkyrie.typecheck.if_expression_branch_mismatch":
-        "if 分岐の型が一致しません：{0} と {1}"
+        "if 分岐の型が一致しません：{0} と {1}",
+    "valkyrie.bind.duplicate_function":
+        "重複した関数宣言：{0}",
+    "valkyrie.bind.missing_dependency":
+        "依存パッケージまたは名前空間が見つかりません：{0}",
+    "valkyrie.typecheck.unknown_field_type":
+        "未知のフィールド型：{0}",
+    "valkyrie.typecheck.unknown_parameter_type":
+        "未知の引数型：{0}",
+    "valkyrie.typecheck.unknown_return_type":
+        "未知の戻り値型：{0}",
+    "valkyrie.typecheck.duplicate_enum_variant":
+        "列挙型 {0} に重複した変異体 {1} があります",
+    "valkyrie.typecheck.constructor_attribute":
+        "[constructor] は名前付きフィールドの変異体にのみ付けられます：{0}",
+    "valkyrie.typecheck.duplicate_flags_member":
+        "flags {0} に重複したメンバー {1} があります",
+    "valkyrie.typecheck.flags_value_missing":
+        "flags メンバーには明示的なビット値が必要です：{0}.{1}",
+    "valkyrie.typecheck.flags_value_invalid":
+        "flags のビット値が無効です：{0}.{1}",
+    "valkyrie.typecheck.duplicate_flags_bit":
+        "flags の単一ビット値が重複しています：{0}.{1}",
+    "valkyrie.typecheck.missing_parameter_type":
+        "引数に型注釈がありません：{0}",
+    "valkyrie.typecheck.missing_return":
+        "unit 以外の関数に return がありません：{0}",
+    "valkyrie.typecheck.unknown_block":
+        "未知のブロックです。"
 }

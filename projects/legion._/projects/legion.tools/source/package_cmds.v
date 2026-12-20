@@ -315,6 +315,20 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.if_expression_condition" { return "VAL_TYPECHECK_IF_EXPR_CONDITION" }
     if key == "valkyrie.typecheck.if_expression_missing_else" { return "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE" }
     if key == "valkyrie.typecheck.if_expression_branch_mismatch" { return "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH" }
+    if key == "valkyrie.bind.duplicate_function" { return "VAL_BIND_DUPLICATE_FUNCTION" }
+    if key == "valkyrie.bind.missing_dependency" { return "VAL_BIND_MISSING_DEPENDENCY" }
+    if key == "valkyrie.typecheck.unknown_field_type" { return "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE" }
+    if key == "valkyrie.typecheck.unknown_parameter_type" { return "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE" }
+    if key == "valkyrie.typecheck.unknown_return_type" { return "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE" }
+    if key == "valkyrie.typecheck.duplicate_enum_variant" { return "VAL_TYPECHECK_ENUM_DUPLICATE" }
+    if key == "valkyrie.typecheck.constructor_attribute" { return "VAL_TYPECHECK_CONSTRUCTOR_ATTR" }
+    if key == "valkyrie.typecheck.duplicate_flags_member" { return "VAL_TYPECHECK_FLAGS_DUPLICATE" }
+    if key == "valkyrie.typecheck.flags_value_missing" { return "VAL_TYPECHECK_FLAGS_VALUE_MISSING" }
+    if key == "valkyrie.typecheck.flags_value_invalid" { return "VAL_TYPECHECK_FLAGS_VALUE_INVALID" }
+    if key == "valkyrie.typecheck.duplicate_flags_bit" { return "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT" }
+    if key == "valkyrie.typecheck.missing_parameter_type" { return "VAL_TYPECHECK_MISSING_PARAM_TYPE" }
+    if key == "valkyrie.typecheck.missing_return" { return "VAL_TYPECHECK_MISSING_RETURN" }
+    if key == "valkyrie.typecheck.unknown_block" { return "VAL_TYPECHECK_BLOCK" }
     return ""
 }
 
