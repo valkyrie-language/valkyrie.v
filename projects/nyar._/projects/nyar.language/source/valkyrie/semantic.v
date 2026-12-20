@@ -1545,13 +1545,6 @@ imply ValkyrieAnalyzer {
         if function_decl.name.name.starts_with("$lambda_") {
             return
         }
-        let mut attr_index: usize = 0
-        while attr_index < function_decl.attributes.length() {
-            if function_decl.attributes⁅attr_index⁆.name == "host_contract" {
-                return
-            }
-            attr_index = attr_index + 1
-        }
         self._current_module = module_index
         self._current_function = function_index
         self._current_owner_type = function_decl.owner_type

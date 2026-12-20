@@ -219,7 +219,7 @@ imply ValkyrieAnalyzer {
                 }
                 attr_index = attr_index + 1
             }
-            if is_host_contract {
+            if is_host_contract && !function_decl.has_body {
                 function_index = function_index + 1
                 continue
             }

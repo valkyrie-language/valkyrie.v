@@ -484,6 +484,19 @@ micro test_compile_project_emits_char_literal() -> unit {
 }
 
 [test]
+micro test_compile_project_keeps_host_contract_body() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[host_contract]\nmicro bumped(x: i64) -> i64 \{ return x + 1 \}\n[export]\nmicro answer() -> i64 \{ return bumped(41) \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("带函数体的 host_contract 应参与类型检查与降低")
+    }
+}
+
+[test]
 micro test_compile_project_emits_char_cast() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
