@@ -1,0 +1,14 @@
+{
+    name: "std.data.parser",
+    version: "workspace",
+    description: "语言无关的增量解析组合子框架 — 快照/编辑、Green 树、规则缓存与执行器",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "ovm" }
+    ]
+}
