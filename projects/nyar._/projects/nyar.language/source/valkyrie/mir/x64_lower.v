@@ -286,6 +286,15 @@ micro x64_lower_push_normalize(mut out: ArrayList<X64Instruction>, code: i32) ->
     if code == 6 { out.push(ZeroExtend32) }
 }
 
+micro x64_lower_encoder_push_normalize(state: X64LowerState, code: i32) -> unit {
+    if code == 1 { state.encoder.push(SignExtend8) }
+    if code == 2 { state.encoder.push(SignExtend16) }
+    if code == 3 { state.encoder.push(SignExtend32) }
+    if code == 4 { state.encoder.push(ZeroExtend8) }
+    if code == 5 { state.encoder.push(ZeroExtend16) }
+    if code == 6 { state.encoder.push(ZeroExtend32) }
+}
+
 micro x64_lower_base_offset(abi: ValkyrieX64Abi, max_call_args: usize) -> u32 {
     let extra: u32 = x64_lower_stack_args_size(abi, max_call_args)
     match abi {
@@ -394,7 +403,8 @@ micro x64_lower_unary(
     operand: u32,
     result: u32,
     local_count: usize,
-    base: u32
+    base: u32,
+    result_ty: utf8
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let operand_offset: i32 = x64_lower_value_offset(operand, local_count, base)
@@ -409,6 +419,7 @@ micro x64_lower_unary(
         else:
             return Fail("MIR 降低暂不支持该一元运算")
     }
+    x64_lower_push_normalize(out, x64_lower_normalize_code(result_ty))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }
@@ -427,7 +438,8 @@ micro x64_lower_binary(
     result: u32,
     local_count: usize,
     base: u32,
-    unsigned: bool
+    unsigned: bool,
+    result_ty: utf8
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let left_offset: i32 = x64_lower_value_offset(left, local_count, base)
@@ -523,6 +535,7 @@ micro x64_lower_binary(
         else:
             return Fail("MIR 降低暂不支持该二元运算")
     }
+    x64_lower_push_normalize(out, x64_lower_normalize_code(result_ty))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }
@@ -534,7 +547,8 @@ micro x64_lower_call(
     result: u32,
     local_count: usize,
     base: u32,
-    abi: ValkyrieX64Abi
+    abi: ValkyrieX64Abi,
+    return_type: utf8
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let mut index: usize = 0
@@ -562,6 +576,7 @@ micro x64_lower_call(
     else {
         out.push(CallLabel { label: x64_lower_function_label(symbol) })
     }
+    x64_lower_push_normalize(out, x64_lower_normalize_code(return_type))
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
@@ -837,10 +852,11 @@ micro x64_lower_instruction(
                 case Fail(error):
                     return Fail(error)
             }
-            return Fine([
-                MovRegImm64 { reg: Rax, imm: parsed as u64 },
-                MovRspOffsetReg32 { offset: result_offset, src: Rax }
-            ])
+            let mut const_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            const_out.push(MovRegImm64 { reg: Rax, imm: parsed as u64 })
+            x64_lower_push_normalize(const_out, x64_lower_normalize_code(instruction.ty))
+            const_out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(const_out.to_array())
         case ConstBool { value }:
             let immediate: u64 = if value { 1 as u64 } else { 0 as u64 }
             return Fine([
@@ -864,7 +880,7 @@ micro x64_lower_instruction(
                 MovRspOffsetReg32 { offset: result_offset, src: Rax }
             ])
         case Unary { op, operand }:
-            return x64_lower_unary(op, operand, instruction.result, local_count, base)
+            return x64_lower_unary(op, operand, instruction.result, local_count, base, instruction.ty)
         case Binary { op, left, right }:
             let operand_ty: utf8 = if (left as usize) < value_types.length() {
                 value_types⁅left as usize⁆
@@ -879,7 +895,8 @@ micro x64_lower_instruction(
                 instruction.result,
                 local_count,
                 base,
-                x64_lower_type_is_unsigned(operand_ty))
+                x64_lower_type_is_unsigned(operand_ty),
+                instruction.ty)
         case LoadLocal { name, ty }:
             let offset: i32 = x64_lower_local_offset(name, locals, base)
             if offset < 0 {
@@ -895,12 +912,21 @@ micro x64_lower_instruction(
                 return Fail("MIR 局部变量未分配槽位：" ++ name)
             }
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
-            return Fine([
-                MovRegRspOffset { dst: Rax, offset: value_offset },
-                MovRspOffsetReg32 { offset: offset, src: Rax }
-            ])
+            let mut store_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            store_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+            x64_lower_push_normalize(store_out, x64_lower_normalize_code(ty))
+            store_out.push(MovRspOffsetReg32 { offset: offset, src: Rax })
+            return Fine(store_out.to_array())
         case Call { symbol, arguments, return_type }:
-            return x64_lower_call(state, symbol, arguments, instruction.result, local_count, base, abi)
+            return x64_lower_call(
+                state,
+                symbol,
+                arguments,
+                instruction.result,
+                local_count,
+                base,
+                abi,
+                return_type)
         case FieldGet { object, field }:
             let object_ty: utf8 = if (object as usize) < value_types.length() {
                 value_types⁅object as usize⁆
@@ -1060,16 +1086,18 @@ micro x64_lower_terminator(
     block_id: u32,
     local_count: usize,
     base: u32,
-    frame_size: u32
+    frame_size: u32,
+    return_type: utf8
 ) -> Result<[X64Instruction], utf8> {
     match terminator {
         case Return { value }:
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
-            return Fine([
-                MovRegRspOffset { dst: Rax, offset: value_offset },
-                AddRsp { imm: frame_size },
-                Ret
-            ])
+            let mut return_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            return_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+            x64_lower_push_normalize(return_out, x64_lower_normalize_code(return_type))
+            return_out.push(AddRsp { imm: frame_size })
+            return_out.push(Ret)
+            return Fine(return_out.to_array())
         case ReturnVoid:
             return Fine([
                 AddRsp { imm: frame_size },
@@ -1156,6 +1184,12 @@ micro x64_lower_function(
             state.encoder.push(MovRegRspOffset { dst: Rax, offset: incoming_offset })
             state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
         }
+        let normalize_code: i32 = x64_lower_normalize_code(param.ty)
+        if normalize_code != 0 {
+            state.encoder.push(MovRegRspOffset { dst: Rax, offset: offset })
+            x64_lower_encoder_push_normalize(state, normalize_code)
+            state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
+        }
         param_index = param_index + 1
     }
 
@@ -1191,7 +1225,8 @@ micro x64_lower_function(
             block.id,
             local_count,
             base,
-            frame_size) {
+            frame_size,
+            function.return_type) {
             case Fine(items):
                 items
             case Fail(error):
