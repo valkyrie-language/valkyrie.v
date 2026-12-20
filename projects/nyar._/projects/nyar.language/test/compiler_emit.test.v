@@ -359,6 +359,22 @@ micro test_compile_project_emits_narrow_integer_normalization() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_bool_parameter() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro pick(flag: bool, a: i64, b: i64) -> i64 \{ if flag \{ return a \} return b \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("布尔参数与无 else 的 if 应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_get_value_bool") {
+        panic("布尔参数应走 napi_get_value_bool")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

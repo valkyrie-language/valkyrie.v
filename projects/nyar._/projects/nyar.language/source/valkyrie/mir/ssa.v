@@ -854,19 +854,19 @@ imply MirLowerer {
 
         self.open_block(then_id, "then")
         self.lower_block_statements(then_block)
+        let then_terminated: bool = self._terminated || self._failed
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: join_id }, span)
         }
-        let then_terminated: bool = self._terminated || self._failed
 
         self.open_block(else_id, "else")
         if has_else && else_block >= 0 {
             self.lower_block_statements(else_block)
         }
+        let else_terminated: bool = self._terminated || self._failed
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: join_id }, span)
         }
-        let else_terminated: bool = self._terminated || self._failed
 
         self.open_block(join_id, "join")
         if then_terminated && else_terminated {

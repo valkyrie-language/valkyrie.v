@@ -6,7 +6,7 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
-using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, CallLabel, CallImport, Ret};
+using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, Jne};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
@@ -30,6 +30,7 @@ structure ValkyrieNodeImportSlots {
     get_boolean: usize
     get_cb_info: usize
     get_bigint: usize
+    get_boolean_value: usize
     throw_type_error: usize
 }
 
@@ -49,7 +50,8 @@ micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
 micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     let mut param_index: usize = 0
     while param_index < function.params.length() {
-        if !valkyrie_node_export_is_integer(function.params⁅param_index⁆.ty) {
+        let param_ty: utf8 = function.params⁅param_index⁆.ty
+        if param_ty != "bool" && !valkyrie_node_export_is_integer(param_ty) {
             return false
         }
         param_index = param_index + 1
@@ -81,6 +83,7 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         get_boolean: valkyrie_node_import_slot(state, "napi_get_boolean"),
         get_cb_info: valkyrie_node_import_slot(state, "napi_get_cb_info"),
         get_bigint: valkyrie_node_import_slot(state, "napi_get_value_bigint_int64"),
+        get_boolean_value: valkyrie_node_import_slot(state, "napi_get_value_bool"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
     }
 }
@@ -140,13 +143,20 @@ micro valkyrie_node_emit_export_wrapper(
     while param_index < param_count {
         let argv_offset: i32 = valkyrie_node_frame_slot(base, argv_first + param_index)
         let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
-        state.encoder.push(MovRspOffsetImm32 { offset: value_offset, value: 0 as u32 })
+        state.encoder.push(XorReg { dst: Rax, src: Rax })
+        state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
         state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
         state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
-        state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
-        state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
-        state.encoder.push(CallImport { slot: slots.get_bigint })
+        if function.params⁅param_index as usize⁆.ty == "bool" {
+            state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
+            state.encoder.push(CallImport { slot: slots.get_boolean_value })
+        }
+        else {
+            state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
+            state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
+            state.encoder.push(CallImport { slot: slots.get_bigint })
+        }
         state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
         state.encoder.push(Jne { label: error_label })
         param_index = param_index + 1
