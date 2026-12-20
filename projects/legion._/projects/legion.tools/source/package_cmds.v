@@ -1,8 +1,11 @@
 namespace legion;
 
 using std.io;
+using std.collection::{ArrayList};
+using std.types::{Result};
 using nyar.package_registry;
 using nyar.package_manager;
+using nyar.language.valkyrie;
 
 structure PackageCommandRequest {
     project: utf8
@@ -133,77 +136,302 @@ micro parse_package_command_request(args: [utf8]) -> PackageCommandRequest {
     return request
 }
 
-micro default_registry_root() -> utf8 {
-    return path_join(path_join(std.io.get_current_directory(), ".valkyrie"), "registry")
+micro open_default_manager(request: PackageCommandRequest) -> Result<PackageManager, utf8> {
+    let project_dir: utf8 = match resolve_project_dir(request.project) {
+        case Fine(path):
+            path
+        case Fail(error):
+            return Fail(error)
+    }
+    let cwd: utf8 = match resolve_project_dir("") {
+        case Fine(path):
+            path
+        case Fail(error):
+            return Fail(error)
+    }
+    let registry_root: utf8 = path_join(path_join(cwd, ".valkyrie"), "registry")
+    let registry_name: utf8 = request.registry
+    let registry: Registry = if registry_name == "npm" {
+        default_npm_registry(path_join(registry_root, "npm"))
+    } else if registry_name == "mock" {
+        new_mock_registry("mock", path_join(registry_root, "mock"))
+    } else {
+        new_local_registry("local", path_join(registry_root, "local"))
+    }
+    return Fine(open_package_manager(project_dir, registry))
 }
 
-micro open_default_manager(project_dir: utf8, registry_name: utf8) -> PackageManager {
-    let registry: Registry = if registry_name == "npm" {
-        default_npm_registry(path_join(default_registry_root(), "npm"))
-    } else if registry_name == "mock" {
-        new_mock_registry("mock", path_join(default_registry_root(), "mock"))
-    } else {
-        new_local_registry("local", path_join(default_registry_root(), "local"))
+# check 只运行 Nyar 的 Valkyrie 前端（解析、绑定、类型检查、HIR/MIR 校验），
+# 不写输出目录、不生成计划快照、不调用 emitter。
+micro check_package_name_for_file(file: utf8, package_dirs: [utf8]) -> utf8 {
+    let normalized: utf8 = normalize_path(file)
+    let mut best_name: utf8 = ""
+    let mut best_length: usize = 0
+    let mut index: usize = 0
+    while index < package_dirs.length() {
+        let directory: utf8 = normalize_path(package_dirs⁅index⁆)
+        if normalized.starts_with(directory ++ "/") && directory.length() > best_length {
+            best_name = legion_last_path_segment(directory)
+            best_length = directory.length()
+        }
+        index = index + 1
     }
-    return open_package_manager(project_dir, registry)
+    return best_name
+}
+
+structure LegionLintOptions {
+    enabled: bool
+    warn_lines: usize
+    error_lines: usize
+}
+
+micro empty_lint_options() -> LegionLintOptions {
+    return LegionLintOptions {
+        enabled: true,
+        warn_lines: 1025,
+        error_lines: 4097
+    }
+}
+
+micro parse_lint_limit(text: utf8) -> i64 {
+    if text.length() == 0 {
+        return -1
+    }
+    let mut value: i64 = 0
+    let mut index: usize = 0
+    while index < text.length() {
+        let digit_text: utf8 = text.slice(index, 1)
+        let mut digit: i64 = -1
+        if digit_text == "0" { digit = 0 }
+        if digit_text == "1" { digit = 1 }
+        if digit_text == "2" { digit = 2 }
+        if digit_text == "3" { digit = 3 }
+        if digit_text == "4" { digit = 4 }
+        if digit_text == "5" { digit = 5 }
+        if digit_text == "6" { digit = 6 }
+        if digit_text == "7" { digit = 7 }
+        if digit_text == "8" { digit = 8 }
+        if digit_text == "9" { digit = 9 }
+        if digit < 0 {
+            return -1
+        }
+        value = value * 10 + digit
+        index = index + 1
+    }
+    return value
+}
+
+micro parse_lint_options(args: [utf8]) -> LegionLintOptions {
+    let mut options: LegionLintOptions = empty_lint_options()
+    let mut index: usize = 0
+    while index < args.length() {
+        let arg: utf8 = args⁅index⁆
+        if arg == "--no-lint" || arg == "--lint=off" {
+            options.enabled = false
+        }
+        if arg.starts_with("--warn-lines=") {
+            let parsed: i64 = parse_lint_limit(arg.slice(13, arg.length() - 13))
+            if parsed > 0 {
+                options.warn_lines = parsed as usize
+            }
+        }
+        if arg.starts_with("--error-lines=") {
+            let parsed: i64 = parse_lint_limit(arg.slice(14, arg.length() - 14))
+            if parsed > 0 {
+                options.error_lines = parsed as usize
+            }
+        }
+        index = index + 1
+    }
+    return options
+}
+
+micro count_source_lines(source: utf8) -> usize {
+    if source.length() == 0 {
+        return 0
+    }
+    let parts: [utf8] = source.split("\n")
+    let mut count: usize = parts.length()
+    if source.ends_with("\n") && count > 0 {
+        count = count - 1
+    }
+    return count
+}
+
+micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
+    let files: [utf8] = plan.source_closure.files
+    let package_dirs: [utf8] = plan.source_closure.package_dirs
+    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(files.length())
+    let mut lint_failed: bool = false
+    let mut index: usize = 0
+    while index < files.length() {
+        let file: utf8 = files⁅index⁆
+        match std.io.read_file_text(file) {
+            case Fine(source):
+                if lint.enabled {
+                    let line_count: usize = count_source_lines(source)
+                    if line_count >= lint.error_lines {
+                        std.io.error(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过上限（错误阈值 " ++ "{lint.error_lines}" ++ "） [VAL_LINT_FILE_LINES]")
+                        lint_failed = true
+                    }
+                    else if line_count >= lint.warn_lines {
+                        std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过建议上限（警告阈值 " ++ "{lint.warn_lines}" ++ "） [VAL_LINT_FILE_LINES]")
+                    }
+                }
+                units.push(ValkyrieSourceUnit {
+                    package_name: check_package_name_for_file(file, package_dirs),
+                    path: file,
+                    source: source
+                })
+            case Fail(error):
+                std.io.error("错误：无法读取源文件 - " ++ file)
+                return false
+        }
+        index = index + 1
+    }
+    let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
+    if !result.success {
+        std.io.error(format_compile_error(result.error))
+        return false
+    }
+    if lint_failed {
+        std.io.error("检查未通过：存在超出错误阈值的源文件")
+        return false
+    }
+    std.io.print_line("检查通过：" ++ plan.project_name ++ "（" ++ "{files.length()}" ++ " 个源文件）")
+    return true
+}
+
+micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: bool, lint: LegionLintOptions) -> bool {
+    let manifest_path: utf8 = path_join(project_dir, "legion.von")
+    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir)
+    match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
+        case Fine(manifest):
+            let request: BuildRequest = BuildRequest {
+                project: project_dir,
+                target: requested_target,
+                output: "",
+                verbose: verbose
+            }
+            match legion_build_contexts(project_dir, manifest_path, manifest, request) {
+                case Fine(contexts):
+                    let mut ok: bool = true
+                    let mut context_index: usize = 0
+                    while context_index < contexts.length() {
+                        match build_compile_plan(contexts⁅context_index⁆, manifest) {
+                            case Fine(plan):
+                                if !check_plan_sources(plan, lint) {
+                                    ok = false
+                                }
+                            case Fail(error):
+                                std.io.error("错误：生成检查计划失败 - " ++ error.message)
+                                ok = false
+                        }
+                        context_index = context_index + 1
+                    }
+                    return ok
+                case Fail(error):
+                    std.io.error("错误：生成检查上下文失败 - " ++ error.message)
+                    return false
+            }
+        case Fail(error):
+            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
+            return false
+    }
+}
+
+micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, lint: LegionLintOptions) -> bool {
+    let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
+    if manifest_path.length() == 0 {
+        std.io.error("错误：找不到 legions.von，无法执行 workspace 检查")
+        return false
+    }
+    let workspace_dir: utf8 = workspace_root_dir(manifest_path)
+    match legion_read_workspace_manifest(manifest_path) {
+        case Fine(manifest):
+            let members: [utf8] = manifest.members
+            if members.length() == 0 {
+                std.io.error("错误：legions.von 中无 members")
+                return false
+            }
+            let mut ok: bool = true
+            let mut member_index: usize = 0
+            while member_index < members.length() {
+                let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
+                if std.io.file_exists(path_join(member_dir, "legions.von")) {
+                    if !check_workspace(member_dir, requested_target, verbose, lint) {
+                        ok = false
+                    }
+                }
+                else if std.io.file_exists(path_join(member_dir, "legion.von")) {
+                    if !check_single_project(member_dir, requested_target, verbose, lint) {
+                        ok = false
+                    }
+                }
+                member_index = member_index + 1
+            }
+            return ok
+        case Fail(error):
+            std.io.error("错误：解析 legions.von 失败 - " ++ error.message)
+            return false
+    }
 }
 
 micro execute_check(args: [utf8]) -> unit {
-    std.io.print_line("check：验证项目可编译性（复用 build）")
-    execute_build(args)
+    let request: BuildRequest = parse_build_request(args)
+    let project_dir: utf8 = match resolve_project_dir(request.project) {
+        case Fine(path):
+            path
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
+    let project_manifest: utf8 = path_join(project_dir, "legion.von")
+    let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
+    let lint: LegionLintOptions = parse_lint_options(args)
+    let mut ok: bool = false
+    if std.io.file_exists(project_manifest) {
+        ok = check_single_project(project_dir, request.target, request.verbose, lint)
+    }
+    else if workspace_manifest.length() > 0 {
+        ok = check_workspace(project_dir, request.target, request.verbose, lint)
+    }
+    else {
+        std.io.error("错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von")
+        return
+    }
+    if ok {
+        std.io.print_line("检查完成")
+    }
 }
 
 micro execute_registry_publish(args: [utf8]) -> unit {
-    let request: PackageCommandRequest = parse_package_command_request(args)
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let mut manager: PackageManager = open_default_manager(project_dir, request.registry)
-    let mut options: PublishOptions = empty_publish_options()
-    options.registry_name = request.registry
-    options.tag = request.tag
-    options.access = request.access
-    options.bump = request.bump
-    options.dry_run = request.dry_run
-    options.skip_git_check = request.skip_git_check
-    options.create_git_tag = false
-    options.auth_token = request.token
-    let publish_attempt: PublishAttempt = manager_publish_attempt(manager, options)
-    if !publish_attempt.ok {
-        std.io.error("发布失败: " + publish_attempt.error)
-        return
-    }
-    let result: PublishResult = publish_attempt.result
-    if result.success {
-        if result.dry_run {
-            std.io.print_line("dry-run 成功: " + result.package_name + "@" + result.version)
-        } else {
-            std.io.print_line("发布成功: " + result.package_name + "@" + result.version)
-            if result.published_url.length() > 0 {
-                std.io.print_line("URL: " + result.published_url)
-            }
-        }
-    } else {
-        std.io.error("发布失败: " + result.message)
-    }
+    std.io.error("Registry publishing requires a verified distribution provider")
 }
 
 micro execute_install(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let mut manager: PackageManager = open_default_manager(project_dir, request.registry)
+    let mut manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     manager.frozen_lockfile = request.frozen_lockfile
     if request.package_name.length() > 0 {
         let install_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, request.package_name, request.version)
         if !install_attempt.ok {
-            std.io.error("安装失败: " + install_attempt.error)
+            std.io.error("安装失败: " ++ install_attempt.error)
         } else {
             let package: Package = install_attempt.package
-            std.io.print_line("已安装 " + package.name + "@" + package.version)
+            std.io.print_line("已安装 " ++ package.name ++ "@" ++ package.version)
         }
         return
     }
     let deps_attempt: CountInstallAttempt = manager_install_dependencies_attempt(manager)
     if !deps_attempt.ok {
-        std.io.error("安装失败: " + deps_attempt.error)
+        std.io.error("安装失败: " ++ deps_attempt.error)
         return
     }
     let count: usize = deps_attempt.count
@@ -224,17 +452,27 @@ micro execute_remove(args: [utf8]) -> unit {
         std.io.error("错误：请指定要移除的包名")
         return
     }
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let mut manager: PackageManager = open_default_manager(project_dir, request.registry)
+    let mut manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     lock_remove_package(manager.lock_file, request.package_name)
     save_lock_file(manager.lock_file)
-    std.io.print_line("已移除依赖 " + request.package_name)
+    std.io.print_line("已移除依赖 " ++ request.package_name)
 }
 
 micro execute_update(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let mut manager: PackageManager = open_default_manager(project_dir, request.registry)
+    let mut manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     let package_name: utf8 = request.package_name
     if package_name.length() == 0 {
         std.io.error("错误：请指定要更新的包名")
@@ -243,18 +481,32 @@ micro execute_update(args: [utf8]) -> unit {
     lock_remove_package(manager.lock_file, package_name)
     let update_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, package_name, request.version)
     if !update_attempt.ok {
-        std.io.error("更新失败: " + update_attempt.error)
+        std.io.error("更新失败: " ++ update_attempt.error)
         return
     }
     let package: Package = update_attempt.package
-    std.io.print_line("已更新 " + package.name + "@" + package.version)
+    std.io.print_line("已更新 " ++ package.name ++ "@" ++ package.version)
 }
 
 micro execute_search(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let manager: PackageManager = open_default_manager(project_dir, request.registry)
-    let packages: [Package] = manager_search(manager, request.query)
+    let manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
+    let results: RegistryResult<[Package]> = manager_search(manager, request.query)
+    match results {
+        case Fine(packages):
+            print_search_results(packages)
+        case Fail(error):
+            std.io.error("Registry search failed: " ++ error)
+    }
+}
+
+private micro print_search_results(packages: [Package]) -> unit {
     if packages.length() == 0 {
         std.io.print_line("未找到匹配包")
         return
@@ -262,7 +514,7 @@ micro execute_search(args: [utf8]) -> unit {
     let mut i: usize = 0
     while i < packages.length() {
         let package: Package = packages⁅i⁆
-        std.io.print_line(package.name + "@" + package.version + "  " + package.description)
+        std.io.print_line(package.name ++ "@" ++ package.version ++ "  " ++ package.description)
         i = i + 1
     }
 }
@@ -273,17 +525,22 @@ micro execute_info(args: [utf8]) -> unit {
         std.io.error("错误：请指定包名")
         return
     }
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let manager: PackageManager = open_default_manager(project_dir, request.registry)
+    let manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     let info_attempt: RegistryPackageAttempt = manager_info_attempt(manager, request.package_name)
     if !info_attempt.ok {
-        std.io.error("查询失败: " + info_attempt.error)
+        std.io.error("查询失败: " ++ info_attempt.error)
         return
     }
     let package: Package = info_attempt.package
-    std.io.print_line("name:        " + package.name)
-    std.io.print_line("version:     " + package.version)
-    std.io.print_line("description: " + package.description)
+    std.io.print_line("name:        " ++ package.name)
+    std.io.print_line("version:     " ++ package.version)
+    std.io.print_line("description: " ++ package.description)
 }
 
 micro execute_vendor(args: [utf8]) -> unit {
@@ -294,14 +551,19 @@ micro execute_vendor(args: [utf8]) -> unit {
     let sub: utf8 = args⁅0⁆
     let rest: [utf8] = collect_tail_args(args, 1)
     let request: PackageCommandRequest = parse_package_command_request(rest)
-    let project_dir: utf8 = resolve_project_dir(request.project)
-    let manager: PackageManager = open_default_manager(project_dir, request.registry)
+    let manager: PackageManager = match open_default_manager(request) {
+        case Fine(value):
+            value
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     if sub == "login" {
         let result: TokenVerifyResult = manager_vendor_login(manager, request.token)
         if result.valid {
-            std.io.print_line("已登录 " + request.registry + " 为 " + result.username)
+            std.io.print_line("已登录 " ++ request.registry ++ " 为 " ++ result.username)
         } else {
-            std.io.error("登录失败: " + result.error_message)
+            std.io.error("登录失败: " ++ result.error_message)
         }
         return
     }
@@ -315,8 +577,8 @@ micro execute_vendor(args: [utf8]) -> unit {
         return
     }
     if sub == "list" || sub == "logout" {
-        std.io.print_line("vendor " + sub + "：本地注册表无需持久化凭证")
+        std.io.print_line("vendor " ++ sub ++ "：本地注册表无需持久化凭证")
         return
     }
-    std.io.error("未知 vendor 子命令：" + sub)
+    std.io.error("未知 vendor 子命令：" ++ sub)
 }
