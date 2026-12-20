@@ -21,6 +21,8 @@ imply MirLowerer {
                 return self.emit(ConstString { value: value }, expr_type, span)
             case BoolLiteral { value }:
                 return self.emit(ConstBool { value: value }, expr_type, span)
+            case UnitLiteral:
+                return self.emit(ConstUnit, expr_type, span)
             case NullLiteral:
                 return self.emit(ConstNull, expr_type, span)
             case Name { path }:

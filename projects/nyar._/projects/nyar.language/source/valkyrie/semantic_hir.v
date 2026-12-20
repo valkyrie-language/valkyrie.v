@@ -256,7 +256,7 @@ imply ValkyrieAnalyzer {
             case BoolLiteral { value }:
                 return hir_expr_bool(value)
             case UnitLiteral:
-                return hir_expr_null()
+                return hir_expr_unit()
             case NullLiteral:
                 return hir_expr_null()
             case Name { path }:

@@ -96,8 +96,12 @@ imply ValkyrieAnalyzer {
                         return
                     }
                     if self._current_return_type == "unit" || self._current_return_type == "void" {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
-                            "unit 函数不能返回值：实际 " ++ value_type, self._current_module, stmt.span)
+                        if value_type != "unit" && value_type != "void" {
+                            self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                                "unit 函数不能返回非 unit 值：实际 " ++ value_type, self._current_module, stmt.span)
+                            return
+                        }
+                        self._current_has_return = true
                         return
                     }
                     if !self.types_compatible(self._current_return_type, value_type, value) {

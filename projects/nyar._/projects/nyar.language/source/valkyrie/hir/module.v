@@ -70,6 +70,7 @@ unite HirExprKind {
     StringLiteral { value: utf8 }
     [constructor]
     BoolLiteral { value: bool }
+    UnitLiteral
     NullLiteral
     [constructor]
     Name { path: utf8 }
@@ -220,6 +221,10 @@ micro hir_expr_string(value: utf8) -> HirExprKind {
 
 micro hir_expr_bool(value: bool) -> HirExprKind {
     return BoolLiteral { value: value }
+}
+
+micro hir_expr_unit() -> HirExprKind {
+    return UnitLiteral
 }
 
 micro hir_expr_null() -> HirExprKind {

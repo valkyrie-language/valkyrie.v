@@ -47,6 +47,7 @@ unite MirInstructionKind {
     ConstString { value: utf8 }
     [constructor]
     ConstBool { value: bool }
+    ConstUnit
     ConstNull
     [constructor]
     Unary { op: utf8, operand: u32 }
