@@ -1,0 +1,15 @@
+{
+    name: "std.data.binary.pe",
+    version: "workspace",
+    description: "PE32+ 二进制写出 — Node-API 扩展容器",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "wasm" },
+        { target: "ovm" }
+    ]
+}

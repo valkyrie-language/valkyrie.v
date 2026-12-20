@@ -9,6 +9,7 @@
         "std.data.binary.class",
         "std.data.binary.jar",
         "std.data.binary.wasm",
+        "std.data.binary.pe",
         "projects/std.data.text",
         "projects/std.data.text.dejavu",
         "std.data.text.markdown",
