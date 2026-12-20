@@ -211,10 +211,6 @@ imply ValkyrieAnalyzer {
         let mut function_index: usize = 0
         while function_index < module.functions.length() {
             let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
-            if !function_decl.has_body {
-                function_index = function_index + 1
-                continue
-            }
             let mut is_host_contract: bool = false
             let mut attr_index: usize = 0
             while attr_index < function_decl.attributes.length() {

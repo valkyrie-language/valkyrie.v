@@ -170,6 +170,25 @@ micro test_compile_project_reports_missing_entry() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_native_import() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro native_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return native_pid() \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("外部原生函数调用应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "GetCurrentProcessId") {
+        panic("制品应包含导入函数名")
+    }
+    if !compiler_emit_test_contains(result.artifact, "kernel32.dll") {
+        panic("制品应包含导入 DLL 名")
+    }
+}
+
+[test]
 micro test_compiler_emit_x64_executable_entry() -> unit {
     let module: MirModule = compiler_emit_test_module(false)
     match valkyrie_emit_x64_executable(module, Win64, "answer") {

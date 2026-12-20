@@ -1,6 +1,6 @@
 namespace nyar.language.valkyrie.mir;
 
-using std.data.text.valkyrie::{ValkyrieSpan};
+using std.data.text.valkyrie::{ValkyrieSpan, ValkyrieAttribute};
 using std.data.binary.x64::{EncodedModule, x64_apply_fixups};
 
 # V 侧 MIR → x86-64 首个可运行子集合同：常量返回、栈槽、内部调用与错误闭合。
@@ -465,5 +465,91 @@ micro test_x64_lower_rejects_unsupported_instruction() -> unit {
             panic("未覆盖的 MIR 指令必须失败")
         case Fail(error):
             ()
+    }
+}
+
+[test]
+micro test_x64_lower_external_call_uses_import_slot() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let external_declaration: MirFunction = MirFunction {
+        symbol: "native.get_pid",
+        name: "get_pid",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "u32",
+        entry_block: 0,
+        blocks: [],
+        value_count: 0,
+        is_exported: false,
+        attributes: [
+            ValkyrieAttribute {
+                name: "c",
+                arguments: ["kernel32", "GetCurrentProcessId"],
+                span: span
+            }
+        ]
+    }
+    let caller: MirFunction = MirFunction {
+        symbol: "call_pid",
+        name: "call_pid",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "u32",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "u32",
+                        kind: Call { symbol: "native.get_pid", arguments: [], return_type: "u32" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [external_declaration, caller],
+        types: []
+    }
+    match mir_lower_module_x64_full(module, Win64) {
+        case Fine(lowered):
+            if lowered.imports.length() != 1 {
+                panic("外部函数调用应登记一个导入项")
+            }
+            if lowered.imports⁅0⁆.dll != "kernel32" || lowered.imports⁅0⁆.function != "GetCurrentProcessId" {
+                panic("导入项应来自 [c] 属性")
+            }
+            let mut found_call_import: bool = false
+            let mut byte_index: usize = 0
+            while byte_index + 1 < lowered.encoded.text.length() {
+                if lowered.encoded.text⁅byte_index⁆ == 0xFF && lowered.encoded.text⁅byte_index + 1⁆ == 0x15 {
+                    found_call_import = true
+                    break
+                }
+                byte_index = byte_index + 1
+            }
+            if !found_call_import {
+                panic("外部调用应编码为 FF 15 间接调用")
+            }
+            if lowered.encoded.fixups.length() != 1 {
+                panic("外部调用应记录一个导入槽 fixup")
+            }
+        case Fail(error):
+            panic("外部函数调用不应降低失败")
     }
 }

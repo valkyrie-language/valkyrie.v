@@ -282,7 +282,7 @@ imply ValkyrieParser {
                 continue
             }
             if word == "micro" || word == "mezzo" || word == "macro" {
-                self.parse_function_declaration(attrs, is_private, "", val_has_attribute(attrs, "host_contract"))
+                self.parse_function_declaration(attrs, is_private, "", val_has_attribute(attrs, "host_contract") || val_has_attribute(attrs, "c"))
                 continue
             }
             if word == "structure" {

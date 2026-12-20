@@ -13,6 +13,7 @@ using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, J
 using std.data.binary.x64::{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
+using std.data.binary.x64::{CallImport};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
@@ -24,10 +25,17 @@ enums ValkyrieX64Abi {
     SysV
 }
 
+# 外部原生函数调用所需的 PE 导入项，顺序即导入槽序号。
+structure ValkyrieX64Import {
+    dll: utf8
+    function: utf8
+}
+
 structure ValkyrieX64LoweredModule {
     encoded: EncodedModule
     rdata: [u8]
     rdata_labels: [X64Label]
+    imports: [ValkyrieX64Import]
 }
 
 class X64LowerState {
@@ -35,6 +43,9 @@ class X64LowerState {
     rdata: ArrayList<u8>
     rdata_labels: ArrayList<X64Label>
     string_count: usize
+    import_symbols: ArrayList<utf8>
+    import_dlls: ArrayList<utf8>
+    import_functions: ArrayList<utf8>
 }
 
 micro x64_lower_state() -> X64LowerState {
@@ -42,8 +53,41 @@ micro x64_lower_state() -> X64LowerState {
         encoder: x64_encoder(),
         rdata: ArrayList::new(0),
         rdata_labels: ArrayList::new(0),
-        string_count: 0
+        string_count: 0,
+        import_symbols: ArrayList::new(0),
+        import_dlls: ArrayList::new(0),
+        import_functions: ArrayList::new(0)
     }
+}
+
+# 登记 `[c("dll", "symbol")]` 外部函数：同一 MIR 符号只分配一个导入槽。
+micro x64_lower_register_external(mut state: X64LowerState, function: MirFunction) -> unit {
+    match mir_function_external_import(function) {
+        case Fine(import_item):
+            let mut index: usize = 0
+            while index < state.import_symbols.length() {
+                if state.import_symbols⁅index⁆ == function.symbol {
+                    return
+                }
+                index = index + 1
+            }
+            state.import_symbols.push(function.symbol)
+            state.import_dlls.push(import_item.dll)
+            state.import_functions.push(import_item.function)
+        case Fail(found):
+            ()
+    }
+}
+
+micro x64_lower_import_slot(state: X64LowerState, symbol: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < state.import_symbols.length() {
+        if state.import_symbols⁅index⁆ == symbol {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 # 把 utf8 字面量写成 `.rdata` 描述符 `{ i32 字节相对偏移 = 8, u32 长度, UTF-8 字节 }`。
@@ -396,6 +440,7 @@ micro x64_lower_binary(
 }
 
 micro x64_lower_call(
+    state: X64LowerState,
     symbol: utf8,
     arguments: [u32],
     result: u32,
@@ -422,7 +467,13 @@ micro x64_lower_call(
         }
         index = index + 1
     }
-    out.push(CallLabel { label: x64_lower_function_label(symbol) })
+    let import_slot: i32 = x64_lower_import_slot(state, symbol)
+    if import_slot >= 0 {
+        out.push(CallImport { slot: import_slot as usize })
+    }
+    else {
+        out.push(CallLabel { label: x64_lower_function_label(symbol) })
+    }
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
@@ -504,7 +555,7 @@ micro x64_lower_instruction(
                 MovRspOffsetReg32 { offset: offset, src: Rax }
             ])
         case Call { symbol, arguments, return_type }:
-            return x64_lower_call(symbol, arguments, instruction.result, local_count, base, abi)
+            return x64_lower_call(state, symbol, arguments, instruction.result, local_count, base, abi)
         case Cast { value, ty }:
             if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
@@ -684,9 +735,22 @@ micro x64_lower_function(
 # 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
 micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Result<ValkyrieX64LoweredModule, utf8> {
     let state: X64LowerState = x64_lower_state()
+    let mut extern_index: usize = 0
+    while extern_index < module.functions.length() {
+        let candidate: MirFunction = module.functions⁅extern_index⁆
+        if candidate.blocks.length() == 0 && mir_function_is_external(candidate) {
+            x64_lower_register_external(state, candidate)
+        }
+        extern_index = extern_index + 1
+    }
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
-        match x64_lower_function(state, module.functions⁅function_index⁆, abi) {
+        let function: MirFunction = module.functions⁅function_index⁆
+        if function.blocks.length() == 0 && mir_function_is_external(function) {
+            function_index = function_index + 1
+            continue
+        }
+        match x64_lower_function(state, function, abi) {
             case Fine(unit_value):
                 ()
             case Fail(error):
@@ -694,11 +758,32 @@ micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Resul
         }
         function_index = function_index + 1
     }
+    let mut imports: [ValkyrieX64Import] = []
+    let mut import_index: usize = 0
+    while import_index < state.import_symbols.length() {
+        imports = x64_lower_push_import(imports, ValkyrieX64Import {
+            dll: state.import_dlls⁅import_index⁆,
+            function: state.import_functions⁅import_index⁆
+        })
+        import_index = import_index + 1
+    }
     return Fine(ValkyrieX64LoweredModule {
         encoded: state.encoder.finish(),
         rdata: state.rdata.to_array(),
-        rdata_labels: state.rdata_labels.to_array()
+        rdata_labels: state.rdata_labels.to_array(),
+        imports: imports
     })
+}
+
+micro x64_lower_push_import(items: [ValkyrieX64Import], value: ValkyrieX64Import) -> [ValkyrieX64Import] {
+    let mut list: ArrayList<ValkyrieX64Import> = ArrayList::new(items.length() + 1)
+    let mut index: usize = 0
+    while index < items.length() {
+        list.push(items⁅index⁆)
+        index = index + 1
+    }
+    list.push(value)
+    return list.to_array()
 }
 
 # 兼容入口：仅返回编码结果（不含 `.rdata`）。

@@ -14,6 +14,17 @@ structure ValkyrieEmittedImage {
     exports: [utf8]
 }
 
+micro valkyrie_emit_import_requests(imports: [ValkyrieX64Import]) -> [PeNativeImportRequest] {
+    let mut list: ArrayList<PeNativeImportRequest> = ArrayList::new(imports.length())
+    let mut index: usize = 0
+    while index < imports.length() {
+        let item: ValkyrieX64Import = imports⁅index⁆
+        list.push(PeNativeImportRequest { dll: item.dll, function: item.function })
+        index = index + 1
+    }
+    return list.to_array()
+}
+
 micro valkyrie_emit_x64_dll(
     module: MirModule,
     abi: ValkyrieX64Abi,
@@ -45,13 +56,13 @@ micro valkyrie_emit_x64_dll(
         function_index = function_index + 1
     }
     let empty_fixups: [X64TextPtrFixup] = []
-    let empty_imports: [PeNativeImportRequest] = []
+    let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
         lowered.rdata_labels,
         empty_fixups,
-        empty_imports,
+        imports,
         true,
         module_name,
         exports.to_array(),
@@ -84,14 +95,14 @@ micro valkyrie_emit_x64_executable(
         return Fail("缺少入口标签：" ++ entry_symbol)
     }
     let empty_fixups: [X64TextPtrFixup] = []
-    let empty_imports: [PeNativeImportRequest] = []
+    let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let empty_exports: [PeNativeExport] = []
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
         lowered.rdata_labels,
         empty_fixups,
-        empty_imports,
+        imports,
         false,
         "",
         empty_exports,

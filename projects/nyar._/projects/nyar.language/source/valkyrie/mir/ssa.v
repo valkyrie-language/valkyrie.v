@@ -166,6 +166,39 @@ micro mir_has_value_ref(value: u32, value_count: u32) -> bool {
     return value < value_count
 }
 
+# `[c("dll", "symbol")]` 声明的外部原生函数：无函数体，调用由目标后端解析为导入槽。
+structure MirExternalImport {
+    dll: utf8
+    function: utf8
+}
+
+micro mir_function_external_import(function: MirFunction) -> Result<MirExternalImport, bool> {
+    let mut index: usize = 0
+    while index < function.attributes.length() {
+        let attribute: ValkyrieAttribute = function.attributes⁅index⁆
+        if attribute.name == "c" {
+            if attribute.arguments.length() < 2 {
+                return Fail(false)
+            }
+            return Fine(MirExternalImport {
+                dll: attribute.arguments⁅0⁆,
+                function: attribute.arguments⁅1⁆
+            })
+        }
+        index = index + 1
+    }
+    return Fail(false)
+}
+
+micro mir_function_is_external(function: MirFunction) -> bool {
+    match mir_function_external_import(function) {
+        case Fine(import):
+            return true
+        case Fail(found):
+            return found
+    }
+}
+
 structure MirVerifyFailure {
     code: utf8
     arguments: [DiagnosticArgument]
@@ -556,6 +589,21 @@ imply MirLowerer {
     }
 
     micro lower_function(mut self, function: HirFunction) -> MirFunction {
+        if function.body_block < 0 {
+            return MirFunction {
+                symbol: function.symbol,
+                name: function.name,
+                package_name: function.package_name,
+                namespace_name: function.namespace_name,
+                params: [],
+                return_type: function.return_type,
+                entry_block: 0,
+                blocks: [],
+                value_count: 0,
+                is_exported: false,
+                attributes: function.attributes
+            }
+        }
         self._blocks = []
         self._instructions = []
         self._next_block = 1
