@@ -25,7 +25,13 @@ structure MirTypeDecl {
     kind: MirTypeDeclKind
     fields: [MirField]
     variants: [utf8]
+    variant_decls: [MirVariantDecl]
     member_values: [utf8]
+}
+
+structure MirVariantDecl {
+    name: utf8
+    fields: [utf8]
 }
 
 structure MirParam {
@@ -520,6 +526,7 @@ imply MirLowerer {
                 kind: Structure,
                 fields: fields,
                 variants: [],
+                variant_decls: [],
                 member_values: []
             })
             struct_index = struct_index + 1
@@ -528,9 +535,21 @@ imply MirLowerer {
         while unite_index < self._hir.unites.length() {
             let item: HirUnite = self._hir.unites⁅unite_index⁆
             let mut variant_names: [utf8] = []
+            let mut variant_decls: [MirVariantDecl] = []
             let mut variant_index: usize = 0
             while variant_index < item.variants.length() {
-                variant_names = mir_push_item(variant_names, item.variants⁅variant_index⁆.name)
+                let variant: HirVariant = item.variants⁅variant_index⁆
+                variant_names = mir_push_item(variant_names, variant.name)
+                let mut field_names: [utf8] = []
+                let mut field_index: usize = 0
+                while field_index < variant.fields.length() {
+                    field_names = mir_push_item(field_names, variant.fields⁅field_index⁆.name)
+                    field_index = field_index + 1
+                }
+                variant_decls = mir_push_item(variant_decls, MirVariantDecl {
+                    name: variant.name,
+                    fields: field_names
+                })
                 variant_index = variant_index + 1
             }
             module.types = mir_push_item(module.types, MirTypeDecl {
@@ -539,6 +558,7 @@ imply MirLowerer {
                 kind: Unite,
                 fields: [],
                 variants: variant_names,
+                variant_decls: variant_decls,
                 member_values: []
             })
             unite_index = unite_index + 1
@@ -552,6 +572,7 @@ imply MirLowerer {
                 kind: Enum,
                 fields: [],
                 variants: item.variants,
+                variant_decls: [],
                 member_values: []
             })
             enum_index = enum_index + 1
@@ -574,6 +595,7 @@ imply MirLowerer {
                 kind: Flags,
                 fields: [],
                 variants: member_names,
+                variant_decls: [],
                 member_values: member_values
             })
             flag_index = flag_index + 1

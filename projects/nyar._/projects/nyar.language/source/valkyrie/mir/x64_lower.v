@@ -705,6 +705,119 @@ micro x64_lower_array_literal(
     return Fine(out.to_array())
 }
 
+micro x64_lower_variant_tag(state: X64LowerState, type_name: utf8, variant: utf8) -> i32 {
+    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    if type_index < 0 {
+        return -1
+    }
+    let decl: MirTypeDecl = state.types⁅type_index as usize⁆
+    let mut index: usize = 0
+    while index < decl.variants.length() {
+        if decl.variants⁅index⁆ == variant {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro x64_lower_variant_field_offset(state: X64LowerState, type_name: utf8, variant: utf8, field: utf8) -> i32 {
+    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    if type_index < 0 {
+        return -1
+    }
+    let decl: MirTypeDecl = state.types⁅type_index as usize⁆
+    let mut variant_index: usize = 0
+    while variant_index < decl.variant_decls.length() {
+        let variant_decl: MirVariantDecl = decl.variant_decls⁅variant_index⁆
+        if variant_decl.name == variant {
+            let mut field_index: usize = 0
+            while field_index < variant_decl.fields.length() {
+                if variant_decl.fields⁅field_index⁆ == field {
+                    return (field_index * 8) as i32
+                }
+                field_index = field_index + 1
+            }
+            return -1
+        }
+        variant_index = variant_index + 1
+    }
+    return -1
+}
+
+# 写入 `{u32 tag, 4 字节填充, i64 payload}` 载体；无载荷变体只写 tag。
+micro x64_lower_variant_construct(
+    state: X64LowerState,
+    instruction: MirInstruction,
+    type_name: utf8,
+    variant: utf8,
+    field_names: [utf8],
+    field_values: [u32],
+    local_count: usize,
+    base: u32,
+    value_count: u32
+) -> Result<[X64Instruction], utf8> {
+    let tag: i32 = x64_lower_variant_tag(state, type_name, variant)
+    if tag < 0 {
+        return Fail("MIR 变体声明缺失：" ++ type_name ++ "." ++ variant)
+    }
+    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
+    let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
+    let temp_carrier: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let temp_payload: i32 = x64_lower_value_offset(value_count + 3, local_count, base)
+    let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    let has_payload: bool = field_names.length() > 0
+    if has_payload {
+        let payload_bytes: u32 = (field_names.length() * 8) as u32
+        out.push(MovRegImm32 { reg: Rax, imm: payload_bytes })
+        out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
+        out.push(CallImport { slot: heap_slot })
+        out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
+        out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
+        out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+        out.push(MovRegRspOffset { dst: R8, offset: temp_size })
+        out.push(CallImport { slot: alloc_slot })
+        out.push(MovRspOffsetReg32 { offset: temp_payload, src: Rax })
+        let mut field_index: usize = 0
+        while field_index < field_names.length() {
+            let field_offset: i32 = x64_lower_variant_field_offset(
+                state,
+                type_name,
+                variant,
+                field_names⁅field_index⁆)
+            if field_offset < 0 {
+                return Fail("MIR 变体缺少字段：" ++ type_name ++ "." ++ variant ++ "." ++ field_names⁅field_index⁆)
+            }
+            let value_offset: i32 = x64_lower_value_offset(field_values⁅field_index⁆, local_count, base)
+            out.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
+            out.push(MovRegRspOffset { dst: Rax, offset: temp_payload })
+            out.push(MovMemRegReg { base: Rax, offset: field_offset, src: Rcx })
+            field_index = field_index + 1
+        }
+    }
+    out.push(MovRegImm32 { reg: Rax, imm: 16 as u32 })
+    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_size })
+    out.push(CallImport { slot: alloc_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_carrier, src: Rax })
+    out.push(MovMemRegImm32 { base: Rax, offset: 0, value: tag as u32 })
+    if has_payload {
+        out.push(MovRegRspOffset { dst: Rcx, offset: temp_payload })
+        out.push(MovRegRspOffset { dst: Rax, offset: temp_carrier })
+        out.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
+    }
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_carrier })
+    out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    return Fine(out.to_array())
+}
+
 micro x64_lower_instruction(
     state: X64LowerState,
     instruction: MirInstruction,
@@ -868,6 +981,55 @@ micro x64_lower_instruction(
                 MovMemRegReg { base: Rax, offset: 16, src: Rcx },
                 MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 }
             ])
+        case EnumVariant { type_name, variant }:
+            let empty_fields: [utf8] = []
+            let empty_values: [u32] = []
+            return x64_lower_variant_construct(
+                state,
+                instruction,
+                type_name,
+                variant,
+                empty_fields,
+                empty_values,
+                local_count,
+                base,
+                value_count)
+        case VariantConstruct { type_name, variant, field_names, field_values }:
+            return x64_lower_variant_construct(
+                state,
+                instruction,
+                type_name,
+                variant,
+                field_names,
+                field_values,
+                local_count,
+                base,
+                value_count)
+        case VariantTest { value, type_name, variant }:
+            let tag: i32 = x64_lower_variant_tag(state, type_name, variant)
+            if tag < 0 {
+                return Fail("MIR 变体测试声明缺失：" ++ type_name ++ "." ++ variant)
+            }
+            let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: value_offset },
+                MovRegMemReg { dst: Rax, base: Rax, offset: 0 },
+                CmpRegImm32 { reg: Rax, imm: tag as u32 },
+                SetccRax { cc: Equal },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
+        case VariantField { value, type_name, variant, field }:
+            let field_offset: i32 = x64_lower_variant_field_offset(state, type_name, variant, field)
+            if field_offset < 0 {
+                return Fail("MIR 变体字段声明缺失：" ++ type_name ++ "." ++ variant ++ "." ++ field)
+            }
+            let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: value_offset },
+                MovRegMemReg { dst: Rax, base: Rax, offset: 8 },
+                MovRegMemReg { dst: Rax, base: Rax, offset: field_offset },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
         case Cast { value, ty }:
             if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
@@ -966,7 +1128,7 @@ micro x64_lower_function(
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = x64_lower_base_offset(abi, max_call_args)
-    let slot_count: usize = local_count + function.value_count as usize + 3
+    let slot_count: usize = local_count + function.value_count as usize + 4
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })

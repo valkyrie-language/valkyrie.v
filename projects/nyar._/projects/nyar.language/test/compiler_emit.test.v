@@ -281,6 +281,32 @@ micro test_compile_project_emits_unsigned_binary() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_enum_match() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "enums Action \{\nStart\nStop\n\}\n[export]\nmicro action_score() -> i64 \{ let a: Action = Stop; match a \{ case Start: return 17 case Stop: return 41 \} \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("枚举构造与 match 测试应完成发射")
+    }
+}
+
+[test]
+micro test_compile_project_emits_unite_payload() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "unite Shape \{\n[constructor]\nPoint \{ x: i64, y: i64 \},\nEmpty,\n\}\n[export]\nmicro shape_score() -> i64 \{ let s: Shape = Point \{ x: 3, y: 4 \}; match s \{ case Point \{ x, y \}: return x * 10 + y case Empty: return 0 \} \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("联合体构造与字段绑定应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
