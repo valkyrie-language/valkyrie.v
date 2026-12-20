@@ -156,6 +156,12 @@ unite X64Instruction {
     SetccRax { cc: ConditionCode }
     [constructor]
     NegReg { dst: Reg64 }
+    SignExtend8
+    SignExtend16
+    SignExtend32
+    ZeroExtend8
+    ZeroExtend16
+    ZeroExtend32
     [constructor]
     CmpRegImm32 { reg: Reg64, imm: u32 }
     [constructor]
@@ -663,6 +669,18 @@ imply X64Encoder {
                     x64_emit_setcc_rax(out, cc)
                 case NegReg { dst }:
                     x64_emit_neg_reg(out, dst)
+                case SignExtend8:
+                    out.push_bytes([0x48, 0x0F, 0xBE, 0xC0])
+                case SignExtend16:
+                    out.push_bytes([0x48, 0x0F, 0xBF, 0xC0])
+                case SignExtend32:
+                    out.push_bytes([0x48, 0x63, 0xC0])
+                case ZeroExtend8:
+                    out.push_bytes([0x0F, 0xB6, 0xC0])
+                case ZeroExtend16:
+                    out.push_bytes([0x0F, 0xB7, 0xC0])
+                case ZeroExtend32:
+                    out.push_bytes([0x89, 0xC0])
                 case CmpRegImm32 { reg, imm }:
                     x64_emit_cmp_reg_imm32(out, reg, imm)
                 case TestRegReg { dst, src }:

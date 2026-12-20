@@ -10,6 +10,7 @@ using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, AddRegReg, SubRe
 using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
 using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
 using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, Ret};
+using std.data.binary.x64::{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
 
@@ -151,6 +152,49 @@ micro x64_lower_stack_args_size(abi: ValkyrieX64Abi, argument_count: usize) -> u
         return 0 as u32
     }
     return ((argument_count - register_count) * 8) as u32
+}
+
+micro x64_lower_collect_value_types(function: MirFunction) -> [utf8] {
+    let mut types: ArrayList<utf8> = ArrayList::new(function.value_count as usize)
+    let mut fill_index: usize = 0
+    while fill_index < function.value_count as usize {
+        types.push("i64")
+        fill_index = fill_index + 1
+    }
+    let mut block_index: usize = 0
+    while block_index < function.blocks.length() {
+        let block: MirBlock = function.blocks⁅block_index⁆
+        let mut instruction_index: usize = 0
+        while instruction_index < block.instructions.length() {
+            let instruction: MirInstruction = block.instructions⁅instruction_index⁆
+            if instruction.result < function.value_count {
+                types⁅instruction.result as usize⁆ = instruction.ty
+            }
+            instruction_index = instruction_index + 1
+        }
+        block_index = block_index + 1
+    }
+    return types.to_array()
+}
+
+# 窄整数规范化编码：1..3 有符号 8/16/32 位，4..6 无符号 8/16/32 位，0 表示无需规范化。
+micro x64_lower_normalize_code(ty: utf8) -> i32 {
+    if ty == "i8" { return 1 }
+    if ty == "i16" { return 2 }
+    if ty == "i32" { return 3 }
+    if ty == "u8" { return 4 }
+    if ty == "u16" { return 5 }
+    if ty == "u32" { return 6 }
+    return 0
+}
+
+micro x64_lower_push_normalize(mut out: ArrayList<X64Instruction>, code: i32) -> unit {
+    if code == 1 { out.push(SignExtend8) }
+    if code == 2 { out.push(SignExtend16) }
+    if code == 3 { out.push(SignExtend32) }
+    if code == 4 { out.push(ZeroExtend8) }
+    if code == 5 { out.push(ZeroExtend16) }
+    if code == 6 { out.push(ZeroExtend32) }
 }
 
 micro x64_lower_base_offset(abi: ValkyrieX64Abi, max_call_args: usize) -> u32 {
@@ -396,6 +440,7 @@ micro x64_lower_instruction(
     state: X64LowerState,
     instruction: MirInstruction,
     locals: [utf8],
+    value_types: [utf8],
     base: u32,
     abi: ValkyrieX64Abi
 ) -> Result<[X64Instruction], utf8> {
@@ -461,14 +506,24 @@ micro x64_lower_instruction(
         case Call { symbol, arguments, return_type }:
             return x64_lower_call(symbol, arguments, instruction.result, local_count, base, abi)
         case Cast { value, ty }:
-            if ty != "i64" && ty != "u64" && ty != "isize" && ty != "usize" && ty != "bool" {
+            if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
+                && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
+                && ty != "isize" && ty != "usize" && ty != "bool" {
                 return Fail("MIR 降低暂不支持该转换目标：" ++ ty)
             }
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
-            return Fine([
-                MovRegRspOffset { dst: Rax, offset: value_offset },
-                MovRspOffsetReg32 { offset: result_offset, src: Rax }
-            ])
+            let source_ty: utf8 = if (value as usize) < value_types.length() {
+                value_types⁅value as usize⁆
+            }
+            else {
+                "i64"
+            }
+            let mut cast_instructions: ArrayList<X64Instruction> = ArrayList::new(0)
+            cast_instructions.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_code(source_ty))
+            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_code(ty))
+            cast_instructions.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(cast_instructions.to_array())
         else:
             return Fail("MIR 降低暂不支持该指令")
     }
@@ -544,6 +599,7 @@ micro x64_lower_function(
     abi: ValkyrieX64Abi
 ) -> Result<bool, utf8> {
     let locals: [utf8] = x64_lower_collect_locals(function)
+    let value_types: [utf8] = x64_lower_collect_value_types(function)
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = x64_lower_base_offset(abi, max_call_args)
@@ -588,6 +644,7 @@ micro x64_lower_function(
                 state,
                 block.instructions⁅instruction_index⁆,
                 locals,
+                value_types,
                 base,
                 abi) {
                 case Fine(items):

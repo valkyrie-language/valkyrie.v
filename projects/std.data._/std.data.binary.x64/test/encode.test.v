@@ -104,6 +104,26 @@ micro test_x64_bitwise_shift_and_unsigned_forms() -> unit {
 }
 
 [test]
+micro test_x64_narrow_extend_forms() -> unit {
+    let module: EncodedModule = x64_encode([
+        SignExtend8,
+        SignExtend16,
+        SignExtend32,
+        ZeroExtend8,
+        ZeroExtend16,
+        ZeroExtend32
+    ])
+    x64_expect_bytes(module.text, [
+        0x48, 0x0F, 0xBE, 0xC0,
+        0x48, 0x0F, 0xBF, 0xC0,
+        0x48, 0x63, 0xC0,
+        0x0F, 0xB6, 0xC0,
+        0x0F, 0xB7, 0xC0,
+        0x89, 0xC0
+    ])
+}
+
+[test]
 micro test_x64_setcc_and_division() -> unit {
     let module: EncodedModule = x64_encode([
         SetccRax { cc: Equal },
