@@ -7,18 +7,30 @@ using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, CallLabel, CallImport, Ret};
-using std.data.binary.x64::{Rax, Rcx, Rdx, R8, R9};
+using std.data.binary.x64::{CmpRegImm32, Jne};
+using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
 # `napi_register_module_v1` 注册入口，全部 N-API 符号从宿主 `node.exe` 导入。
-# 当前导出面仅闭合无参数、返回 i64 域整数或布尔的函数，其余签名在写出前结构化拒绝。
+# 当前导出面闭合最多 4 个整数参数、返回 i64 域整数或布尔的函数；
+# 整数跨边界以 JS BigInt 承载，其余签名在写出前结构化拒绝。
 
 structure ValkyrieNodeExport {
     function: MirFunction
     wrapper_label: utf8
     name_label: utf8
     pointer_label: utf8
+}
+
+structure ValkyrieNodeImportSlots {
+    create_function: usize
+    set_property: usize
+    create_bigint: usize
+    get_boolean: usize
+    get_cb_info: usize
+    get_bigint: usize
+    throw_type_error: usize
 }
 
 micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
@@ -35,8 +47,15 @@ micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
 }
 
 micro valkyrie_node_export_supported(function: MirFunction) -> bool {
-    if function.params.length() > 0 {
+    if function.params.length() > 4 {
         return false
+    }
+    let mut param_index: usize = 0
+    while param_index < function.params.length() {
+        if !valkyrie_node_export_is_integer(function.params⁅param_index⁆.ty) {
+            return false
+        }
+        param_index = param_index + 1
     }
     if function.return_type == "bool" {
         return true
@@ -57,33 +76,111 @@ micro valkyrie_node_import_slot(state: X64LowerState, function: utf8) -> usize {
     return x64_lower_ensure_import(state, "@node:" ++ function, "node.exe", function)
 }
 
+micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlots {
+    return ValkyrieNodeImportSlots {
+        create_function: valkyrie_node_import_slot(state, "napi_create_function"),
+        set_property: valkyrie_node_import_slot(state, "napi_set_named_property"),
+        create_bigint: valkyrie_node_import_slot(state, "napi_create_bigint_int64"),
+        get_boolean: valkyrie_node_import_slot(state, "napi_get_boolean"),
+        get_cb_info: valkyrie_node_import_slot(state, "napi_get_cb_info"),
+        get_bigint: valkyrie_node_import_slot(state, "napi_get_value_bigint_int64"),
+        throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
+    }
+}
+
+micro valkyrie_node_arg_register(index: u32) -> Reg64 {
+    if index == 0 { return Rcx }
+    if index == 1 { return Rdx }
+    if index == 2 { return R8 }
+    return R9
+}
+
 micro valkyrie_node_emit_export_wrapper(
     state: X64LowerState,
     export_item: ValkyrieNodeExport,
-    bigint_slot: usize,
-    boolean_slot: usize
+    slots: ValkyrieNodeImportSlots,
+    error_message_label: utf8
 ) -> unit {
     let function: MirFunction = export_item.function
-    let base: u32 = 32 as u32
-    let frame_size: u32 = x64_lower_frame_size(base, 3)
+    let param_count: u32 = function.params.length() as u32
+    # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起。
+    let base: u32 = 48 as u32
+    let total_slots: usize = 6 + (param_count as usize) * 2
+    let frame_size: u32 = x64_lower_frame_size(base, total_slots)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
-    let value_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
-    let out_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
+    let info_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
+    let argc_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
+    let lossless_offset: i32 = valkyrie_node_frame_slot(base, 3 as u32)
+    let out_offset: i32 = valkyrie_node_frame_slot(base, 4 as u32)
+    let result_offset: i32 = valkyrie_node_frame_slot(base, 5 as u32)
+    let argv_first: u32 = 6 as u32
+    let values_first: u32 = argv_first + param_count
+    let error_label: utf8 = export_item.wrapper_label ++ ":error"
     state.encoder.push(Label { name: export_item.wrapper_label })
     state.encoder.push(SubRsp { imm: frame_size })
     state.encoder.push(MovRspOffsetReg32 { offset: env_offset, src: Rcx })
-    state.encoder.push(CallLabel { label: x64_lower_function_label(function.symbol) })
-    state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: info_offset, src: Rdx })
+    state.encoder.push(MovRspOffsetImm32 { offset: argc_offset, value: param_count })
+    state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
+    # napi_get_cb_info(env, info, &argc, argv, NULL, NULL)
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: value_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: info_offset })
+    state.encoder.push(LeaRspOffset { dst: R8, offset: argc_offset })
+    state.encoder.push(LeaRspOffset {
+        dst: R9,
+        offset: valkyrie_node_frame_slot(base, argv_first)
+    })
+    state.encoder.push(MovRspOffsetImm32 { offset: 32, value: 0 as u32 })
+    state.encoder.push(MovRspOffsetImm32 { offset: 40, value: 0 as u32 })
+    state.encoder.push(CallImport { slot: slots.get_cb_info })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: argc_offset })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: param_count })
+    state.encoder.push(Jne { label: error_label })
+    let mut param_index: u32 = 0
+    while param_index < param_count {
+        let argv_offset: i32 = valkyrie_node_frame_slot(base, argv_first + param_index)
+        let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+        state.encoder.push(MovRspOffsetImm32 { offset: value_offset, value: 0 as u32 })
+        state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
+        state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+        state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+        state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
+        state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
+        state.encoder.push(CallImport { slot: slots.get_bigint })
+        state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+        state.encoder.push(Jne { label: error_label })
+        param_index = param_index + 1
+    }
+    param_index = 0
+    while param_index < param_count {
+        let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+        state.encoder.push(MovRegRspOffset {
+            dst: valkyrie_node_arg_register(param_index),
+            offset: value_offset
+        })
+        param_index = param_index + 1
+    }
+    state.encoder.push(CallLabel { label: x64_lower_function_label(function.symbol) })
+    state.encoder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: result_offset })
     state.encoder.push(LeaRspOffset { dst: R8, offset: out_offset })
     if function.return_type == "bool" {
-        state.encoder.push(CallImport { slot: boolean_slot })
+        state.encoder.push(CallImport { slot: slots.get_boolean })
     }
     else {
-        state.encoder.push(CallImport { slot: bigint_slot })
+        state.encoder.push(CallImport { slot: slots.create_bigint })
     }
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
+    state.encoder.push(AddRsp { imm: frame_size })
+    state.encoder.push(Ret)
+    # 参数个数或载体类型不符：抛 TypeError 并返回空回调结果。
+    state.encoder.push(Label { name: error_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    state.encoder.push(LeaRipRelative { dst: R8, label: error_message_label })
+    state.encoder.push(CallImport { slot: slots.throw_type_error })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
 }
@@ -91,8 +188,7 @@ micro valkyrie_node_emit_export_wrapper(
 micro valkyrie_node_emit_registration(
     state: X64LowerState,
     exports: [ValkyrieNodeExport],
-    create_function_slot: usize,
-    set_property_slot: usize
+    slots: ValkyrieNodeImportSlots
 ) -> unit {
     # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起，互不重叠。
     let base: u32 = 48 as u32
@@ -118,18 +214,22 @@ micro valkyrie_node_emit_registration(
         state.encoder.push(MovRspOffsetImm32 { offset: 32, value: 0 as u32 })
         state.encoder.push(LeaRspOffset { dst: Rax, offset: function_offset })
         state.encoder.push(MovRspOffsetReg32 { offset: 40, src: Rax })
-        state.encoder.push(CallImport { slot: create_function_slot })
+        state.encoder.push(CallImport { slot: slots.create_function })
         # napi_set_named_property(env, exports, name, function)
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
         state.encoder.push(MovRegRspOffset { dst: Rdx, offset: exports_offset })
         state.encoder.push(LeaRipRelative { dst: R8, label: export_item.name_label })
         state.encoder.push(MovRegRspOffset { dst: R9, offset: function_offset })
-        state.encoder.push(CallImport { slot: set_property_slot })
+        state.encoder.push(CallImport { slot: slots.set_property })
         index = index + 1
     }
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: exports_offset })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
+}
+
+micro valkyrie_node_export_error_label() -> utf8 {
+    return "node:error:bigint"
 }
 
 micro valkyrie_emit_x64_node_addon(
@@ -145,8 +245,6 @@ micro valkyrie_emit_x64_node_addon(
             return Fail(error)
     }
     let mut exports: [ValkyrieNodeExport] = []
-    let mut uses_bigint: bool = false
-    let mut uses_boolean: bool = false
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
@@ -164,34 +262,20 @@ micro valkyrie_emit_x64_node_addon(
                 name_label: name_label,
                 pointer_label: pointer_label
             })
-            if function.return_type == "bool" {
-                uses_boolean = true
-            }
-            else {
-                uses_bigint = true
-            }
         }
         function_index = function_index + 1
     }
     if exports.length() == 0 {
         return Fail("Node-API 模块至少需要一个导出函数")
     }
-    let create_function_slot: usize = valkyrie_node_import_slot(state, "napi_create_function")
-    let set_property_slot: usize = valkyrie_node_import_slot(state, "napi_set_named_property")
-    let mut bigint_slot: usize = 0
-    let mut boolean_slot: usize = 0
-    if uses_bigint {
-        bigint_slot = valkyrie_node_import_slot(state, "napi_create_bigint_int64")
-    }
-    if uses_boolean {
-        boolean_slot = valkyrie_node_import_slot(state, "napi_get_boolean")
-    }
+    x64_lower_add_cstring(state, valkyrie_node_export_error_label(), "expected bigint arguments")
+    let slots: ValkyrieNodeImportSlots = valkyrie_node_import_slots(state)
     let mut export_index: usize = 0
     while export_index < exports.length() {
-        valkyrie_node_emit_export_wrapper(state, exports⁅export_index⁆, bigint_slot, boolean_slot)
+        valkyrie_node_emit_export_wrapper(state, exports⁅export_index⁆, slots, valkyrie_node_export_error_label())
         export_index = export_index + 1
     }
-    valkyrie_node_emit_registration(state, exports, create_function_slot, set_property_slot)
+    valkyrie_node_emit_registration(state, exports, slots)
     let lowered: ValkyrieX64LoweredModule = x64_lower_finish(state)
     let entry_offset: i32 = x64_label_offset(lowered.encoded.labels, "napi_register_module_v1")
     if entry_offset < 0 {

@@ -217,15 +217,37 @@ micro test_compile_project_emits_node_addon_registration() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_bigint_parameter() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro add(a: i64, b: i64) -> i64 \{ return a + b \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("整数参数 Node-API 导出应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_get_cb_info") {
+        panic("制品应导入 napi_get_cb_info")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_get_value_bigint_int64") {
+        panic("整数参数应走 bigint 载体读取")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_throw_type_error") {
+        panic("参数不符应抛出 TypeError")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
         path: "node_probe.v",
-        source: "[export]\nmicro add(a: i64) -> i64 \{ return a \}\n"
+        source: "[export]\nmicro greet(name: utf8) -> i64 \{ return 1 \}\n"
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
     if result.success {
-        panic("带参数的 Node-API 导出当前必须结构化拒绝")
+        panic("非整数参数的 Node-API 导出当前必须结构化拒绝")
     }
     if result.error.code != "VAL_EMIT_LOWERING" {
         panic("不支持的导出签名应携带 VAL_EMIT_LOWERING")
