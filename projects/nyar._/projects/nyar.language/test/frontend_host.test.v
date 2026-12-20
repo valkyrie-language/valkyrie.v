@@ -325,6 +325,25 @@ micro `diagnostic localization keeps machine identity and falls back`() {
 }
 
 [test]
+micro `match arms reject braced statement wrappers`() {
+    let braced_case: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1: \{ return 10 \}\n        else:\n            return 0\n    \}\n\}\n"
+    let rejected_case: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(braced_case)])
+    if rejected_case.success || rejected_case.error.code != "VAL_PARSE_MATCH" {
+        panic("braced case arm must fail with VAL_PARSE_MATCH")
+    }
+    let braced_else: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1:\n            return 10\n        else: \{ let y: i32 = 1; return y \}\n    \}\n\}\n"
+    let rejected_else: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(braced_else)])
+    if rejected_else.success || rejected_else.error.code != "VAL_PARSE_MATCH" {
+        panic("braced else arm must fail with VAL_PARSE_MATCH")
+    }
+    let direct: utf8 = "structure Pair \{\n    a: i32\n    b: i32\n\}\nmicro pick(x: i32) -> Pair \{\n    match x \{\n        case 1:\n            Pair \{ a: 1, b: 2 \}\n        else:\n            Pair \{ a: 3, b: 4 \}\n    \}\n\}\n"
+    let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(direct)])
+    if !accepted.success {
+        panic("unbraced arms with object tail values must compile")
+    }
+}
+
+[test]
 micro `identity equality operators parse and lower`() {
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
         host_unit("micro same(a: i64, b: i64) -> bool \{ return a === b \}\n"),
