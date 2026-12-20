@@ -102,7 +102,7 @@ imply ValkyrieParser {
             self.fail_current("VAL_PARSE_UNITE", "unite 至少需要一个变体")
             return
         }
-        self._unites = val_push(self._unites, ValkyrieUnite {
+        self._unites.push(ValkyrieUnite {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
@@ -143,7 +143,7 @@ imply ValkyrieParser {
             self.fail_current("VAL_PARSE_ENUM", "enums 至少需要一个变体")
             return
         }
-        self._enums = val_push(self._enums, ValkyrieEnum {
+        self._enums.push(ValkyrieEnum {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             variants: variants,
@@ -181,7 +181,7 @@ imply ValkyrieParser {
         }
         self.consume_symbol(";")
         let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
-        self._constants = val_push(self._constants, ValkyrieConstant {
+        self._constants.push(ValkyrieConstant {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             ty: ty,
@@ -287,7 +287,7 @@ imply ValkyrieParser {
             self.fail(bad, "VAL_PARSE_TRAIT", "trait 体只支持方法签名")
             return
         }
-        self._traits = val_push(self._traits, ValkyrieTrait {
+        self._traits.push(ValkyrieTrait {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
@@ -430,7 +430,7 @@ imply ValkyrieParser {
         }
         let mut trait_name_index: usize = 0
         while trait_name_index < trait_names.length() {
-            self._trait_impls = val_push(self._trait_impls, ValkyrieTraitImpl {
+            self._trait_impls.push(ValkyrieTraitImpl {
                 owner_type: owner_type,
                 trait_name: trait_names⁅trait_name_index⁆,
                 namespace_path: self._namespace,
@@ -469,7 +469,7 @@ imply ValkyrieParser {
             is_mutable: false,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
-        self._structures = val_push(self._structures, ValkyrieStructure {
+        self._structures.push(ValkyrieStructure {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: ignored_params,

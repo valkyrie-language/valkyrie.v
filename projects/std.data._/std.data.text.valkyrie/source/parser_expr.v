@@ -479,7 +479,7 @@ imply ValkyrieParser {
         }
         let function_index: i32 = self._functions.length() as i32
         let lambda_name: utf8 = "$lambda_" ++ self._path ++ "#" ++ "{function_index}"
-        self._functions = val_push(self._functions, ValkyrieFunction {
+        self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: lambda_name, span: kw.span },
             keyword: kw.text,
             owner_type: self._lambda_owner_type,
@@ -565,7 +565,7 @@ imply ValkyrieParser {
         )
         self._cursor = result.next
         let pattern_id: i32 = self._patterns.length() as i32
-        self._patterns = val_push(self._patterns, pattern)
+        self._patterns.push(pattern)
         return pattern_id
     }
 
@@ -602,7 +602,7 @@ imply ValkyrieParser {
                     body: body,
                     span: ValkyrieSpan { start: else_tok.span.start, stop: self.previous_stop() }
                 }
-                self._match_arms = val_push(self._match_arms, arm)
+                self._match_arms.push(arm)
                 arms = val_push(arms, arm_id)
             }
             else if self.is_word("case") {
@@ -634,7 +634,7 @@ imply ValkyrieParser {
                     body: body,
                     span: ValkyrieSpan { start: case_tok.span.start, stop: self.previous_stop() }
                 }
-                self._match_arms = val_push(self._match_arms, arm)
+                self._match_arms.push(arm)
                 arms = val_push(arms, arm_id)
             }
             else {

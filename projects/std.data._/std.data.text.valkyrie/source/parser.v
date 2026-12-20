@@ -46,19 +46,19 @@ class ValkyrieParser {
     _root_namespace: utf8
     _namespace_stack: [utf8]
     _namespace_depth: i32
-    _imports: [ValkyrieImport]
-    _functions: [ValkyrieFunction]
-    _structures: [ValkyrieStructure]
-    _unites: [ValkyrieUnite]
-    _enums: [ValkyrieEnum]
-    _traits: [ValkyrieTrait]
-    _trait_impls: [ValkyrieTraitImpl]
-    _constants: [ValkyrieConstant]
-    _expressions: [ValkyrieExpression]
-    _statements: [ValkyrieStatement]
-    _blocks: [ValkyrieBlock]
-    _patterns: [ValkyriePattern]
-    _match_arms: [ValkyrieMatchArm]
+    _imports: ArrayList<ValkyrieImport>
+    _functions: ArrayList<ValkyrieFunction>
+    _structures: ArrayList<ValkyrieStructure>
+    _unites: ArrayList<ValkyrieUnite>
+    _enums: ArrayList<ValkyrieEnum>
+    _traits: ArrayList<ValkyrieTrait>
+    _trait_impls: ArrayList<ValkyrieTraitImpl>
+    _constants: ArrayList<ValkyrieConstant>
+    _expressions: ArrayList<ValkyrieExpression>
+    _statements: ArrayList<ValkyrieStatement>
+    _blocks: ArrayList<ValkyrieBlock>
+    _patterns: ArrayList<ValkyriePattern>
+    _match_arms: ArrayList<ValkyrieMatchArm>
     _parse_tokens: [ParseToken]
     _pattern_grammar: Grammar
     _lambda_owner_type: utf8
@@ -78,19 +78,19 @@ imply ValkyrieParser {
             _root_namespace: "",
             _namespace_stack: [],
             _namespace_depth: 0,
-            _imports: [],
-            _functions: [],
-            _structures: [],
-            _unites: [],
-            _enums: [],
-            _traits: [],
-            _trait_impls: [],
-            _constants: [],
-            _expressions: [],
-            _statements: [],
-            _blocks: [],
-            _patterns: [],
-            _match_arms: [],
+            _imports: ArrayList::new(0),
+            _functions: ArrayList::new(0),
+            _structures: ArrayList::new(0),
+            _unites: ArrayList::new(0),
+            _enums: ArrayList::new(0),
+            _traits: ArrayList::new(0),
+            _trait_impls: ArrayList::new(0),
+            _constants: ArrayList::new(0),
+            _expressions: ArrayList::new(0),
+            _statements: ArrayList::new(0),
+            _blocks: ArrayList::new(0),
+            _patterns: ArrayList::new(0),
+            _match_arms: ArrayList::new(0),
             _parse_tokens: val_parse_tokens(tokens),
             _pattern_grammar: build_valkyrie_pattern_grammar(),
             _lambda_owner_type: "",
@@ -201,25 +201,25 @@ imply ValkyrieParser {
 
     micro push_expression(mut self, kind: ValkyrieExprKind, span: ValkyrieSpan) -> i32 {
         let id: i32 = self._expressions.length() as i32
-        self._expressions = val_push(self._expressions, ValkyrieExpression { kind: kind, span: span })
+        self._expressions.push(ValkyrieExpression { kind: kind, span: span })
         return id
     }
 
     micro push_statement(mut self, kind: ValkyrieStmtKind, span: ValkyrieSpan) -> i32 {
         let id: i32 = self._statements.length() as i32
-        self._statements = val_push(self._statements, ValkyrieStatement { kind: kind, span: span })
+        self._statements.push(ValkyrieStatement { kind: kind, span: span })
         return id
     }
 
     micro push_block(mut self, block: ValkyrieBlock) -> i32 {
         let id: i32 = self._blocks.length() as i32
-        self._blocks = val_push(self._blocks, block)
+        self._blocks.push(block)
         return id
     }
 
     micro push_pattern(mut self, pattern: ValkyriePattern) -> i32 {
         let id: i32 = self._patterns.length() as i32
-        self._patterns = val_push(self._patterns, pattern)
+        self._patterns.push(pattern)
         return id
     }
 
@@ -342,19 +342,19 @@ imply ValkyrieParser {
         return ValkyrieModule {
             path: self._path,
             namespace_path: self._root_namespace,
-            imports: self._imports,
-            functions: self._functions,
-            structures: self._structures,
-            unites: self._unites,
-            enum_declarations: self._enums,
-            traits: self._traits,
-            trait_impls: self._trait_impls,
-            constants: self._constants,
-            expressions: self._expressions,
-            statements: self._statements,
-            blocks: self._blocks,
-            patterns: self._patterns,
-            match_arms: self._match_arms
+            imports: self._imports.to_array(),
+            functions: self._functions.to_array(),
+            structures: self._structures.to_array(),
+            unites: self._unites.to_array(),
+            enum_declarations: self._enums.to_array(),
+            traits: self._traits.to_array(),
+            trait_impls: self._trait_impls.to_array(),
+            constants: self._constants.to_array(),
+            expressions: self._expressions.to_array(),
+            statements: self._statements.to_array(),
+            blocks: self._blocks.to_array(),
+            patterns: self._patterns.to_array(),
+            match_arms: self._match_arms.to_array()
         }
     }
 
@@ -597,7 +597,7 @@ imply ValkyrieParser {
             self.advance()
         }
         self.consume_symbol(";")
-        self._imports = val_push(self._imports, ValkyrieImport {
+        self._imports.push(ValkyrieImport {
             path: path,
             bindings: bindings,
             glob: glob,
@@ -900,7 +900,7 @@ imply ValkyrieParser {
                 return
             }
         }
-        self._functions = val_push(self._functions, ValkyrieFunction {
+        self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             keyword: keyword,
             owner_type: owner_type,
@@ -1028,7 +1028,7 @@ imply ValkyrieParser {
             self.fail_current("VAL_PARSE_STRUCTURE", "类型声明需要字段体")
             return
         }
-        self._structures = val_push(self._structures, ValkyrieStructure {
+        self._structures.push(ValkyrieStructure {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
