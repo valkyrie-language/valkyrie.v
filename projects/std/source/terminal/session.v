@@ -93,19 +93,19 @@ imply TuiSession {
     # A 会话的槽位号在 B 会话里可能指向另一格，静默命中就是把误用伪装成
     # 成功。判定依据是引用同一性，不是任何整数值相等（02 §4.3）。
     private micro check_flag_owner(self, binding: FlagBinding) -> unit {
-        if binding.owner != self.slots {
+        if binding.owner =!= self.slots {
             std::types::panic("TuiSession: FlagBinding 不属于本会话，拒绝跨会话读写")
         }
     }
 
     private micro check_choice_owner(self, binding: ChoiceBinding) -> unit {
-        if binding.owner != self.slots {
+        if binding.owner =!= self.slots {
             std::types::panic("TuiSession: ChoiceBinding 不属于本会话，拒绝跨会话读写")
         }
     }
 
     private micro check_int_owner(self, binding: IntBinding) -> unit {
-        if binding.owner != self.slots {
+        if binding.owner =!= self.slots {
             std::types::panic("TuiSession: IntBinding 不属于本会话，拒绝跨会话读写")
         }
     }
