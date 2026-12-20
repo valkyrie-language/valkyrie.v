@@ -294,6 +294,16 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
         std.io.error(format_compile_error(result.error))
         return false
     }
+    if lint.enabled {
+        let findings: [ValkyrieLintFinding] = valkyrie_lint_units(units.to_array(), result.parsed_modules)
+        let mut finding_index: usize = 0
+        while finding_index < findings.length() {
+            let finding: ValkyrieLintFinding = findings⁅finding_index⁆
+            std.io.print_line(finding.path ++ ":" ++ "{finding.line}" ++ ":" ++ "{finding.column}"
+                ++ ": " ++ finding.message ++ " [" ++ finding.rule ++ "]")
+            finding_index = finding_index + 1
+        }
+    }
     if lint_failed {
         std.io.error("检查未通过：存在超出错误阈值的源文件")
         return false
