@@ -149,6 +149,25 @@ micro `frontend locale validation rejects missing key and accepts resolved key`(
 }
 
 [test]
+micro `enum match exhaustiveness rejects added variant unless else present`() {
+    let complete: utf8 = "enums Action \{\n    Start\n    Stop\n\}\nmicro run(a: Action) -> i32 \{\n    match a \{\n        case Start:\n            return 17\n        case Stop:\n            return 41\n    \}\n\}\n"
+    let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(complete)])
+    if !accepted.success {
+        panic("complete enum match must compile")
+    }
+    let missing: utf8 = "enums Action \{\n    Start\n    Stop\n    Pause\n\}\nmicro run(a: Action) -> i32 \{\n    match a \{\n        case Start:\n            return 17\n        case Stop:\n            return 41\n    \}\n\}\n"
+    let rejected: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing)])
+    if rejected.success || rejected.error.code != "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE" {
+        panic("added enum variant must report non-exhaustive match")
+    }
+    let fallback: utf8 = "enums Action \{\n    Start\n    Stop\n    Pause\n\}\nmicro run(a: Action) -> i32 \{\n    match a \{\n        case Start:\n            return 17\n        case Stop:\n            return 41\n        else:\n            return 0\n    \}\n\}\n"
+    let with_else: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(fallback)])
+    if !with_else.success {
+        panic("explicit else arm must allow exhaustive fallback")
+    }
+}
+
+[test]
 micro `flags members combine and reject cross type`() {
     let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\n"
     let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
