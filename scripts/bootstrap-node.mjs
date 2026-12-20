@@ -6,27 +6,33 @@
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {dirname, join, resolve} from 'node:path';
+import {dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const project = join(root, 'projects', 'legion._', 'projects', 'legion.tools');
-const target = 'wasm-node';
 // Intentional workspace dependencies for a source-produced compiler. A plan
 // that silently selects no profile for one of these is not a source closure.
 const requiredGroups = [
-    'legion.tools', 'std', 'std.adaptor.wasm', 'nyar', 'nyar.language',
+    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language',
     'nyar.analyzer', 'nyar.optimizer', 'nyar.package_manager', 'nyar.package_registry',
     'std.data.text.valkyrie', 'std.data.text.von',
 ];
-const {values} = parseArgs({options: {legion: {type: 'string'}, output: {type: 'string'}, help: {type: 'boolean'}}});
+const {values} = parseArgs({options: {legion: {type: 'string'}, output: {type: 'string'}, target: {type: 'string', default: 'node'}, help: {type: 'boolean'}}});
 if (values.help) {
-    console.log('Usage: node scripts/bootstrap-node.mjs --legion <installed legion.mjs> [--output <directory>]');
+    console.log('Usage: node scripts/bootstrap-node.mjs --legion <installed legion.mjs> [--target node|wasm] [--output <directory>]');
     process.exit(0);
 }
 if (!values.legion) throw new Error('Pass the installed seed entry with --legion');
+const target = values.target;
+if (target !== 'node' && target !== 'wasm') throw new Error('Expected --target node or wasm');
+const native = target === 'node';
+const project = join(root, 'projects', 'legion._', 'projects', native ? 'legion.node' : 'legion.tools');
+const nativeSdkByPlatform = new Map([
+    ['x86_64-pc-windows-msvc', 'std.adaptor.windows'],
+    ['x86_64-unknown-linux-gnu', 'std.adaptor.linux'],
+]);
 
 const seed = resolve(values.legion);
 const output = resolve(values.output ?? join(root, 'dist', 'bootstrap-node'));
@@ -48,9 +54,10 @@ const report = {
     candidateBuilt: false,
 };
 
-function run(stage, args) {
-    const result = spawnSync(process.execPath, [seed, ...args], {
-        cwd: root,
+function run(stage, args, cwd = root, env = process.env) {
+    const result = spawnSync(process.execPath, args, {
+        cwd,
+        env,
         encoding: 'utf8',
         timeout: 300_000,
         maxBuffer: 16 * 1024 * 1024,
@@ -67,7 +74,7 @@ function run(stage, args) {
 
 try {
     report.seedEntrySha256 = createHash('sha256').update(readFileSync(seed)).digest('hex');
-    run('seed-version', ['version']);
+    run('seed-version', [seed, 'version']);
     if (process.env.VALKYRIE_NATIVE) throw new Error('Use the installed seed without VALKYRIE_NATIVE');
     const require = createRequire(seed);
     const api = await import(pathToFileURL(require.resolve('@nyar/valkyrie/legion')).href);
@@ -80,21 +87,45 @@ try {
     const plan = api.legionPlanProject(project, target);
     writeFileSync(join(runDir, 'plan.json'), JSON.stringify(plan, null, 2) + '\n');
     if (!plan.ok) throw new Error('plan failed: ' + plan.error);
-    if (plan.target !== api.NODE_WASM_TARGET) throw new Error('Probe planned an unexpected target: ' + plan.target);
+    const sdk = native ? nativeSdkByPlatform.get(plan.target) : 'std.adaptor.wasm';
+    if (!sdk || (!native && plan.target !== api.WASM_TARGET)) {
+        throw new Error('Probe planned an unexpected platform: ' + plan.target);
+    }
+    report.platform = plan.target;
     const plannedKeys = new Set(plan.groups.filter(group => group.fileCount > 0).map(group => group.dependencyKey));
-    const missing = requiredGroups.filter(key => !plannedKeys.has(key));
+    const required = native ? [...requiredGroups, sdk, 'legion.node'] : [...requiredGroups, sdk];
+    const missing = required.filter(key => !plannedKeys.has(key));
     if (missing.length) throw new Error('Plan excluded required source groups: ' + missing.join(', '));
     report.steps.plan = {status: 0, groups: plan.groups, sourceFileCount: plan.sourceCount};
     console.log('Plan: ' + plan.semanticGroupCount + ' groups, ' + plan.sourceCount + ' sources');
 
-    run('build', ['build', project, '--target', target, '--output', delivery]);
+    run('build', [seed, 'build', project, '--target', target, '--output', delivery]);
     const manifest = readFileSync(join(delivery, 'run-contracts.txt'));
     const contract = api.readExecutionManifest(delivery);
-    const fresh = api.isArtifactCacheFresh(delivery, api.NODE_WASM_TARGET, project);
-    if (!fresh.fresh || contract?.artifact_kind !== 'binary' || contract.compiler_build_identity !== report.compilerBuildIdentity) {
-        throw new Error('G1 execution manifest rejected: ' + (fresh.reason ?? 'missing binary or compiler identity'));
+    const fresh = api.isArtifactCacheFresh(delivery, plan.target, project);
+    if (!fresh.fresh || contract?.artifact_kind !== (native ? 'library' : 'binary') || contract.compiler_build_identity !== report.compilerBuildIdentity) {
+        throw new Error('G1 execution manifest rejected: ' + (fresh.reason ?? 'artifact kind or compiler identity mismatch'));
     }
     report.manifestSha256 = createHash('sha256').update(manifest).digest('hex');
+    if (native) {
+        const entry = contract.library_exports.find(item => item.source_name === 'build_project' && item.logical_name === 'buildProject');
+        if (!entry || entry.abi !== 'node-api' || !entry.signature_available ||
+            entry.parameters.join(',') !== 'utf8,utf8,utf8,bool' || entry.returns !== 'i64') {
+            throw new Error('G1 is missing the Node-API buildProject export and carrier signature');
+        }
+        const file = resolve(delivery, entry.physical_artifact);
+        const pathInDelivery = relative(delivery, file);
+        if (isAbsolute(pathInDelivery) || pathInDelivery === '..' || pathInDelivery.startsWith('..' + sep) || extname(file) !== '.node') {
+            throw new Error('G1 export does not reference an addon within its output directory');
+        }
+        report.candidateAddonSha256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+        if (report.candidateAddonSha256 === report.seedAddonSha256) throw new Error('G1 addon is the Rust seed');
+        const env = {...process.env};
+        delete env.NODE_OPTIONS;
+        delete env.NODE_PATH;
+        delete env.VALKYRIE_NATIVE;
+        run('load-addon', ['-e', 'if (!(require(process.argv[1]).buildProject instanceof Function)) process.exit(1)', file], delivery, env);
+    }
     report.candidateBuilt = true;
 } catch (error) {
     report.error = error.message;
