@@ -23,13 +23,17 @@ micro valkyrie_target_is_supported(target: utf8) -> bool {
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-unknown-linux-gnu" {
         return true
     }
-    if target == "wasm-node" || target == "wasm32-node-unknown-wasm" {
+    if target == "wasm" || target == "wasm32-unknown-unknown-wasm" {
         return true
     }
     if target == "ovm" || target == "ovm-unknown-unknown" || target == "clr" || target == "jvm" {
         return true
     }
     return false
+}
+
+micro valkyrie_target_is_retired(target: utf8) -> bool {
+    return target == "wasm-node" || target == "node-wasm" || target == "wasm32-node-unknown-wasm"
 }
 
 micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
@@ -183,6 +187,19 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
     let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
     if !frontend.success {
         return frontend
+    }
+    if valkyrie_target_is_retired(target) {
+        return ValkyrieCompileResult {
+            success: false,
+            stage: Target,
+            error: compile_error(Target, "VAL_TARGET_RETIRED",
+                "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）", "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1),
+            parsed_modules: frontend.parsed_modules,
+            hir_modules: frontend.hir_modules,
+            mir_modules: frontend.mir_modules,
+            entry_symbol: frontend.entry_symbol,
+            exported_symbols: frontend.exported_symbols
+        }
     }
     if !valkyrie_target_is_supported(target) {
         return ValkyrieCompileResult {
