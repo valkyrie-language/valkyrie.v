@@ -117,6 +117,72 @@ micro format_diagnostic_arguments(arguments: [DiagnosticArgument]) -> utf8 {
     return text
 }
 
+structure DiagnosticMessageEntry {
+    owner: utf8
+    code: utf8
+    language: utf8
+    template: utf8
+}
+
+micro diagnostic_identity(owner: utf8, code: utf8) -> utf8 {
+    return owner ++ "/" ++ code
+}
+
+# 按 owner/code 与展示语言查找消息模板；缺翻译返回空串，由调用方回退。
+micro find_diagnostic_template(entries: [DiagnosticMessageEntry], owner: utf8, code: utf8, language: utf8) -> utf8 {
+    let mut index: usize = 0
+    while index < entries.length() {
+        let entry: DiagnosticMessageEntry = entries⁅index⁆
+        if entry.owner == owner && entry.code == code && entry.language == language {
+            return entry.template
+        }
+        index = index + 1
+    }
+    return ""
+}
+
+# 模板参数只替换具名占位符 `{name}`；参数值原样插入，不再二次解析。
+micro apply_diagnostic_template(template: utf8, arguments: [DiagnosticArgument]) -> utf8 {
+    let mut text: utf8 = template
+    let mut index: usize = 0
+    while index < arguments.length() {
+        let argument: DiagnosticArgument = arguments⁅index⁆
+        text = text.replace("{" ++ argument.name ++ "}", argument.value)
+        index = index + 1
+    }
+    return text
+}
+
+micro format_valkyrie_diagnostic_localized(
+    diagnostic: ValkyrieDiagnostic,
+    entries: [DiagnosticMessageEntry],
+    language: utf8
+) -> utf8 {
+    let template: utf8 = find_diagnostic_template(entries, diagnostic.owner, diagnostic.code, language)
+    let path_text: utf8 = if diagnostic.path.length() > 0 { diagnostic.path } else { "<source>" }
+    let rendered: utf8 = if template.length() > 0 {
+        apply_diagnostic_template(template, diagnostic.arguments)
+    }
+    else if diagnostic.message.length() > 0 {
+        diagnostic.message
+    }
+    else {
+        format_diagnostic_arguments(diagnostic.arguments)
+    }
+    let suffix: utf8 = " [" ++ diagnostic.owner ++ "/" ++ diagnostic.code ++ "]"
+        ++ if diagnostic.arguments.length() > 0 && template.length() == 0 {
+            " (" ++ format_diagnostic_arguments(diagnostic.arguments) ++ ")"
+        }
+        else {
+            ""
+        }
+    return path_text
+        ++ ":" ++ "{diagnostic.line}"
+        ++ ":" ++ "{diagnostic.column}"
+        ++ ": " ++ rendered
+        ++ suffix
+}
+
 micro format_valkyrie_diagnostic(diagnostic: ValkyrieDiagnostic) -> utf8 {
     let path_text: utf8 = if diagnostic.path.length() > 0 { diagnostic.path } else { "<source>" }
     let message_text: utf8 = if diagnostic.message.length() > 0 {

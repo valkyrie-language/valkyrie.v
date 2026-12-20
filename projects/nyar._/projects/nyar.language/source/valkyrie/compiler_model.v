@@ -133,6 +133,36 @@ micro format_compile_error(error: ValkyrieCompileError) -> utf8 {
         ++ " (" ++ error.owner ++ "/" ++ error.code ++ ")"
 }
 
+# 诊断展示语言与机器字段分离：同一错误在不同展示语言下身份、位置和参数一致。
+micro format_compile_error_localized(
+    error: ValkyrieCompileError,
+    entries: [DiagnosticMessageEntry],
+    language: utf8
+) -> utf8 {
+    let template: utf8 = find_diagnostic_template(entries, error.owner, error.code, language)
+    let path_text: utf8 = if error.path.length() > 0 { error.path } else { "<project>" }
+    let rendered: utf8 = if template.length() > 0 {
+        apply_diagnostic_template(template, error.arguments)
+    }
+    else if error.message.length() > 0 {
+        error.message
+    }
+    else {
+        format_diagnostic_arguments(error.arguments)
+    }
+    let suffix: utf8 = " (" ++ error.owner ++ "/" ++ error.code ++ ")"
+        ++ if error.arguments.length() > 0 && template.length() == 0 {
+            " [" ++ format_diagnostic_arguments(error.arguments) ++ "]"
+        }
+        else {
+            ""
+        }
+    return "[" ++ error.stage ++ "] "
+        ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
+        ++ ": " ++ rendered
+        ++ suffix
+}
+
 # ── 通用文本/类型辅助 ──────────────────────────────────────────
 
 micro valkyrie_trim_type_text(text: utf8) -> utf8 {
