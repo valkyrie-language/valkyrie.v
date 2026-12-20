@@ -11,9 +11,17 @@ micro test_token(kind: utf8, text: utf8, start: usize, stop: usize) -> ParseToke
     }
 }
 
+micro test_vocabulary() -> ParseVocabulary {
+    return ParseVocabulary {
+        eof_kind: "eof",
+        keyword_kind: "identifier",
+        symbol_kind: "symbol"
+    }
+}
+
 [test]
 micro test_choice_attempt_allows_fallback() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let a: i32 = builder.literal("a")
     let x: i32 = builder.literal("x")
     let b: i32 = builder.literal("b")
@@ -30,7 +38,7 @@ micro test_choice_attempt_allows_fallback() -> unit {
 
 [test]
 micro test_choice_commit_stops_fallback() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let a: i32 = builder.literal("a")
     let x: i32 = builder.literal("x")
     let b: i32 = builder.literal("b")
@@ -47,7 +55,7 @@ micro test_choice_commit_stops_fallback() -> unit {
 
 [test]
 micro test_many_rejects_empty_consumption() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let optional_a: i32 = builder.optional(builder.literal("a"))
     let _root: i32 = builder.rule("root", builder.many(optional_a))
     let grammar: Grammar = builder.build()
@@ -64,7 +72,7 @@ micro test_many_rejects_empty_consumption() -> unit {
 micro test_invalid_node_index_is_not_plain_mismatch() -> unit {
     let nodes: [ParserNode] = [pn_sequence([-1])]
     let rules: [ParserRule] = [ParserRule { name: "root", node: 0 }]
-    let grammar: Grammar = Grammar { nodes: nodes, rules: rules }
+    let grammar: Grammar = Grammar { nodes: nodes, rules: rules, vocabulary: test_vocabulary() }
     let result: ParseRunResult = run_parser(grammar, [], "root")
     if result.ok {
         std::types::panic("invalid node index must fail")
@@ -84,7 +92,7 @@ micro test_invalid_node_index_is_not_plain_mismatch() -> unit {
 
 [test]
 micro test_undefined_reference_is_rejected() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let _root: i32 = builder.rule("root", builder.reference("missing_rule"))
     let grammar: Grammar = builder.build()
     let result: ParseRunResult = run_parser(grammar, [], "root")
@@ -95,7 +103,7 @@ micro test_undefined_reference_is_rejected() -> unit {
 
 [test]
 micro test_failure_rolls_back_and_tracks_furthest() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("x")])
     let _root: i32 = builder.rule("root", sequence_node)
     let grammar: Grammar = builder.build()
@@ -117,7 +125,7 @@ micro test_failure_rolls_back_and_tracks_furthest() -> unit {
 
 [test]
 micro test_memo_invalidation_after_edit_matches_full_parse() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
     let _root: i32 = builder.rule("root", sequence_node)
     let grammar: Grammar = builder.build()
@@ -141,7 +149,7 @@ micro test_memo_invalidation_after_edit_matches_full_parse() -> unit {
 
 [test]
 micro test_delimited_rollback_on_invalid_separator() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let item: i32 = builder.literal("a")
     let comma: i32 = builder.literal(",")
     let separated: i32 = builder.separated_by(item, comma, false)
@@ -173,7 +181,7 @@ micro test_delimited_rollback_on_invalid_separator() -> unit {
 
 [test]
 micro test_expected_message_and_named_tree() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let pair: i32 = builder.named("pair", builder.sequence([builder.literal("a"), builder.literal("b")]))
     let _root: i32 = builder.rule("root", builder.expected(pair, "expected pair"))
     let grammar: Grammar = builder.build()
@@ -194,7 +202,7 @@ micro test_expected_message_and_named_tree() -> unit {
 
 [test]
 micro test_lookahead_and_not_followed_by_do_not_consume() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let a: i32 = builder.literal("a")
     let b: i32 = builder.literal("b")
     let body: i32 = builder.sequence([builder.lookahead(a), a, builder.not_followed_by(b)])
@@ -214,7 +222,7 @@ micro test_lookahead_and_not_followed_by_do_not_consume() -> unit {
 
 [test]
 micro test_separated_trailing_policy() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let item: i32 = builder.literal("a")
     let comma: i32 = builder.literal(",")
     let strict_list: i32 = builder.separated_by(item, comma, false)
@@ -240,7 +248,7 @@ micro test_separated_trailing_policy() -> unit {
 
 [test]
 micro test_incremental_memo_matches_full_parse() -> unit {
-    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let mut builder: GrammarBuilder = GrammarBuilder::new(test_vocabulary())
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
     let _root: i32 = builder.rule("root", sequence_node)
     let grammar: Grammar = builder.build()
@@ -254,5 +262,34 @@ micro test_incremental_memo_matches_full_parse() -> unit {
     }
     if full.next != second.next || full.tree.nodes.length() != second.tree.nodes.length() {
         std::types::panic("incremental memo hit must match full parse result")
+    }
+}
+
+[test]
+micro test_token_vocabulary_is_caller_defined() -> unit {
+    let vocabulary: ParseVocabulary = ParseVocabulary {
+        eof_kind: "end",
+        keyword_kind: "word",
+        symbol_kind: "punct"
+    }
+    let mut builder: GrammarBuilder = GrammarBuilder::new(vocabulary)
+    let body: i32 = builder.sequence([builder.keyword("micro"), builder.symbol(";"), builder.eof()])
+    let _root: i32 = builder.rule("root", body)
+    let grammar: Grammar = builder.build()
+    let good_tokens: [ParseToken] = [
+        test_token("word", "micro", 0, 5),
+        test_token("punct", ";", 5, 6)
+    ]
+    let good: ParseRunResult = run_parser(grammar, good_tokens, "root")
+    if !good.ok || good.next != 2 {
+        std::types::panic("caller vocabulary must drive keyword symbol and eof matching")
+    }
+    let wrong_tokens: [ParseToken] = [
+        test_token("identifier", "micro", 0, 5),
+        test_token("symbol", ";", 5, 6)
+    ]
+    let wrong: ParseRunResult = run_parser(grammar, wrong_tokens, "root")
+    if wrong.ok {
+        std::types::panic("mismatched caller token kinds must be rejected")
     }
 }

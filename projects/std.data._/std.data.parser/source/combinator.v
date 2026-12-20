@@ -143,10 +143,18 @@ structure ParserRule {
     node: i32
 }
 
-# 已冻结的语法：节点表 + 具名规则表。
+# 调用方定义 token 类别名：组合子不预设任何具体语言的词法分类。
+structure ParseVocabulary {
+    eof_kind: utf8
+    keyword_kind: utf8
+    symbol_kind: utf8
+}
+
+# 已冻结的语法：节点表 + 具名规则表 + 调用方词法词汇。
 class Grammar {
     nodes: [ParserNode]
     rules: [ParserRule]
+    vocabulary: ParseVocabulary
 }
 
 imply Grammar {
@@ -167,13 +175,15 @@ imply Grammar {
 class GrammarBuilder {
     _nodes: ArrayList<ParserNode>
     _rules: ArrayList<ParserRule>
+    _vocabulary: ParseVocabulary
 }
 
 imply GrammarBuilder {
-    micro new() -> Self {
+    micro new(vocabulary: ParseVocabulary) -> Self {
         return GrammarBuilder {
             _nodes: ArrayList::new(64),
-            _rules: ArrayList::new(16)
+            _rules: ArrayList::new(16),
+            _vocabulary: vocabulary
         }
     }
 
@@ -273,7 +283,8 @@ imply GrammarBuilder {
     micro build(self) -> Grammar {
         return Grammar {
             nodes: self._nodes.to_array(),
-            rules: self._rules.to_array()
+            rules: self._rules.to_array(),
+            vocabulary: self._vocabulary
         }
     }
 }
@@ -331,7 +342,7 @@ imply ParserRuntime {
         if self._pos >= self._tokens.length() {
             let stop: usize = self.last_stop()
             return ParseToken {
-                kind: "eof",
+                kind: self._grammar.vocabulary.eof_kind,
                 text: "",
                 start: stop,
                 stop: stop
@@ -374,7 +385,7 @@ imply ParserRuntime {
             case Literal { text }:
                 let token: ParseToken = self.current_token()
                 self.mark_examined()
-                if token.kind == "eof" || token.text != text {
+                if token.kind == self._grammar.vocabulary.eof_kind || token.text != text {
                     return false
                 }
                 self.consume_matched(token)
@@ -382,7 +393,7 @@ imply ParserRuntime {
             case Keyword { text }:
                 let token: ParseToken = self.current_token()
                 self.mark_examined()
-                if token.kind != "identifier" || token.text != text {
+                if token.kind != self._grammar.vocabulary.keyword_kind || token.text != text {
                     return false
                 }
                 self.consume_matched(token)
@@ -390,7 +401,7 @@ imply ParserRuntime {
             case Symbol { text }:
                 let token: ParseToken = self.current_token()
                 self.mark_examined()
-                if token.kind != "symbol" || token.text != text {
+                if token.kind != self._grammar.vocabulary.symbol_kind || token.text != text {
                     return false
                 }
                 self.consume_matched(token)
@@ -406,7 +417,7 @@ imply ParserRuntime {
             case EndOfFile:
                 let token: ParseToken = self.current_token()
                 self.mark_examined()
-                return token.kind == "eof"
+                return token.kind == self._grammar.vocabulary.eof_kind
             case Sequence { items }:
                 let cp: BuilderCheckpoint = self._builder.checkpoint()
                 let saved_pos: usize = self._pos

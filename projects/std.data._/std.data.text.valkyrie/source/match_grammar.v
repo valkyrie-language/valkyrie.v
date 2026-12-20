@@ -2,7 +2,7 @@ namespace std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
 using std.data.parser::{
-    Grammar, GrammarBuilder, GreenNode, GreenTree, ParseToken, parse_token
+    Grammar, GrammarBuilder, GreenNode, GreenTree, ParseToken, ParseVocabulary, parse_token
 };
 
 # Valkyrie match 模式语法：使用 std.data.parser 组合子框架描述，
@@ -14,8 +14,16 @@ using std.data.parser::{
 # - 位置载荷：`Fine(module)`、`Some(value)`
 # - 记录载荷：`Call { symbol, arguments, return_type }`
 
+micro valkyrie_parse_vocabulary() -> ParseVocabulary {
+    return ParseVocabulary {
+        eof_kind: val_token_kind_text(EndOfFile),
+        keyword_kind: val_token_kind_text(Identifier),
+        symbol_kind: val_token_kind_text(Symbol)
+    }
+}
+
 micro build_valkyrie_pattern_grammar() -> Grammar {
-    let mut g: GrammarBuilder = GrammarBuilder::new()
+    let mut g: GrammarBuilder = GrammarBuilder::new(valkyrie_parse_vocabulary())
     let ident: i32 = g.token_kind("identifier")
     let comma: i32 = g.symbol(",")
     let lparen: i32 = g.symbol("(")
