@@ -3,7 +3,9 @@
     version: "workspace",
     description: "WASM 二进制编解码 — decode/encode .wasm",
     type: "library",
-    dependencies: { "std": { version: "workspace" }
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.binary.codec": { version: "workspace" }
     },
     build: [
         { target: "ovm" },
