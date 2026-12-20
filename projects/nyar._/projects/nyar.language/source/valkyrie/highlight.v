@@ -71,7 +71,28 @@ micro highlight_chars_text(chars: [char], start: usize, stop: usize) -> utf8 {
     return builder.build()
 }
 
+micro highlight_list_contains(items: [utf8], value: utf8) -> bool {
+    let mut index: usize = 0
+    while index < items.length() {
+        if items⁅index⁆ == value {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
 micro valkyrie_highlight_tokens(source: utf8) -> [HighlightToken] {
+    return valkyrie_semantic_highlight_tokens(source, [], [])
+}
+
+# 语义高亮：在基础扫描之上，用已知符号名与类型名区分函数/类型标识符。
+# 只消费调用方给出的名字集合，不触发完整类型检查。
+micro valkyrie_semantic_highlight_tokens(
+    source: utf8,
+    symbols: [utf8],
+    types: [utf8]
+) -> [HighlightToken] {
     let chars: [char] = highlight_source_chars(source)
     let length: usize = chars.length()
     let mut tokens: ArrayList<HighlightToken> = ArrayList::new(length / 4 + 1)
@@ -138,7 +159,16 @@ micro valkyrie_highlight_tokens(source: utf8) -> [HighlightToken] {
                 index = index + 1
             }
             let text: utf8 = highlight_chars_text(chars, start, index)
-            let kind: utf8 = if highlight_is_keyword(text) { "keyword" } else { "identifier" }
+            let mut kind: utf8 = "identifier"
+            if highlight_is_keyword(text) {
+                kind = "keyword"
+            }
+            else if highlight_list_contains(types, text) {
+                kind = "type"
+            }
+            else if highlight_list_contains(symbols, text) {
+                kind = "function"
+            }
             tokens.push(HighlightToken { start: start, stop: index, kind: kind })
             continue
         }
