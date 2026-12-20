@@ -6,6 +6,8 @@ using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg};
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
+using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
+using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
 using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, Ret};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
@@ -228,10 +230,30 @@ micro x64_lower_binary(
         case Remainder:
             out.push(IdivReg { divisor: Rcx })
             out.push(MovRegReg { dst: Rax, src: Rdx })
+        case BitAnd:
+            out.push(AndRegReg { dst: Rax, src: Rcx })
+        case BitOr:
+            out.push(OrRegReg { dst: Rax, src: Rcx })
+        case BitXor:
+            out.push(XorReg64 { dst: Rax, src: Rcx })
+        case ShiftLeft:
+            out.push(ShiftLeftCl { dst: Rax })
+        case ShiftRight:
+            out.push(ShiftRightArithmeticCl { dst: Rax })
+        case LogicalAnd:
+            out.push(AndRegReg { dst: Rax, src: Rcx })
+        case LogicalOr:
+            out.push(OrRegReg { dst: Rax, src: Rcx })
         case Equal:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
             out.push(SetccRax { cc: Equal })
+        case IdentityEqual:
+            out.push(CmpRegReg { dst: Rax, src: Rcx })
+            out.push(SetccRax { cc: Equal })
         case NotEqual:
+            out.push(CmpRegReg { dst: Rax, src: Rcx })
+            out.push(SetccRax { cc: NotEqual })
+        case IdentityNotEqual:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
             out.push(SetccRax { cc: NotEqual })
         case Less:

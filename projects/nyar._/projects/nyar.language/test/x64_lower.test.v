@@ -187,6 +187,79 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
 }
 
 [test]
+micro test_x64_lower_bitwise_binary_succeeds() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "bits",
+        name: "bits",
+        package_name: "test",
+        namespace_name: "",
+        params: [
+            MirParam { name: "a", ty: "i64", is_mutable: false, is_self: false },
+            MirParam { name: "b", ty: "i64", is_mutable: false, is_self: false }
+        ],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: LoadLocal { name: "a", ty: "i64" },
+                        span: span
+                    },
+                    MirInstruction {
+                        result: 1,
+                        ty: "i64",
+                        kind: LoadLocal { name: "b", ty: "i64" },
+                        span: span
+                    },
+                    MirInstruction {
+                        result: 2,
+                        ty: "i64",
+                        kind: Binary { op: BitAnd, left: 0, right: 1 },
+                        span: span
+                    },
+                    MirInstruction {
+                        result: 3,
+                        ty: "i64",
+                        kind: Binary { op: ShiftLeft, left: 2, right: 1 },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 3 },
+                span: span
+            }
+        ],
+        value_count: 4,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            if encoded.text.length() == 0 {
+                panic("位运算降低不得产生空 text")
+            }
+            if encoded.fixups.length() != 0 {
+                panic("无调用时不应产生 fixup")
+            }
+        case Fail(error):
+            panic("位运算与移位降低不应失败")
+    }
+}
+
+[test]
 micro test_x64_lower_rejects_unsupported_instruction() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {

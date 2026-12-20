@@ -70,6 +70,10 @@ enums ConditionCode {
     LessEqual
     Greater
     GreaterEqual
+    Below
+    BelowEqual
+    Above
+    AboveEqual
 }
 
 micro x64_setcc_opcode(cc: ConditionCode) -> u8 {
@@ -80,6 +84,10 @@ micro x64_setcc_opcode(cc: ConditionCode) -> u8 {
         case LessEqual: return 0x9E as u8
         case Greater: return 0x9F as u8
         case GreaterEqual: return 0x9D as u8
+        case Below: return 0x92 as u8
+        case BelowEqual: return 0x96 as u8
+        case Above: return 0x97 as u8
+        case AboveEqual: return 0x93 as u8
         else: return 0x94 as u8
     }
 }
@@ -123,9 +131,25 @@ unite X64Instruction {
     [constructor]
     SubRegReg { dst: Reg64, src: Reg64 }
     [constructor]
+    AndRegReg { dst: Reg64, src: Reg64 }
+    [constructor]
+    OrRegReg { dst: Reg64, src: Reg64 }
+    [constructor]
+    XorReg64 { dst: Reg64, src: Reg64 }
+    [constructor]
+    NotReg { dst: Reg64 }
+    [constructor]
+    ShiftLeftCl { dst: Reg64 }
+    [constructor]
+    ShiftRightArithmeticCl { dst: Reg64 }
+    [constructor]
+    ShiftRightLogicalCl { dst: Reg64 }
+    [constructor]
     ImulRegReg { dst: Reg64, src: Reg64 }
     [constructor]
     IdivReg { divisor: Reg64 }
+    [constructor]
+    DivReg { divisor: Reg64 }
     [constructor]
     CmpRegReg { dst: Reg64, src: Reg64 }
     [constructor]
@@ -447,6 +471,46 @@ micro x64_emit_sub_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> un
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
+micro x64_emit_and_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+    out.push_u8(0x21 as u8)
+    out.push_u8(x64_modrm_reg_reg(dst, src))
+}
+
+micro x64_emit_or_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+    out.push_u8(0x09 as u8)
+    out.push_u8(x64_modrm_reg_reg(dst, src))
+}
+
+micro x64_emit_xor_reg64(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+    out.push_u8(0x31 as u8)
+    out.push_u8(x64_modrm_reg_reg(dst, src))
+}
+
+micro x64_emit_not_reg(mut out: X64ByteWriter, dst: Reg64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst))
+    out.push_u8(0xF7 as u8)
+    out.push_u8(x64_modrm(3 as u8, 2 as u8, x64_reg_low3(dst)))
+}
+
+# 移位量取自 `CL`，`extension` 为 `D3 /extension` 的操作码扩展位。
+micro x64_emit_shift_cl(mut out: X64ByteWriter, dst: Reg64, extension: u8) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst))
+    out.push_u8(0xD3 as u8)
+    out.push_u8(x64_modrm(3 as u8, extension, x64_reg_low3(dst)))
+}
+
+micro x64_emit_div_reg(mut out: X64ByteWriter, divisor: Reg64) -> unit {
+    # `xor edx, edx` 清零高半部，再 `div r/m64`（商在 RAX，余数在 RDX）。
+    out.push_u8(0x31 as u8)
+    out.push_u8(0xD2 as u8)
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor))
+    out.push_u8(0xF7 as u8)
+    out.push_u8(x64_modrm(3 as u8, 6 as u8, x64_reg_low3(divisor)))
+}
+
 micro x64_emit_imul_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
     x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(src))
     out.push_u8(0x0F as u8)
@@ -573,10 +637,26 @@ imply X64Encoder {
                     x64_emit_add_reg_reg(out, dst, src)
                 case SubRegReg { dst, src }:
                     x64_emit_sub_reg_reg(out, dst, src)
+                case AndRegReg { dst, src }:
+                    x64_emit_and_reg_reg(out, dst, src)
+                case OrRegReg { dst, src }:
+                    x64_emit_or_reg_reg(out, dst, src)
+                case XorReg64 { dst, src }:
+                    x64_emit_xor_reg64(out, dst, src)
+                case NotReg { dst }:
+                    x64_emit_not_reg(out, dst)
+                case ShiftLeftCl { dst }:
+                    x64_emit_shift_cl(out, dst, 4 as u8)
+                case ShiftRightArithmeticCl { dst }:
+                    x64_emit_shift_cl(out, dst, 7 as u8)
+                case ShiftRightLogicalCl { dst }:
+                    x64_emit_shift_cl(out, dst, 5 as u8)
                 case ImulRegReg { dst, src }:
                     x64_emit_imul_reg_reg(out, dst, src)
                 case IdivReg { divisor }:
                     x64_emit_idiv_reg(out, divisor)
+                case DivReg { divisor }:
+                    x64_emit_div_reg(out, divisor)
                 case CmpRegReg { dst, src }:
                     x64_emit_cmp_reg_reg(out, dst, src)
                 case SetccRax { cc }:

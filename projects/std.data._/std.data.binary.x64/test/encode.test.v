@@ -72,6 +72,38 @@ micro test_x64_register_forms_and_rex() -> unit {
 }
 
 [test]
+micro test_x64_bitwise_shift_and_unsigned_forms() -> unit {
+    let module: EncodedModule = x64_encode([
+        AndRegReg { dst: Rax, src: Rcx },
+        OrRegReg { dst: Rax, src: Rcx },
+        XorReg64 { dst: Rax, src: Rcx },
+        NotReg { dst: Rax },
+        ShiftLeftCl { dst: Rax },
+        ShiftRightArithmeticCl { dst: Rax },
+        ShiftRightLogicalCl { dst: Rax },
+        DivReg { divisor: Rcx },
+        SetccRax { cc: Below },
+        SetccRax { cc: AboveEqual }
+    ])
+    x64_expect_bytes(module.text, [
+        0x48, 0x21, 0xC8,
+        0x48, 0x09, 0xC8,
+        0x48, 0x31, 0xC8,
+        0x48, 0xF7, 0xD0,
+        0x48, 0xD3, 0xE0,
+        0x48, 0xD3, 0xF8,
+        0x48, 0xD3, 0xE8,
+        0x31, 0xD2, 0x48, 0xF7, 0xF1,
+        0x0F, 0x92, 0xC0, 0x48, 0x0F, 0xB6, 0xC0,
+        0x0F, 0x93, 0xC0, 0x48, 0x0F, 0xB6, 0xC0
+    ])
+    let extended: EncodedModule = x64_encode([
+        AndRegReg { dst: R8, src: R9 }
+    ])
+    x64_expect_bytes(extended.text, [0x4D, 0x21, 0xC8])
+}
+
+[test]
 micro test_x64_setcc_and_division() -> unit {
     let module: EncodedModule = x64_encode([
         SetccRax { cc: Equal },
