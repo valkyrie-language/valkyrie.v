@@ -566,21 +566,13 @@ imply ValkyrieAnalyzer {
         if base == "isize" {
             return "i64"
         }
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            let mut index: usize = 0
-            while index < module.structures.length() {
-                let item: ValkyrieStructure = module.structures⁅index⁆
-                if item.name.name == base && item.fields.length() == 1 && item.fields⁅0⁆.name == "target" {
-                    let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
-                    if target.length() > 0 && target != ty {
-                        return target
-                    }
-                }
-                index = index + 1
+        let alias_slot: i32 = valkan_string_list_index(self._alias_names, base)
+        let alias_index: usize = alias_slot as usize
+        if alias_slot >= 0 && alias_index < self._alias_targets.length() {
+            let target: utf8 = self._alias_targets⁅alias_index⁆
+            if target.length() > 0 && target != ty {
+                return target
             }
-            module_index = module_index + 1
         }
         return ""
     }

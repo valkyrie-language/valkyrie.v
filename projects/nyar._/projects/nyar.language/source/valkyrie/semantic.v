@@ -584,6 +584,8 @@ class ValkyrieAnalyzer {
     _constant_names: [utf8]
     _constant_types: [utf8]
     _constructor_variants: [utf8]
+    _alias_names: [utf8]
+    _alias_targets: [utf8]
     _expected_type_hint: utf8
 }
 
@@ -613,6 +615,8 @@ imply ValkyrieAnalyzer {
             _constant_names: [],
             _constant_types: [],
             _constructor_variants: [],
+            _alias_names: [],
+            _alias_targets: [],
             _expected_type_hint: ""
         }
     }
@@ -699,8 +703,37 @@ imply ValkyrieAnalyzer {
         self._constructor_variants = names
     }
 
+    micro collect_alias_targets(mut self) -> unit {
+        let mut names: [utf8] = []
+        let mut targets: [utf8] = []
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut structure_index: usize = 0
+            while structure_index < module.structures.length() {
+                let item: ValkyrieStructure = module.structures⁅structure_index⁆
+                if item.fields.length() == 1 && item.fields⁅0⁆.name == "target" {
+                    let alias_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(item.name.name))
+                    let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
+                    if alias_name.length() > 0 && target.length() > 0 && target != alias_name {
+                        let slot: i32 = valkan_string_list_index(names, alias_name)
+                        if slot < 0 {
+                            names = valkan_push(names, alias_name)
+                            targets = valkan_push(targets, target)
+                        }
+                    }
+                }
+                structure_index = structure_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._alias_names = names
+        self._alias_targets = targets
+    }
+
     micro analyze(mut self) -> bool {
         self.collect_constructor_variant_names()
+        self.collect_alias_targets()
         self.collect_symbols()
         if self._failed {
             return false
