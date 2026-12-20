@@ -614,6 +614,53 @@ micro x64_lower_struct_new(
     return Fine(out.to_array())
 }
 
+# 数组主布局：16 字节头 `{i64 元素个数, i64 分配字节数}`，元素从偏移 16 起每槽 8 字节。
+micro x64_lower_array_literal(
+    state: X64LowerState,
+    instruction: MirInstruction,
+    elements: [u32],
+    local_count: usize,
+    base: u32,
+    value_count: u32
+) -> Result<[X64Instruction], utf8> {
+    let count: u32 = elements.length() as u32
+    let total_bytes: u32 = 16 as u32 + count * 8 as u32
+    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
+    let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
+    let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    out.push(MovRegImm32 { reg: Rax, imm: total_bytes })
+    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_size })
+    out.push(CallImport { slot: alloc_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
+    out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
+    out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
+    let mut element_index: usize = 0
+    while element_index < elements.length() {
+        let value_offset: i32 = x64_lower_value_offset(elements⁅element_index⁆, local_count, base)
+        out.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
+        out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
+        out.push(MovMemRegReg {
+            base: Rax,
+            offset: 16 + (element_index * 8) as i32,
+            src: Rcx
+        })
+        element_index = element_index + 1
+    }
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
+    out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    return Fine(out.to_array())
+}
+
 micro x64_lower_instruction(
     state: X64LowerState,
     instruction: MirInstruction,
@@ -730,6 +777,40 @@ micro x64_lower_instruction(
                 local_count,
                 base,
                 value_count)
+        case ArrayLiteral { elements }:
+            return x64_lower_array_literal(
+                state,
+                instruction,
+                elements,
+                local_count,
+                base,
+                value_count)
+        case ArrayGet { object, index, cardinal }:
+            let object_offset: i32 = x64_lower_value_offset(object, local_count, base)
+            let index_offset: i32 = x64_lower_value_offset(index, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: object_offset },
+                MovRegImm32 { reg: Rcx, imm: 3 as u32 },
+                MovRegRspOffset { dst: Rdx, offset: index_offset },
+                ShiftLeftCl { dst: Rdx },
+                AddRegReg { dst: Rax, src: Rdx },
+                MovRegMemReg { dst: Rax, base: Rax, offset: 16 },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
+        case ArraySet { object, index, value, cardinal }:
+            let object_offset: i32 = x64_lower_value_offset(object, local_count, base)
+            let index_offset: i32 = x64_lower_value_offset(index, local_count, base)
+            let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: object_offset },
+                MovRegImm32 { reg: Rcx, imm: 3 as u32 },
+                MovRegRspOffset { dst: Rdx, offset: index_offset },
+                ShiftLeftCl { dst: Rdx },
+                AddRegReg { dst: Rax, src: Rdx },
+                MovRegRspOffset { dst: Rcx, offset: value_offset },
+                MovMemRegReg { base: Rax, offset: 16, src: Rcx },
+                MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 }
+            ])
         case Cast { value, ty }:
             if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"

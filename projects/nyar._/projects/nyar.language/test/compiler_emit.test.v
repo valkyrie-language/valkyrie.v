@@ -255,6 +255,19 @@ micro test_compile_project_emits_struct_field_access() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_array_literal_and_index() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro first_item() -> i64 \{ let items: [i64] = [7, 9]; return items[1] \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("数组字面量与下标读取应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
