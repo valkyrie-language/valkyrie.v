@@ -203,6 +203,24 @@ imply ValkyrieParser {
         return name_tok.kind == "identifier" && colon_tok.kind == "symbol" && colon_tok.text == ":"
     }
 
+    micro is_object_literal_ahead(self) -> bool {
+        if !self.is_symbol("\{") {
+            return false
+        }
+        let next: ValToken = self.peek_at(1)
+        if next.kind == "symbol" && next.text == "\}" {
+            return true
+        }
+        if next.kind != "identifier" {
+            return false
+        }
+        let after: ValToken = self.peek_at(2)
+        if after.kind != "symbol" {
+            return false
+        }
+        return after.text == ":" || after.text == "=" || after.text == "," || after.text == "\}"
+    }
+
     micro parse_struct_literal(mut self, type_name: utf8, start: usize) -> i32 {
         self.advance()
         let mut names: [utf8] = []
@@ -384,9 +402,9 @@ imply ValkyrieParser {
                 return self.push_expression(ArrayLiteral { elements: elements }, span)
             }
             if tok.text == "\{" {
-                let block_id: i32 = self.parse_block()
-                let span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
-                return self.push_expression(BlockExpr { block: block_id }, span)
+                # 表达式位置的 `{` 只按对象文法解析（`{}` / `{ value: x }`），
+                # 不再回退成语句块；语句块只属于 if / 循环 / match / 函数体等语法位置。
+                return self.parse_struct_literal("", tok.span.start)
             }
         }
         self.fail(tok, "VAL_PARSE_EXPRESSION", "此处需要表达式")
@@ -635,15 +653,12 @@ imply ValkyrieParser {
         return self.push_expression(MatchExpr { scrutinee: scrutinee, arms: arms }, span)
     }
 
-    # match 分支体：块体直接解析；裸体按语句序列解析，直到下一个 case/else 或 match 的右大括号。
+    # match 分支体按语句序列解析，直到下一个 case/else 或 match 的右大括号。
+    # 冒号后的 `{` 只有按对象文法解析才是合法表达式，其余形态是外包语句块，按语法错误拒绝。
     micro parse_match_arm_body(mut self, start: usize) -> i32 {
-        if self.is_symbol("\{") {
-            let block_id: i32 = self.parse_block()
-            if self._failed {
-                return -1
-            }
-            let span: ValkyrieSpan = self._blocks⁅block_id as usize⁆.span
-            return self.push_expression(BlockExpr { block: block_id }, span)
+        if self.is_symbol("\{") && !self.is_object_literal_ahead() {
+            self.fail_current("VAL_PARSE_MATCH", "match 分支禁止用裸语句块包裹，直接写分支内容")
+            return -1
         }
         let mut stmt_ids: [i32] = []
         let mut has_tail: bool = false
