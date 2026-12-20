@@ -394,6 +394,22 @@ micro test_compile_project_emits_node_addon_array_parameter() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_array_return() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro make_pair(a: i64, b: i64) -> [i64] \{ let items: [i64] = [a, b]; return items \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("整数数组返回 Node-API 导出应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_set_element") {
+        panic("数组返回应逐元素写入 JS 数组")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

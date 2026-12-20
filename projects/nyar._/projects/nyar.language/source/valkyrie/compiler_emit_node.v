@@ -33,6 +33,8 @@ structure ValkyrieNodeImportSlots {
     get_boolean_value: usize
     get_array_length: usize
     get_element: usize
+    create_array: usize
+    set_element: usize
     heap_get_process: usize
     heap_alloc: usize
     throw_type_error: usize
@@ -66,7 +68,7 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
         }
         param_index = param_index + 1
     }
-    if function.return_type == "bool" {
+    if function.return_type == "bool" || function.return_type == "[i64]" {
         return true
     }
     return valkyrie_node_export_is_integer(function.return_type)
@@ -96,6 +98,8 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         get_boolean_value: valkyrie_node_import_slot(state, "napi_get_value_bool"),
         get_array_length: valkyrie_node_import_slot(state, "napi_get_array_length"),
         get_element: valkyrie_node_import_slot(state, "napi_get_element"),
+        create_array: valkyrie_node_import_slot(state, "napi_create_array_with_length"),
+        set_element: valkyrie_node_import_slot(state, "napi_set_element"),
         heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
         heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
@@ -197,6 +201,63 @@ micro valkyrie_node_emit_array_param(
     state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
     state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
     state.encoder.push(Jne { label: loop_label })
+}
+
+# 把 guest `[i64]` 堆数组复制为 JS BigInt 数组作为回调返回值。
+micro valkyrie_node_emit_array_return(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    wrapper_label: utf8,
+    env_offset: i32,
+    result_offset: i32,
+    out_offset: i32,
+    scratch_count: i32,
+    scratch_index: i32,
+    scratch_element: i32,
+    scratch_value: i32
+) -> unit {
+    let loop_label: utf8 = "{wrapper_label}:ar:loop"
+    let done_label: utf8 = "{wrapper_label}:ar:done"
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: result_offset })
+    state.encoder.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(LeaRspOffset { dst: R8, offset: out_offset })
+    state.encoder.push(CallImport { slot: slots.create_array })
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(Je { label: done_label })
+    state.encoder.push(Label { name: loop_label })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rdx })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: result_offset })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rdx })
+    state.encoder.push(MovRegMemReg { dst: Rax, base: Rax, offset: 16 })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_value })
+    state.encoder.push(LeaRspOffset { dst: R8, offset: scratch_element })
+    state.encoder.push(CallImport { slot: slots.create_bigint })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: out_offset })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: R9, offset: scratch_element })
+    state.encoder.push(CallImport { slot: slots.set_element })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(Jne { label: loop_label })
+    state.encoder.push(Label { name: done_label })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
 micro valkyrie_node_emit_export_wrapper(
@@ -316,16 +377,31 @@ micro valkyrie_node_emit_export_wrapper(
     }
     state.encoder.push(CallLabel { label: x64_lower_function_label(function.symbol) })
     state.encoder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: result_offset })
-    state.encoder.push(LeaRspOffset { dst: R8, offset: out_offset })
-    if function.return_type == "bool" {
-        state.encoder.push(CallImport { slot: slots.get_boolean })
+    if function.return_type == "[i64]" {
+        valkyrie_node_emit_array_return(
+            state,
+            slots,
+            export_item.wrapper_label,
+            env_offset,
+            result_offset,
+            out_offset,
+            scratch_count,
+            scratch_index,
+            scratch_element,
+            scratch_value)
     }
     else {
-        state.encoder.push(CallImport { slot: slots.create_bigint })
+        state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+        state.encoder.push(MovRegRspOffset { dst: Rdx, offset: result_offset })
+        state.encoder.push(LeaRspOffset { dst: R8, offset: out_offset })
+        if function.return_type == "bool" {
+            state.encoder.push(CallImport { slot: slots.get_boolean })
+        }
+        else {
+            state.encoder.push(CallImport { slot: slots.create_bigint })
+        }
+        state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
     }
-    state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
     # 参数个数或载体类型不符：抛 TypeError 并返回空回调结果。
