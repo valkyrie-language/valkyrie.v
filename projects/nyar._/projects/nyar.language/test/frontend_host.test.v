@@ -341,8 +341,11 @@ micro `identity equality operators parse and lower`() {
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
         match expr.kind {
             case Binary { op, left, right }:
-                if op == IdentityNotEqual {
-                    found_identity_not_equal = true
+                match op {
+                    case IdentityNotEqual:
+                        found_identity_not_equal = true
+                    else:
+                        ()
                 }
             else:
                 ()
