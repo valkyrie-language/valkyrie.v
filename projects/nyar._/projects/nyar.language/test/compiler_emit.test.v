@@ -446,11 +446,11 @@ micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
         path: "node_probe.v",
-        source: "[export]\nmicro greet(name: utf8) -> i64 \{ return 1 \}\n"
+        source: "[export]\nmicro greet(weight: f64) -> i64 \{ return 1 \}\n"
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
     if result.success {
-        panic("非整数参数的 Node-API 导出当前必须结构化拒绝")
+        panic("浮点参数的 Node-API 导出当前必须结构化拒绝")
     }
     if result.error.code != "VAL_EMIT_LOWERING" {
         panic("不支持的导出签名应携带 VAL_EMIT_LOWERING")
