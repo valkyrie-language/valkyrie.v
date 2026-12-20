@@ -12,6 +12,8 @@ enums ValkyrieBinaryOperator {
     LogicalAnd
     Equal
     NotEqual
+    IdentityEqual
+    IdentityNotEqual
     Less
     LessEqual
     Greater
@@ -49,6 +51,10 @@ micro valkyrie_binary_operator_text(op: ValkyrieBinaryOperator) -> utf8 {
             return "=="
         case NotEqual:
             return "!="
+        case IdentityEqual:
+            return "==="
+        case IdentityNotEqual:
+            return "=!="
         case Less:
             return "<"
         case LessEqual:
@@ -100,6 +106,10 @@ micro valkyrie_binary_operator_is_comparison(op: ValkyrieBinaryOperator) -> bool
         case Equal:
             return true
         case NotEqual:
+            return true
+        case IdentityEqual:
+            return true
+        case IdentityNotEqual:
             return true
         case Less:
             return true
