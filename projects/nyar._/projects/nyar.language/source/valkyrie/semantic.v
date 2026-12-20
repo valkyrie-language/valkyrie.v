@@ -186,55 +186,76 @@ micro valkyrie_last_separator_index(text: utf8) -> i32 {
     return last
 }
 
-micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
-    let trimmed: utf8 = valkyrie_trim_type_text(owner_type)
-    let mut start: i32 = -1
+micro valkyrie_generic_inner(ty: utf8) -> utf8 {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    let mut open_index: i32 = -1
     let mut index: usize = 0
     while index < trimmed.length() {
         let ch: utf8 = trimmed.slice(index, 1)
         if ch == "<" || ch == "⟨" {
-            start = index as i32 + 1
+            open_index = index as i32
             break
         }
         index = index + 1
     }
-    if start < 0 {
-        return []
+    if open_index < 0 {
+        return ""
     }
-    let mut stop: usize = trimmed.length()
-    let mut cursor: usize = trimmed.length()
-    while cursor > start as usize {
-        cursor = cursor - 1
+    let mut depth: i32 = 0
+    let mut cursor: usize = open_index as usize
+    while cursor < trimmed.length() {
         let ch: utf8 = trimmed.slice(cursor, 1)
-        if ch == ">" || ch == "⟩" {
-            stop = cursor
-            break
+        if ch == "<" || ch == "⟨" {
+            depth = depth + 1
         }
+        else if ch == ">" || ch == "⟩" {
+            depth = depth - 1
+            if depth == 0 {
+                return trimmed.slice(open_index as usize + 1, cursor - open_index as usize - 1)
+            }
+        }
+        cursor = cursor + 1
     }
-    if stop <= start as usize {
-        return []
-    }
-    let inner: utf8 = trimmed.slice(start as usize, stop - start as usize)
-    let parts: [utf8] = inner.split(",")
+    return ""
+}
+
+micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     let mut result: [utf8] = []
-    let mut part_index: usize = 0
-    while part_index < parts.length() {
-        let part: utf8 = parts⁅part_index⁆.trim()
-        if part.length() > 0 {
-            result = valkan_push(result, part)
+    if inner.length() == 0 {
+        return result
+    }
+    let mut depth: i32 = 0
+    let mut start: usize = 0
+    let mut index: usize = 0
+    while index <= inner.length() {
+        let at_end: bool = index == inner.length()
+        let ch: utf8 = if at_end { "" } else { inner.slice(index, 1) }
+        if !at_end && (ch == "<" || ch == "⟨" || ch == "(" || ch == "[") {
+            depth = depth + 1
         }
-        part_index = part_index + 1
+        else if !at_end && (ch == ">" || ch == "⟩" || ch == ")" || ch == "]") {
+            if depth > 0 {
+                depth = depth - 1
+            }
+        }
+        if at_end || (ch == "," && depth == 0) {
+            let part: utf8 = inner.slice(start, index - start).trim()
+            if part.length() > 0 {
+                result = valkan_push(result, part)
+            }
+            start = index + 1
+        }
+        index = index + 1
     }
     return result
 }
 
+micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
+    return valkyrie_split_type_list(valkyrie_generic_inner(owner_type))
+}
+
 micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
-    let arg: utf8 = valkyrie_type_generic_first_arg(type_name)
-    let mut result: [utf8] = []
-    if arg.length() > 0 {
-        result = valkan_push(result, arg)
-    }
-    return result
+    return valkyrie_split_type_list(valkyrie_generic_inner(type_name))
 }
 
 micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
@@ -809,11 +830,13 @@ imply ValkyrieAnalyzer {
             return true
         }
         let base: utf8 = valkyrie_type_base(ty)
-        let generic_arg: utf8 = valkyrie_type_generic_first_arg(ty)
-        if generic_arg.length() > 0 {
-            if !self.type_is_known(generic_arg) {
+        let generic_args: [utf8] = valkyrie_type_arguments(ty)
+        let mut generic_index: usize = 0
+        while generic_index < generic_args.length() {
+            if !self.type_is_known(generic_args⁅generic_index⁆) {
                 return false
             }
+            generic_index = generic_index + 1
         }
         if valkyrie_is_builtin_type(base) {
             return true
