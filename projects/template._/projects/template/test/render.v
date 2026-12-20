@@ -405,7 +405,7 @@ micro test_render_number_fraction_gap_fails_closed() -> unit {
 # ── 继承 / include / partial / 宏 ──
 
 micro catalog_of(entries: [TemplateCatalogEntry]) -> TemplateCatalog {
-    return TemplateCatalog { roots: [TemplateRoot { name: "app", kind: "memory", priority: 0 }], entries: entries }
+    return TemplateCatalog { roots: [TemplateRoot { name: "app", kind: Memory, priority: 0 }], entries: entries }
 }
 
 micro catalog_entry(path: utf8, body: [TemplateNode], expressions: [TemplateExpression]) -> TemplateCatalogEntry {

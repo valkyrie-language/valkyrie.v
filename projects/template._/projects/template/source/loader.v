@@ -157,8 +157,11 @@ micro template_resolve_bare(reference_form: TemplateRef, catalog: TemplateCatalo
 
 # 单 root 探测：扩展序 原文、`.html`、`.dejavu`；非 memory root fail-closed。
 micro template_probe_root(root: TemplateRoot, path: utf8, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
-    if root.kind != "memory" {
-        return template_loader_failure(LoaderHostCapability { detail: "模板根需要宿主能力: " + root.name })
+    match root.kind {
+        case Memory:
+            ()
+        case Host:
+            return template_loader_failure(LoaderHostCapability { detail: "模板根需要宿主能力: " + root.name })
     }
     let probes: [utf8] = ["", ".html", ".dejavu"]
     let mut index: usize = 0

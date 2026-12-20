@@ -12,9 +12,14 @@ using std.data.text::{TemplateDocument};
 # 规范 id 形态（`root:path`）、扩展探测序、优先级排序、循环检测均为
 # 策略层职责，不在本接口内。
 
+enums TemplateRootKind {
+    Memory
+    Host
+}
+
 structure TemplateRoot {
     name: utf8
-    kind: utf8
+    kind: TemplateRootKind
     priority: i64
 }
 
