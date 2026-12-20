@@ -210,6 +210,38 @@ micro `attribute arguments accept qualified paths and strings`() {
 }
 
 [test]
+micro `empty braces remain literal template text`() {
+    let source: utf8 = "micro f(x: i64) -> utf8 \{ return \"x=\{\} y=\{\}\" \}\n"
+    let unit: ValkyrieSourceUnit = interpolation_test_unit(source)
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([unit])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+    match parse_valkyrie_source(source) {
+        case Fine(module):
+            let mut literal_found: bool = false
+            let mut index: usize = 0
+            while index < module.expressions.length() {
+                match module.expressions⁅index⁆.kind {
+                    case StringLiteral { value }:
+                        if value == "x=\{\} y=\{\}" {
+                            literal_found = true
+                        }
+                    else:
+                        ()
+                }
+                index = index + 1
+            }
+            if !literal_found {
+                panic("empty braces must stay in a single string literal")
+            }
+        case Fail(diagnostic):
+            panic(diagnostic.code)
+    }
+}
+
+[test]
 micro `attribute named arguments keep the value`() {
     let source: utf8 = "[export(case: \"camelCase\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a \}\n"
     match parse_valkyrie_source(source) {

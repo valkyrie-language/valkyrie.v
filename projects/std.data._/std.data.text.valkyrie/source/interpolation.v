@@ -92,6 +92,8 @@ imply ValkyrieParser {
         let nl: char = '\n'
         let cr: char = '\r'
         let tab: char = '\t'
+        let open_brace: char = '{'
+        let close_brace: char = '}'
         let mut index: usize = inner_start
         while index < inner_stop && !self._failed {
             let ch: char = chars⁅index⁆
@@ -118,6 +120,13 @@ imply ValkyrieParser {
                 }
             }
             else if ch == '{' {
+                if index + 1 < inner_stop && chars⁅index + 1⁆ == '}' {
+                    # 空花括号是格式化模板等场景的字面文本，不视为插值占位符。
+                    builder.append(open_brace)
+                    builder.append(close_brace)
+                    index = index + 2
+                    continue
+                }
                 let mut depth: i32 = 1
                 let mut cursor: usize = index + 1
                 let mut close_index: i32 = -1
