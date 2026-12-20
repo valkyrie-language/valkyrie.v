@@ -307,6 +307,19 @@ micro test_compile_project_emits_unite_payload() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_stack_parameters() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro sum5(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 \{ return a + b + c + d + e \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("超过四个整数参数的 Node-API 导出应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

@@ -47,9 +47,6 @@ micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
 }
 
 micro valkyrie_node_export_supported(function: MirFunction) -> bool {
-    if function.params.length() > 4 {
-        return false
-    }
     let mut param_index: usize = 0
     while param_index < function.params.length() {
         if !valkyrie_node_export_is_integer(function.params⁅param_index⁆.ty) {
@@ -103,8 +100,11 @@ micro valkyrie_node_emit_export_wrapper(
 ) -> unit {
     let function: MirFunction = export_item.function
     let param_count: u32 = function.params.length() as u32
-    # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起。
-    let base: u32 = 48 as u32
+    # Win64：影子空间 32 字节；`napi_get_cb_info` 还需两个栈参数（16 字节），
+    # 超过 4 个形参时再为内部调用预留栈参数区，帧槽紧随其后互不重叠。
+    let extra_call_slots: u32 = if param_count > 4 as u32 { param_count - 4 as u32 } else { 0 as u32 }
+    let call_arg_bytes: u32 = 32 as u32 + extra_call_slots * 8 as u32
+    let base: u32 = if call_arg_bytes > 48 as u32 { call_arg_bytes } else { 48 as u32 }
     let total_slots: usize = 6 + (param_count as usize) * 2
     let frame_size: u32 = x64_lower_frame_size(base, total_slots)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
@@ -153,6 +153,18 @@ micro valkyrie_node_emit_export_wrapper(
     }
     param_index = 0
     while param_index < param_count {
+        if param_index >= 4 as u32 {
+            let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+            state.encoder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+            state.encoder.push(MovRspOffsetReg32 {
+                offset: 32 + ((param_index - 4 as u32) * 8) as i32,
+                src: Rax
+            })
+        }
+        param_index = param_index + 1
+    }
+    param_index = 0
+    while param_index < param_count && param_index < 4 as u32 {
         let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
         state.encoder.push(MovRegRspOffset {
             dst: valkyrie_node_arg_register(param_index),
