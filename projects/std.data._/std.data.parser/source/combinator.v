@@ -20,144 +20,122 @@ micro parse_token(kind: utf8, text: utf8, start: usize, stop: usize) -> ParseTok
     }
 }
 
-# 组合子节点：以稳定 tag 字符串分派，避免框架自身依赖具体语言的枚举或闭包。
-structure ParserNode {
-    tag: utf8
-    kind: utf8
-    items: [i32]
-    inner: i32
-    separator: i32
-    allow_trailing: bool
-    message: utf8
-}
-
-micro pn_base(tag: utf8) -> ParserNode {
-    return ParserNode {
-        tag: tag,
-        kind: "",
-        items: [],
-        inner: -1,
-        separator: -1,
-        allow_trailing: false,
-        message: ""
-    }
+# 组合子节点：自身封闭的组合子指令以带载荷的联合类型表达，
+# 未知指令无法伪装为普通不匹配；用户 token 类别与规则名由调用方以文本参数化。
+unite ParserNode {
+    [constructor]
+    Literal { text: utf8 }
+    [constructor]
+    Keyword { text: utf8 }
+    [constructor]
+    Symbol { text: utf8 }
+    [constructor]
+    TokenKind { kind: utf8 }
+    EndOfFile
+    [constructor]
+    Sequence { items: [i32] }
+    [constructor]
+    Choice { alternatives: [i32] }
+    [constructor]
+    Optional { inner: i32 }
+    [constructor]
+    Many { inner: i32 }
+    [constructor]
+    Some { inner: i32 }
+    [constructor]
+    SeparatedBy { inner: i32, separator: i32, allow_trailing: bool }
+    [constructor]
+    DelimitedBy { inner: i32, open: i32, close: i32 }
+    [constructor]
+    Lookahead { inner: i32 }
+    [constructor]
+    NotFollowedBy { inner: i32 }
+    [constructor]
+    Named { kind: utf8, inner: i32 }
+    [constructor]
+    Commit { inner: i32 }
+    [constructor]
+    Attempt { inner: i32 }
+    [constructor]
+    Expected { inner: i32, message: utf8 }
+    [constructor]
+    Reference { name: utf8 }
 }
 
 micro pn_literal(text: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("literal")
-    node.kind = text
-    return node
+    return Literal { text: text }
 }
 
 micro pn_keyword(text: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("keyword")
-    node.kind = text
-    return node
+    return Keyword { text: text }
 }
 
 micro pn_symbol(text: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("symbol")
-    node.kind = text
-    return node
+    return Symbol { text: text }
 }
 
 micro pn_token_kind(kind: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("token_kind")
-    node.kind = kind
-    return node
+    return TokenKind { kind: kind }
 }
 
 micro pn_sequence(items: [i32]) -> ParserNode {
-    let mut node: ParserNode = pn_base("sequence")
-    node.items = items
-    return node
+    return Sequence { items: items }
 }
 
 micro pn_choice(alternatives: [i32]) -> ParserNode {
-    let mut node: ParserNode = pn_base("choice")
-    node.items = alternatives
-    return node
+    return Choice { alternatives: alternatives }
 }
 
 micro pn_optional(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("optional")
-    node.inner = inner
-    return node
+    return Optional { inner: inner }
 }
 
 micro pn_many(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("many")
-    node.inner = inner
-    return node
+    return Many { inner: inner }
 }
 
 micro pn_some(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("some")
-    node.inner = inner
-    return node
+    return Some { inner: inner }
 }
 
 micro pn_separated_by(inner: i32, separator: i32, allow_trailing: bool) -> ParserNode {
-    let mut node: ParserNode = pn_base("separated_by")
-    node.inner = inner
-    node.separator = separator
-    node.allow_trailing = allow_trailing
-    return node
+    return SeparatedBy { inner: inner, separator: separator, allow_trailing: allow_trailing }
 }
 
 micro pn_delimited_by(inner: i32, open: i32, close: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("delimited_by")
-    node.inner = inner
-    node.items = [inner, open, close]
-    return node
+    return DelimitedBy { inner: inner, open: open, close: close }
 }
 
 micro pn_lookahead(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("lookahead")
-    node.inner = inner
-    return node
+    return Lookahead { inner: inner }
 }
 
 micro pn_not_followed_by(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("not_followed_by")
-    node.inner = inner
-    return node
+    return NotFollowedBy { inner: inner }
 }
 
 micro pn_reference(name: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("reference")
-    node.kind = name
-    return node
+    return Reference { name: name }
 }
 
 micro pn_node(kind: utf8, inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("node")
-    node.kind = kind
-    node.inner = inner
-    return node
+    return Named { kind: kind, inner: inner }
 }
 
 micro pn_commit(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("commit")
-    node.inner = inner
-    return node
+    return Commit { inner: inner }
 }
 
 micro pn_attempt(inner: i32) -> ParserNode {
-    let mut node: ParserNode = pn_base("attempt")
-    node.inner = inner
-    return node
+    return Attempt { inner: inner }
 }
 
 micro pn_expected(inner: i32, message: utf8) -> ParserNode {
-    let mut node: ParserNode = pn_base("expected")
-    node.inner = inner
-    node.message = message
-    return node
+    return Expected { inner: inner, message: message }
 }
 
 micro pn_eof() -> ParserNode {
-    return pn_base("eof")
+    return EndOfFile
 }
 
 structure ParserRule {
@@ -391,262 +369,242 @@ imply ParserRuntime {
             return false
         }
         let node: ParserNode = self._grammar.nodes⁅index as usize⁆
-        if node.tag == "literal" {
-            let token: ParseToken = self.current_token()
-            self.mark_examined()
-            if token.kind == "eof" || token.text != node.kind {
-                return false
-            }
-            self.consume_matched(token)
-            return true
-        }
-        if node.tag == "keyword" {
-            let token: ParseToken = self.current_token()
-            self.mark_examined()
-            if token.kind != "identifier" || token.text != node.kind {
-                return false
-            }
-            self.consume_matched(token)
-            return true
-        }
-        if node.tag == "symbol" {
-            let token: ParseToken = self.current_token()
-            self.mark_examined()
-            if token.kind != "symbol" || token.text != node.kind {
-                return false
-            }
-            self.consume_matched(token)
-            return true
-        }
-        if node.tag == "token_kind" {
-            let token: ParseToken = self.current_token()
-            self.mark_examined()
-            if token.kind != node.kind {
-                return false
-            }
-            self.consume_matched(token)
-            return true
-        }
-        if node.tag == "eof" {
-            let token: ParseToken = self.current_token()
-            self.mark_examined()
-            return token.kind == "eof"
-        }
-        if node.tag == "sequence" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let mut item: usize = 0
-            while item < node.items.length() {
-                if !self.run_node(node.items⁅item⁆) {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
+        match node {
+            case Literal { text }:
+                let token: ParseToken = self.current_token()
+                self.mark_examined()
+                if token.kind == "eof" || token.text != text {
                     return false
                 }
-                item = item + 1
-            }
-            return true
-        }
-        if node.tag == "choice" {
-            let mut item: usize = 0
-            while item < node.items.length() {
+                self.consume_matched(token)
+                return true
+            case Keyword { text }:
+                let token: ParseToken = self.current_token()
+                self.mark_examined()
+                if token.kind != "identifier" || token.text != text {
+                    return false
+                }
+                self.consume_matched(token)
+                return true
+            case Symbol { text }:
+                let token: ParseToken = self.current_token()
+                self.mark_examined()
+                if token.kind != "symbol" || token.text != text {
+                    return false
+                }
+                self.consume_matched(token)
+                return true
+            case TokenKind { kind }:
+                let token: ParseToken = self.current_token()
+                self.mark_examined()
+                if token.kind != kind {
+                    return false
+                }
+                self.consume_matched(token)
+                return true
+            case EndOfFile:
+                let token: ParseToken = self.current_token()
+                self.mark_examined()
+                return token.kind == "eof"
+            case Sequence { items }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                let mut item: usize = 0
+                while item < items.length() {
+                    if !self.run_node(items⁅item⁆) {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        return false
+                    }
+                    item = item + 1
+                }
+                return true
+            case Choice { alternatives }:
+                let mut item: usize = 0
+                while item < alternatives.length() {
+                    let cp: BuilderCheckpoint = self._builder.checkpoint()
+                    let saved_pos: usize = self._pos
+                    let saved_committed: bool = self._committed
+                    self._committed = false
+                    if self.run_node(alternatives⁅item⁆) {
+                        self._committed = saved_committed
+                        return true
+                    }
+                    let failed_committed: bool = self._committed
+                    self._builder.rollback(cp)
+                    self._pos = saved_pos
+                    self._committed = saved_committed
+                    if failed_committed {
+                        self._committed = true
+                        return false
+                    }
+                    item = item + 1
+                }
+                return false
+            case Optional { inner }:
                 let cp: BuilderCheckpoint = self._builder.checkpoint()
                 let saved_pos: usize = self._pos
                 let saved_committed: bool = self._committed
                 self._committed = false
-                if self.run_node(node.items⁅item⁆) {
+                if self.run_node(inner) {
                     self._committed = saved_committed
                     return true
                 }
-                let failed_committed: bool = self._committed
                 self._builder.rollback(cp)
                 self._pos = saved_pos
                 self._committed = saved_committed
-                if failed_committed {
-                    self._committed = true
-                    return false
-                }
-                item = item + 1
-            }
-            return false
-        }
-        if node.tag == "optional" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let saved_committed: bool = self._committed
-            self._committed = false
-            if self.run_node(node.inner) {
-                self._committed = saved_committed
                 return true
-            }
-            self._builder.rollback(cp)
-            self._pos = saved_pos
-            self._committed = saved_committed
-            return true
-        }
-        if node.tag == "many" {
-            let mut running: bool = true
-            while running {
-                let cp: BuilderCheckpoint = self._builder.checkpoint()
-                let saved_pos: usize = self._pos
-                if !self.run_node(node.inner) {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
-                    running = false
-                }
-                else if self._pos == saved_pos {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
-                    self.record_diagnostic("PARSE_REPETITION", "重复规则未消费输入，已阻止无限循环")
-                    running = false
-                }
-            }
-            return true
-        }
-        if node.tag == "some" {
-            let cp_first: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos_first: usize = self._pos
-            if !self.run_node(node.inner) {
-                self._builder.rollback(cp_first)
-                self._pos = saved_pos_first
-                return false
-            }
-            let mut running: bool = true
-            while running {
-                let cp: BuilderCheckpoint = self._builder.checkpoint()
-                let saved_pos: usize = self._pos
-                if !self.run_node(node.inner) {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
-                    running = false
-                }
-                else if self._pos == saved_pos {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
-                    self.record_diagnostic("PARSE_REPETITION", "重复规则未消费输入，已阻止无限循环")
-                    running = false
-                }
-            }
-            return true
-        }
-        if node.tag == "separated_by" {
-            let cp_all: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos_all: usize = self._pos
-            if !self.run_node(node.inner) {
-                self._builder.rollback(cp_all)
-                self._pos = saved_pos_all
-                return false
-            }
-            let mut running: bool = true
-            while running {
-                let cp: BuilderCheckpoint = self._builder.checkpoint()
-                let saved_pos: usize = self._pos
-                if !self.run_node(node.separator) {
-                    self._builder.rollback(cp)
-                    self._pos = saved_pos
-                    running = false
-                }
-                else if self.run_node(node.inner) {
-                    if self._pos == saved_pos {
+            case Many { inner }:
+                let mut running: bool = true
+                while running {
+                    let cp: BuilderCheckpoint = self._builder.checkpoint()
+                    let saved_pos: usize = self._pos
+                    if !self.run_node(inner) {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        running = false
+                    }
+                    else if self._pos == saved_pos {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        self.record_diagnostic("PARSE_REPETITION", "重复规则未消费输入，已阻止无限循环")
                         running = false
                     }
                 }
-                else if node.allow_trailing {
-                    running = false
+                return true
+            case Some { inner }:
+                let cp_first: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos_first: usize = self._pos
+                if !self.run_node(inner) {
+                    self._builder.rollback(cp_first)
+                    self._pos = saved_pos_first
+                    return false
                 }
-                else {
+                let mut running: bool = true
+                while running {
+                    let cp: BuilderCheckpoint = self._builder.checkpoint()
+                    let saved_pos: usize = self._pos
+                    if !self.run_node(inner) {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        running = false
+                    }
+                    else if self._pos == saved_pos {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        self.record_diagnostic("PARSE_REPETITION", "重复规则未消费输入，已阻止无限循环")
+                        running = false
+                    }
+                }
+                return true
+            case SeparatedBy { inner, separator, allow_trailing }:
+                let cp_all: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos_all: usize = self._pos
+                if !self.run_node(inner) {
+                    self._builder.rollback(cp_all)
+                    self._pos = saved_pos_all
+                    return false
+                }
+                let mut running: bool = true
+                while running {
+                    let cp: BuilderCheckpoint = self._builder.checkpoint()
+                    let saved_pos: usize = self._pos
+                    if !self.run_node(separator) {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        running = false
+                    }
+                    else if self.run_node(inner) {
+                        if self._pos == saved_pos {
+                            running = false
+                        }
+                    }
+                    else if allow_trailing {
+                        running = false
+                    }
+                    else {
+                        self._builder.rollback(cp)
+                        self._pos = saved_pos
+                        running = false
+                    }
+                }
+                return true
+            case DelimitedBy { inner, open, close }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                if !self.run_node(open) || !self.run_node(inner) || !self.run_node(close) {
                     self._builder.rollback(cp)
                     self._pos = saved_pos
-                    running = false
+                    return false
                 }
-            }
-            return true
-        }
-        if node.tag == "delimited_by" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let open_index: i32 = node.items⁅1⁆
-            let close_index: i32 = node.items⁅2⁆
-            if !self.run_node(open_index) || !self.run_node(node.inner) || !self.run_node(close_index) {
+                return true
+            case Lookahead { inner }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                let saved_committed: bool = self._committed
+                self._committed = false
+                let ok: bool = self.run_node(inner)
                 self._builder.rollback(cp)
                 self._pos = saved_pos
-                return false
-            }
-            return true
-        }
-        if node.tag == "lookahead" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let saved_committed: bool = self._committed
-            self._committed = false
-            let ok: bool = self.run_node(node.inner)
-            self._builder.rollback(cp)
-            self._pos = saved_pos
-            self._committed = saved_committed
-            return ok
-        }
-        if node.tag == "not_followed_by" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let saved_committed: bool = self._committed
-            self._committed = false
-            let ok: bool = self.run_node(node.inner)
-            self._builder.rollback(cp)
-            self._pos = saved_pos
-            self._committed = saved_committed
-            return !ok
-        }
-        if node.tag == "node" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            self._builder.begin_node(node.kind)
-            if !self.run_node(node.inner) {
-                self._builder.rollback(cp)
-                self._pos = saved_pos
-                return false
-            }
-            self._builder.finish_node()
-            return true
-        }
-        if node.tag == "commit" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            if !self.run_node(node.inner) {
-                self._builder.rollback(cp)
-                self._pos = saved_pos
-                return false
-            }
-            self._committed = true
-            return true
-        }
-        if node.tag == "attempt" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            let saved_committed: bool = self._committed
-            self._committed = false
-            if self.run_node(node.inner) {
                 self._committed = saved_committed
+                return ok
+            case NotFollowedBy { inner }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                let saved_committed: bool = self._committed
+                self._committed = false
+                let ok: bool = self.run_node(inner)
+                self._builder.rollback(cp)
+                self._pos = saved_pos
+                self._committed = saved_committed
+                return !ok
+            case Named { kind, inner }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                self._builder.begin_node(kind)
+                if !self.run_node(inner) {
+                    self._builder.rollback(cp)
+                    self._pos = saved_pos
+                    return false
+                }
+                self._builder.finish_node()
                 return true
-            }
-            self._builder.rollback(cp)
-            self._pos = saved_pos
-            self._committed = saved_committed
-            return false
-        }
-        if node.tag == "expected" {
-            let cp: BuilderCheckpoint = self._builder.checkpoint()
-            let saved_pos: usize = self._pos
-            if self.run_node(node.inner) {
+            case Commit { inner }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                if !self.run_node(inner) {
+                    self._builder.rollback(cp)
+                    self._pos = saved_pos
+                    return false
+                }
+                self._committed = true
                 return true
-            }
-            self._builder.rollback(cp)
-            self._pos = saved_pos
-            self.record_diagnostic("PARSE_EXPECTED", node.message)
-            return false
+            case Attempt { inner }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                let saved_committed: bool = self._committed
+                self._committed = false
+                if self.run_node(inner) {
+                    self._committed = saved_committed
+                    return true
+                }
+                self._builder.rollback(cp)
+                self._pos = saved_pos
+                self._committed = saved_committed
+                return false
+            case Expected { inner, message }:
+                let cp: BuilderCheckpoint = self._builder.checkpoint()
+                let saved_pos: usize = self._pos
+                if self.run_node(inner) {
+                    return true
+                }
+                self._builder.rollback(cp)
+                self._pos = saved_pos
+                self.record_diagnostic("PARSE_EXPECTED", message)
+                return false
+            case Reference { name }:
+                return self.run_reference(name)
         }
-        if node.tag == "reference" {
-            return self.run_reference(node.kind)
-        }
-        return false
     }
 
     micro run_reference(mut self, name: utf8) -> bool {
