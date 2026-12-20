@@ -274,6 +274,7 @@ micro x64_lower_normalize_code(ty: utf8) -> i32 {
     if ty == "u8" { return 4 }
     if ty == "u16" { return 5 }
     if ty == "u32" { return 6 }
+    if ty == "char" { return 6 }
     return 0
 }
 
@@ -456,7 +457,7 @@ micro x64_lower_unary(
 }
 
 micro x64_lower_type_is_unsigned(ty: utf8) -> bool {
-    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize" {
+    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize" || ty == "char" {
         return true
     }
     return false
@@ -670,6 +671,17 @@ micro x64_lower_call(
     return_type: utf8
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    if symbol == "__builtin.raise" {
+        let raise_slot: usize = x64_lower_ensure_import(state, "@win32:RaiseException", "kernel32.dll", "RaiseException")
+        out.push(MovRegImm32 { reg: Rcx, imm: 0xC0000409 as u32 })
+        out.push(XorReg { dst: Rdx, src: Rdx })
+        out.push(XorReg { dst: R8, src: R8 })
+        out.push(XorReg { dst: R9, src: R9 })
+        out.push(CallImport { slot: raise_slot })
+        let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
+        out.push(MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 })
+        return Fine(out.to_array())
+    }
     let mut index: usize = 0
     while index < arguments.length() {
         let argument_offset: i32 = x64_lower_value_offset(arguments⁅index⁆, local_count, base)
@@ -709,12 +721,41 @@ micro x64_lower_block_label(symbol: utf8, block_id: u32) -> utf8 {
     return "fn:{symbol}#b{block_id}"
 }
 
-# 在当前模块的类型声明中定位结构布局；兼容限定名与裸名。
+# 取类型名的基名：去掉命名空间前缀与泛型实参部分。
+micro x64_lower_type_base_name(type_name: utf8) -> utf8 {
+    let mut cut: usize = type_name.length()
+    let mut index: usize = 0
+    while index < type_name.length() {
+        let ch: utf8 = type_name.slice(index, 1)
+        if ch == "<" || ch == "⟨" {
+            cut = index
+            break
+        }
+        index = index + 1
+    }
+    let head: utf8 = type_name.slice(0, cut)
+    let mut start: usize = 0
+    let mut cursor: usize = 0
+    while cursor < head.length() {
+        let ch: utf8 = head.slice(cursor, 1)
+        if ch == "." || ch == ":" {
+            start = cursor + 1
+        }
+        cursor = cursor + 1
+    }
+    return head.slice(start, head.length() - start)
+}
+
+# 在当前模块的类型声明中定位结构布局；兼容限定名、泛型实例与裸名。
 micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
+    let base_name: utf8 = x64_lower_type_base_name(type_name)
     let mut index: usize = 0
     while index < state.types.length() {
         let decl: MirTypeDecl = state.types⁅index⁆
         if decl.name == type_name {
+            return index as i32
+        }
+        if decl.name == base_name {
             return index as i32
         }
         if type_name.ends_with("." ++ decl.name) {
@@ -1107,6 +1148,9 @@ micro x64_lower_instruction(
             if field_offset < 0 {
                 field_offset = x64_lower_tuple_field_offset(object_ty, field)
             }
+            if field_offset < 0 && field == "length" && object_ty.starts_with("[") && object_ty.ends_with("]") {
+                field_offset = 0
+            }
             if field_offset < 0 {
                 return Fail("MIR 字段访问缺少结构布局：" ++ object_ty ++ "." ++ field)
             }
@@ -1242,7 +1286,7 @@ micro x64_lower_instruction(
         case Cast { value, ty }:
             if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
-                && ty != "isize" && ty != "usize" && ty != "bool" {
+                && ty != "isize" && ty != "usize" && ty != "bool" && ty != "char" {
                 return Fail("MIR 降低暂不支持该转换目标：" ++ ty)
             }
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
