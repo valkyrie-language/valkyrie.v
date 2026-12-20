@@ -188,8 +188,8 @@ structure LegionLintOptions {
 micro empty_lint_options() -> LegionLintOptions {
     return LegionLintOptions {
         enabled: true,
-        warn_lines: 1025,
-        error_lines: 4097
+        warn_lines: 1024,
+        error_lines: 4096
     }
 }
 
@@ -270,11 +270,11 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
             case Fine(source):
                 if lint.enabled {
                     let line_count: usize = count_source_lines(source)
-                    if line_count >= lint.error_lines {
+                    if line_count > lint.error_lines {
                         std.io.error(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过上限（错误阈值 " ++ "{lint.error_lines}" ++ "） [VAL_LINT_FILE_LINES]")
                         lint_failed = true
                     }
-                    else if line_count >= lint.warn_lines {
+                    else if line_count > lint.warn_lines {
                         std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过建议上限（警告阈值 " ++ "{lint.warn_lines}" ++ "） [VAL_LINT_FILE_LINES]")
                     }
                 }

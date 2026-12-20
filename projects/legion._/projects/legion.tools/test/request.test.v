@@ -50,6 +50,10 @@ micro test_parse_check_request_lint_options() {
         else:
             std::types::panic("check command must produce Check request")
     }
+    let defaults: LegionLintOptions = empty_lint_options()
+    if !defaults.enabled || defaults.warn_lines != 1024 || defaults.error_lines != 4096 {
+        std::types::panic("lint defaults must match file-lines contract")
+    }
 }
 
 [test]
