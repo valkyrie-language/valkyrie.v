@@ -159,7 +159,7 @@ micro val_pattern_from_tree(
     let literal_index: i32 = val_tree_find_kind(tree, root, "literal")
     if literal_index >= 0 {
         return ValkyriePattern {
-            kind: "literal",
+            kind: Literal,
             text: val_tree_first_leaf(tree, literal_index, tokens),
             bindings: bindings.to_array(),
             binding_fields: binding_fields.to_array(),
@@ -170,7 +170,7 @@ micro val_pattern_from_tree(
     let variant_text: utf8 = val_tree_first_leaf(tree, name_index, tokens)
     if val_tree_find_kind(tree, root, "variant_positional") >= 0 {
         return ValkyriePattern {
-            kind: "variant_positional",
+            kind: VariantPositional,
             text: variant_text,
             bindings: bindings.to_array(),
             binding_fields: binding_fields.to_array(),
@@ -179,7 +179,7 @@ micro val_pattern_from_tree(
     }
     if val_tree_find_kind(tree, root, "variant_record") >= 0 {
         return ValkyriePattern {
-            kind: "variant_record",
+            kind: VariantRecord,
             text: variant_text,
             bindings: bindings.to_array(),
             binding_fields: binding_fields.to_array(),
@@ -187,7 +187,7 @@ micro val_pattern_from_tree(
         }
     }
     return ValkyriePattern {
-        kind: "variant_name",
+        kind: VariantName,
         text: variant_text,
         bindings: bindings.to_array(),
         binding_fields: binding_fields.to_array(),

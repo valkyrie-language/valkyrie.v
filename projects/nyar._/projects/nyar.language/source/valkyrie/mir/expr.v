@@ -214,7 +214,7 @@ imply MirLowerer {
             }
             else {
                 let pattern: HirMatchPattern = self._hir.match_patterns⁅pattern_index as usize⁆
-                if pattern.kind == "literal" {
+                if hir_pattern_is_literal(pattern) {
                     let literal_value: u32 = self.lower_literal_pattern(pattern.text, self.hir_expr_type(scrutinee), span)
                     if self._failed {
                         return 0
@@ -235,7 +235,7 @@ imply MirLowerer {
             self.open_block(body_id, "match_arm")
             if pattern_index >= 0 {
                 let pattern: HirMatchPattern = self._hir.match_patterns⁅pattern_index as usize⁆
-                if pattern.kind != "literal" {
+                if !hir_pattern_is_literal(pattern) {
                     self.bind_match_pattern_fields(scrutinee_value, pattern, span)
                 }
             }

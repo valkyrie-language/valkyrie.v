@@ -93,12 +93,55 @@ structure ValkyrieBlock {
     span: ValkyrieSpan
 }
 
+enums ValkyriePatternKind {
+    Literal
+    VariantName
+    VariantPositional
+    VariantRecord
+}
+
 structure ValkyriePattern {
-    kind: utf8
+    kind: ValkyriePatternKind
     text: utf8
     bindings: [utf8]
     binding_fields: [utf8]
     span: ValkyrieSpan
+}
+
+micro val_pattern_is_literal(pattern: ValkyriePattern) -> bool {
+    match pattern.kind {
+        case Literal:
+            return true
+        else:
+            return false
+    }
+}
+
+micro val_pattern_is_variant_name(pattern: ValkyriePattern) -> bool {
+    match pattern.kind {
+        case VariantName:
+            return true
+        else:
+            return false
+    }
+}
+
+micro val_pattern_is_variant_positional(pattern: ValkyriePattern) -> bool {
+    match pattern.kind {
+        case VariantPositional:
+            return true
+        else:
+            return false
+    }
+}
+
+micro val_pattern_is_variant_record(pattern: ValkyriePattern) -> bool {
+    match pattern.kind {
+        case VariantRecord:
+            return true
+        else:
+            return false
+    }
 }
 
 structure ValkyrieMatchArm {

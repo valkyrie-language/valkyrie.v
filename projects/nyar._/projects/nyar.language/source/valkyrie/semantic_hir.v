@@ -120,7 +120,7 @@ imply ValkyrieAnalyzer {
             }
             let mut binding_types: [utf8] = []
             let mut binding_fields: [utf8] = []
-            if pattern.kind == "variant_positional" || pattern.kind == "variant_record" {
+            if val_pattern_is_variant_positional(pattern) || val_pattern_is_variant_record(pattern) {
                 let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, pattern_type)
                 if layout.ok {
                     binding_types = layout.binding_types

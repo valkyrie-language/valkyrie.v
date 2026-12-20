@@ -923,7 +923,7 @@ imply ValkyrieAnalyzer {
         let fields: [ValkyrieField] = self.unite_variant_fields(type_name, pattern.text)
         let params: [utf8] = self.unite_type_parameters(type_name)
         let args: [utf8] = valkyrie_type_arguments(type_name)
-        if pattern.kind == "variant_name" {
+        if val_pattern_is_variant_name(pattern) {
             if fields.length() > 0 {
                 return ValkyriePatternLayout {
                     ok: false,
@@ -934,7 +934,7 @@ imply ValkyrieAnalyzer {
             }
             return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
         }
-        if pattern.kind == "variant_positional" {
+        if val_pattern_is_variant_positional(pattern) {
             if pattern.bindings.length() != fields.length() {
                 return ValkyriePatternLayout {
                     ok: false,
@@ -953,7 +953,7 @@ imply ValkyrieAnalyzer {
             }
             return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
         }
-        if pattern.kind == "variant_record" {
+        if val_pattern_is_variant_record(pattern) {
             let mut names: [utf8] = []
             let mut types: [utf8] = []
             let mut index: usize = 0

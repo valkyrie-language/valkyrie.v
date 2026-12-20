@@ -817,7 +817,7 @@ imply ValkyrieAnalyzer {
                         return ""
                     }
                 }
-                if pattern.kind != "literal" && arm.guard < 0 {
+                if !val_pattern_is_literal(pattern) && arm.guard < 0 {
                     covered = valkan_push(covered, pattern.text)
                 }
             }
@@ -910,7 +910,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_match_pattern(mut self, pattern_id: i32, pattern: ValkyriePattern, scrutinee_type: utf8, span: ValkyrieSpan) -> unit {
-        if pattern.kind == "literal" {
+        if val_pattern_is_literal(pattern) {
             if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
                 self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
                     "字面量模式类型不匹配：" ++ pattern.text ++ " 与 " ++ scrutinee_type,
@@ -920,7 +920,7 @@ imply ValkyrieAnalyzer {
         }
         let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
         if self.enum_type_exists(base_type) {
-            if pattern.kind != "variant_name" {
+            if !val_pattern_is_variant_name(pattern) {
                 self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
                     "枚举变体不接受绑定：" ++ pattern.text, self._current_module, span)
                 return

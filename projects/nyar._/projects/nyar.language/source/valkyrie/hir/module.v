@@ -47,12 +47,21 @@ structure HirEnum {
 # 模式绑定布局：type_name 为已解析的枚举/联合类型基名，
 # binding_fields 与 bindings 平行，给出每个绑定对应的源字段名。
 structure HirMatchPattern {
-    kind: utf8
+    kind: ValkyriePatternKind
     text: utf8
     type_name: utf8
     bindings: [utf8]
     binding_types: [utf8]
     binding_fields: [utf8]
+}
+
+micro hir_pattern_is_literal(pattern: HirMatchPattern) -> bool {
+    match pattern.kind {
+        case Literal:
+            return true
+        else:
+            return false
+    }
 }
 
 structure HirMatchArm {
