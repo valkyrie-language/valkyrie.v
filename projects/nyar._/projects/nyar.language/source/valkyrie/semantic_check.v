@@ -7,7 +7,7 @@ imply ValkyrieAnalyzer {
     micro check_statement(mut self, stmt_id: i32) -> unit {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if stmt_id < 0 || stmt_id as usize >= module.statements.length() {
-            self.fail_at("typecheck", "VAL_TYPECHECK_STATEMENT", "未知语句", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+            self.fail_at(Typecheck, "VAL_TYPECHECK_STATEMENT", "未知语句", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
             return
         }
         let stmt: ValkyrieStatement = module.statements⁅stmt_id as usize⁆
@@ -19,7 +19,7 @@ imply ValkyrieAnalyzer {
                 }
                 if has_type {
                     if !self.type_is_known(declared) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_UNKNOWN_TYPE",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
                             "未知类型标注：" ++ declared, self._current_module, stmt.span)
                         return
                     }
@@ -41,7 +41,7 @@ imply ValkyrieAnalyzer {
                 else if has_init {
                     let compatible: bool = self.types_compatible(declared, init_type, init)
                     if !compatible {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
                             "初始化类型不匹配：期望 " ++ declared ++ "，实际 " ++ init_type,
                             self._current_module, stmt.span)
                         return
@@ -71,7 +71,7 @@ imply ValkyrieAnalyzer {
                 }
                 if op == "=" {
                     if !self.types_compatible(target_type, value_type, value) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
                             "赋值类型不匹配：期望 " ++ target_type ++ "，实际 " ++ value_type,
                             self._current_module, stmt.span)
                         return
@@ -85,12 +85,12 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     if !valkyrie_is_numeric_type(target_type) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
                             "复合赋值需要数值左值：" ++ target_type, self._current_module, stmt.span)
                         return
                     }
                     if !self.types_compatible(target_type, value_type, value) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
                             "复合赋值类型不匹配：" ++ target_type ++ " 与 " ++ value_type,
                             self._current_module, stmt.span)
                         return
@@ -108,7 +108,7 @@ imply ValkyrieAnalyzer {
                     }
                     if self._current_return_type == "unit" || self._current_return_type == "void" {
                         if value_type != "unit" && value_type != "void" {
-                            self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                                 "unit 函数不能返回非 unit 值：实际 " ++ value_type, self._current_module, stmt.span)
                             return
                         }
@@ -116,7 +116,7 @@ imply ValkyrieAnalyzer {
                         return
                     }
                     if !self.types_compatible(self._current_return_type, value_type, value) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                             "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ value_type,
                             self._current_module, stmt.span)
                         return
@@ -131,7 +131,7 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     if self._current_return_type != "unit" && self._current_return_type != "void" {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                             "非 unit 函数必须返回值：期望 " ++ self._current_return_type,
                             self._current_module, stmt.span)
                         return
@@ -144,7 +144,7 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 if condition_type != "bool" {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_CONDITION",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "if 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
                     return
                 }
@@ -161,7 +161,7 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 if condition_type != "bool" {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_CONDITION",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "while 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
                     return
                 }
@@ -186,11 +186,11 @@ imply ValkyrieAnalyzer {
                 self._current_locals = saved_locals
             case Break:
                 if self._current_loop_depth <= 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_BREAK", "break 位于循环之外", self._current_module, stmt.span)
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_BREAK", "break 位于循环之外", self._current_module, stmt.span)
                 }
             case Continue:
                 if self._current_loop_depth <= 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_CONTINUE", "continue 位于循环之外", self._current_module, stmt.span)
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONTINUE", "continue 位于循环之外", self._current_module, stmt.span)
                 }
             case NestedFunction { function_index }:
                 ()
@@ -200,7 +200,7 @@ imply ValkyrieAnalyzer {
     micro check_lvalue_type(mut self, target_id: i32) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if target_id < 0 || target_id as usize >= module.expressions.length() {
-            self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN", "赋值目标无效", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+            self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN", "赋值目标无效", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
             return ""
         }
         let expr: ValkyrieExpression = module.expressions⁅target_id as usize⁆
@@ -208,13 +208,13 @@ imply ValkyrieAnalyzer {
             case Name { path }:
                 let local_index: i32 = self.find_local(path)
                 if local_index < 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_UNDEFINED",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_UNDEFINED",
                         "未定义的局部变量：" ++ path, self._current_module, expr.span)
                     return ""
                 }
                 let local: ValkyrieLocal = self._current_locals⁅local_index as usize⁆
                 if !local.is_mutable {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_IMMUTABLE",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_IMMUTABLE",
                         "不可变绑定不能赋值：" ++ path, self._current_module, expr.span)
                     return ""
                 }
@@ -234,7 +234,7 @@ imply ValkyrieAnalyzer {
                 let mut element_type: utf8 = self.index_result_type(object_type)
                 if element_type.length() > 0 {
                     if !valkyrie_is_integer_type(index_type) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_INDEX",
                             "索引必须是整数，实际 " ++ index_type, self._current_module, expr.span)
                         return ""
                     }
@@ -246,14 +246,14 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 if element_type.length() == 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_INDEX",
                         "类型不可索引：" ++ object_type, self._current_module, expr.span)
                     return ""
                 }
                 self.set_expr_type(target_id, element_type)
                 return element_type
             else:
-                self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量或字段", self._current_module, expr.span)
+                self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量或字段", self._current_module, expr.span)
                 return ""
         }
     }
@@ -479,7 +479,7 @@ imply ValkyrieAnalyzer {
     micro check_expr(mut self, expr_id: i32) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if expr_id < 0 || expr_id as usize >= module.expressions.length() {
-            self.fail_at("typecheck", "VAL_TYPECHECK_EXPR", "未知表达式", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+            self.fail_at(Typecheck, "VAL_TYPECHECK_EXPR", "未知表达式", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
             return ""
         }
         let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
@@ -534,7 +534,7 @@ imply ValkyrieAnalyzer {
                     let member_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
                     if self.flags_type_exists(flags_path) {
                         if !self.flags_has_member(flags_path, member_name) {
-                            self.fail_at("typecheck", "VAL_TYPECHECK_FLAGS_MEMBER",
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_MEMBER",
                                 "flags 类型 " ++ valkyrie_type_last_segment(valkyrie_type_base(flags_path)) ++ " 不存在成员 " ++ member_name,
                                 self._current_module, expr.span)
                             return ""
@@ -552,7 +552,7 @@ imply ValkyrieAnalyzer {
                     let variant_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
                     if self.enum_type_exists(enum_path) {
                         if !self.enum_has_variant(enum_path, variant_name) {
-                            self.fail_at("typecheck", "VAL_TYPECHECK_ENUM_VARIANT",
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_ENUM_VARIANT",
                                 "枚举 " ++ valkyrie_type_last_segment(valkyrie_type_base(enum_path)) ++ " 不存在变体 " ++ variant_name,
                                 self._current_module, expr.span)
                             return ""
@@ -566,7 +566,7 @@ imply ValkyrieAnalyzer {
                         return enum_type
                     }
                 }
-                self.fail_at("typecheck", "VAL_TYPECHECK_UNDEFINED",
+                self.fail_at(Typecheck, "VAL_TYPECHECK_UNDEFINED",
                     "未定义的标识符：" ++ path, self._current_module, expr.span)
                 return ""
             case Unary { op, operand }:
@@ -576,7 +576,7 @@ imply ValkyrieAnalyzer {
                 }
                 if op == "-" {
                     if !valkyrie_is_numeric_type(operand_type) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_UNARY",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
                             "负号需要数值操作数，实际 " ++ operand_type, self._current_module, expr.span)
                         return ""
                     }
@@ -585,14 +585,14 @@ imply ValkyrieAnalyzer {
                 }
                 if op == "!" {
                     if operand_type != "bool" {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_UNARY",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
                             "逻辑非需要 bool，实际 " ++ operand_type, self._current_module, expr.span)
                         return ""
                     }
                     self.set_expr_type(expr_id, "bool")
                     return "bool"
                 }
-                self.fail_at("typecheck", "VAL_TYPECHECK_UNARY", "不支持的一元运算：" ++ op, self._current_module, expr.span)
+                self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY", "不支持的一元运算：" ++ op, self._current_module, expr.span)
                 return ""
             case Binary { op, left, right }:
                 let left_type: utf8 = self.check_expr(left)
@@ -627,7 +627,7 @@ imply ValkyrieAnalyzer {
                         case Name { path }:
                             if self.find_local(path) < 0 && self.enum_type_exists(path) {
                                 if !self.enum_has_variant(path, field) {
-                                    self.fail_at("typecheck", "VAL_TYPECHECK_ENUM_VARIANT",
+                                    self.fail_at(Typecheck, "VAL_TYPECHECK_ENUM_VARIANT",
                                         "枚举 " ++ valkyrie_type_last_segment(valkyrie_type_base(path)) ++ " 不存在变体 " ++ field,
                                         self._current_module, expr.span)
                                     return ""
@@ -663,7 +663,7 @@ imply ValkyrieAnalyzer {
                     field_type = self.zero_arg_property_type(object_type, field)
                 }
                 if field_type.length() == 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_FIELD",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_FIELD",
                         "类型 " ++ object_type ++ " 上不存在字段 " ++ field, self._current_module, expr.span)
                     return ""
                 }
@@ -681,7 +681,7 @@ imply ValkyrieAnalyzer {
                 let mut element_type: utf8 = self.index_result_type(object_type)
                 if element_type.length() > 0 {
                     if !valkyrie_is_integer_type(index_type) {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_INDEX",
                             "索引必须是整数，实际 " ++ index_type, self._current_module, expr.span)
                         return ""
                     }
@@ -693,7 +693,7 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 if element_type.length() == 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_INDEX",
                         "类型不可索引：" ++ object_type, self._current_module, expr.span)
                     return ""
                 }
@@ -706,14 +706,14 @@ imply ValkyrieAnalyzer {
                 }
                 let target_type: utf8 = valkyrie_trim_type_text(ty)
                 if !self.type_is_known(target_type) {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_UNKNOWN_TYPE",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
                         "未知转换目标类型：" ++ target_type, self._current_module, expr.span)
                     return ""
                 }
                 let value_castable: bool = valkyrie_is_numeric_type(value_type) || value_type == "char"
                 let target_castable: bool = valkyrie_is_numeric_type(target_type) || target_type == "char"
                 if !value_castable || !target_castable {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_CAST",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_CAST",
                         "不支持的类型转换：" ++ value_type ++ " as " ++ target_type, self._current_module, expr.span)
                     return ""
                 }
@@ -746,7 +746,7 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 if condition_type != "bool" {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_CONDITION",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "if 表达式条件必须是 bool，实际 " ++ condition_type, self._current_module, expr.span)
                     return ""
                 }
@@ -755,7 +755,7 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 if !has_else || else_block < 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_IF_EXPR",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_IF_EXPR",
                         "if 表达式缺少 else 分支", self._current_module, expr.span)
                     return ""
                 }
@@ -765,7 +765,7 @@ imply ValkyrieAnalyzer {
                 }
                 let unified: utf8 = self.normalize_common_type(-1, then_type, -1, else_type)
                 if then_type != else_type && unified.length() == 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_IF_EXPR",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_IF_EXPR",
                         "if 分支类型不一致：" ++ then_type ++ " 与 " ++ else_type, self._current_module, expr.span)
                     return ""
                 }
@@ -775,7 +775,7 @@ imply ValkyrieAnalyzer {
             case MatchExpr { scrutinee, arms }:
                 return self.check_match_expression(expr_id, scrutinee, arms, expr.span)
             case Missing:
-                self.fail_at("typecheck", "VAL_TYPECHECK_MISSING", "缺少表达式", self._current_module, expr.span)
+                self.fail_at(Typecheck, "VAL_TYPECHECK_MISSING", "缺少表达式", self._current_module, expr.span)
                 return ""
         }
     }
@@ -787,7 +787,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         if arms.length() == 0 {
-            self.fail_at("typecheck", "VAL_TYPECHECK_MATCH_EMPTY",
+            self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_EMPTY",
                 "match 至少需要一个分支", self._current_module, span)
             return ""
         }
@@ -799,7 +799,7 @@ imply ValkyrieAnalyzer {
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
             if arm_id < 0 || arm_id as usize >= module.match_arms.length() {
-                self.fail_at("typecheck", "VAL_TYPECHECK_MATCH",
+                self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
                     "未知 match 分支", self._current_module, span)
                 return ""
             }
@@ -807,7 +807,7 @@ imply ValkyrieAnalyzer {
             self._current_locals = saved_locals
             if arm.pattern < 0 {
                 if index + 1 != arms.length() {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_MATCH",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
                         "match 的 else 分支必须位于最后", self._current_module, arm.span)
                     return ""
                 }
@@ -815,7 +815,7 @@ imply ValkyrieAnalyzer {
             }
             else {
                 if arm.pattern as usize >= module.patterns.length() {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_MATCH",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
                         "未知 match 模式", self._current_module, arm.span)
                     return ""
                 }
@@ -830,7 +830,7 @@ imply ValkyrieAnalyzer {
                         return ""
                     }
                     if guard_type != "bool" {
-                        self.fail_at("typecheck", "VAL_TYPECHECK_MATCH_GUARD",
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_GUARD",
                             "match 分支守卫必须是 bool，实际 " ++ guard_type, self._current_module, arm.span)
                         return ""
                     }
@@ -855,7 +855,7 @@ imply ValkyrieAnalyzer {
             else {
                 let unified: utf8 = self.normalize_common_type(-1, result_type, -1, body_type)
                 if result_type != body_type && unified.length() == 0 {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_MATCH_ARMS",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_ARMS",
                         "match 分支类型不一致：" ++ result_type ++ " 与 " ++ body_type, self._current_module, arm.span)
                     return ""
                 }
@@ -874,7 +874,7 @@ imply ValkyrieAnalyzer {
             let mut enum_variant_index: usize = 0
             while enum_variant_index < enum_variants.length() {
                 if !valkan_string_list_contains(covered, enum_variants⁅enum_variant_index⁆) {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
                         "match 未覆盖枚举变体：" ++ enum_variants⁅enum_variant_index⁆, self._current_module, span)
                     return ""
                 }
@@ -884,7 +884,7 @@ imply ValkyrieAnalyzer {
             let mut unite_variant_index: usize = 0
             while unite_variant_index < unite_variants.length() {
                 if !valkan_string_list_contains(covered, unite_variants⁅unite_variant_index⁆.name) {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
                         "match 未覆盖变体：" ++ unite_variants⁅unite_variant_index⁆.name, self._current_module, span)
                     return ""
                 }
@@ -930,7 +930,7 @@ imply ValkyrieAnalyzer {
     micro check_match_pattern(mut self, pattern_id: i32, pattern: ValkyriePattern, scrutinee_type: utf8, span: ValkyrieSpan) -> unit {
         if val_pattern_is_literal(pattern) {
             if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
-                self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
+                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
                     "字面量模式类型不匹配：" ++ pattern.text ++ " 与 " ++ scrutinee_type,
                     self._current_module, span)
             }
@@ -939,12 +939,12 @@ imply ValkyrieAnalyzer {
         let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
         if self.enum_type_exists(base_type) {
             if !val_pattern_is_variant_name(pattern) {
-                self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
+                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
                     "枚举变体不接受绑定：" ++ pattern.text, self._current_module, span)
                 return
             }
             if !self.enum_has_variant(base_type, pattern.text) {
-                self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
+                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
                     "枚举 " ++ base_type ++ " 不存在变体 " ++ pattern.text, self._current_module, span)
                 return
             }
@@ -954,13 +954,13 @@ imply ValkyrieAnalyzer {
             return
         }
         if !self.unite_has_variant(base_type, pattern.text) {
-            self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN",
+            self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
                 "类型 " ++ scrutinee_type ++ " 不存在变体 " ++ pattern.text, self._current_module, span)
             return
         }
         let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, scrutinee_type)
         if !layout.ok {
-            self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN", layout.message, self._current_module, span)
+            self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN", layout.message, self._current_module, span)
             return
         }
         if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {

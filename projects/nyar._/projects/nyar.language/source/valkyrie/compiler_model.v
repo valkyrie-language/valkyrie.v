@@ -8,6 +8,44 @@ using nyar.language.valkyrie.mir;
 # parse / bind / typecheck / hir / mir / target / emit / complete
 # 任一阶段失败都携带首个错误的阶段、源码路径与一基行列位置。
 
+enums CompilationStage {
+    Unknown
+    Parse
+    Bind
+    Typecheck
+    Hir
+    Mir
+    Target
+    Emit
+    Complete
+    Locale
+}
+
+micro compilation_stage_text(stage: CompilationStage) -> utf8 {
+    match stage {
+        case Unknown:
+            return ""
+        case Parse:
+            return "parse"
+        case Bind:
+            return "bind"
+        case Typecheck:
+            return "typecheck"
+        case Hir:
+            return "hir"
+        case Mir:
+            return "mir"
+        case Target:
+            return "target"
+        case Emit:
+            return "emit"
+        case Complete:
+            return "complete"
+        case Locale:
+            return "locale"
+    }
+}
+
 structure ValkyrieSourceUnit {
     package_name: utf8
     path: utf8
@@ -15,7 +53,7 @@ structure ValkyrieSourceUnit {
 }
 
 structure ValkyrieCompileError {
-    stage: utf8
+    stage: CompilationStage
     owner: utf8
     code: utf8
     message: utf8
@@ -28,7 +66,7 @@ structure ValkyrieCompileError {
 
 structure ValkyrieCompileResult {
     success: bool
-    stage: utf8
+    stage: CompilationStage
     error: ValkyrieCompileError
     parsed_modules: [ValkyrieModule]
     hir_modules: [HirModule]
@@ -39,7 +77,7 @@ structure ValkyrieCompileResult {
 
 micro empty_compile_error() -> ValkyrieCompileError {
     return ValkyrieCompileError {
-        stage: "",
+        stage: Unknown,
         owner: "nyar.language.valkyrie",
         code: "",
         message: "",
@@ -52,7 +90,7 @@ micro empty_compile_error() -> ValkyrieCompileError {
 }
 
 micro compile_error(
-    stage: utf8,
+    stage: CompilationStage,
     code: utf8,
     message: utf8,
     path: utf8,
@@ -74,7 +112,7 @@ micro compile_error(
 }
 
 micro compile_error_with_owner(
-    stage: utf8,
+    stage: CompilationStage,
     owner: utf8,
     code: utf8,
     message: utf8,
@@ -92,7 +130,7 @@ micro compile_error_with_owner(
 
 micro compile_error_at_source(
     source: utf8,
-    stage: utf8,
+    stage: CompilationStage,
     code: utf8,
     message: utf8,
     path: utf8,
@@ -115,7 +153,7 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
     }
 }
 
-micro failed_stage_result(stage: utf8, code: utf8, message: utf8) -> ValkyrieCompileResult {
+micro failed_stage_result(stage: CompilationStage, code: utf8, message: utf8) -> ValkyrieCompileResult {
     return failed_compile_result(compile_error(stage, code, message, "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
 }
 
@@ -127,7 +165,7 @@ micro format_compile_error(error: ValkyrieCompileError) -> utf8 {
     else {
         format_diagnostic_arguments(error.arguments)
     }
-    return "[" ++ error.stage ++ "] "
+    return "[" ++ compilation_stage_text(error.stage) ++ "] "
         ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
         ++ ": " ++ message_text
         ++ " (" ++ error.owner ++ "/" ++ error.code ++ ")"
@@ -157,7 +195,7 @@ micro format_compile_error_localized(
         else {
             ""
         }
-    return "[" ++ error.stage ++ "] "
+    return "[" ++ compilation_stage_text(error.stage) ++ "] "
         ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
         ++ ": " ++ rendered
         ++ suffix

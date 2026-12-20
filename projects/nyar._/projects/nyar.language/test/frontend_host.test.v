@@ -35,7 +35,7 @@ micro `in memory frontend reports structured failure without legion manifest`() 
     if result.success {
         panic("undefined identifier must fail")
     }
-    if result.error.stage != "typecheck" {
+    if compilation_stage_text(result.error.stage) != "typecheck" {
         panic("failure must be attributed to typecheck stage")
     }
     if result.error.code.length() == 0 || result.error.owner.length() == 0 {
@@ -130,7 +130,7 @@ micro `frontend locale validation rejects missing key and accepts resolved key`(
     if missing.success {
         panic("missing locale key must fail frontend")
     }
-    if missing.error.stage != "locale" {
+    if compilation_stage_text(missing.error.stage) != "locale" {
         panic("locale failure must be attributed to locale stage")
     }
     let resources: [LocaleResource] = [
