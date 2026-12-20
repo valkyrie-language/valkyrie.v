@@ -624,7 +624,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
         if ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '[' || ch == ']'
             || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~' || ch == '^'
             || ch == '⁅' || ch == '⁆' || ch == '⟨' || ch == '⟩' || ch == '※'
-            || ch == '◇' || ch == '◆' || ch == '′' {
+            || ch == '◇' || ch == '◆' || ch == '′' || ch == '§' {
             let symbol_text: utf8 = val_chars_text(cursor.chars, start, start + 1)
             cursor.advance()
             tokens.push(new_val_token("symbol", symbol_text, start, cursor.position, start_line, start_col))

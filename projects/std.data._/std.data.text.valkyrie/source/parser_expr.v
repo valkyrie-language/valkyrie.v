@@ -401,6 +401,57 @@ imply ValkyrieParser {
                 let span: ValkyrieSpan = ValkyrieSpan { start: open_tok.span.start, stop: self.previous_stop() }
                 return self.push_expression(ArrayLiteral { elements: elements }, span)
             }
+            if tok.text == "§" {
+                # Locale Space 引用：`§.a.b` / `§a.b` / `§a::b` 归一为同一资源键 `a.b`；
+                # 可选参数列表按普通表达式解析，不依赖 Name Space 或 Type Space。
+                self.advance()
+                self.consume_symbol(".")
+                if self.current().kind != "identifier" {
+                    self.fail_current("VAL_PARSE_LOCALE", "locale 引用需要资源键")
+                    return -1
+                }
+                let mut key: utf8 = self.current().text
+                self.advance()
+                let mut running: bool = true
+                while running {
+                    if self.is_symbol(".") || self.is_symbol("::") || self.is_symbol("⸬") {
+                        self.advance()
+                        if self.current().kind != "identifier" {
+                            self.fail_current("VAL_PARSE_LOCALE", "locale 资源键缺少后续段")
+                            return -1
+                        }
+                        key = key ++ "." ++ self.current().text
+                        self.advance()
+                        continue
+                    }
+                    running = false
+                }
+                let mut arguments: [i32] = []
+                if self.consume_symbol("(") {
+                    if !self.is_symbol(")") {
+                        let mut running_args: bool = true
+                        while running_args && !self._failed && !self.at_end() {
+                            if self.is_symbol(")") {
+                                break
+                            }
+                            let argument: i32 = self.parse_expression(0)
+                            if self._failed {
+                                return -1
+                            }
+                            arguments = val_push(arguments, argument)
+                            if self.consume_symbol(",") {
+                                continue
+                            }
+                            break
+                        }
+                    }
+                    if !self.expect_symbol(")", "locale 引用参数缺少右括号") {
+                        return -1
+                    }
+                }
+                let span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
+                return self.push_expression(LocaleRef { key: key, arguments: arguments }, span)
+            }
             if tok.text == "\{" {
                 # 表达式位置的 `{` 只按对象文法解析（`{}` / `{ value: x }`），
                 # 不再回退成语句块；语句块只属于 if / 循环 / match / 函数体等语法位置。

@@ -590,6 +590,17 @@ imply ValkyrieAnalyzer {
                 return result_type
             case Call { callee, arguments }:
                 return self.check_call(expr_id, callee, arguments)
+            case LocaleRef { key, arguments }:
+                let mut argument_index: usize = 0
+                while argument_index < arguments.length() && !self._failed {
+                    let ignored: utf8 = self.check_expr(arguments⁅argument_index⁆)
+                    argument_index = argument_index + 1
+                }
+                if self._failed {
+                    return ""
+                }
+                self.set_expr_type(expr_id, "utf8")
+                return "utf8"
             case Field { object, field }:
                 let object_id: i32 = object
                 if object_id >= 0 && object_id < module.expressions.length() as i32 {

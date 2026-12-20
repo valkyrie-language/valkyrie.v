@@ -288,6 +288,8 @@ imply ValkyrieAnalyzer {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
                 return hir_expr_name(path)
+            case LocaleRef { key, arguments }:
+                return hir_expr_call("__locale.resolve", key, arguments)
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
             case Binary { op, left, right }:

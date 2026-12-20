@@ -18,6 +18,8 @@ unite ValkyrieExprKind {
     [constructor]
     Name { path: utf8 }
     [constructor]
+    LocaleRef { key: utf8, arguments: [i32] }
+    [constructor]
     Unary { op: utf8, operand: i32 }
     [constructor]
     Binary { op: utf8, left: i32, right: i32 }
