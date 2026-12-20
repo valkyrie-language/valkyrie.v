@@ -4,7 +4,7 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
-    micro check_binary_type(mut self, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
+    micro check_binary_type(mut self, expr_id: i32, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
         if valkyrie_binary_operator_is_logical(op) {
             if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
@@ -63,10 +63,80 @@ imply ValkyrieAnalyzer {
         if valkyrie_binary_operator_is_flags_combine(op) && left_type == right_type && self.flags_type_exists(left_type) {
             return left_type
         }
+        let custom_type: utf8 = self.try_custom_binary_operator(expr_id, op, left_id, left_type, right_id, right_type)
+        if self._failed {
+            return ""
+        }
+        if custom_type.length() > 0 {
+            return custom_type
+        }
         self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
             "二元运算类型不匹配：" ++ left_type ++ " " ++ valkyrie_binary_operator_text(op) ++ " " ++ right_type,
             self._current_module, self.span_of_expr(left_id))
         return ""
+    }
+
+    # 开放类型与自定义运算符：按左操作数所有者、运算符符号与参数实例解析，不按短名猜。
+    micro try_custom_binary_operator(
+        mut self,
+        expr_id: i32,
+        op: ValkyrieBinaryOperator,
+        left_id: i32,
+        left_type: utf8,
+        right_id: i32,
+        right_type: utf8
+    ) -> utf8 {
+        let op_text: utf8 = valkyrie_binary_operator_text(op)
+        let left_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(valkyrie_unwrap_reference(left_type)))
+        let mut selected: i32 = -1
+        let mut selected_return: utf8 = ""
+        let mut symbol_index: usize = 0
+        while symbol_index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+            if symbol.name == op_text && symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
+                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                if owner_base == left_base {
+                    let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
+                    let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
+                    let mut combined_params: [utf8] = ["Self"]
+                    let mut combined_args: [utf8] = [left_type]
+                    let mut owner_index: usize = 0
+                    while owner_index < owner_params.length() {
+                        combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+                        owner_index = owner_index + 1
+                    }
+                    owner_index = 0
+                    while owner_index < owner_params.length() && owner_index < owner_args.length() {
+                        combined_args = valkan_push(combined_args, owner_args⁅owner_index⁆)
+                        owner_index = owner_index + 1
+                    }
+                    let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params, combined_args)
+                    let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params, combined_args)
+                    if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
+                        if selected >= 0 {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                                "自定义运算符存在歧义：" ++ op_text ++ " on " ++ left_type,
+                                self._current_module, self.span_of_expr(expr_id))
+                            return ""
+                        }
+                        selected = symbol_index as i32
+                        selected_return = valkyrie_substitute_type(symbol.return_type, combined_params, combined_args)
+                    }
+                }
+            }
+            symbol_index = symbol_index + 1
+        }
+        if selected < 0 {
+            return ""
+        }
+        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
+            self._call_symbols⁅expr_id as usize⁆ = chosen.symbol
+        }
+        if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
+            self._method_receivers⁅expr_id as usize⁆ = left_id
+        }
+        return selected_return
     }
 
     micro span_of_expr(self, expr_id: i32) -> ValkyrieSpan {

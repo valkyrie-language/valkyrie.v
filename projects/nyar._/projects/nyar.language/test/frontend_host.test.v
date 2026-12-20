@@ -235,6 +235,15 @@ micro `flags members combine and reject cross type`() {
 }
 
 [test]
+micro `custom binary operator resolves through owner symbol`() {
+    let source: utf8 = "structure Vec \{\n    x: i64\n\}\nimply Vec \{\n    infix `+`(self, other: Vec): Vec \{\n        return Vec \{ x: self.x + other.x \}\n    \}\n\}\nmicro add(a: Vec, b: Vec) -> Vec \{\n    return a + b\n\}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
+    if !result.success {
+        panic("custom infix operator on user type must resolve")
+    }
+}
+
+[test]
 micro `diagnostic localization keeps machine identity and falls back`() {
     let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
         "host_probe.v", "VAL_TYPECHECK_UNDEFINED", "未定义的标识符：missing",

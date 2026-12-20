@@ -601,7 +601,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                let result_type: utf8 = self.check_binary_type(op, left, left_type, right, right_type)
+                let result_type: utf8 = self.check_binary_type(expr_id, op, left, left_type, right, right_type)
                 self.set_expr_type(expr_id, result_type)
                 return result_type
             case Call { callee, arguments }:
