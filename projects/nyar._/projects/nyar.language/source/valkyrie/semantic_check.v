@@ -930,13 +930,16 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_match_pattern(mut self, pattern_id: i32, pattern: ValkyriePattern, scrutinee_type: utf8, span: ValkyrieSpan) -> unit {
-        if val_pattern_is_literal(pattern) {
-            if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
-                    "字面量模式类型不匹配：" ++ pattern.text ++ " 与 " ++ scrutinee_type,
-                    self._current_module, span)
-            }
-            return
+        match pattern.kind {
+            case Literal:
+                if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
+                        "字面量模式类型不匹配：" ++ pattern.text ++ " 与 " ++ scrutinee_type,
+                        self._current_module, span)
+                }
+                return
+            case VariantName | VariantPositional | VariantRecord:
+                ()
         }
         let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
         if self.enum_type_exists(base_type) {

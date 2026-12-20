@@ -1165,71 +1165,71 @@ imply ValkyrieAnalyzer {
         let fields: [ValkyrieField] = self.unite_variant_fields(type_name, pattern.text)
         let params: [utf8] = self.unite_type_parameters(type_name)
         let args: [utf8] = valkyrie_type_arguments(type_name)
-        if val_pattern_is_variant_name(pattern) {
-            if fields.length() > 0 {
-                return ValkyriePatternLayout {
-                    ok: false,
-                    message: "变体 " ++ pattern.text ++ " 需要绑定字段",
-                    field_names: [],
-                    binding_types: []
-                }
-            }
-            return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
-        }
-        if val_pattern_is_variant_positional(pattern) {
-            if pattern.bindings.length() != fields.length() {
-                return ValkyriePatternLayout {
-                    ok: false,
-                    message: "变体 " ++ pattern.text ++ " 需要 " ++ "{fields.length()}" ++ " 个绑定，实际 " ++ "{pattern.bindings.length()}",
-                    field_names: [],
-                    binding_types: []
-                }
-            }
-            let mut names: [utf8] = []
-            let mut types: [utf8] = []
-            let mut index: usize = 0
-            while index < fields.length() {
-                names = valkan_push(names, fields⁅index⁆.name)
-                types = valkan_push(types, valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
-                index = index + 1
-            }
-            return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
-        }
-        if val_pattern_is_variant_record(pattern) {
-            let mut names: [utf8] = []
-            let mut types: [utf8] = []
-            let mut index: usize = 0
-            while index < pattern.bindings.length() {
-                let binding_name: utf8 = pattern.bindings⁅index⁆
-                let field_name: utf8 = if index < pattern.binding_fields.length() && pattern.binding_fields⁅index⁆.length() > 0 {
-                    pattern.binding_fields⁅index⁆
-                }
-                else {
-                    binding_name
-                }
-                let mut found: i32 = -1
-                let mut field_index: usize = 0
-                while field_index < fields.length() {
-                    if fields⁅field_index⁆.name == field_name {
-                        found = field_index as i32
-                    }
-                    field_index = field_index + 1
-                }
-                if found < 0 {
+        match pattern.kind {
+            case VariantName:
+                if fields.length() > 0 {
                     return ValkyriePatternLayout {
                         ok: false,
-                        message: "变体 " ++ pattern.text ++ " 不存在字段 " ++ field_name,
+                        message: "变体 " ++ pattern.text ++ " 需要绑定字段",
                         field_names: [],
                         binding_types: []
                     }
                 }
-                names = valkan_push(names, field_name)
-                types = valkan_push(types, valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
-                index = index + 1
-            }
-            return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
+                return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
+            case VariantPositional:
+                if pattern.bindings.length() != fields.length() {
+                    return ValkyriePatternLayout {
+                        ok: false,
+                        message: "变体 " ++ pattern.text ++ " 需要 " ++ "{fields.length()}" ++ " 个绑定，实际 " ++ "{pattern.bindings.length()}",
+                        field_names: [],
+                        binding_types: []
+                    }
+                }
+                let mut names: [utf8] = []
+                let mut types: [utf8] = []
+                let mut index: usize = 0
+                while index < fields.length() {
+                    names = valkan_push(names, fields⁅index⁆.name)
+                    types = valkan_push(types, valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
+                    index = index + 1
+                }
+                return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
+            case VariantRecord:
+                let mut names: [utf8] = []
+                let mut types: [utf8] = []
+                let mut index: usize = 0
+                while index < pattern.bindings.length() {
+                    let binding_name: utf8 = pattern.bindings⁅index⁆
+                    let field_name: utf8 = if index < pattern.binding_fields.length() && pattern.binding_fields⁅index⁆.length() > 0 {
+                        pattern.binding_fields⁅index⁆
+                    }
+                    else {
+                        binding_name
+                    }
+                    let mut found: i32 = -1
+                    let mut field_index: usize = 0
+                    while field_index < fields.length() {
+                        if fields⁅field_index⁆.name == field_name {
+                            found = field_index as i32
+                        }
+                        field_index = field_index + 1
+                    }
+                    if found < 0 {
+                        return ValkyriePatternLayout {
+                            ok: false,
+                            message: "变体 " ++ pattern.text ++ " 不存在字段 " ++ field_name,
+                            field_names: [],
+                            binding_types: []
+                        }
+                    }
+                    names = valkan_push(names, field_name)
+                    types = valkan_push(types, valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
+                    index = index + 1
+                }
+                return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
+            case Literal:
+                return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
         }
-        return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
     }
 
     micro type_is_known(self, raw_type: utf8) -> bool {

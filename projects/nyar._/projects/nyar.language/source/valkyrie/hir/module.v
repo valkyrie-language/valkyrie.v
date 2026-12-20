@@ -70,7 +70,7 @@ micro hir_pattern_is_literal(pattern: HirMatchPattern) -> bool {
     match pattern.kind {
         case Literal:
             return true
-        else:
+        case VariantName | VariantPositional | VariantRecord:
             return false
     }
 }

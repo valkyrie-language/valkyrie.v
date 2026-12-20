@@ -131,12 +131,15 @@ imply ValkyrieAnalyzer {
             }
             let mut binding_types: [utf8] = []
             let mut binding_fields: [utf8] = []
-            if val_pattern_is_variant_positional(pattern) || val_pattern_is_variant_record(pattern) {
-                let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, pattern_type)
-                if layout.ok {
-                    binding_types = layout.binding_types
-                    binding_fields = layout.field_names
-                }
+            match pattern.kind {
+                case VariantPositional | VariantRecord:
+                    let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, pattern_type)
+                    if layout.ok {
+                        binding_types = layout.binding_types
+                        binding_fields = layout.field_names
+                    }
+                case VariantName | Literal:
+                    ()
             }
             let pattern_type_name: utf8 = if pattern_type.length() > 0 {
                 valkyrie_type_last_segment(valkyrie_type_base(pattern_type))
