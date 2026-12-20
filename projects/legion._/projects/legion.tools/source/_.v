@@ -325,7 +325,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             case Fine(compile_plan):
                                 std.io.print_line("[debug] build_compile_plan done, building execution_request")
                                 let execution_request: LegionBackendExecutionRequest = build_backend_execution_request(compile_plan, verbose)
-                                std.io.print_line("[debug] execution_request built, executor_mode=" ++ execution_request.executor_mode)
+                                std.io.print_line("[debug] execution_request built, executor_mode=" ++ legion_executor_mode_text(execution_request.executor_mode))
                                 if std.io.create_directory(compile_plan.output_dir).is_some() && !std.io.directory_exists(compile_plan.output_dir) {
                                     std.io.error("错误：无法创建输出目录 - " ++ compile_plan.output_dir)
                                     return 1
@@ -358,7 +358,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     }
                                     std.io.print_line("  计划目标：" ++ compile_plan.canonical_target)
                                     std.io.print_line("  计划输出：" ++ compile_plan.output_dir)
-                                    std.io.print_line("  执行模式：" ++ execution_request.executor_mode)
+                                    std.io.print_line("  执行模式：" ++ legion_executor_mode_text(execution_request.executor_mode))
                                     std.io.print_line("  计划快照：" ++ compile_plan_snapshot_path(compile_plan.output_dir))
                                     std.io.print_line("  后端请求：" ++ backend_execution_snapshot_path(execution_request.output_dir))
                                     std.io.print_line("  执行结果：" ++ backend_execution_result_snapshot_path(execution_request.output_dir))
