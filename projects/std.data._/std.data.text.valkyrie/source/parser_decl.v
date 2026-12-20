@@ -74,7 +74,7 @@ imply ValkyrieParser {
                     let field_start: usize = self.current().span.start
                     let ty: utf8 = self.collect_type_text(false)
                     v_fields = val_push(v_fields, ValkyrieField {
-                        name: "_" ++ "{index}",
+                        name: "_{index}",
                         ty: ty,
                         is_mutable: false,
                         span: ValkyrieSpan { start: field_start, stop: self.previous_stop() }

@@ -951,7 +951,7 @@ imply ValkyrieParser {
                     return
                 }
                 fields = val_push(fields, ValkyrieField {
-                    name: "_" ++ "{index}",
+                    name: "_{index}",
                     ty: ty,
                     is_mutable: false,
                     span: ValkyrieSpan { start: field_start, stop: self.previous_stop() }

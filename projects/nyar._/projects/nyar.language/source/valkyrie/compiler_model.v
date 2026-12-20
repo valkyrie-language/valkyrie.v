@@ -165,10 +165,7 @@ micro format_compile_error_localized(
         detail = " [" ++ format_diagnostic_arguments(error.arguments) ++ "]"
     }
     let suffix: utf8 = " (" ++ error.owner ++ "/" ++ error.code ++ ")" ++ detail
-    return "[" ++ compilation_stage_text(error.stage) ++ "] "
-        ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
-        ++ ": " ++ rendered
-        ++ suffix
+    return "[{compilation_stage_text(error.stage)}] {path_text}:{error.line}:{error.column}: {rendered}{suffix}"
 }
 
 micro valkyrie_builtin_entry(code: utf8, language: utf8, template: utf8) -> DiagnosticMessageEntry {

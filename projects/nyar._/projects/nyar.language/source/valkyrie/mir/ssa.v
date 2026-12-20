@@ -154,7 +154,7 @@ micro mir_push_item<T>(items: [T], value: T) -> [T] {
 }
 
 micro mir_value_name(id: u32) -> utf8 {
-    return "v" ++ "{id}"
+    return "v{id}"
 }
 
 micro mir_empty_module(package_name: utf8, name: utf8) -> MirModule {

@@ -157,7 +157,7 @@ imply MirLowerer {
         if self._failed {
             return 0
         }
-        let temp_name: utf8 = "$if_result_" ++ "{expr_id}"
+        let temp_name: utf8 = "$if_result_{expr_id}"
         let then_id: u32 = self.alloc_block()
         let else_id: u32 = self.alloc_block()
         let join_id: u32 = self.alloc_block()
@@ -193,7 +193,7 @@ imply MirLowerer {
         if self._failed {
             return 0
         }
-        let temp_name: utf8 = "$match_result_" ++ "{expr_id}"
+        let temp_name: utf8 = "$match_result_{expr_id}"
         let join_id: u32 = self.alloc_block()
         let mut index: usize = 0
         while index < arms.length() && !self._failed {

@@ -814,7 +814,7 @@ micro x64_apply_fixups(
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case ImportSlot { slot }:
                 if slot >= iat_rvas.length() {
-                    return Fail("导入槽不存在：" ++ "{slot}")
+                    return Fail("导入槽不存在：{slot}")
                 }
                 let iat_rva: u32 = iat_rvas⁅slot⁆
                 let instr_end: u32 = fixup.offset + 4 as u32
