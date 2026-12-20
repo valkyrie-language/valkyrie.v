@@ -370,5 +370,45 @@
     "valkyrie.parse.let_value":
         "let 绑定需要类型标注或初始化表达式",
     "valkyrie.parse.loop_in":
-        "loop 绑定后缺少 in"
+        "loop 绑定后缺少 in",
+    "valkyrie.parse.call_close_paren":
+        "函数调用缺少右括号",
+    "valkyrie.parse.index_close":
+        "索引表达式缺少闭合括号",
+    "valkyrie.parse.cast_target":
+        "as 转换缺少目标类型",
+    "valkyrie.parse.struct_literal_colon":
+        "结构字面量字段名后缺少冒号",
+    "valkyrie.parse.struct_literal_close":
+        "结构字面量缺少右大括号",
+    "valkyrie.parse.tuple_close":
+        "元组表达式缺少右括号",
+    "valkyrie.parse.paren_close":
+        "括号表达式缺少右括号",
+    "valkyrie.parse.array_close":
+        "数组字面量缺少右方括号",
+    "valkyrie.parse.locale_key":
+        "locale 引用需要资源键",
+    "valkyrie.parse.locale_key_segment":
+        "locale 资源键缺少后续段",
+    "valkyrie.parse.locale_close_paren":
+        "locale 引用参数缺少右括号",
+    "valkyrie.parse.lambda_param_open":
+        "lambda 参数列表缺少左括号",
+    "valkyrie.parse.lambda_param_separator":
+        "lambda 参数后缺少逗号或右括号",
+    "valkyrie.parse.lambda_param_close":
+        "lambda 参数列表缺少右括号",
+    "valkyrie.parse.lambda_return_type":
+        "lambda 返回类型缺失",
+    "valkyrie.parse.lambda_body_open":
+        "lambda 缺少函数体左大括号",
+    "valkyrie.parse.match_open":
+        "match 表达式缺少左大括号",
+    "valkyrie.parse.match_else_colon":
+        "match else 分支缺少冒号",
+    "valkyrie.parse.match_case_colon":
+        "match 分支缺少冒号",
+    "valkyrie.parse.match_close":
+        "match 表达式缺少右大括号"
 }

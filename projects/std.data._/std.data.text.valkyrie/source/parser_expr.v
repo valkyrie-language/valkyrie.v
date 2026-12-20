@@ -164,7 +164,7 @@ imply ValkyrieParser {
                         running = false
                     }
                 }
-                if !self.expect_symbol(")", "函数调用缺少右括号") {
+                if !self.expect_symbol(")", "VAL_PARSE_CALL_CLOSE_PAREN") {
                     return -1
                 }
                 let callee_span: ValkyrieSpan = self.expression_span(expr)
@@ -201,7 +201,7 @@ imply ValkyrieParser {
                 if self._failed {
                     return -1
                 }
-                if !self.expect_symbol(close_text, "索引表达式缺少闭合括号") {
+                if !self.expect_symbol(close_text, "VAL_PARSE_INDEX_CLOSE") {
                     return -1
                 }
                 let object_span: ValkyrieSpan = self.expression_span(expr)
@@ -213,7 +213,7 @@ imply ValkyrieParser {
                 self.advance()
                 let ty: utf8 = self.collect_type_text(true)
                 if ty.length() == 0 && !self._failed {
-                    self.fail_current("VAL_PARSE_CAST", "as 转换缺少目标类型")
+                    self.fail_with_arguments(self.current(), "VAL_PARSE_CAST_TARGET", [])
                     return -1
                 }
                 let value_span: ValkyrieSpan = self.expression_span(expr)
@@ -268,7 +268,7 @@ imply ValkyrieParser {
                 return -1
             }
             self.advance()
-            if !self.expect_symbol(":", "结构字面量字段名后缺少冒号") {
+            if !self.expect_symbol(":", "VAL_PARSE_STRUCT_LITERAL_COLON") {
                 return -1
             }
             let value_expr: i32 = self.parse_expression(0)
@@ -282,7 +282,7 @@ imply ValkyrieParser {
             }
             running = false
         }
-        if !self.expect_symbol("\}", "结构字面量缺少右大括号") {
+        if !self.expect_symbol("\}", "VAL_PARSE_STRUCT_LITERAL_CLOSE") {
             return -1
         }
         let span: ValkyrieSpan = ValkyrieSpan { start: start, stop: self.previous_stop() }
@@ -401,13 +401,13 @@ imply ValkyrieParser {
                         }
                         break
                     }
-                    if !self.expect_symbol(")", "元组表达式缺少右括号") {
+                    if !self.expect_symbol(")", "VAL_PARSE_TUPLE_CLOSE") {
                         return -1
                     }
                     let span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
                     return self.push_expression(TupleLiteral { elements: elements }, span)
                 }
-                if !self.expect_symbol(")", "括号表达式缺少右括号") {
+                if !self.expect_symbol(")", "VAL_PARSE_PAREN_CLOSE") {
                     return -1
                 }
                 return inner
@@ -427,7 +427,7 @@ imply ValkyrieParser {
                     }
                     break
                 }
-                if !self.expect_symbol("]", "数组字面量缺少右方括号") {
+                if !self.expect_symbol("]", "VAL_PARSE_ARRAY_CLOSE") {
                     return -1
                 }
                 let span: ValkyrieSpan = ValkyrieSpan { start: open_tok.span.start, stop: self.previous_stop() }
@@ -439,7 +439,7 @@ imply ValkyrieParser {
                 self.advance()
                 self.consume_symbol(".")
                 if !val_token_is_identifier(self.current()) {
-                    self.fail_current("VAL_PARSE_LOCALE", "locale 引用需要资源键")
+                    self.fail_with_arguments(self.current(), "VAL_PARSE_LOCALE_KEY", [])
                     return -1
                 }
                 let mut key: utf8 = self.current().text
@@ -449,7 +449,7 @@ imply ValkyrieParser {
                     if self.is_symbol(".") || self.is_symbol("::") || self.is_symbol("⸬") {
                         self.advance()
                         if !val_token_is_identifier(self.current()) {
-                            self.fail_current("VAL_PARSE_LOCALE", "locale 资源键缺少后续段")
+                            self.fail_with_arguments(self.current(), "VAL_PARSE_LOCALE_KEY_SEGMENT", [])
                             return -1
                         }
                         key = key ++ "." ++ self.current().text
@@ -477,7 +477,7 @@ imply ValkyrieParser {
                             break
                         }
                     }
-                    if !self.expect_symbol(")", "locale 引用参数缺少右括号") {
+                    if !self.expect_symbol(")", "VAL_PARSE_LOCALE_CLOSE_PAREN") {
                         return -1
                     }
                 }
@@ -497,7 +497,7 @@ imply ValkyrieParser {
     micro parse_lambda_expression(mut self) -> i32 {
         let kw: ValToken = self.current()
         self.advance()
-        if !self.expect_symbol("(", "lambda 参数列表缺少左括号") {
+        if !self.expect_symbol("(", "VAL_PARSE_LAMBDA_PARAM_OPEN") {
             return -1
         }
         let mut params: [ValkyrieParameter] = []
@@ -538,22 +538,22 @@ imply ValkyrieParser {
                     running = false
                     continue
                 }
-                self.fail_current("VAL_PARSE_LAMBDA", "lambda 参数后缺少逗号或右括号")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_LAMBDA_PARAM_SEPARATOR", [])
                 return -1
             }
         }
-        if !self.expect_symbol(")", "lambda 参数列表缺少右括号") {
+        if !self.expect_symbol(")", "VAL_PARSE_LAMBDA_PARAM_CLOSE") {
             return -1
         }
         let mut return_type: utf8 = "unit"
         if self.consume_symbol("->") || self.consume_symbol(":") {
             return_type = self.collect_type_text(true)
             if return_type.length() == 0 && !self._failed {
-                self.fail_current("VAL_PARSE_LAMBDA", "lambda 返回类型缺失")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_LAMBDA_RETURN_TYPE", [])
                 return -1
             }
         }
-        if !self.expect_symbol("\{", "lambda 缺少函数体左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_LAMBDA_BODY_OPEN") {
             return -1
         }
         let body_block: i32 = self.parse_block_after_open()
@@ -659,7 +659,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        if !self.expect_symbol("\{", "match 表达式缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_MATCH_OPEN") {
             return -1
         }
         let mut arms: [i32] = []
@@ -671,7 +671,7 @@ imply ValkyrieParser {
             else if self.is_word("else") {
                 let else_tok: ValToken = self.current()
                 self.advance()
-                if !self.expect_symbol(":", "match else 分支缺少冒号") {
+                if !self.expect_symbol(":", "VAL_PARSE_MATCH_ELSE_COLON") {
                     return -1
                 }
                 let body: i32 = self.parse_match_arm_body(else_tok.span.start)
@@ -703,7 +703,7 @@ imply ValkyrieParser {
                         return -1
                     }
                 }
-                if !self.expect_symbol(":", "match 分支缺少冒号") {
+                if !self.expect_symbol(":", "VAL_PARSE_MATCH_CASE_COLON") {
                     return -1
                 }
                 let body: i32 = self.parse_match_arm_body(case_tok.span.start)
@@ -729,7 +729,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        if !self.expect_symbol("\}", "match 表达式缺少右大括号") {
+        if !self.expect_symbol("\}", "VAL_PARSE_MATCH_CLOSE") {
             return -1
         }
         let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }

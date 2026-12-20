@@ -456,6 +456,26 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.parse.let_type" { return "VAL_PARSE_LET_TYPE" }
     if key == "valkyrie.parse.let_value" { return "VAL_PARSE_LET_VALUE" }
     if key == "valkyrie.parse.loop_in" { return "VAL_PARSE_LOOP_IN" }
+    if key == "valkyrie.parse.call_close_paren" { return "VAL_PARSE_CALL_CLOSE_PAREN" }
+    if key == "valkyrie.parse.index_close" { return "VAL_PARSE_INDEX_CLOSE" }
+    if key == "valkyrie.parse.cast_target" { return "VAL_PARSE_CAST_TARGET" }
+    if key == "valkyrie.parse.struct_literal_colon" { return "VAL_PARSE_STRUCT_LITERAL_COLON" }
+    if key == "valkyrie.parse.struct_literal_close" { return "VAL_PARSE_STRUCT_LITERAL_CLOSE" }
+    if key == "valkyrie.parse.tuple_close" { return "VAL_PARSE_TUPLE_CLOSE" }
+    if key == "valkyrie.parse.paren_close" { return "VAL_PARSE_PAREN_CLOSE" }
+    if key == "valkyrie.parse.array_close" { return "VAL_PARSE_ARRAY_CLOSE" }
+    if key == "valkyrie.parse.locale_key" { return "VAL_PARSE_LOCALE_KEY" }
+    if key == "valkyrie.parse.locale_key_segment" { return "VAL_PARSE_LOCALE_KEY_SEGMENT" }
+    if key == "valkyrie.parse.locale_close_paren" { return "VAL_PARSE_LOCALE_CLOSE_PAREN" }
+    if key == "valkyrie.parse.lambda_param_open" { return "VAL_PARSE_LAMBDA_PARAM_OPEN" }
+    if key == "valkyrie.parse.lambda_param_separator" { return "VAL_PARSE_LAMBDA_PARAM_SEPARATOR" }
+    if key == "valkyrie.parse.lambda_param_close" { return "VAL_PARSE_LAMBDA_PARAM_CLOSE" }
+    if key == "valkyrie.parse.lambda_return_type" { return "VAL_PARSE_LAMBDA_RETURN_TYPE" }
+    if key == "valkyrie.parse.lambda_body_open" { return "VAL_PARSE_LAMBDA_BODY_OPEN" }
+    if key == "valkyrie.parse.match_open" { return "VAL_PARSE_MATCH_OPEN" }
+    if key == "valkyrie.parse.match_else_colon" { return "VAL_PARSE_MATCH_ELSE_COLON" }
+    if key == "valkyrie.parse.match_case_colon" { return "VAL_PARSE_MATCH_CASE_COLON" }
+    if key == "valkyrie.parse.match_close" { return "VAL_PARSE_MATCH_CLOSE" }
     return ""
 }
 

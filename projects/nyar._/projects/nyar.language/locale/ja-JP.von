@@ -370,5 +370,45 @@
     "valkyrie.parse.let_value":
         "let バインディングには型注釈または初期化式が必要です。",
     "valkyrie.parse.loop_in":
-        "loop バインディングの後に in がありません。"
+        "loop バインディングの後に in がありません。",
+    "valkyrie.parse.call_close_paren":
+        "関数呼び出しに右括弧がありません。",
+    "valkyrie.parse.index_close":
+        "インデックス式に終端括弧がありません。",
+    "valkyrie.parse.cast_target":
+        "as 変換に対象型がありません。",
+    "valkyrie.parse.struct_literal_colon":
+        "構造体リテラルのフィールド名の後にコロンがありません。",
+    "valkyrie.parse.struct_literal_close":
+        "構造体リテラルに右波括弧がありません。",
+    "valkyrie.parse.tuple_close":
+        "タプル式に右括弧がありません。",
+    "valkyrie.parse.paren_close":
+        "括弧式に右括弧がありません。",
+    "valkyrie.parse.array_close":
+        "配列リテラルに右角括弧がありません。",
+    "valkyrie.parse.locale_key":
+        "locale 参照にはリソースキーが必要です。",
+    "valkyrie.parse.locale_key_segment":
+        "locale リソースキーに後続セグメントがありません。",
+    "valkyrie.parse.locale_close_paren":
+        "locale 参照引数に右括弧がありません。",
+    "valkyrie.parse.lambda_param_open":
+        "lambda 引数リストに左括弧がありません。",
+    "valkyrie.parse.lambda_param_separator":
+        "lambda 引数の後にカンマまたは右括弧が必要です。",
+    "valkyrie.parse.lambda_param_close":
+        "lambda 引数リストに右括弧がありません。",
+    "valkyrie.parse.lambda_return_type":
+        "lambda の戻り値型がありません。",
+    "valkyrie.parse.lambda_body_open":
+        "lambda に本体の左波括弧がありません。",
+    "valkyrie.parse.match_open":
+        "match 式に左波括弧がありません。",
+    "valkyrie.parse.match_else_colon":
+        "match の else 分岐にコロンがありません。",
+    "valkyrie.parse.match_case_colon":
+        "match 分岐にコロンがありません。",
+    "valkyrie.parse.match_close":
+        "match 式に右波括弧がありません。"
 }

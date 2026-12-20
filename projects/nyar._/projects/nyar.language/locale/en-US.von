@@ -370,5 +370,45 @@
     "valkyrie.parse.let_value":
         "A let binding requires a type annotation or initializer.",
     "valkyrie.parse.loop_in":
-        "A loop binding is missing the in keyword."
+        "A loop binding is missing the in keyword.",
+    "valkyrie.parse.call_close_paren":
+        "Function call is missing the closing parenthesis.",
+    "valkyrie.parse.index_close":
+        "Index expression is missing its closing bracket.",
+    "valkyrie.parse.cast_target":
+        "as cast is missing its target type.",
+    "valkyrie.parse.struct_literal_colon":
+        "Struct literal field name is missing a colon.",
+    "valkyrie.parse.struct_literal_close":
+        "Struct literal is missing the closing brace.",
+    "valkyrie.parse.tuple_close":
+        "Tuple expression is missing the closing parenthesis.",
+    "valkyrie.parse.paren_close":
+        "Parenthesized expression is missing the closing parenthesis.",
+    "valkyrie.parse.array_close":
+        "Array literal is missing the closing bracket.",
+    "valkyrie.parse.locale_key":
+        "A locale reference requires a resource key.",
+    "valkyrie.parse.locale_key_segment":
+        "Locale resource key is missing a following segment.",
+    "valkyrie.parse.locale_close_paren":
+        "Locale reference arguments are missing the closing parenthesis.",
+    "valkyrie.parse.lambda_param_open":
+        "Lambda parameter list is missing the opening parenthesis.",
+    "valkyrie.parse.lambda_param_separator":
+        "Expected a comma or closing parenthesis after lambda parameter.",
+    "valkyrie.parse.lambda_param_close":
+        "Lambda parameter list is missing the closing parenthesis.",
+    "valkyrie.parse.lambda_return_type":
+        "Lambda return type is missing.",
+    "valkyrie.parse.lambda_body_open":
+        "Lambda is missing the opening brace of its body.",
+    "valkyrie.parse.match_open":
+        "Match expression is missing the opening brace.",
+    "valkyrie.parse.match_else_colon":
+        "Match else arm is missing a colon.",
+    "valkyrie.parse.match_case_colon":
+        "Match arm is missing a colon.",
+    "valkyrie.parse.match_close":
+        "Match expression is missing the closing brace."
 }
