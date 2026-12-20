@@ -6,7 +6,8 @@ using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
 using std.data.binary.x64::{X64Label, x64_set_label};
-using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
+using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
+using std.data.binary.x64::{MovMemRegReg, MovRegMemReg};
 using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
 using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
 using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, Ret};
@@ -48,6 +49,7 @@ class X64LowerState {
     import_dlls: ArrayList<utf8>
     import_functions: ArrayList<utf8>
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
+    types: [MirTypeDecl]
 }
 
 micro x64_lower_state() -> X64LowerState {
@@ -59,7 +61,8 @@ micro x64_lower_state() -> X64LowerState {
         import_symbols: ArrayList::new(0),
         import_dlls: ArrayList::new(0),
         import_functions: ArrayList::new(0),
-        text_ptr_fixups: ArrayList::new(0)
+        text_ptr_fixups: ArrayList::new(0),
+        types: []
     }
 }
 
@@ -528,13 +531,97 @@ micro x64_lower_block_label(symbol: utf8, block_id: u32) -> utf8 {
     return "fn:" ++ symbol ++ "#b" ++ "{block_id}"
 }
 
+# 在当前模块的类型声明中定位结构布局；兼容限定名与裸名。
+micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < state.types.length() {
+        let decl: MirTypeDecl = state.types⁅index⁆
+        if decl.name == type_name {
+            return index as i32
+        }
+        if type_name.ends_with("." ++ decl.name) {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# 结构字段主布局：字段按声明顺序各占一个 8 字节槽。
+micro x64_lower_struct_field_offset(state: X64LowerState, type_name: utf8, field: utf8) -> i32 {
+    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    if type_index < 0 {
+        return -1
+    }
+    let decl: MirTypeDecl = state.types⁅type_index as usize⁆
+    let mut index: usize = 0
+    while index < decl.fields.length() {
+        if decl.fields⁅index⁆.name == field {
+            return (index * 8) as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro x64_lower_struct_new(
+    state: X64LowerState,
+    instruction: MirInstruction,
+    type_name: utf8,
+    field_names: [utf8],
+    field_values: [u32],
+    local_count: usize,
+    base: u32,
+    value_count: u32
+) -> Result<[X64Instruction], utf8> {
+    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    if type_index < 0 {
+        return Fail("MIR 结构类型未声明：" ++ type_name)
+    }
+    let decl: MirTypeDecl = state.types⁅type_index as usize⁆
+    let object_bytes: u32 = (decl.fields.length() * 8) as u32
+    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
+    let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
+    let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    out.push(MovRegImm32 { reg: Rax, imm: object_bytes })
+    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
+    # HeapAlloc(hHeap, HEAP_ZERO_MEMORY, dwBytes)
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_size })
+    out.push(CallImport { slot: alloc_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
+    let mut field_index: usize = 0
+    while field_index < field_names.length() {
+        let field_offset: i32 = x64_lower_struct_field_offset(state, type_name, field_names⁅field_index⁆)
+        if field_offset < 0 {
+            return Fail("MIR 结构缺少字段：" ++ type_name ++ "." ++ field_names⁅field_index⁆)
+        }
+        let value_offset: i32 = x64_lower_value_offset(field_values⁅field_index⁆, local_count, base)
+        out.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
+        out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
+        out.push(MovMemRegReg { base: Rax, offset: field_offset, src: Rcx })
+        field_index = field_index + 1
+    }
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
+    out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    return Fine(out.to_array())
+}
+
 micro x64_lower_instruction(
     state: X64LowerState,
     instruction: MirInstruction,
     locals: [utf8],
     value_types: [utf8],
     base: u32,
-    abi: ValkyrieX64Abi
+    abi: ValkyrieX64Abi,
+    value_count: u32
 ) -> Result<[X64Instruction], utf8> {
     let local_count: usize = locals.length()
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
@@ -597,6 +684,52 @@ micro x64_lower_instruction(
             ])
         case Call { symbol, arguments, return_type }:
             return x64_lower_call(state, symbol, arguments, instruction.result, local_count, base, abi)
+        case FieldGet { object, field }:
+            let object_ty: utf8 = if (object as usize) < value_types.length() {
+                value_types⁅object as usize⁆
+            }
+            else {
+                ""
+            }
+            let field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            if field_offset < 0 {
+                return Fail("MIR 字段访问缺少结构布局：" ++ object_ty ++ "." ++ field)
+            }
+            let object_offset: i32 = x64_lower_value_offset(object, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: object_offset },
+                MovRegMemReg { dst: Rax, base: Rax, offset: field_offset },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
+        case FieldSet { object, field, value }:
+            let object_ty: utf8 = if (object as usize) < value_types.length() {
+                value_types⁅object as usize⁆
+            }
+            else {
+                ""
+            }
+            let field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            if field_offset < 0 {
+                return Fail("MIR 字段写入缺少结构布局：" ++ object_ty ++ "." ++ field)
+            }
+            let object_offset: i32 = x64_lower_value_offset(object, local_count, base)
+            let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
+            return Fine([
+                MovRegRspOffset { dst: Rax, offset: object_offset },
+                MovRegRspOffset { dst: Rcx, offset: value_offset },
+                MovMemRegReg { base: Rax, offset: field_offset, src: Rcx },
+                MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 }
+            ])
+        case StructNew { type_name, field_names, field_values }:
+            return x64_lower_struct_new(
+                state,
+                instruction,
+                type_name,
+                field_names,
+                field_values,
+                local_count,
+                base,
+                value_count)
         case Cast { value, ty }:
             if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
@@ -695,7 +828,7 @@ micro x64_lower_function(
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = x64_lower_base_offset(abi, max_call_args)
-    let slot_count: usize = local_count + function.value_count as usize
+    let slot_count: usize = local_count + function.value_count as usize + 3
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
@@ -738,7 +871,8 @@ micro x64_lower_function(
                 locals,
                 value_types,
                 base,
-                abi) {
+                abi,
+                function.value_count) {
                 case Fine(items):
                     items
                 case Fail(error):
@@ -775,6 +909,7 @@ micro x64_lower_function(
 
 # 把整个 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
 micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: ValkyrieX64Abi) -> Result<bool, utf8> {
+    state.types = module.types
     let mut extern_index: usize = 0
     while extern_index < module.functions.length() {
         let candidate: MirFunction = module.functions⁅extern_index⁆

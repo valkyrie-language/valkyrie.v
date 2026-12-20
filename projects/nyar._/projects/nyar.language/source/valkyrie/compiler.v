@@ -222,6 +222,22 @@ micro valkyrie_merge_mir_functions(modules: [MirModule]) -> [MirFunction] {
     return functions
 }
 
+# 合并各模块的类型声明，供机器发射按结构名解析字段布局。
+micro valkyrie_merge_mir_types(modules: [MirModule]) -> [MirTypeDecl] {
+    let mut types: [MirTypeDecl] = []
+    let mut module_index: usize = 0
+    while module_index < modules.length() {
+        let module: MirModule = modules⁅module_index⁆
+        let mut type_index: usize = 0
+        while type_index < module.types.length() {
+            types = valkyrie_push_item(types, module.types⁅type_index⁆)
+            type_index = type_index + 1
+        }
+        module_index = module_index + 1
+    }
+    return types
+}
+
 # 完整编译入口：前端通过后依次校验目标、进入机器发射与制品提交。
 # Windows x86-64 目标走 V 侧 MIR → x86-64 → PE32+ DLL 发射；其余目标保持明确未实现失败。
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
@@ -306,7 +322,7 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
             namespace_name: "",
             imports: [],
             functions: functions,
-            types: []
+            types: valkyrie_merge_mir_types(frontend.mir_modules)
         }
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
             valkyrie_emit_x64_node_addon(merged, Win64, module_name)

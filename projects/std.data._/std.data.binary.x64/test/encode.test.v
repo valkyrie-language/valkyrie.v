@@ -148,6 +148,19 @@ micro test_x64_memory_operand_disp_forms() -> unit {
 }
 
 [test]
+micro test_x64_imul_reg_reg_semantics() -> unit {
+    let module: EncodedModule = x64_encode([
+        ImulRegReg { dst: Rax, src: Rcx },
+        ImulRegReg { dst: R9, src: R10 }
+    ])
+    # 0F AF /r：ModRM.reg 是目标、ModRM.r/m 是源；REX.R/B 对应目标/源扩展位。
+    x64_expect_bytes(module.text, [
+        0x48, 0x0F, 0xAF, 0xC1,
+        0x4D, 0x0F, 0xAF, 0xCA
+    ])
+}
+
+[test]
 micro test_x64_setcc_and_division() -> unit {
     let module: EncodedModule = x64_encode([
         SetccRax { cc: Equal },

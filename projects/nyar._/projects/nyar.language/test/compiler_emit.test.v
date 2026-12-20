@@ -239,6 +239,22 @@ micro test_compile_project_emits_node_addon_bigint_parameter() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_struct_field_access() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "structure Pair \{ left: i64, right: i64 \}\n[export]\nmicro score() -> i64 \{ let p: Pair = Pair \{ left: 3, right: 4 \}; return p.left * 10 + p.right \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("结构构造与字段访问应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "HeapAlloc") {
+        panic("结构对象应通过进程堆分配")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

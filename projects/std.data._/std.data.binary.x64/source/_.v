@@ -553,7 +553,7 @@ micro x64_emit_imul_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> u
     x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(src))
     out.push_u8(0x0F as u8)
     out.push_u8(0xAF as u8)
-    out.push_u8(x64_modrm_reg_reg(dst, src))
+    out.push_u8(x64_modrm(3 as u8, x64_reg_low3(dst), x64_reg_low3(src)))
 }
 
 # `cqo; idiv divisor`（64 位有符号除法）。
