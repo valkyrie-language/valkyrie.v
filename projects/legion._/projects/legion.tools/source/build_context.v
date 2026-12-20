@@ -29,6 +29,7 @@ structure LegionBuildContext {
     manifest_path: utf8
     project_name: utf8
     canonical_target: utf8
+    resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
@@ -360,6 +361,7 @@ micro legion_build_contexts(
             manifest_path: manifest_path,
             project_name: project_name,
             canonical_target: canonical,
+            resolved_target: parsed,
             output_dir: path_join(output_root, canonical),
             dependency_names: dep_names,
             dependency_order: build_order.to_array(),

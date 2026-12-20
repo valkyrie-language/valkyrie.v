@@ -1,5 +1,6 @@
 namespace legion;
 
+using nyar;
 using std.io;
 using std.collection::{ArrayList, sort};
 using std.types::{Result};
@@ -22,6 +23,7 @@ structure LegionCompilePlan {
     manifest_path: utf8
     project_name: utf8
     canonical_target: utf8
+    resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
@@ -50,6 +52,7 @@ structure LegionBackendExecutionRequest {
     manifest_path: utf8
     project_name: utf8
     canonical_target: utf8
+    resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
@@ -449,6 +452,7 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
                 manifest_path: context.manifest_path,
                 project_name: context.project_name,
                 canonical_target: context.canonical_target,
+                resolved_target: context.resolved_target,
                 output_dir: context.output_dir,
                 dependency_names: context.dependency_names,
                 dependency_order: context.dependency_order,
@@ -523,6 +527,7 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
         manifest_path: plan.manifest_path,
         project_name: plan.project_name,
         canonical_target: plan.canonical_target,
+        resolved_target: plan.resolved_target,
         output_dir: plan.output_dir,
         dependency_names: plan.dependency_names,
         dependency_order: plan.dependency_order,
