@@ -1824,6 +1824,63 @@ imply ValkyrieAnalyzer {
         return selected_match.return_type
     }
 
+    micro try_associated_call(
+        mut self,
+        call_expr_id: i32,
+        call_name: utf8,
+        call_prefix: utf8,
+        argument_ids: [i32],
+        argument_types: [utf8],
+        span: ValkyrieSpan
+    ) -> utf8 {
+        if call_prefix.length() == 0 {
+            return ""
+        }
+        let normalized: utf8 = call_prefix.replace("::", ".")
+        let prefix_last: utf8 = valkyrie_last_segment_after_dot(normalized)
+        let mut candidate_indices: [i32] = []
+        let mut symbol_index: usize = 0
+        while symbol_index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+            if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
+                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                if owner_base.length() > 0 && owner_base == prefix_last && self.symbol_visible_from(symbol, self._current_module) {
+                    candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
+                }
+            }
+            symbol_index = symbol_index + 1
+        }
+        if candidate_indices.length() == 0 {
+            return ""
+        }
+        let mut selected: i32 = -1
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let mut candidate_pos: usize = 0
+        while candidate_pos < candidate_indices.length() {
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
+            if outcome.ok {
+                if selected >= 0 {
+                    self.fail_at("typecheck", "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                        "关联调用存在歧义：" ++ call_prefix ++ "." ++ call_name, self._current_module, span)
+                    return ""
+                }
+                selected = candidate_indices⁅candidate_pos⁆
+                selected_match = outcome
+            }
+            candidate_pos = candidate_pos + 1
+        }
+        if selected < 0 {
+            self.fail_at("typecheck", "VAL_TYPECHECK_CALL_ARGS",
+                "关联调用参数不匹配：" ++ call_prefix ++ "." ++ call_name, self._current_module, span)
+            return ""
+        }
+        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        self._call_symbols⁅call_expr_id as usize⁆ = chosen.symbol
+        self.set_expr_type(call_expr_id, selected_match.return_type)
+        return selected_match.return_type
+    }
+
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if callee_expr_id >= 0 && callee_expr_id < module.expressions.length() as i32 {
@@ -1892,6 +1949,14 @@ imply ValkyrieAnalyzer {
             symbol_index = symbol_index + 1
         }
         if candidate_indices.length() == 0 {
+            let associated_type: utf8 = self.try_associated_call(
+                call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
+            if self._failed {
+                return ""
+            }
+            if associated_type.length() > 0 {
+                return associated_type
+            }
             let variant_type: utf8 = self.try_variant_construct(
                 call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
             if self._failed {
