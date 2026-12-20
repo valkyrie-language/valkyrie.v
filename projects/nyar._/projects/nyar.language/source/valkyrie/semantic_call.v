@@ -210,7 +210,7 @@ imply ValkyrieAnalyzer {
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-            self._call_symbols⁅expr_id as usize⁆ = chosen.symbol
+            self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         }
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅expr_id as usize⁆ = left_id
@@ -968,7 +968,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅found as usize⁆
-        self._call_symbols⁅expr_id as usize⁆ = chosen.symbol
+        self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅expr_id as usize⁆ = object_id
         }
@@ -1056,9 +1056,6 @@ imply ValkyrieAnalyzer {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         if ty.starts_with("[") && ty.ends_with("]") && ty.length() >= 3 {
             return ty.slice(1, ty.length() - 2)
-        }
-        if valkyrie_type_is_array_container(ty) {
-            return valkyrie_type_generic_first_arg(ty)
         }
         return ""
     }
@@ -1158,13 +1155,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro is_builtin_length_receiver(self, ty: utf8) -> bool {
-        if ty.starts_with("[") && ty.ends_with("]") {
-            return true
-        }
-        if valkyrie_type_is_text(ty) {
-            return true
-        }
-        return valkyrie_type_is_array_container(ty)
+        return ty.starts_with("[") && ty.ends_with("]")
     }
 
     micro candidate_bound_assoc(self, candidate: ValkyrieFunctionSymbol, full_ids: [i32], full_types: [utf8]) -> ValkyrieBoundMap {
@@ -1838,7 +1829,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = chosen.symbol
+        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
         }
@@ -2053,7 +2044,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = chosen.symbol
+        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         let mut combined_params: [utf8] = ["Self"]
         let mut combined_args: [utf8] = [effective_prefix]
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
@@ -2275,6 +2266,16 @@ imply ValkyrieAnalyzer {
             }
         }
 
+        # 构造器变体先于同名包装函数解析，避免 `Some(x)` 命中同名辅助函数形成自递归。
+        let variant_first: utf8 = self.try_variant_construct(
+            call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
+        if self._failed {
+            return ""
+        }
+        if variant_first.length() > 0 {
+            return variant_first
+        }
+
         let mut candidate_indices: [i32] = []
         let mut symbol_index: usize = 0
         while symbol_index < self._symbols.length() {
@@ -2300,14 +2301,6 @@ imply ValkyrieAnalyzer {
             }
             if associated_type.length() > 0 {
                 return associated_type
-            }
-            let variant_type: utf8 = self.try_variant_construct(
-                call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
-            if self._failed {
-                return ""
-            }
-            if variant_type.length() > 0 {
-                return variant_type
             }
             self.fail_at_with_arguments(
                 Typecheck,
@@ -2367,7 +2360,7 @@ imply ValkyrieAnalyzer {
         }
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = chosen.symbol
+        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         # 整数未定后缀字面量在调用点按形参类型落定
         index = 0
         while index < argument_ids.length() {
@@ -2589,10 +2582,14 @@ imply ValkyrieAnalyzer {
                         if valkyrie_type_is_self(expected) && self._current_owner_type.length() > 0 {
                             expected = self._current_owner_type
                         }
+                        let mut binding_arg: i32 = binding_args⁅param_index⁆
+                        if binding_arg < 0 && param_index < argument_ids.length() {
+                            binding_arg = argument_ids⁅param_index⁆
+                        }
                         if bound.length() == 0 {
                             bindings⁅param_index⁆ = expected
                         }
-                        else if !self.types_compatible(expected, bound, binding_args⁅param_index⁆) {
+                        else if !self.types_compatible(expected, bound, binding_arg) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
@@ -2604,9 +2601,9 @@ imply ValkyrieAnalyzer {
                             return ""
                         }
                         else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
-                            && self.ast_expr_is_unsuffixed_integer(binding_args⁅param_index⁆) {
+                            && self.ast_expr_is_unsuffixed_integer(binding_arg) {
                             bindings⁅param_index⁆ = expected
-                            self.set_expr_type(binding_args⁅param_index⁆, expected)
+                            self.set_expr_type(binding_arg, expected)
                         }
                         param_index = param_index + 1
                     }

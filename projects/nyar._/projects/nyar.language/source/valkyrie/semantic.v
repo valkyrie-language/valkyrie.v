@@ -1537,12 +1537,72 @@ imply ValkyrieAnalyzer {
         return false
     }
 
+    # 目标适配器声明的主机合同提供者：按 `host_provider(<合同符号>)` 属性匹配。
+    micro find_host_provider_symbol(self, contract_symbol: utf8) -> utf8 {
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut function_index: usize = 0
+            while function_index < module.functions.length() {
+                let candidate: ValkyrieFunction = module.functions⁅function_index⁆
+                let mut attr_index: usize = 0
+                while attr_index < candidate.attributes.length() {
+                    let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
+                    if attr.name == "host_provider" && attr.arguments.length() > 0 && attr.arguments⁅0⁆ == contract_symbol {
+                        let mut symbol_index: usize = 0
+                        while symbol_index < self._symbols.length() {
+                            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+                            if symbol.module_index == module_index && symbol.function_index == function_index {
+                                return symbol.symbol
+                            }
+                            symbol_index = symbol_index + 1
+                        }
+                    }
+                    attr_index = attr_index + 1
+                }
+                function_index = function_index + 1
+            }
+            module_index = module_index + 1
+        }
+        return ""
+    }
+
+    # 调用目标解析：x86_64 算子声明映射到后端内建符号，无函数体主机合同映射到提供者。
+    micro resolve_target_symbol(self, chosen: ValkyrieFunctionSymbol) -> utf8 {
+        if chosen.module_index >= self._modules.length() {
+            return chosen.symbol
+        }
+        let module: ValkyrieModule = self._modules⁅chosen.module_index⁆
+        if chosen.function_index >= module.functions.length() {
+            return chosen.symbol
+        }
+        let decl: ValkyrieFunction = module.functions⁅chosen.function_index⁆
+        let mut attr_index: usize = 0
+        while attr_index < decl.attributes.length() {
+            let attr: ValkyrieAttribute = decl.attributes⁅attr_index⁆
+            if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
+                return "__x64_op." ++ attr.arguments⁅0⁆
+            }
+            if attr.name == "host_contract" && !decl.has_body {
+                let provider: utf8 = self.find_host_provider_symbol(chosen.symbol)
+                if provider.length() > 0 {
+                    return provider
+                }
+            }
+            attr_index = attr_index + 1
+        }
+        return chosen.symbol
+    }
+
     micro check_function(mut self, module_index: usize, function_index: usize) -> unit {
         let function_decl: ValkyrieFunction = self._modules⁅module_index⁆.functions⁅function_index⁆
         if !function_decl.has_body {
             return
         }
         if function_decl.name.name.starts_with("$lambda_") {
+            return
+        }
+        if val_has_attribute(function_decl.attributes, "x86_64_operator") {
             return
         }
         self._current_module = module_index

@@ -219,7 +219,8 @@ imply ValkyrieAnalyzer {
                 }
                 attr_index = attr_index + 1
             }
-            if is_host_contract && !function_decl.has_body {
+            if (is_host_contract && !function_decl.has_body)
+                || val_has_attribute(function_decl.attributes, "x86_64_operator") {
                 function_index = function_index + 1
                 continue
             }
