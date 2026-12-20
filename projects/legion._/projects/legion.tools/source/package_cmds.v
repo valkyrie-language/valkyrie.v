@@ -181,6 +181,7 @@ micro check_package_name_for_file(file: utf8, package_dirs: [utf8]) -> utf8 {
 
 structure LegionLintOptions {
     enabled: bool
+    semantic_enabled: bool
     warn_lines: usize
     error_lines: usize
 }
@@ -188,6 +189,7 @@ structure LegionLintOptions {
 micro empty_lint_options() -> LegionLintOptions {
     return LegionLintOptions {
         enabled: true,
+        semantic_enabled: true,
         warn_lines: 1024,
         error_lines: 4096
     }
@@ -228,6 +230,12 @@ micro parse_lint_options(args: [utf8]) -> LegionLintOptions {
         let arg: utf8 = args⁅index⁆
         if arg == "--no-lint" || arg == "--lint=off" {
             options.enabled = false
+        }
+        if arg == "--no-semantic-lint" || arg == "--semantic-lint=off" {
+            options.semantic_enabled = false
+        }
+        if arg == "--semantic-lint=on" {
+            options.semantic_enabled = true
         }
         if arg.starts_with("--warn-lines=") {
             let parsed: i64 = parse_lint_limit(arg.slice(13, arg.length() - 13))
@@ -294,7 +302,7 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
         std.io.error(format_compile_error(result.error))
         return false
     }
-    if lint.enabled {
+    if lint.enabled && lint.semantic_enabled {
         let findings: [ValkyrieLintFinding] = valkyrie_lint_units(units.to_array(), result.parsed_modules)
         let mut finding_index: usize = 0
         while finding_index < findings.length() {

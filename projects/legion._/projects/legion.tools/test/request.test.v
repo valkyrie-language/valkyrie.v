@@ -51,8 +51,18 @@ micro test_parse_check_request_lint_options() {
             std::types::panic("check command must produce Check request")
     }
     let defaults: LegionLintOptions = empty_lint_options()
-    if !defaults.enabled || defaults.warn_lines != 1024 || defaults.error_lines != 4096 {
+    if !defaults.enabled || !defaults.semantic_enabled || defaults.warn_lines != 1024 || defaults.error_lines != 4096 {
         std::types::panic("lint defaults must match file-lines contract")
+    }
+    let semantic_off_args: [utf8] = ["--no-semantic-lint"]
+    let semantic_off: LegionCliRequest = parse_legion_request(Check, "check", semantic_off_args)
+    match semantic_off {
+        case Check { request, lint }:
+            if lint.enabled || lint.semantic_enabled {
+                std::types::panic("semantic lint flag must disable only semantic rules")
+            }
+        else:
+            std::types::panic("check command must produce Check request")
     }
 }
 
