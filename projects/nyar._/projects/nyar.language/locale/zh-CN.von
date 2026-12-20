@@ -186,5 +186,21 @@
     "valkyrie.typecheck.variant_construction_arity":
         "变体构造参数数量不匹配：{0}",
     "valkyrie.typecheck.variant_construction_args":
-        "变体构造参数类型不匹配：{0}"
+        "变体构造参数类型不匹配：{0}",
+    "valkyrie.parse.no_sources":
+        "没有可编译的 Valkyrie 源文件",
+    "valkyrie.locale.invalid":
+        "locale 资源校验失败",
+    "valkyrie.locale.key_conflict":
+        "locale 资源键冲突：{0}",
+    "valkyrie.locale.missing_key":
+        "缺少 locale 资源：{0}",
+    "valkyrie.locale.argument_error":
+        "locale 资源参数错误：{0}",
+    "valkyrie.target.retired":
+        "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）",
+    "valkyrie.target.unsupported":
+        "不支持的构建目标：{0}",
+    "valkyrie.emit.unimplemented":
+        "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：{0}"
 }

@@ -492,7 +492,31 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY", "ja-JP", "変異体構築の引数数が一致しません：\{0\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS", "zh-CN", "变体构造参数类型不匹配：\{0\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS", "en-US", "Variant construction argument mismatch: \{0\}."),
-        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS", "ja-JP", "変異体構築の引数が一致しません：\{0\}")
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS", "ja-JP", "変異体構築の引数が一致しません：\{0\}"),
+        valkyrie_builtin_entry("VAL_PARSE_NO_SOURCES", "zh-CN", "没有可编译的 Valkyrie 源文件"),
+        valkyrie_builtin_entry("VAL_PARSE_NO_SOURCES", "en-US", "No Valkyrie source files to compile."),
+        valkyrie_builtin_entry("VAL_PARSE_NO_SOURCES", "ja-JP", "コンパイル可能な Valkyrie ソースファイルがありません。"),
+        valkyrie_builtin_entry("VAL_LOCALE_INVALID", "zh-CN", "locale 资源校验失败"),
+        valkyrie_builtin_entry("VAL_LOCALE_INVALID", "en-US", "Locale resource validation failed."),
+        valkyrie_builtin_entry("VAL_LOCALE_INVALID", "ja-JP", "locale リソースの検証に失敗しました。"),
+        valkyrie_builtin_entry("VAL_LOCALE_KEY_CONFLICT", "zh-CN", "locale 资源键冲突：\{0\}"),
+        valkyrie_builtin_entry("VAL_LOCALE_KEY_CONFLICT", "en-US", "Locale resource key conflict: \{0\}."),
+        valkyrie_builtin_entry("VAL_LOCALE_KEY_CONFLICT", "ja-JP", "locale リソースキーの競合：\{0\}"),
+        valkyrie_builtin_entry("VAL_LOCALE_MISSING_KEY", "zh-CN", "缺少 locale 资源：\{0\}"),
+        valkyrie_builtin_entry("VAL_LOCALE_MISSING_KEY", "en-US", "Missing locale resource: \{0\}."),
+        valkyrie_builtin_entry("VAL_LOCALE_MISSING_KEY", "ja-JP", "locale リソースがありません：\{0\}"),
+        valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "zh-CN", "locale 资源参数错误：\{0\}"),
+        valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "en-US", "Locale resource argument error: \{0\}."),
+        valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "ja-JP", "locale リソースの引数エラー：\{0\}"),
+        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "zh-CN", "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）"),
+        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "en-US", "Target `wasm-node` is retired; choose `wasm` (Wasm module and JS glue) or `node` (host platform and Node-API extension)."),
+        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "ja-JP", "ターゲット `wasm-node` は廃止されました。`wasm`（Wasm モジュールと JS グルー）または `node`（ホストプラットフォームと Node-API 拡張）を選択してください。"),
+        valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "zh-CN", "不支持的构建目标：\{0\}"),
+        valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "en-US", "Unsupported build target: \{0\}."),
+        valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "ja-JP", "サポートされていないビルドターゲット：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "zh-CN", "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "en-US", "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: \{0\}."),
+        valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "ja-JP", "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：\{0\}")
     ]
 }
 

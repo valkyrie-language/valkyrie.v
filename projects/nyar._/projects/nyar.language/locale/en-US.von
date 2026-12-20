@@ -186,5 +186,21 @@
     "valkyrie.typecheck.variant_construction_arity":
         "Variant construction argument count mismatch: {0}.",
     "valkyrie.typecheck.variant_construction_args":
-        "Variant construction argument mismatch: {0}."
+        "Variant construction argument mismatch: {0}.",
+    "valkyrie.parse.no_sources":
+        "No Valkyrie source files to compile.",
+    "valkyrie.locale.invalid":
+        "Locale resource validation failed.",
+    "valkyrie.locale.key_conflict":
+        "Locale resource key conflict: {0}.",
+    "valkyrie.locale.missing_key":
+        "Missing locale resource: {0}.",
+    "valkyrie.locale.argument_error":
+        "Locale resource argument error: {0}.",
+    "valkyrie.target.retired":
+        "Target `wasm-node` is retired; choose `wasm` (Wasm module and JS glue) or `node` (host platform and Node-API extension).",
+    "valkyrie.target.unsupported":
+        "Unsupported build target: {0}.",
+    "valkyrie.emit.unimplemented":
+        "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}."
 }

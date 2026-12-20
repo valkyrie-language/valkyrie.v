@@ -186,5 +186,21 @@
     "valkyrie.typecheck.variant_construction_arity":
         "変異体構築の引数数が一致しません：{0}",
     "valkyrie.typecheck.variant_construction_args":
-        "変異体構築の引数が一致しません：{0}"
+        "変異体構築の引数が一致しません：{0}",
+    "valkyrie.parse.no_sources":
+        "コンパイル可能な Valkyrie ソースファイルがありません。",
+    "valkyrie.locale.invalid":
+        "locale リソースの検証に失敗しました。",
+    "valkyrie.locale.key_conflict":
+        "locale リソースキーの競合：{0}",
+    "valkyrie.locale.missing_key":
+        "locale リソースがありません：{0}",
+    "valkyrie.locale.argument_error":
+        "locale リソースの引数エラー：{0}",
+    "valkyrie.target.retired":
+        "ターゲット `wasm-node` は廃止されました。`wasm`（Wasm モジュールと JS グルー）または `node`（ホストプラットフォームと Node-API 拡張）を選択してください。",
+    "valkyrie.target.unsupported":
+        "サポートされていないビルドターゲット：{0}",
+    "valkyrie.emit.unimplemented":
+        "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：{0}"
 }

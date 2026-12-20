@@ -364,6 +364,14 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.ambiguous_variant_construction" { return "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION" }
     if key == "valkyrie.typecheck.variant_construction_arity" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY" }
     if key == "valkyrie.typecheck.variant_construction_args" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS" }
+    if key == "valkyrie.parse.no_sources" { return "VAL_PARSE_NO_SOURCES" }
+    if key == "valkyrie.locale.invalid" { return "VAL_LOCALE_INVALID" }
+    if key == "valkyrie.locale.key_conflict" { return "VAL_LOCALE_KEY_CONFLICT" }
+    if key == "valkyrie.locale.missing_key" { return "VAL_LOCALE_MISSING_KEY" }
+    if key == "valkyrie.locale.argument_error" { return "VAL_LOCALE_ARGUMENT_ERROR" }
+    if key == "valkyrie.target.retired" { return "VAL_TARGET_RETIRED" }
+    if key == "valkyrie.target.unsupported" { return "VAL_TARGET_UNSUPPORTED" }
+    if key == "valkyrie.emit.unimplemented" { return "VAL_EMIT_UNIMPLEMENTED" }
     return ""
 }
 

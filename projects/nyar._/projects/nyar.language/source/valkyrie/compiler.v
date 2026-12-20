@@ -50,7 +50,16 @@ micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
 
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     if units.length() == 0 {
-        return failed_stage_result(Parse, "VAL_PARSE_NO_SOURCES", "没有可编译的 Valkyrie 源文件")
+        return failed_compile_result(compile_error_with_owner(
+            Parse,
+            "nyar.language.valkyrie",
+            "VAL_PARSE_NO_SOURCES",
+            "",
+            [],
+            "",
+            ValkyrieSpan { start: 0, stop: 0 },
+            1,
+            1))
     }
 
     let mut parsed_modules: [ValkyrieModule] = []
@@ -154,24 +163,27 @@ micro valkyrie_run_frontend_with_locale(
     let references: [LocaleReference] = valkyrie_collect_locale_references(units, frontend.parsed_modules)
     let validation: LocaleValidation = locale_validate(resources, language, references)
     if !validation.ok {
-        let mut message: utf8 = "locale 资源校验失败"
-        if validation.conflicts.length() > 0 {
-            message = "locale 资源键冲突：" ++ validation.conflicts⁅0⁆.key
-        }
-        else if validation.missing_keys.length() > 0 {
-            message = "缺少 locale 资源：" ++ validation.missing_keys⁅0⁆
-        }
-        else if validation.argument_errors.length() > 0 {
-            message = validation.argument_errors⁅0⁆
-        }
-        let arguments: [DiagnosticArgument] = [
+        let mut code: utf8 = "VAL_LOCALE_INVALID"
+        let mut arguments: [DiagnosticArgument] = [
             DiagnosticArgument { name: "language", value: language }
         ]
+        if validation.conflicts.length() > 0 {
+            code = "VAL_LOCALE_KEY_CONFLICT"
+            arguments = [DiagnosticArgument { name: "key", value: validation.conflicts⁅0⁆.key }]
+        }
+        else if validation.missing_keys.length() > 0 {
+            code = "VAL_LOCALE_MISSING_KEY"
+            arguments = [DiagnosticArgument { name: "key", value: validation.missing_keys⁅0⁆ }]
+        }
+        else if validation.argument_errors.length() > 0 {
+            code = "VAL_LOCALE_ARGUMENT_ERROR"
+            arguments = [DiagnosticArgument { name: "detail", value: validation.argument_errors⁅0⁆ }]
+        }
         return failed_compile_result(compile_error_with_owner(
             Locale,
             "nyar.language.valkyrie",
-            "VAL_LOCALE_INVALID",
-            message,
+            code,
+            "",
             arguments,
             "",
             ValkyrieSpan { start: 0, stop: 0 },
@@ -192,8 +204,16 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
         return ValkyrieCompileResult {
             success: false,
             stage: Target,
-            error: compile_error(Target, "VAL_TARGET_RETIRED",
-                "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）", "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1),
+            error: compile_error_with_owner(
+                Target,
+                "nyar.language.valkyrie",
+                "VAL_TARGET_RETIRED",
+                "",
+                [],
+                "",
+                ValkyrieSpan { start: 0, stop: 0 },
+                1,
+                1),
             parsed_modules: frontend.parsed_modules,
             hir_modules: frontend.hir_modules,
             mir_modules: frontend.mir_modules,
@@ -205,8 +225,16 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
         return ValkyrieCompileResult {
             success: false,
             stage: Target,
-            error: compile_error(Target, "VAL_TARGET_UNSUPPORTED",
-                "不支持的构建目标：" ++ target, "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1),
+            error: compile_error_with_owner(
+                Target,
+                "nyar.language.valkyrie",
+                "VAL_TARGET_UNSUPPORTED",
+                "",
+                [DiagnosticArgument { name: "target", value: target }],
+                "",
+                ValkyrieSpan { start: 0, stop: 0 },
+                1,
+                1),
             parsed_modules: frontend.parsed_modules,
             hir_modules: frontend.hir_modules,
             mir_modules: frontend.mir_modules,
@@ -217,9 +245,16 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
     return ValkyrieCompileResult {
         success: false,
         stage: Emit,
-        error: compile_error(Emit, "VAL_EMIT_UNIMPLEMENTED",
-            "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：" ++ target,
-            "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1),
+        error: compile_error_with_owner(
+            Emit,
+            "nyar.language.valkyrie",
+            "VAL_EMIT_UNIMPLEMENTED",
+            "",
+            [DiagnosticArgument { name: "target", value: target }],
+            "",
+            ValkyrieSpan { start: 0, stop: 0 },
+            1,
+            1),
         parsed_modules: frontend.parsed_modules,
         hir_modules: frontend.hir_modules,
         mir_modules: frontend.mir_modules,
