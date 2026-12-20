@@ -551,7 +551,7 @@ imply MirLowerer {
                     self.close_block(Return { value: value }, span)
                 }
             }
-            else if function.return_type == "unit" || function.return_type == "void" || function.return_type == "" {
+            else if valkyrie_type_is_unit(function.return_type) || function.return_type == "" {
                 self.close_block(ReturnVoid, span)
             }
             else {

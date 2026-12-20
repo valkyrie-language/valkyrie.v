@@ -218,6 +218,14 @@ micro valkyrie_trim_type_text(text: utf8) -> utf8 {
     return cleaned
 }
 
+micro valkyrie_type_is_unit(ty: utf8) -> bool {
+    return ty == "unit" || ty == "void"
+}
+
+micro valkyrie_type_is_bool(ty: utf8) -> bool {
+    return ty == "bool"
+}
+
 micro valkyrie_is_integer_type(ty: utf8) -> bool {
     return ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64"
         || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64"

@@ -6,7 +6,7 @@ using nyar.language.valkyrie.hir;
 imply ValkyrieAnalyzer {
     micro check_binary_type(mut self, op: utf8, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
         if op == "&&" || op == "||" {
-            if left_type != "bool" || right_type != "bool" {
+            if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
                     "逻辑运算需要 bool 操作数，实际 " ++ left_type ++ " 与 " ++ right_type,
                     self._current_module, self.span_of_expr(left_id))

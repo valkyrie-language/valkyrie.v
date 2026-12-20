@@ -106,8 +106,8 @@ imply ValkyrieAnalyzer {
                     if self._failed {
                         return
                     }
-                    if self._current_return_type == "unit" || self._current_return_type == "void" {
-                        if value_type != "unit" && value_type != "void" {
+                    if valkyrie_type_is_unit(self._current_return_type) {
+                        if !valkyrie_type_is_unit(value_type) {
                             self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                                 "unit 函数不能返回非 unit 值：实际 " ++ value_type, self._current_module, stmt.span)
                             return
@@ -130,7 +130,7 @@ imply ValkyrieAnalyzer {
                     self._current_has_return = true
                 }
                 else {
-                    if self._current_return_type != "unit" && self._current_return_type != "void" {
+                    if !valkyrie_type_is_unit(self._current_return_type) {
                         self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                             "非 unit 函数必须返回值：期望 " ++ self._current_return_type,
                             self._current_module, stmt.span)
@@ -143,7 +143,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                if condition_type != "bool" {
+                if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "if 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
                     return
@@ -160,7 +160,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                if condition_type != "bool" {
+                if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "while 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
                     return
@@ -584,7 +584,7 @@ imply ValkyrieAnalyzer {
                     return operand_type
                 }
                 if op == "!" {
-                    if operand_type != "bool" {
+                    if !valkyrie_type_is_bool(operand_type) {
                         self.fail_at(Typecheck, "VAL_TYPECHECK_UNARY",
                             "逻辑非需要 bool，实际 " ++ operand_type, self._current_module, expr.span)
                         return ""
@@ -745,7 +745,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if condition_type != "bool" {
+                if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
                         "if 表达式条件必须是 bool，实际 " ++ condition_type, self._current_module, expr.span)
                     return ""
@@ -834,7 +834,7 @@ imply ValkyrieAnalyzer {
                     if self._failed {
                         return ""
                     }
-                    if guard_type != "bool" {
+                    if !valkyrie_type_is_bool(guard_type) {
                         self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_GUARD",
                             "match 分支守卫必须是 bool，实际 " ++ guard_type, self._current_module, arm.span)
                         return ""
@@ -851,10 +851,10 @@ imply ValkyrieAnalyzer {
             if index == 0 {
                 result_type = body_type
             }
-            else if body_type == "void" || body_type == "unit" {
+            else if valkyrie_type_is_unit(body_type) {
                 # 发散分支不约束 match 结果类型
             }
-            else if result_type == "void" || result_type == "unit" {
+            else if valkyrie_type_is_unit(result_type) {
                 result_type = body_type
             }
             else {

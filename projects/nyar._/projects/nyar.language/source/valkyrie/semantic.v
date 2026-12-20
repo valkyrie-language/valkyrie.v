@@ -1509,7 +1509,7 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return
         }
-        let returns_unit: bool = self._current_return_type == "unit" || self._current_return_type == "void"
+        let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
         if !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
@@ -1558,7 +1558,7 @@ imply ValkyrieAnalyzer {
             param_index = param_index + 1
         }
         let body_type: utf8 = self.check_block(fn_decl.body_block)
-        let returns_unit: bool = self._current_return_type == "unit" || self._current_return_type == "void"
+        let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
         if !self._failed && !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
