@@ -95,6 +95,13 @@ imply ValLexCursor {
         return Some(self.chars⁅self.position + 1⁆)
     }
 
+    micro peek_offset(self, offset: usize) -> Option<char> {
+        if self.position + offset >= self.chars.length() {
+            return None
+        }
+        return Some(self.chars⁅self.position + offset⁆)
+    }
+
     micro advance(mut self) -> char {
         let ch: char = self.chars⁅self.position⁆
         self.position = self.position + 1
@@ -432,10 +439,25 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
         }
 
         if ch == '=' {
-            if cursor.peek_after().is_some() && cursor.peek_after().unwrap() == '=' {
+            if cursor.peek_offset(1).is_some() && cursor.peek_offset(1).unwrap() == '=' {
+                if cursor.peek_offset(2).is_some() && cursor.peek_offset(2).unwrap() == '=' {
+                    cursor.advance()
+                    cursor.advance()
+                    cursor.advance()
+                    tokens.push(new_val_token(Symbol, "===", start, cursor.position, start_line, start_col))
+                }
+                else {
+                    cursor.advance()
+                    cursor.advance()
+                    tokens.push(new_val_token(Symbol, "==", start, cursor.position, start_line, start_col))
+                }
+            }
+            else if cursor.peek_offset(1).is_some() && cursor.peek_offset(1).unwrap() == '!'
+                && cursor.peek_offset(2).is_some() && cursor.peek_offset(2).unwrap() == '=' {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "==", start, cursor.position, start_line, start_col))
+                cursor.advance()
+                tokens.push(new_val_token(Symbol, "=!=", start, cursor.position, start_line, start_col))
             }
             else if cursor.peek_after().is_some() && cursor.peek_after().unwrap() == '>' {
                 cursor.advance()
@@ -450,10 +472,18 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
         }
 
         if ch == '!' {
-            if cursor.peek_after().is_some() && cursor.peek_after().unwrap() == '=' {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_val_token(Symbol, "!=", start, cursor.position, start_line, start_col))
+            if cursor.peek_offset(1).is_some() && cursor.peek_offset(1).unwrap() == '=' {
+                if cursor.peek_offset(2).is_some() && cursor.peek_offset(2).unwrap() == '=' {
+                    cursor.advance()
+                    cursor.advance()
+                    cursor.advance()
+                    tokens.push(new_val_token(Symbol, "!==", start, cursor.position, start_line, start_col))
+                }
+                else {
+                    cursor.advance()
+                    cursor.advance()
+                    tokens.push(new_val_token(Symbol, "!=", start, cursor.position, start_line, start_col))
+                }
             }
             else {
                 cursor.advance()

@@ -323,3 +323,33 @@ micro `diagnostic localization keeps machine identity and falls back`() {
         panic("missing translation must keep code and arguments")
     }
 }
+
+[test]
+micro `identity equality operators parse and lower`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        host_unit("micro same(a: i64, b: i64) -> bool \{ return a === b \}\n"),
+        host_unit("micro diff(a: i64, b: i64) -> bool \{ return a =!= b \}\n"),
+        host_unit("micro compat(a: i64, b: i64) -> bool \{ return a !== b \}\n")
+    ])
+    if !result.success {
+        panic("identity equality operators must compile")
+    }
+    let module: ValkyrieModule = result.parsed_modules⁅1⁆
+    let mut found_identity_not_equal: bool = false
+    let mut expr_index: usize = 0
+    while expr_index < module.expressions.length() {
+        let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
+        match expr.kind {
+            case Binary { op, left, right }:
+                if op == IdentityNotEqual {
+                    found_identity_not_equal = true
+                }
+            else:
+                ()
+        }
+        expr_index = expr_index + 1
+    }
+    if !found_identity_not_equal {
+        panic("identity not-equal must lower to IdentityNotEqual")
+    }
+}

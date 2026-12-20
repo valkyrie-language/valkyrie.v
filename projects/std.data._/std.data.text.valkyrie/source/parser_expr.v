@@ -24,7 +24,7 @@ imply ValkyrieParser {
                 return 8
             }
         }
-        if text == "==" || text == "!=" || text == "===" || text == "=!=" || text == "<" || text == "<=" || text == ">" || text == ">=" {
+        if text == "==" || text == "!=" || text == "===" || text == "=!=" || text == "!==" || text == "<" || text == "<=" || text == ">" || text == ">=" {
             return 3
         }
         if text == ".." {
@@ -89,7 +89,7 @@ imply ValkyrieParser {
             if op_text == "==" { op_kind = Equal; op_valid = true }
             if op_text == "!=" { op_kind = NotEqual; op_valid = true }
             if op_text == "===" { op_kind = IdentityEqual; op_valid = true }
-            if op_text == "=!=" { op_kind = IdentityNotEqual; op_valid = true }
+            if op_text == "=!=" || op_text == "!==" { op_kind = IdentityNotEqual; op_valid = true }
             if op_text == "<" { op_kind = Less; op_valid = true }
             if op_text == "<=" { op_kind = LessEqual; op_valid = true }
             if op_text == ">" { op_kind = Greater; op_valid = true }

@@ -179,6 +179,10 @@ micro valkyrie_binary_operator_is_equality(op: ValkyrieBinaryOperator) -> bool {
             return true
         case NotEqual:
             return true
+        case IdentityEqual:
+            return true
+        case IdentityNotEqual:
+            return true
         else:
             return false
     }
