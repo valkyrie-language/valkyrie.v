@@ -61,6 +61,28 @@ micro test_many_rejects_empty_consumption() -> unit {
 }
 
 [test]
+micro test_invalid_node_index_is_not_plain_mismatch() -> unit {
+    let nodes: [ParserNode] = [pn_sequence([-1])]
+    let rules: [ParserRule] = [ParserRule { name: "root", node: 0 }]
+    let grammar: Grammar = Grammar { nodes: nodes, rules: rules }
+    let result: ParseRunResult = run_parser(grammar, [], "root")
+    if result.ok {
+        std::types::panic("invalid node index must fail")
+    }
+    let mut found: bool = false
+    let mut index: usize = 0
+    while index < result.diagnostics.length() {
+        if result.diagnostics⁅index⁆.code == "PARSE_INVALID_NODE" {
+            found = true
+        }
+        index = index + 1
+    }
+    if !found {
+        std::types::panic("invalid node index must record stable diagnostic")
+    }
+}
+
+[test]
 micro test_undefined_reference_is_rejected() -> unit {
     let mut builder: GrammarBuilder = GrammarBuilder::new()
     let _root: i32 = builder.rule("root", builder.reference("missing_rule"))

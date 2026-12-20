@@ -366,6 +366,7 @@ imply ParserRuntime {
 
     micro run_node(mut self, index: i32) -> bool {
         if index < 0 || index as usize >= self._grammar.nodes.length() {
+            self.record_diagnostic("PARSE_INVALID_NODE", "组合子节点索引越界")
             return false
         }
         let node: ParserNode = self._grammar.nodes⁅index as usize⁆
