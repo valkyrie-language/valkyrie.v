@@ -294,5 +294,45 @@
     "valkyrie.parse.let_name":
         "let バインディングには変数名が必要です。",
     "valkyrie.parse.loop_name":
-        "loop バインディングには変数名が必要です。"
+        "loop バインディングには変数名が必要です。",
+    "valkyrie.parse.function_param_open":
+        "関数引数リストに左括弧がありません。",
+    "valkyrie.parse.function_param_close":
+        "関数引数リストに右括弧がありません。",
+    "valkyrie.parse.function_body_open":
+        "関数宣言に関数本体の左波括弧がありません。",
+    "valkyrie.parse.positional_struct_close":
+        "位置構造体に右括弧がありません。",
+    "valkyrie.parse.extra_closing_brace":
+        "余分な右波括弧があります。",
+    "valkyrie.parse.attribute_missing_declaration":
+        "特性注釈の後に宣言がありません。",
+    "valkyrie.parse.namespace_close":
+        "namespace に右波括弧がありません。",
+    "valkyrie.parse.attribute_arg_separator":
+        "特性引数の後にカンマまたは右括弧が必要です。",
+    "valkyrie.parse.attribute_close_paren":
+        "特性引数リストに右括弧がありません。",
+    "valkyrie.parse.attribute_close_bracket":
+        "特性注釈に右角括弧がありません。",
+    "valkyrie.parse.using_separator_brace":
+        "using バインディングの後にカンマまたは右波括弧が必要です。",
+    "valkyrie.parse.using_empty":
+        "using バインディングリストが空です。",
+    "valkyrie.parse.using_separator_paren":
+        "using バインディングの後にカンマまたは右括弧が必要です。",
+    "valkyrie.parse.generic_separator":
+        "ジェネリック引数の後にカンマまたは終端括弧が必要です。",
+    "valkyrie.parse.function_default_expr":
+        "引数デフォルト値に式がありません。",
+    "valkyrie.parse.function_param_separator":
+        "関数引数の後にカンマまたは右括弧が必要です。",
+    "valkyrie.parse.function_return_type":
+        "戻り値型がありません。",
+    "valkyrie.parse.structure_positional_type":
+        "位置フィールドに型がありません。",
+    "valkyrie.parse.structure_close":
+        "型宣言に右波括弧がありません。",
+    "valkyrie.parse.structure_body":
+        "型宣言にはフィールド本体が必要です。"
 }

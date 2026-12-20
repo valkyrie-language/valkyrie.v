@@ -294,5 +294,45 @@
     "valkyrie.parse.let_name":
         "let 绑定需要变量名",
     "valkyrie.parse.loop_name":
-        "loop 绑定需要变量名"
+        "loop 绑定需要变量名",
+    "valkyrie.parse.function_param_open":
+        "函数参数列表缺少左括号",
+    "valkyrie.parse.function_param_close":
+        "函数参数列表缺少右括号",
+    "valkyrie.parse.function_body_open":
+        "函数声明缺少函数体左大括号",
+    "valkyrie.parse.positional_struct_close":
+        "位置结构缺少右括号",
+    "valkyrie.parse.extra_closing_brace":
+        "存在多余的右大括号",
+    "valkyrie.parse.attribute_missing_declaration":
+        "特性标注后缺少声明",
+    "valkyrie.parse.namespace_close":
+        "namespace 缺少右大括号",
+    "valkyrie.parse.attribute_arg_separator":
+        "特性参数后缺少逗号或右括号",
+    "valkyrie.parse.attribute_close_paren":
+        "特性参数缺少右括号",
+    "valkyrie.parse.attribute_close_bracket":
+        "特性标注缺少右方括号",
+    "valkyrie.parse.using_separator_brace":
+        "using 绑定后缺少逗号或右大括号",
+    "valkyrie.parse.using_empty":
+        "using 绑定列表为空",
+    "valkyrie.parse.using_separator_paren":
+        "using 绑定后缺少逗号或右括号",
+    "valkyrie.parse.generic_separator":
+        "泛型参数后缺少逗号或结束括号",
+    "valkyrie.parse.function_default_expr":
+        "参数默认值缺少表达式",
+    "valkyrie.parse.function_param_separator":
+        "函数参数后缺少逗号或右括号",
+    "valkyrie.parse.function_return_type":
+        "返回类型缺失",
+    "valkyrie.parse.structure_positional_type":
+        "位置字段缺少类型",
+    "valkyrie.parse.structure_close":
+        "类型声明缺少右大括号",
+    "valkyrie.parse.structure_body":
+        "类型声明需要字段体"
 }

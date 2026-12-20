@@ -418,6 +418,26 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.parse.type_alias_name" { return "VAL_PARSE_TYPE_ALIAS_NAME" }
     if key == "valkyrie.parse.let_name" { return "VAL_PARSE_LET_NAME" }
     if key == "valkyrie.parse.loop_name" { return "VAL_PARSE_LOOP_NAME" }
+    if key == "valkyrie.parse.function_param_open" { return "VAL_PARSE_FUNCTION_PARAM_OPEN" }
+    if key == "valkyrie.parse.function_param_close" { return "VAL_PARSE_FUNCTION_PARAM_CLOSE" }
+    if key == "valkyrie.parse.function_body_open" { return "VAL_PARSE_FUNCTION_BODY_OPEN" }
+    if key == "valkyrie.parse.positional_struct_close" { return "VAL_PARSE_POSITIONAL_STRUCT_CLOSE" }
+    if key == "valkyrie.parse.extra_closing_brace" { return "VAL_PARSE_EXTRA_CLOSING_BRACE" }
+    if key == "valkyrie.parse.attribute_missing_declaration" { return "VAL_PARSE_ATTRIBUTE_MISSING_DECL" }
+    if key == "valkyrie.parse.namespace_close" { return "VAL_PARSE_NAMESPACE_CLOSE" }
+    if key == "valkyrie.parse.attribute_arg_separator" { return "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR" }
+    if key == "valkyrie.parse.attribute_close_paren" { return "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN" }
+    if key == "valkyrie.parse.attribute_close_bracket" { return "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET" }
+    if key == "valkyrie.parse.using_separator_brace" { return "VAL_PARSE_USING_SEPARATOR_BRACE" }
+    if key == "valkyrie.parse.using_empty" { return "VAL_PARSE_USING_EMPTY" }
+    if key == "valkyrie.parse.using_separator_paren" { return "VAL_PARSE_USING_SEPARATOR_PAREN" }
+    if key == "valkyrie.parse.generic_separator" { return "VAL_PARSE_GENERIC_SEPARATOR" }
+    if key == "valkyrie.parse.function_default_expr" { return "VAL_PARSE_FUNCTION_DEFAULT_EXPR" }
+    if key == "valkyrie.parse.function_param_separator" { return "VAL_PARSE_FUNCTION_PARAM_SEPARATOR" }
+    if key == "valkyrie.parse.function_return_type" { return "VAL_PARSE_FUNCTION_RETURN_TYPE" }
+    if key == "valkyrie.parse.structure_positional_type" { return "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE" }
+    if key == "valkyrie.parse.structure_close" { return "VAL_PARSE_STRUCTURE_CLOSE" }
+    if key == "valkyrie.parse.structure_body" { return "VAL_PARSE_STRUCTURE_BODY" }
     return ""
 }
 

@@ -202,11 +202,11 @@ imply ValkyrieParser {
         return false
     }
 
-    micro expect_symbol(mut self, text: utf8, message: utf8) -> bool {
+    micro expect_symbol(mut self, text: utf8, code: utf8) -> bool {
         if self.consume_symbol(text) {
             return true
         }
-        self.fail_current("VAL_PARSE_EXPECTED", message)
+        self.fail_with_arguments(self.current(), code, [])
         return false
     }
 
@@ -255,7 +255,7 @@ imply ValkyrieParser {
                     }
                     continue
                 }
-                self.fail_current("VAL_PARSE_DECL", "存在多余的右大括号")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_EXTRA_CLOSING_BRACE", [])
                 break
             }
 
@@ -274,7 +274,7 @@ imply ValkyrieParser {
 
             if self.at_end() {
                 if attrs.length() > 0 {
-                    self.fail_current("VAL_PARSE_DECL", "特性标注后缺少声明")
+                    self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_MISSING_DECL", [])
                 }
                 break
             }
@@ -353,7 +353,7 @@ imply ValkyrieParser {
         }
 
         if !self._failed && self._namespace_depth > 0 {
-            self.fail_current("VAL_PARSE_NAMESPACE", "namespace 缺少右大括号")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_NAMESPACE_CLOSE", [])
         }
 
         return ValkyrieModule {
@@ -416,13 +416,13 @@ imply ValkyrieParser {
                                 close_found = true
                             }
                             else {
-                                self.fail_current("VAL_PARSE_ATTRIBUTE", "特性参数后缺少逗号或右括号")
+                                self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR", [])
                                 return attrs
                             }
                         }
                     }
                     if !close_found && !self._failed {
-                        self.fail_current("VAL_PARSE_ATTRIBUTE", "特性参数缺少右括号")
+                        self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN", [])
                         return attrs
                     }
                 }
@@ -438,7 +438,7 @@ imply ValkyrieParser {
                     running = false
                     continue
                 }
-                self.fail_current("VAL_PARSE_ATTRIBUTE", "特性标注缺少右方括号")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET", [])
                 return attrs
             }
             if attrs.length() == 0 && open_tok.span.start == 0 {
@@ -511,7 +511,7 @@ imply ValkyrieParser {
                     running = false
                 }
                 else {
-                    self.fail_current("VAL_PARSE_USING", "using 绑定后缺少逗号或右大括号")
+                    self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_BRACE", [])
                     return
                 }
             }
@@ -558,13 +558,13 @@ imply ValkyrieParser {
                         running = false
                     }
                     else {
-                        self.fail_current("VAL_PARSE_USING", "using 绑定后缺少逗号或右大括号")
+                        self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_BRACE", [])
                         return
                     }
                 }
             }
             if before == self._cursor && !self._failed {
-                self.fail_current("VAL_PARSE_USING", "using 绑定列表为空")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_USING_EMPTY", [])
                 return
             }
         }
@@ -596,7 +596,7 @@ imply ValkyrieParser {
                         running = false
                     }
                     else {
-                        self.fail_current("VAL_PARSE_USING", "using 绑定后缺少逗号或右括号")
+                        self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_PAREN", [])
                         return
                     }
                 }
@@ -658,7 +658,7 @@ imply ValkyrieParser {
             if self.consume_symbol(close_text) {
                 return params
             }
-            self.fail_current("VAL_PARSE_GENERIC", "泛型参数后缺少逗号或结束括号")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_GENERIC_SEPARATOR", [])
             return params
         }
         return params
@@ -773,7 +773,7 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        if !self.expect_symbol("(", "函数参数列表缺少左括号") {
+        if !self.expect_symbol("(", "VAL_PARSE_FUNCTION_PARAM_OPEN") {
             return
         }
 
@@ -816,7 +816,7 @@ imply ValkyrieParser {
                         ""
                     }
                     if self._cursor == before_cursor {
-                        self.fail_current("VAL_PARSE_FUNCTION", "参数默认值缺少表达式")
+                        self.fail_with_arguments(self.current(), "VAL_PARSE_FUNCTION_DEFAULT_EXPR", [])
                         return
                     }
                 }
@@ -835,11 +835,11 @@ imply ValkyrieParser {
                     running = false
                     continue
                 }
-                self.fail_current("VAL_PARSE_FUNCTION", "函数参数后缺少逗号或右括号")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_FUNCTION_PARAM_SEPARATOR", [])
                 return
             }
         }
-        if !self.expect_symbol(")", "函数参数列表缺少右括号") {
+        if !self.expect_symbol(")", "VAL_PARSE_FUNCTION_PARAM_CLOSE") {
             return
         }
 
@@ -847,7 +847,7 @@ imply ValkyrieParser {
         if self.consume_symbol("->") || self.consume_symbol(":") {
             return_type = self.collect_type_text(true)
             if return_type.length() == 0 && !self._failed {
-                self.fail_current("VAL_PARSE_FUNCTION", "返回类型缺失")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_FUNCTION_RETURN_TYPE", [])
                 return
             }
         }
@@ -904,7 +904,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         else {
-            if !self.expect_symbol("\{", "函数声明缺少函数体左大括号") {
+            if !self.expect_symbol("\{", "VAL_PARSE_FUNCTION_BODY_OPEN") {
                 return
             }
             let saved_owner_type: utf8 = self._lambda_owner_type
@@ -955,7 +955,7 @@ imply ValkyrieParser {
                 let field_start: usize = self.current().span.start
                 let ty: utf8 = self.collect_type_text(false)
                 if ty.length() == 0 && !self._failed {
-                    self.fail_current("VAL_PARSE_STRUCTURE", "位置字段缺少类型")
+                    self.fail_with_arguments(self.current(), "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE", [])
                     return
                 }
                 fields = val_push(fields, ValkyrieField {
@@ -969,7 +969,7 @@ imply ValkyrieParser {
                     break
                 }
             }
-            if !self.expect_symbol(")", "位置结构缺少右括号") {
+            if !self.expect_symbol(")", "VAL_PARSE_POSITIONAL_STRUCT_CLOSE") {
                 return
             }
         }
@@ -1038,12 +1038,12 @@ imply ValkyrieParser {
                 })
             }
             if !self._failed && running {
-                self.fail_current("VAL_PARSE_STRUCTURE", "类型声明缺少右大括号")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_STRUCTURE_CLOSE", [])
                 return
             }
         }
         else {
-            self.fail_current("VAL_PARSE_STRUCTURE", "类型声明需要字段体")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_STRUCTURE_BODY", [])
             return
         }
         self._structures.push(ValkyrieStructure {
