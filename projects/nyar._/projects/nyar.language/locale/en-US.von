@@ -58,5 +58,29 @@
     "valkyrie.typecheck.field_missing":
         "Type {0} has no field {1}.",
     "valkyrie.typecheck.missing_expression":
-        "Missing expression."
+        "Missing expression.",
+    "valkyrie.typecheck.flags_match":
+        "Flags type does not support exhaustive variant matching: {0}.",
+    "valkyrie.typecheck.match_empty":
+        "match requires at least one arm.",
+    "valkyrie.typecheck.match_unknown_arm":
+        "Unknown match arm.",
+    "valkyrie.typecheck.match_else_not_last":
+        "The else arm of a match must be last.",
+    "valkyrie.typecheck.match_unknown_pattern":
+        "Unknown match pattern.",
+    "valkyrie.typecheck.match_guard":
+        "Match guard must be bool, found {0}.",
+    "valkyrie.typecheck.match_arms_mismatch":
+        "Match arm type mismatch: {0} and {1}.",
+    "valkyrie.typecheck.match_non_exhaustive":
+        "Match does not cover variant {0}.",
+    "valkyrie.typecheck.pattern_literal_mismatch":
+        "Literal pattern type mismatch: {0} and {1}.",
+    "valkyrie.typecheck.pattern_variant_binding":
+        "Enum variant pattern does not accept bindings: {0}.",
+    "valkyrie.typecheck.pattern_unknown_variant":
+        "Type {0} has no variant {1}.",
+    "valkyrie.typecheck.pattern_invalid":
+        "Invalid pattern binding layout: {0}."
 }

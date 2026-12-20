@@ -1001,13 +1001,25 @@ imply ValkyrieAnalyzer {
             return ""
         }
         if self.flags_type_exists(scrutinee_type) {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_MATCH",
-                "flags 类型不支持按变体穷举 match：" ++ scrutinee_type, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_FLAGS_MATCH",
+                "",
+                [DiagnosticArgument { name: "type", value: scrutinee_type }],
+                self._current_module,
+                span
+            )
             return ""
         }
         if arms.length() == 0 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_EMPTY",
-                "match 至少需要一个分支", self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_MATCH_EMPTY",
+                "",
+                [],
+                self._current_module,
+                span
+            )
             return ""
         }
         let saved_locals: [ValkyrieLocal] = self._current_locals
@@ -1018,24 +1030,42 @@ imply ValkyrieAnalyzer {
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
             if arm_id < 0 || arm_id as usize >= module.match_arms.length() {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
-                    "未知 match 分支", self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM",
+                    "",
+                    [],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             let arm: ValkyrieMatchArm = module.match_arms⁅arm_id as usize⁆
             self._current_locals = saved_locals
             if arm.pattern < 0 {
                 if index + 1 != arms.length() {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
-                        "match 的 else 分支必须位于最后", self._current_module, arm.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST",
+                        "",
+                        [],
+                        self._current_module,
+                        arm.span
+                    )
                     return ""
                 }
                 has_else = true
             }
             else {
                 if arm.pattern as usize >= module.patterns.length() {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH",
-                        "未知 match 模式", self._current_module, arm.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN",
+                        "",
+                        [],
+                        self._current_module,
+                        arm.span
+                    )
                     return ""
                 }
                 let pattern: ValkyriePattern = module.patterns⁅arm.pattern as usize⁆
@@ -1049,8 +1079,14 @@ imply ValkyrieAnalyzer {
                         return ""
                     }
                     if !valkyrie_type_is_bool(guard_type) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_GUARD",
-                            "match 分支守卫必须是 bool，实际 " ++ guard_type, self._current_module, arm.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_MATCH_GUARD",
+                            "",
+                            [DiagnosticArgument { name: "actual", value: guard_type }],
+                            self._current_module,
+                            arm.span
+                        )
                         return ""
                     }
                 }
@@ -1074,8 +1110,17 @@ imply ValkyrieAnalyzer {
             else {
                 let unified: utf8 = self.normalize_common_type(-1, result_type, -1, body_type)
                 if result_type != body_type && unified.length() == 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_ARMS",
-                        "match 分支类型不一致：" ++ result_type ++ " 与 " ++ body_type, self._current_module, arm.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_ARMS",
+                        "",
+                        [
+                            DiagnosticArgument { name: "first", value: result_type },
+                            DiagnosticArgument { name: "second", value: body_type }
+                        ],
+                        self._current_module,
+                        arm.span
+                    )
                     return ""
                 }
                 if unified.length() > 0 {
@@ -1093,8 +1138,14 @@ imply ValkyrieAnalyzer {
             let mut enum_variant_index: usize = 0
             while enum_variant_index < enum_variants.length() {
                 if !valkan_string_list_contains(covered, enum_variants⁅enum_variant_index⁆) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
-                        "match 未覆盖枚举变体：" ++ enum_variants⁅enum_variant_index⁆, self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: enum_variants⁅enum_variant_index⁆ }],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 enum_variant_index = enum_variant_index + 1
@@ -1103,8 +1154,14 @@ imply ValkyrieAnalyzer {
             let mut unite_variant_index: usize = 0
             while unite_variant_index < unite_variants.length() {
                 if !valkan_string_list_contains(covered, unite_variants⁅unite_variant_index⁆.name) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
-                        "match 未覆盖变体：" ++ unite_variants⁅unite_variant_index⁆.name, self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: unite_variants⁅unite_variant_index⁆.name }],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 unite_variant_index = unite_variant_index + 1
@@ -1150,9 +1207,17 @@ imply ValkyrieAnalyzer {
         match pattern.kind {
             case Literal:
                 if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
-                        "字面量模式类型不匹配：" ++ pattern.text ++ " 与 " ++ scrutinee_type,
-                        self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_PATTERN_LITERAL",
+                        "",
+                        [
+                            DiagnosticArgument { name: "literal", value: pattern.text },
+                            DiagnosticArgument { name: "type", value: scrutinee_type }
+                        ],
+                        self._current_module,
+                        span
+                    )
                 }
                 return
             case VariantName | VariantPositional | VariantRecord:
@@ -1161,13 +1226,28 @@ imply ValkyrieAnalyzer {
         let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
         if self.enum_type_exists(base_type) {
             if !val_pattern_is_variant_name(pattern) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
-                    "枚举变体不接受绑定：" ++ pattern.text, self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: pattern.text }],
+                    self._current_module,
+                    span
+                )
                 return
             }
             if !self.enum_has_variant(base_type, pattern.text) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
-                    "枚举 " ++ base_type ++ " 不存在变体 " ++ pattern.text, self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                    "",
+                    [
+                        DiagnosticArgument { name: "type", value: base_type },
+                        DiagnosticArgument { name: "variant", value: pattern.text }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return
             }
             if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {
@@ -1176,13 +1256,29 @@ imply ValkyrieAnalyzer {
             return
         }
         if !self.unite_has_variant(base_type, pattern.text) {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN",
-                "类型 " ++ scrutinee_type ++ " 不存在变体 " ++ pattern.text, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                "",
+                [
+                    DiagnosticArgument { name: "type", value: scrutinee_type },
+                    DiagnosticArgument { name: "variant", value: pattern.text }
+                ],
+                self._current_module,
+                span
+            )
             return
         }
         let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, scrutinee_type)
         if !layout.ok {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_PATTERN", layout.message, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_PATTERN",
+                "",
+                [DiagnosticArgument { name: "detail", value: layout.message }],
+                self._current_module,
+                span
+            )
             return
         }
         if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {

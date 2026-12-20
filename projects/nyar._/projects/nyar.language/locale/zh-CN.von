@@ -58,5 +58,29 @@
     "valkyrie.typecheck.field_missing":
         "类型 {0} 上不存在字段 {1}",
     "valkyrie.typecheck.missing_expression":
-        "缺少表达式"
+        "缺少表达式",
+    "valkyrie.typecheck.flags_match":
+        "flags 类型不支持按变体穷举 match：{0}",
+    "valkyrie.typecheck.match_empty":
+        "match 至少需要一个分支",
+    "valkyrie.typecheck.match_unknown_arm":
+        "未知 match 分支",
+    "valkyrie.typecheck.match_else_not_last":
+        "match 的 else 分支必须位于最后",
+    "valkyrie.typecheck.match_unknown_pattern":
+        "未知 match 模式",
+    "valkyrie.typecheck.match_guard":
+        "match 分支守卫必须是 bool，实际 {0}",
+    "valkyrie.typecheck.match_arms_mismatch":
+        "match 分支类型不一致：{0} 与 {1}",
+    "valkyrie.typecheck.match_non_exhaustive":
+        "match 未覆盖变体：{0}",
+    "valkyrie.typecheck.pattern_literal_mismatch":
+        "字面量模式类型不匹配：{0} 与 {1}",
+    "valkyrie.typecheck.pattern_variant_binding":
+        "枚举变体不接受绑定：{0}",
+    "valkyrie.typecheck.pattern_unknown_variant":
+        "类型 {0} 不存在变体 {1}",
+    "valkyrie.typecheck.pattern_invalid":
+        "模式绑定布局无效：{0}"
 }

@@ -300,6 +300,18 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.unary_logical_not" { return "VAL_TYPECHECK_UNARY_LOGICAL_NOT" }
     if key == "valkyrie.typecheck.field_missing" { return "VAL_TYPECHECK_FIELD_MISSING" }
     if key == "valkyrie.typecheck.missing_expression" { return "VAL_TYPECHECK_MISSING" }
+    if key == "valkyrie.typecheck.flags_match" { return "VAL_TYPECHECK_FLAGS_MATCH" }
+    if key == "valkyrie.typecheck.match_empty" { return "VAL_TYPECHECK_MATCH_EMPTY" }
+    if key == "valkyrie.typecheck.match_unknown_arm" { return "VAL_TYPECHECK_MATCH_UNKNOWN_ARM" }
+    if key == "valkyrie.typecheck.match_else_not_last" { return "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST" }
+    if key == "valkyrie.typecheck.match_unknown_pattern" { return "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN" }
+    if key == "valkyrie.typecheck.match_guard" { return "VAL_TYPECHECK_MATCH_GUARD" }
+    if key == "valkyrie.typecheck.match_arms_mismatch" { return "VAL_TYPECHECK_MATCH_ARMS" }
+    if key == "valkyrie.typecheck.match_non_exhaustive" { return "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE" }
+    if key == "valkyrie.typecheck.pattern_literal_mismatch" { return "VAL_TYPECHECK_PATTERN_LITERAL" }
+    if key == "valkyrie.typecheck.pattern_variant_binding" { return "VAL_TYPECHECK_PATTERN_VARIANT_BINDING" }
+    if key == "valkyrie.typecheck.pattern_unknown_variant" { return "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT" }
+    if key == "valkyrie.typecheck.pattern_invalid" { return "VAL_TYPECHECK_PATTERN" }
     return ""
 }
 

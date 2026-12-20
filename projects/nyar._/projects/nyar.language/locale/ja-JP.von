@@ -58,5 +58,29 @@
     "valkyrie.typecheck.field_missing":
         "型 {0} にフィールド {1} はありません",
     "valkyrie.typecheck.missing_expression":
-        "式がありません。"
+        "式がありません。",
+    "valkyrie.typecheck.flags_match":
+        "flags 型は変異体による網羅的 match をサポートしません：{0}",
+    "valkyrie.typecheck.match_empty":
+        "match には少なくとも 1 つの分岐が必要です。",
+    "valkyrie.typecheck.match_unknown_arm":
+        "未知の match 分岐です。",
+    "valkyrie.typecheck.match_else_not_last":
+        "match の else 分岐は最後に配置する必要があります。",
+    "valkyrie.typecheck.match_unknown_pattern":
+        "未知の match パターンです。",
+    "valkyrie.typecheck.match_guard":
+        "match 分岐のガードは bool である必要があります：{0}",
+    "valkyrie.typecheck.match_arms_mismatch":
+        "match 分岐の型が一致しません：{0} と {1}",
+    "valkyrie.typecheck.match_non_exhaustive":
+        "match が変異体 {0} を網羅していません。",
+    "valkyrie.typecheck.pattern_literal_mismatch":
+        "リテラルパターンの型が一致しません：{0} と {1}",
+    "valkyrie.typecheck.pattern_variant_binding":
+        "列挙型変異体パターンはバインディングを受け付けません：{0}",
+    "valkyrie.typecheck.pattern_unknown_variant":
+        "型 {0} に変異体 {1} はありません",
+    "valkyrie.typecheck.pattern_invalid":
+        "パターンバインディングのレイアウトが無効です：{0}"
 }
