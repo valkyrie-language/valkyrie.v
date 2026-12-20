@@ -1425,14 +1425,91 @@ micro x64_lower_function(
     return Fine(true)
 }
 
-# 把整个 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
+micro x64_lower_function_index_by_symbol(module: MirModule, symbol: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < module.functions.length() {
+        if module.functions⁅index⁆.symbol == symbol {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro x64_lower_module_has_exports(module: MirModule) -> bool {
+    let mut index: usize = 0
+    while index < module.functions.length() {
+        if module.functions⁅index⁆.is_exported {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# 从所有导出函数出发收集可达符号：调用边与闭包引用均进入工作队列。
+micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
+    let mut reachable: [utf8] = []
+    let mut index: usize = 0
+    while index < module.functions.length() {
+        let function: MirFunction = module.functions⁅index⁆
+        if function.is_exported && x64_lower_local_index(reachable, function.symbol) < 0 {
+            reachable = x64_lower_push_text(reachable, function.symbol)
+        }
+        index = index + 1
+    }
+    let mut cursor: usize = 0
+    while cursor < reachable.length() {
+        let symbol: utf8 = reachable⁅cursor⁆
+        let function_index: i32 = x64_lower_function_index_by_symbol(module, symbol)
+        if function_index >= 0 {
+            let function: MirFunction = module.functions⁅function_index as usize⁆
+            let mut block_index: usize = 0
+            while block_index < function.blocks.length() {
+                let block: MirBlock = function.blocks⁅block_index⁆
+                let mut instruction_index: usize = 0
+                while instruction_index < block.instructions.length() {
+                    match block.instructions⁅instruction_index⁆.kind {
+                        case Call { symbol, arguments, return_type }:
+                            if x64_lower_local_index(reachable, symbol) < 0 {
+                                reachable = x64_lower_push_text(reachable, symbol)
+                            }
+                        case Closure { function_name }:
+                            if x64_lower_local_index(reachable, function_name) < 0 {
+                                reachable = x64_lower_push_text(reachable, function_name)
+                            }
+                        else:
+                            ()
+                    }
+                    instruction_index = instruction_index + 1
+                }
+                block_index = block_index + 1
+            }
+        }
+        cursor = cursor + 1
+    }
+    return reachable
+}
+
+# 把 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
+# 存在导出函数时只降低从导出可达的函数并只登记实际引用的外部导入；
+# 没有导出函数时保持整模块降低（兼容直接调用降低器的测试与诊断路径）。
 micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: ValkyrieX64Abi) -> Result<bool, utf8> {
     state.types = module.types
+    let pruned: bool = x64_lower_module_has_exports(module)
+    let reachable: [utf8] = if pruned {
+        x64_lower_module_reachable(module)
+    }
+    else {
+        []
+    }
     let mut extern_index: usize = 0
     while extern_index < module.functions.length() {
         let candidate: MirFunction = module.functions⁅extern_index⁆
         if candidate.blocks.length() == 0 && mir_function_is_external(candidate) {
-            x64_lower_register_external(state, candidate)
+            if !pruned || x64_lower_local_index(reachable, candidate.symbol) >= 0 {
+                x64_lower_register_external(state, candidate)
+            }
         }
         extern_index = extern_index + 1
     }
@@ -1440,6 +1517,10 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
         if function.blocks.length() == 0 {
+            function_index = function_index + 1
+            continue
+        }
+        if pruned && x64_lower_local_index(reachable, function.symbol) < 0 {
             function_index = function_index + 1
             continue
         }

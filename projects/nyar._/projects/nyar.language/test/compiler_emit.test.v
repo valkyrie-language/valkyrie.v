@@ -189,6 +189,35 @@ micro test_compile_project_emits_native_import() -> unit {
 }
 
 [test]
+micro test_compile_project_skips_unreachable_function_lowering() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "micro helper() -> i64 \{ return 42 \}\nmicro dead() -> f64 \{ return 1.5 \}\n[export]\nmicro answer() -> i64 \{ return helper() \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("不可达函数不应阻断导出函数的原生降低")
+    }
+}
+
+[test]
+micro test_compile_project_omits_unused_external_import() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro unused_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return 42 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("未引用的外部声明不应阻塞发射")
+    }
+    if compiler_emit_test_contains(result.artifact, "GetCurrentProcessId") {
+        panic("未引用的外部声明不得进入导入表")
+    }
+}
+
+[test]
 micro test_compile_project_emits_node_addon_registration() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
