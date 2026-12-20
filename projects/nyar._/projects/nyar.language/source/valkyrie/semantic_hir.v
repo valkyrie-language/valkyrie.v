@@ -287,6 +287,9 @@ imply ValkyrieAnalyzer {
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
+                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, path, [])
+                }
                 return hir_expr_name(path)
             case LocaleRef { key, arguments }:
                 return hir_expr_call("__locale.resolve", key, arguments)

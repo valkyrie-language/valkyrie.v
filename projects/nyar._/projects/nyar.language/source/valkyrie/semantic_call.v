@@ -15,6 +15,9 @@ imply ValkyrieAnalyzer {
             return "bool"
         }
         if op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" {
+            if left_type == right_type && self.flags_type_exists(left_type) {
+                return "bool"
+            }
             let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
             if common.length() == 0 {
                 self.fail_at("typecheck", "VAL_TYPECHECK_BINARY",
@@ -51,6 +54,9 @@ imply ValkyrieAnalyzer {
             if common.length() > 0 {
                 return common
             }
+        }
+        if (op == "&" || op == "|") && left_type == right_type && self.flags_type_exists(left_type) {
+            return left_type
         }
         self.fail_at("typecheck", "VAL_TYPECHECK_BINARY",
             "二元运算类型不匹配：" ++ left_type ++ " " ++ op ++ " " ++ right_type,

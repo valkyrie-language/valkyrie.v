@@ -151,6 +151,57 @@ imply ValkyrieParser {
         })
     }
 
+    micro parse_flags_declaration(mut self) -> unit {
+        let kw: ValToken = self.current()
+        self.advance()
+        let name_tok: ValToken = self.current()
+        if !val_token_is_identifier(name_tok) {
+            self.fail(name_tok, "VAL_PARSE_FLAGS", "flags 声明需要类型名")
+            return
+        }
+        self.advance()
+        if !self.expect_symbol("\{", "flags 声明缺少左大括号") {
+            return
+        }
+        let mut members: [ValkyrieFlagMember] = []
+        while !self._failed && !self.at_end() {
+            if self.is_symbol("\}") {
+                self.advance()
+                break
+            }
+            let member_tok: ValToken = self.current()
+            if !val_token_is_identifier(member_tok) {
+                self.fail(member_tok, "VAL_PARSE_FLAGS", "flags 成员需要标识符")
+                return
+            }
+            self.advance()
+            let mut value_expr: i32 = -1
+            if self.consume_symbol("=") {
+                value_expr = self.parse_expression(0)
+                if self._failed {
+                    return
+                }
+            }
+            members = val_push(members, ValkyrieFlagMember {
+                name: member_tok.text,
+                value_expr: value_expr,
+                span: ValkyrieSpan { start: member_tok.span.start, stop: self.previous_stop() }
+            })
+            self.consume_symbol(",")
+            self.consume_symbol(";")
+        }
+        if !self._failed && members.length() == 0 {
+            self.fail_current("VAL_PARSE_FLAGS", "flags 至少需要一个成员")
+            return
+        }
+        self._flags.push(ValkyrieFlags {
+            name: IdentifierNode { name: name_tok.text, span: name_tok.span },
+            namespace_path: self._namespace,
+            members: members,
+            span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
+        })
+    }
+
     micro parse_constant_declaration(mut self) -> unit {
         let kw: ValToken = self.current()
         self.advance()

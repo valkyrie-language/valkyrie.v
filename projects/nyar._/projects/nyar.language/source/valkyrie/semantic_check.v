@@ -530,6 +530,24 @@ imply ValkyrieAnalyzer {
                 let normalized_enum_path: utf8 = path.replace("::", ".")
                 let enum_sep: i32 = valkyrie_last_separator_index(normalized_enum_path)
                 if enum_sep > 0 {
+                    let flags_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)
+                    let member_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
+                    if self.flags_type_exists(flags_path) {
+                        if !self.flags_has_member(flags_path, member_name) {
+                            self.fail_at("typecheck", "VAL_TYPECHECK_FLAGS_MEMBER",
+                                "flags 类型 " ++ valkyrie_type_last_segment(valkyrie_type_base(flags_path)) ++ " 不存在成员 " ++ member_name,
+                                self._current_module, expr.span)
+                            return ""
+                        }
+                        let flags_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(flags_path))
+                        self.set_expr_type(expr_id, flags_type)
+                        if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
+                            self._call_symbols⁅expr_id as usize⁆ = "__flags.member"
+                        }
+                        return flags_type
+                    }
+                }
+                if enum_sep > 0 {
                     let enum_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)
                     let variant_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
                     if self.enum_type_exists(enum_path) {

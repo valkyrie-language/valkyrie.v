@@ -149,6 +149,25 @@ micro `frontend locale validation rejects missing key and accepts resolved key`(
 }
 
 [test]
+micro `flags members combine and reject cross type`() {
+    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\n"
+    let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
+    if !accepted.success {
+        panic("flags member combination must compile")
+    }
+    let cross: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad() -> Permission \{ return Permission::Read | Other::One \}\n"
+    let rejected: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross)])
+    if rejected.success {
+        panic("cross-type flags combination must fail")
+    }
+    let missing_member: utf8 = "flags Permission \{\n    Read = 1\n\}\nmicro bad() -> Permission \{ return Permission::Write \}\n"
+    let missing_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing_member)])
+    if missing_result.success {
+        panic("unknown flags member must fail")
+    }
+}
+
+[test]
 micro `diagnostic localization keeps machine identity and falls back`() {
     let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
         "host_probe.v", "VAL_TYPECHECK_UNDEFINED", "未定义的标识符：missing",

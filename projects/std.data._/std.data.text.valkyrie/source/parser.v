@@ -51,6 +51,7 @@ class ValkyrieParser {
     _structures: ArrayList<ValkyrieStructure>
     _unites: ArrayList<ValkyrieUnite>
     _enums: ArrayList<ValkyrieEnum>
+    _flags: ArrayList<ValkyrieFlags>
     _traits: ArrayList<ValkyrieTrait>
     _trait_impls: ArrayList<ValkyrieTraitImpl>
     _constants: ArrayList<ValkyrieConstant>
@@ -83,6 +84,7 @@ imply ValkyrieParser {
             _structures: ArrayList::new(0),
             _unites: ArrayList::new(0),
             _enums: ArrayList::new(0),
+            _flags: ArrayList::new(0),
             _traits: ArrayList::new(0),
             _trait_impls: ArrayList::new(0),
             _constants: ArrayList::new(0),
@@ -303,6 +305,10 @@ imply ValkyrieParser {
                 self.parse_enum_declaration()
                 continue
             }
+            if word == "flags" {
+                self.parse_flags_declaration()
+                continue
+            }
             if word == "type" {
                 self.parse_type_alias_declaration()
                 continue
@@ -347,6 +353,7 @@ imply ValkyrieParser {
             structures: self._structures.to_array(),
             unites: self._unites.to_array(),
             enum_declarations: self._enums.to_array(),
+            flag_declarations: self._flags.to_array(),
             traits: self._traits.to_array(),
             trait_impls: self._trait_impls.to_array(),
             constants: self._constants.to_array(),

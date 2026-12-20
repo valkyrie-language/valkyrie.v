@@ -859,6 +859,48 @@ imply ValkyrieAnalyzer {
         return valkan_string_list_contains(self.enum_declaration_variants(type_name), variant)
     }
 
+    micro flags_type_exists(self, type_name: utf8) -> bool {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.flag_declarations.length() {
+                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
+                if item.name.name == base || item.name.name == type_name {
+                    return true
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return false
+    }
+
+    micro flags_has_member(self, type_name: utf8, member: utf8) -> bool {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.flag_declarations.length() {
+                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
+                if item.name.name == base || item.name.name == type_name {
+                    let mut member_index: usize = 0
+                    while member_index < item.members.length() {
+                        if item.members⁅member_index⁆.name == member {
+                            return true
+                        }
+                        member_index = member_index + 1
+                    }
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return false
+    }
+
     micro unite_declaration_variants(self, type_name: utf8) -> [ValkyrieVariant] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
         let mut module_index: usize = 0
@@ -1100,6 +1142,13 @@ imply ValkyrieAnalyzer {
                 }
                 index = index + 1
             }
+            index = 0
+            while index < module.flag_declarations.length() {
+                if module.flag_declarations⁅index⁆.name.name == base || module.flag_declarations⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
             module_index = module_index + 1
         }
         return false
@@ -1144,6 +1193,13 @@ imply ValkyrieAnalyzer {
             index = 0
             while index < module.enum_declarations.length() {
                 if module.enum_declarations⁅index⁆.name.name == base || module.enum_declarations⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
+            index = 0
+            while index < module.flag_declarations.length() {
+                if module.flag_declarations⁅index⁆.name.name == base || module.flag_declarations⁅index⁆.name.name == name {
                     return true
                 }
                 index = index + 1

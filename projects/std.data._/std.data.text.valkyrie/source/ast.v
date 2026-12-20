@@ -98,6 +98,19 @@ structure ValkyrieEnum {
     span: ValkyrieSpan
 }
 
+structure ValkyrieFlagMember {
+    name: utf8
+    value_expr: i32
+    span: ValkyrieSpan
+}
+
+structure ValkyrieFlags {
+    name: IdentifierNode
+    namespace_path: utf8
+    members: [ValkyrieFlagMember]
+    span: ValkyrieSpan
+}
+
 structure ValkyrieTrait {
     name: IdentifierNode
     namespace_path: utf8
@@ -137,6 +150,7 @@ structure ValkyrieModule {
     structures: [ValkyrieStructure]
     unites: [ValkyrieUnite]
     enum_declarations: [ValkyrieEnum]
+    flag_declarations: [ValkyrieFlags]
     traits: [ValkyrieTrait]
     trait_impls: [ValkyrieTraitImpl]
     constants: [ValkyrieConstant]
@@ -156,6 +170,7 @@ micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
         structures: [],
         unites: [],
         enum_declarations: [],
+        flag_declarations: [],
         traits: [],
         trait_impls: [],
         constants: [],
