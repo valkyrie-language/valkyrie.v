@@ -966,6 +966,22 @@ imply ValkyrieAnalyzer {
                         module_index, member.span)
                     return
                 }
+                if value > 0 && (value & (value - (1 as i64))) == 0 {
+                    let mut bit_previous: usize = 0
+                    while bit_previous < member_index {
+                        let previous_member: ValkyrieFlagMember = item.members⁅bit_previous⁆
+                        if previous_member.value_expr >= 0 {
+                            let previous_value: i64 = valkyrie_flags_eval(module, item, previous_member.value_expr, 0)
+                            if previous_value == value {
+                                self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT",
+                                    "flags 单比特位值重复：" ++ item.name.name ++ "." ++ member.name,
+                                    module_index, member.span)
+                                return
+                            }
+                        }
+                        bit_previous = bit_previous + 1
+                    }
+                }
                 member_index = member_index + 1
             }
             flag_index = flag_index + 1

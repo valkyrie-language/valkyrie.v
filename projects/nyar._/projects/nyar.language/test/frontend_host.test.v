@@ -227,6 +227,11 @@ micro `flags members combine and reject cross type`() {
     if duplicate_result.success || duplicate_result.error.code != "VAL_TYPECHECK_FLAGS_DUPLICATE" {
         panic("duplicate flags member must fail with stable code")
     }
+    let duplicate_bit: utf8 = "flags Permission \{\n    Read = 1\n    Write = 1\n\}\n"
+    let bit_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(duplicate_bit)])
+    if bit_result.success || bit_result.error.code != "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT" {
+        panic("duplicate single-bit flags value must fail with stable code")
+    }
 }
 
 [test]
