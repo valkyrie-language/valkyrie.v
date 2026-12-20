@@ -344,6 +344,26 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.variant_generic_inference" { return "VAL_TYPECHECK_VARIANT_GENERIC_INFER" }
     if key == "valkyrie.typecheck.unknown_structure_type" { return "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE" }
     if key == "valkyrie.typecheck.struct_field_type" { return "VAL_TYPECHECK_STRUCT_FIELD_TYPE" }
+    if key == "valkyrie.typecheck.ambiguous_index" { return "VAL_TYPECHECK_AMBIGUOUS_INDEX" }
+    if key == "valkyrie.typecheck.ambiguous_index_write" { return "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE" }
+    if key == "valkyrie.typecheck.flags_member_test_domain" { return "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN" }
+    if key == "valkyrie.typecheck.flags_combine_domain" { return "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN" }
+    if key == "valkyrie.typecheck.unresolved_method" { return "VAL_TYPECHECK_UNRESOLVED_METHOD" }
+    if key == "valkyrie.typecheck.ambiguous_method" { return "VAL_TYPECHECK_AMBIGUOUS_METHOD" }
+    if key == "valkyrie.typecheck.method_call_args" { return "VAL_TYPECHECK_METHOD_CALL_ARGS" }
+    if key == "valkyrie.typecheck.flags_bits_source" { return "VAL_TYPECHECK_FLAGS_BITS_SOURCE" }
+    if key == "valkyrie.typecheck.flags_bits_out_of_range" { return "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE" }
+    if key == "valkyrie.typecheck.ambiguous_associated_call" { return "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL" }
+    if key == "valkyrie.typecheck.associated_call_args" { return "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS" }
+    if key == "valkyrie.typecheck.function_value_call_arity" { return "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY" }
+    if key == "valkyrie.typecheck.function_value_call_args" { return "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS" }
+    if key == "valkyrie.typecheck.invalid_call_target" { return "VAL_TYPECHECK_CALL_TARGET_INVALID" }
+    if key == "valkyrie.typecheck.unresolved_call" { return "VAL_TYPECHECK_UNRESOLVED_CALL" }
+    if key == "valkyrie.typecheck.ambiguous_call" { return "VAL_TYPECHECK_AMBIGUOUS_CALL" }
+    if key == "valkyrie.typecheck.call_args_mismatch" { return "VAL_TYPECHECK_CALL_ARGS" }
+    if key == "valkyrie.typecheck.ambiguous_variant_construction" { return "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION" }
+    if key == "valkyrie.typecheck.variant_construction_arity" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY" }
+    if key == "valkyrie.typecheck.variant_construction_args" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS" }
     return ""
 }
 

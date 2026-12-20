@@ -146,5 +146,45 @@
     "valkyrie.typecheck.unknown_structure_type":
         "未知结构类型：{0}",
     "valkyrie.typecheck.struct_field_type":
-        "结构字段类型不匹配：{0} 期望 {1}，实际 {2}"
+        "结构字段类型不匹配：{0} 期望 {1}，实际 {2}",
+    "valkyrie.typecheck.ambiguous_index":
+        "索引运算存在歧义：{0}",
+    "valkyrie.typecheck.ambiguous_index_write":
+        "索引写入存在歧义：{0}",
+    "valkyrie.typecheck.flags_member_test_domain":
+        "flags 成员测试跨域：{0} 与 {1}",
+    "valkyrie.typecheck.flags_combine_domain":
+        "flags 组合跨域：{0} 与 {1}",
+    "valkyrie.typecheck.unresolved_method":
+        "未解析的方法调用：{0}.{1}",
+    "valkyrie.typecheck.ambiguous_method":
+        "方法调用存在歧义：{0}.{1}",
+    "valkyrie.typecheck.method_call_args":
+        "方法调用参数不匹配：{0}.{1}",
+    "valkyrie.typecheck.flags_bits_source":
+        "flags 位值来源必须是整数：{0}",
+    "valkyrie.typecheck.flags_bits_out_of_range":
+        "flags 位值包含未声明位：{0} 位值 {1}",
+    "valkyrie.typecheck.ambiguous_associated_call":
+        "关联调用存在歧义：{0}.{1}",
+    "valkyrie.typecheck.associated_call_args":
+        "关联调用参数不匹配：{0}.{1}",
+    "valkyrie.typecheck.function_value_call_arity":
+        "函数值调用参数数量不匹配：{0}",
+    "valkyrie.typecheck.function_value_call_args":
+        "函数值调用参数不匹配：{0}",
+    "valkyrie.typecheck.invalid_call_target":
+        "调用目标必须是函数名或限定路径",
+    "valkyrie.typecheck.unresolved_call":
+        "未解析的调用：{0}",
+    "valkyrie.typecheck.ambiguous_call":
+        "重载调用存在歧义：{0}",
+    "valkyrie.typecheck.call_args_mismatch":
+        "调用参数不匹配：{0}",
+    "valkyrie.typecheck.ambiguous_variant_construction":
+        "变体构造存在歧义：{0}",
+    "valkyrie.typecheck.variant_construction_arity":
+        "变体构造参数数量不匹配：{0}",
+    "valkyrie.typecheck.variant_construction_args":
+        "变体构造参数类型不匹配：{0}"
 }

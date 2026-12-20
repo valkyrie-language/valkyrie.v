@@ -911,8 +911,14 @@ imply ValkyrieAnalyzer {
                 let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
                 if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
                     if found >= 0 {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                            "索引运算存在歧义：" ++ object_type, self._current_module, span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_AMBIGUOUS_INDEX",
+                            "",
+                            [DiagnosticArgument { name: "type", value: object_type }],
+                            self._current_module,
+                            span
+                        )
                         return ""
                     }
                     found = symbol_index as i32
@@ -972,8 +978,14 @@ imply ValkyrieAnalyzer {
                 let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
                 if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
                     if found >= 0 {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                            "索引写入存在歧义：" ++ object_type, self._current_module, span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE",
+                            "",
+                            [DiagnosticArgument { name: "type", value: object_type }],
+                            self._current_module,
+                            span
+                        )
                         return ""
                     }
                     found = symbol_index as i32
@@ -1298,9 +1310,17 @@ imply ValkyrieAnalyzer {
                 case Contains:
                     if argument_ids.length() == 1 {
                         if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                                "flags 成员测试跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: flags_receiver },
+                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                ],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
@@ -1313,9 +1333,17 @@ imply ValkyrieAnalyzer {
                 case Intersects:
                     if argument_ids.length() == 1 {
                         if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                                "flags 成员测试跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: flags_receiver },
+                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                ],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
@@ -1328,9 +1356,17 @@ imply ValkyrieAnalyzer {
                 case Insert:
                     if argument_ids.length() == 1 {
                         if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                                "flags 组合跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: flags_receiver },
+                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                ],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
@@ -1343,9 +1379,17 @@ imply ValkyrieAnalyzer {
                 case Remove:
                     if argument_ids.length() == 1 {
                         if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                                "flags 组合跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: flags_receiver },
+                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                ],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
@@ -1629,8 +1673,17 @@ imply ValkyrieAnalyzer {
             }
         }
         if candidate_indices.length() == 0 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_UNRESOLVED_CALL",
-                "未解析的方法调用：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_UNRESOLVED_METHOD",
+                "",
+                [
+                    DiagnosticArgument { name: "receiver", value: receiver_type },
+                    DiagnosticArgument { name: "method", value: method_name }
+                ],
+                self._current_module,
+                span
+            )
             return ""
         }
         let mut full_ids: [i32] = []
@@ -1714,8 +1767,17 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids, full_types)
             if outcome.ok {
                 if selected >= 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                        "方法调用存在歧义：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_AMBIGUOUS_METHOD",
+                        "",
+                        [
+                            DiagnosticArgument { name: "receiver", value: receiver_type },
+                            DiagnosticArgument { name: "method", value: method_name }
+                        ],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 selected = candidate_indices⁅candidate_pos⁆
@@ -1724,8 +1786,17 @@ imply ValkyrieAnalyzer {
             candidate_pos = candidate_pos + 1
         }
         if selected < 0 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                "方法调用参数不匹配：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_METHOD_CALL_ARGS",
+                "",
+                [
+                    DiagnosticArgument { name: "receiver", value: receiver_type },
+                    DiagnosticArgument { name: "method", value: method_name }
+                ],
+                self._current_module,
+                span
+            )
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
@@ -1768,9 +1839,14 @@ imply ValkyrieAnalyzer {
         let prefix_last: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized))
         if self.flags_type_exists(prefix_last) && call_name == "from_bits" && argument_ids.length() == 1 {
             if !valkyrie_is_integer_type(argument_types⁅0⁆) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                    "flags 位值来源必须是整数：" ++ argument_types⁅0⁆,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_FLAGS_BITS_SOURCE",
+                    "",
+                    [DiagnosticArgument { name: "actual", value: argument_types⁅0⁆ }],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             let module: ValkyrieModule = self._modules⁅self._current_module⁆
@@ -1782,9 +1858,17 @@ imply ValkyrieAnalyzer {
                         let literal_value: i64 = valkyrie_flags_parse_int(value)
                         let valid_mask: i64 = self.flags_valid_mask(prefix_last)
                         if literal_value < 0 || (literal_value | valid_mask) != valid_mask {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_OUT_OF_RANGE",
-                                "flags 位值包含未声明位：" ++ prefix_last ++ " 位值 " ++ value,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: prefix_last },
+                                    DiagnosticArgument { name: "value", value: value }
+                                ],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                     else:
@@ -1898,8 +1982,17 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
                 if selected >= 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                        "关联调用存在歧义：" ++ call_prefix ++ "." ++ call_name, self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL",
+                        "",
+                        [
+                            DiagnosticArgument { name: "prefix", value: call_prefix },
+                            DiagnosticArgument { name: "name", value: call_name }
+                        ],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 selected = candidate_indices⁅candidate_pos⁆
@@ -1908,8 +2001,17 @@ imply ValkyrieAnalyzer {
             candidate_pos = candidate_pos + 1
         }
         if selected < 0 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                "关联调用参数不匹配：" ++ call_prefix ++ "." ++ call_name, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS",
+                "",
+                [
+                    DiagnosticArgument { name: "prefix", value: call_prefix },
+                    DiagnosticArgument { name: "name", value: call_name }
+                ],
+                self._current_module,
+                span
+            )
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
@@ -1971,16 +2073,28 @@ imply ValkyrieAnalyzer {
         let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
         let params_list: [utf8] = valkyrie_split_type_list(params_inner)
         if params_list.length() != argument_ids.length() {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                "函数值调用参数数量不匹配：" ++ symbol_name, self._current_module, self.span_of_expr(call_expr_id))
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY",
+                "",
+                [DiagnosticArgument { name: "symbol", value: symbol_name }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
             return ""
         }
         let mut param_index: usize = 0
         while param_index < params_list.length() {
             let expected: utf8 = valkyrie_trim_type_text(params_list⁅param_index⁆)
             if !self.types_compatible(expected, argument_types⁅param_index⁆, argument_ids⁅param_index⁆) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                    "函数值调用参数不匹配：" ++ symbol_name, self._current_module, self.span_of_expr(call_expr_id))
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "symbol", value: symbol_name }],
+                    self._current_module,
+                    self.span_of_expr(call_expr_id)
+                )
                 return ""
             }
             if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅param_index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
@@ -2024,8 +2138,14 @@ imply ValkyrieAnalyzer {
         }
         let callee_text: utf8 = valkyrie_expr_path_text(module, callee_expr_id)
         if callee_text.length() == 0 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL",
-                "调用目标必须是函数名或限定路径", self._current_module, self.span_of_expr(call_expr_id))
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_CALL_TARGET_INVALID",
+                "",
+                [],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
             return ""
         }
         let normalized: utf8 = callee_text.replace("::", ".")
@@ -2151,8 +2271,14 @@ imply ValkyrieAnalyzer {
             if variant_type.length() > 0 {
                 return variant_type
             }
-            self.fail_at(Typecheck, "VAL_TYPECHECK_UNRESOLVED_CALL",
-                "未解析的调用：" ++ callee_text, self._current_module, self.span_of_expr(call_expr_id))
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_UNRESOLVED_CALL",
+                "",
+                [DiagnosticArgument { name: "callee", value: callee_text }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
             return ""
         }
 
@@ -2164,8 +2290,14 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
                 if selected >= 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                        "重载调用存在歧义：" ++ callee_text, self._current_module, self.span_of_expr(call_expr_id))
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                        "",
+                        [DiagnosticArgument { name: "callee", value: callee_text }],
+                        self._current_module,
+                        self.span_of_expr(call_expr_id)
+                    )
                     return ""
                 }
                 selected = candidate_indices⁅candidate_pos⁆
@@ -2185,8 +2317,14 @@ imply ValkyrieAnalyzer {
                 d_index = d_index + 1
             }
             detail = detail ++ ")"
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                "调用参数不匹配：" ++ detail, self._current_module, self.span_of_expr(call_expr_id))
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_CALL_ARGS",
+                "",
+                [DiagnosticArgument { name: "detail", value: detail }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
             return ""
         }
 
@@ -2352,13 +2490,25 @@ imply ValkyrieAnalyzer {
             }
         }
         if matches > 1 {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                "变体构造存在歧义：" ++ call_name, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION",
+                "",
+                [DiagnosticArgument { name: "name", value: call_name }],
+                self._current_module,
+                span
+            )
             return ""
         }
         if found_fields.length() != argument_ids.length() {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                "变体构造参数数量不匹配：" ++ found_type ++ "." ++ call_name, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY",
+                "",
+                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                self._current_module,
+                span
+            )
             return ""
         }
         let mut bindings: [utf8] = valkan_empty_strings(found_params.length())
@@ -2369,8 +2519,14 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
                 declared, argument_types⁅index⁆, argument_ids⁅index⁆, found_params, bindings)
             if !outcome.ok {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                    "变体构造参数类型不匹配：" ++ found_type ++ "." ++ call_name, self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             let mut slot_index: usize = 0
@@ -2396,9 +2552,14 @@ imply ValkyrieAnalyzer {
                             bindings⁅param_index⁆ = expected
                         }
                         else if !self.types_compatible(expected, bound, binding_args⁅param_index⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                                "变体构造泛型参数与期望类型冲突：" ++ found_type ++ "." ++ call_name,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
+                                "",
+                                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
@@ -2415,9 +2576,14 @@ imply ValkyrieAnalyzer {
             let mut missing_index: usize = 0
             while missing_index < bindings.length() {
                 if bindings⁅missing_index⁆.length() == 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                        "无法推断变体构造的泛型参数：" ++ found_type ++ "." ++ call_name,
-                        self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_VARIANT_GENERIC_INFER",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 missing_index = missing_index + 1
@@ -2427,8 +2593,14 @@ imply ValkyrieAnalyzer {
         while index < found_fields.length() {
             let declared: utf8 = valkyrie_substitute_type(found_fields⁅index⁆.ty, found_params, bindings)
             if !self.types_compatible(declared, argument_types⁅index⁆, argument_ids⁅index⁆) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_CALL_ARGS",
-                    "变体构造参数类型不匹配：" ++ found_type ++ "." ++ call_name, self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {

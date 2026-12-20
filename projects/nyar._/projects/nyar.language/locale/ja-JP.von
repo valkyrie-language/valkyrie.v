@@ -146,5 +146,45 @@
     "valkyrie.typecheck.unknown_structure_type":
         "未知の構造体型：{0}",
     "valkyrie.typecheck.struct_field_type":
-        "構造体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}"
+        "構造体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}",
+    "valkyrie.typecheck.ambiguous_index":
+        "インデックス演算が曖昧です：{0}",
+    "valkyrie.typecheck.ambiguous_index_write":
+        "インデックス書き込みが曖昧です：{0}",
+    "valkyrie.typecheck.flags_member_test_domain":
+        "flags メンバーテストがドメインを跨いでいます：{0} と {1}",
+    "valkyrie.typecheck.flags_combine_domain":
+        "flags の組み合わせがドメインを跨いでいます：{0} と {1}",
+    "valkyrie.typecheck.unresolved_method":
+        "未解決のメソッド呼び出し：{0}.{1}",
+    "valkyrie.typecheck.ambiguous_method":
+        "メソッド呼び出しが曖昧です：{0}.{1}",
+    "valkyrie.typecheck.method_call_args":
+        "メソッド呼び出しの引数が一致しません：{0}.{1}",
+    "valkyrie.typecheck.flags_bits_source":
+        "flags のビット値のソースは整数である必要があります：{0}",
+    "valkyrie.typecheck.flags_bits_out_of_range":
+        "flags のビット値に未宣言のビットが含まれています：{0} ビット値 {1}",
+    "valkyrie.typecheck.ambiguous_associated_call":
+        "関連呼び出しが曖昧です：{0}.{1}",
+    "valkyrie.typecheck.associated_call_args":
+        "関連呼び出しの引数が一致しません：{0}.{1}",
+    "valkyrie.typecheck.function_value_call_arity":
+        "関数値呼び出しの引数数が一致しません：{0}",
+    "valkyrie.typecheck.function_value_call_args":
+        "関数値呼び出しの引数が一致しません：{0}",
+    "valkyrie.typecheck.invalid_call_target":
+        "呼び出し対象は関数名または修飾パスである必要があります。",
+    "valkyrie.typecheck.unresolved_call":
+        "未解決の呼び出し：{0}",
+    "valkyrie.typecheck.ambiguous_call":
+        "オーバーロード呼び出しが曖昧です：{0}",
+    "valkyrie.typecheck.call_args_mismatch":
+        "呼び出しの引数が一致しません：{0}",
+    "valkyrie.typecheck.ambiguous_variant_construction":
+        "変異体構築が曖昧です：{0}",
+    "valkyrie.typecheck.variant_construction_arity":
+        "変異体構築の引数数が一致しません：{0}",
+    "valkyrie.typecheck.variant_construction_args":
+        "変異体構築の引数が一致しません：{0}"
 }

@@ -146,5 +146,45 @@
     "valkyrie.typecheck.unknown_structure_type":
         "Unknown struct type: {0}.",
     "valkyrie.typecheck.struct_field_type":
-        "Struct field type mismatch: {0} expected {1}, found {2}."
+        "Struct field type mismatch: {0} expected {1}, found {2}.",
+    "valkyrie.typecheck.ambiguous_index":
+        "Ambiguous index operation: {0}.",
+    "valkyrie.typecheck.ambiguous_index_write":
+        "Ambiguous index write: {0}.",
+    "valkyrie.typecheck.flags_member_test_domain":
+        "Flags member test crosses domains: {0} and {1}.",
+    "valkyrie.typecheck.flags_combine_domain":
+        "Flags combination crosses domains: {0} and {1}.",
+    "valkyrie.typecheck.unresolved_method":
+        "Unresolved method call: {0}.{1}.",
+    "valkyrie.typecheck.ambiguous_method":
+        "Ambiguous method call: {0}.{1}.",
+    "valkyrie.typecheck.method_call_args":
+        "Method call argument mismatch: {0}.{1}.",
+    "valkyrie.typecheck.flags_bits_source":
+        "Flags bit value source must be an integer: {0}.",
+    "valkyrie.typecheck.flags_bits_out_of_range":
+        "Flags bit value contains undeclared bits: {0} value {1}.",
+    "valkyrie.typecheck.ambiguous_associated_call":
+        "Ambiguous associated call: {0}.{1}.",
+    "valkyrie.typecheck.associated_call_args":
+        "Associated call argument mismatch: {0}.{1}.",
+    "valkyrie.typecheck.function_value_call_arity":
+        "Function value call argument count mismatch: {0}.",
+    "valkyrie.typecheck.function_value_call_args":
+        "Function value call argument mismatch: {0}.",
+    "valkyrie.typecheck.invalid_call_target":
+        "Call target must be a function name or qualified path.",
+    "valkyrie.typecheck.unresolved_call":
+        "Unresolved call: {0}.",
+    "valkyrie.typecheck.ambiguous_call":
+        "Ambiguous overloaded call: {0}.",
+    "valkyrie.typecheck.call_args_mismatch":
+        "Call argument mismatch: {0}.",
+    "valkyrie.typecheck.ambiguous_variant_construction":
+        "Ambiguous variant construction: {0}.",
+    "valkyrie.typecheck.variant_construction_arity":
+        "Variant construction argument count mismatch: {0}.",
+    "valkyrie.typecheck.variant_construction_args":
+        "Variant construction argument mismatch: {0}."
 }
