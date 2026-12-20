@@ -149,19 +149,6 @@ imply ValkyrieParser {
         return self._tokens⁅self._cursor - 1⁆.line
     }
 
-    micro fail(mut self, token: ValToken, code: utf8, message: utf8) -> unit {
-        if self._failed {
-            return
-        }
-        self._failed = true
-        self._diagnostic = new_valkyrie_diagnostic(
-            self._path, code, message, token.span.start, token.span.stop, token.line, token.column)
-    }
-
-    micro fail_current(mut self, code: utf8, message: utf8) -> unit {
-        self.fail(self.current(), code, message)
-    }
-
     micro fail_with_arguments(mut self, token: ValToken, code: utf8, arguments: [DiagnosticArgument]) -> unit {
         if self._failed {
             return

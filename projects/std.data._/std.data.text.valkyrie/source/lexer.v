@@ -68,8 +68,8 @@ micro val_chars_text(chars: [char], start: usize, stop: usize) -> utf8 {
     return builder.build()
 }
 
-micro val_lex_error(code: utf8, message: utf8, start: usize, stop: usize, line: usize, column: usize) -> ValkyrieDiagnostic {
-    return new_valkyrie_diagnostic("", code, message, start, stop, line, column)
+micro val_lex_error(code: utf8, start: usize, stop: usize, line: usize, column: usize) -> ValkyrieDiagnostic {
+    return new_valkyrie_diagnostic_with_arguments("", code, [], start, stop, line, column)
 }
 
 imply ValLexCursor {
@@ -128,7 +128,7 @@ imply ValLexCursor {
             }
             if c == '\\' {
                 if self.at_end() {
-                    return Fail(val_lex_error("VAL_LEX_STRING_ESCAPE", "", start, self.position, start_line, start_col))
+                    return Fail(val_lex_error("VAL_LEX_STRING_ESCAPE", start, self.position, start_line, start_col))
                 }
                 let esc: char = self.advance()
                 if esc == 'n' {
@@ -148,7 +148,7 @@ imply ValLexCursor {
                 builder.append(c)
             }
         }
-        return Fail(val_lex_error("VAL_LEX_STRING_TERMINATOR", "", start, self.position, start_line, start_col))
+        return Fail(val_lex_error("VAL_LEX_STRING_TERMINATOR", start, self.position, start_line, start_col))
     }
 
     micro lex_character(mut self, start: usize, start_line: usize, start_col: usize) -> ValkyrieParseResult<utf8> {
@@ -170,7 +170,7 @@ imply ValLexCursor {
                 }
                 builder.append(self.advance())
             }
-            return Fail(val_lex_error("VAL_LEX_TRIPLE_CHARACTER_TERMINATOR", "", start, self.position, start_line, start_col))
+            return Fail(val_lex_error("VAL_LEX_TRIPLE_CHARACTER_TERMINATOR", start, self.position, start_line, start_col))
         }
         let mut closed: bool = false
         while !self.at_end() && !closed {
@@ -180,7 +180,7 @@ imply ValLexCursor {
             }
             else if c == '\\' {
                 if self.at_end() {
-                    return Fail(val_lex_error("VAL_LEX_CHARACTER_ESCAPE", "", start, self.position, start_line, start_col))
+                    return Fail(val_lex_error("VAL_LEX_CHARACTER_ESCAPE", start, self.position, start_line, start_col))
                 }
                 let esc: char = self.advance()
                 if esc == 'n' {
@@ -201,7 +201,7 @@ imply ValLexCursor {
             }
         }
         if !closed {
-            return Fail(val_lex_error("VAL_LEX_CHARACTER_TERMINATOR", "", start, self.position, start_line, start_col))
+            return Fail(val_lex_error("VAL_LEX_CHARACTER_TERMINATOR", start, self.position, start_line, start_col))
         }
         return Fine(builder.build())
     }
@@ -257,7 +257,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                 }
             }
             if depth > 0 {
-                return Fail(val_lex_error("VAL_LEX_BLOCK_COMMENT", "", start, cursor.position, start_line, start_col))
+                return Fail(val_lex_error("VAL_LEX_BLOCK_COMMENT", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -375,7 +375,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                 }
             }
             if !closed {
-                return Fail(val_lex_error("VAL_LEX_BACKTICK", "", start, cursor.position, start_line, start_col))
+                return Fail(val_lex_error("VAL_LEX_BACKTICK", start, cursor.position, start_line, start_col))
             }
             tokens.push(new_val_token(Identifier, builder.build(), start, cursor.position, start_line, start_col))
             continue
@@ -406,7 +406,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                     }
                 }
                 if !closed {
-                    return Fail(val_lex_error("VAL_LEX_RAW_STRING", "", start, cursor.position, start_line, start_col))
+                    return Fail(val_lex_error("VAL_LEX_RAW_STRING", start, cursor.position, start_line, start_col))
                 }
                 tokens.push(new_val_token(Text, builder.build(), start, cursor.position, start_line, start_col))
                 continue
@@ -661,7 +661,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
-        return Fail(val_lex_error("VAL_LEX_UNKNOWN", "", start, cursor.position, start_line, start_col))
+        return Fail(val_lex_error("VAL_LEX_UNKNOWN", start, cursor.position, start_line, start_col))
     }
 
     tokens.push(eof_val_token(cursor.position, cursor.line, cursor.column))
