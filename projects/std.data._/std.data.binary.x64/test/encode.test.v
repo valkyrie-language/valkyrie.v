@@ -124,6 +124,30 @@ micro test_x64_narrow_extend_forms() -> unit {
 }
 
 [test]
+micro test_x64_memory_operand_disp_forms() -> unit {
+    let module: EncodedModule = x64_encode([
+        MovRegMemReg { dst: Rax, base: Rcx, offset: 0 },
+        MovRegMemReg { dst: Rax, base: Rcx, offset: 16 },
+        MovRegMemReg { dst: Rax, base: Rcx, offset: 0x100 },
+        MovRegMemReg { dst: Rax, base: Rsp, offset: 0 },
+        MovRegMemReg { dst: Rax, base: Rbp, offset: 0 },
+        MovMemRegReg { base: Rcx, offset: 8, src: Rdx },
+        LeaRegMem { dst: Rdx, base: Rcx, offset: 0x20 },
+        MovMemRegImm32 { base: Rax, offset: 0x100, value: 7 }
+    ])
+    x64_expect_bytes(module.text, [
+        0x48, 0x8B, 0x01,
+        0x48, 0x8B, 0x41, 0x10,
+        0x48, 0x8B, 0x81, 0x00, 0x01, 0x00, 0x00,
+        0x48, 0x8B, 0x04, 0x24,
+        0x48, 0x8B, 0x45, 0x00,
+        0x48, 0x89, 0x51, 0x08,
+        0x48, 0x8D, 0x51, 0x20,
+        0xC7, 0x80, 0x00, 0x01, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00
+    ])
+}
+
+[test]
 micro test_x64_setcc_and_division() -> unit {
     let module: EncodedModule = x64_encode([
         SetccRax { cc: Equal },

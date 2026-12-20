@@ -119,6 +119,10 @@ unite X64Instruction {
     [constructor]
     MovRegMemReg { dst: Reg64, base: Reg64, offset: i32 }
     [constructor]
+    MovMemRegReg { base: Reg64, offset: i32, src: Reg64 }
+    [constructor]
+    LeaRegMem { dst: Reg64, base: Reg64, offset: i32 }
+    [constructor]
     MovRegRspOffset { dst: Reg64, offset: i32 }
     [constructor]
     MovRspOffsetReg32 { offset: i32, src: Reg64 }
@@ -381,15 +385,48 @@ micro x64_emit_lea_rsp_offset(mut out: X64ByteWriter, dst: Reg64, offset: i32) -
     out.push_u32_le(offset as u32)
 }
 
+# `[base + offset]` 的 ModRM/SIB/disp 编码：偏移为 0 或 8 位以内用紧凑形式，否则用 disp32。
+# `base` 为 `RSP`/`R12` 时必须带 SIB（base=100）；`RBP`/`R13` 在 mod=0 下表示 RIP 相对，故强制 disp8。
+micro x64_emit_mem_operand(mut out: X64ByteWriter, reg_field: u8, base: Reg64, offset: i32) -> unit {
+    let base_low: u8 = x64_reg_low3(base)
+    let needs_sib: bool = base_low == 4 as u8
+    let rm: u8 = if needs_sib { 4 as u8 } else { base_low }
+    if offset == 0 && base_low != 5 as u8 {
+        out.push_u8(x64_modrm(0 as u8, reg_field, rm))
+        if needs_sib {
+            out.push_u8(0x24 as u8)
+        }
+    } else if offset >= -128 && offset <= 127 {
+        out.push_u8(x64_modrm(1 as u8, reg_field, rm))
+        if needs_sib {
+            out.push_u8(0x24 as u8)
+        }
+        out.push_u8(offset as u8)
+    } else {
+        out.push_u8(x64_modrm(2 as u8, reg_field, rm))
+        if needs_sib {
+            out.push_u8(0x24 as u8)
+        }
+        out.push_u32_le(offset as u32)
+    }
+}
+
 micro x64_emit_mov_reg_mem_reg(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
     x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
     out.push_u8(0x8B as u8)
-    if offset == 0 && (x64_reg_low3(base) & 7 as u8) != 5 as u8 {
-        out.push_u8(x64_modrm(0 as u8, x64_reg_low3(dst), x64_reg_low3(base)))
-    } else {
-        out.push_u8(x64_modrm(1 as u8, x64_reg_low3(dst), x64_reg_low3(base)))
-        out.push_u8(offset as u8)
-    }
+    x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
+}
+
+micro x64_emit_mov_mem_reg_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+    out.push_u8(0x89 as u8)
+    x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
+}
+
+micro x64_emit_lea_reg_mem(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+    out.push_u8(0x8D as u8)
+    x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
 micro x64_emit_call_reg(mut out: X64ByteWriter, reg: Reg64) -> unit {
@@ -418,12 +455,7 @@ micro x64_emit_mov_rsp_offset_imm32(mut out: X64ByteWriter, offset: i32, value: 
 micro x64_emit_mov_mem_reg_imm32(mut out: X64ByteWriter, base: Reg64, offset: i32, value: u32) -> unit {
     x64_emit_rex(out, false, false, false, x64_reg_is_extended(base))
     out.push_u8(0xC7 as u8)
-    if offset == 0 && (x64_reg_low3(base) & 7 as u8) != 5 as u8 {
-        out.push_u8(x64_modrm(0 as u8, 0 as u8, x64_reg_low3(base)))
-    } else {
-        out.push_u8(x64_modrm(1 as u8, 0 as u8, x64_reg_low3(base)))
-        out.push_u8(offset as u8)
-    }
+    x64_emit_mem_operand(out, 0 as u8, base, offset)
     out.push_u32_le(value)
 }
 
@@ -631,6 +663,10 @@ imply X64Encoder {
                     x64_emit_lea_rsp_offset(out, dst, offset)
                 case MovRegMemReg { dst, base, offset }:
                     x64_emit_mov_reg_mem_reg(out, dst, base, offset)
+                case MovMemRegReg { base, offset, src }:
+                    x64_emit_mov_mem_reg_reg(out, base, offset, src)
+                case LeaRegMem { dst, base, offset }:
+                    x64_emit_lea_reg_mem(out, dst, base, offset)
                 case MovRegRspOffset { dst, offset }:
                     x64_emit_mov_reg_rsp_offset(out, dst, offset)
                 case MovRspOffsetImm32 { offset, value }:
