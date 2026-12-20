@@ -58,6 +58,16 @@ micro val_lex_cursor_new(source: utf8) -> ValLexCursor {
     }
 }
 
+micro val_chars_text(chars: [char], start: usize, stop: usize) -> utf8 {
+    let mut builder: Utf8Builder = Utf8Builder::new(stop - start)
+    let mut index: usize = start
+    while index < stop && index < chars.length() {
+        builder.append(chars⁅index⁆)
+        index = index + 1
+    }
+    return builder.build()
+}
+
 micro val_lex_error(code: utf8, message: utf8, start: usize, stop: usize, line: usize, column: usize) -> ValkyrieDiagnostic {
     return new_valkyrie_diagnostic("", code, message, start, stop, line, column)
 }
@@ -270,7 +280,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                     while !cursor.at_end() && (is_val_hex_digit(cursor.peek().unwrap()) || cursor.peek_is('_')) {
                         cursor.advance()
                     }
-                    let text: utf8 = source.slice(start, cursor.position - start)
+                    let text: utf8 = val_chars_text(cursor.chars, start, cursor.position)
                     tokens.push(new_val_token("integer", text, start, cursor.position, start_line, start_col))
                     continue
                 }
@@ -312,7 +322,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             while !cursor.at_end() && (is_val_identifier_continue(cursor.peek().unwrap())) {
                 cursor.advance()
             }
-            let number_text: utf8 = source.slice(start, cursor.position - start)
+            let number_text: utf8 = val_chars_text(cursor.chars, start, cursor.position)
             if is_float {
                 tokens.push(new_val_token("float", number_text, start, cursor.position, start_line, start_col))
             }
@@ -346,7 +356,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             while !cursor.at_end() && is_val_identifier_continue(cursor.peek().unwrap()) {
                 cursor.advance()
             }
-            let text: utf8 = source.slice(start, cursor.position - start)
+            let text: utf8 = val_chars_text(cursor.chars, start, cursor.position)
             tokens.push(new_val_token("identifier", text, start, cursor.position, start_line, start_col))
             continue
         }
@@ -564,7 +574,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~'
             || ch == '⁅' || ch == '⁆' || ch == '⟨' || ch == '⟩' || ch == '※'
             || ch == '◇' || ch == '◆' || ch == '′' {
-            let symbol_text: utf8 = source.slice(start, 1)
+            let symbol_text: utf8 = val_chars_text(cursor.chars, start, start + 1)
             cursor.advance()
             tokens.push(new_val_token("symbol", symbol_text, start, cursor.position, start_line, start_col))
             continue
