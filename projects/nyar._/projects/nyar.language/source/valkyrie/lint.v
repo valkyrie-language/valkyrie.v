@@ -9,6 +9,7 @@ using std.collection::{ArrayList};
 
 structure ValkyrieLintFinding {
     rule: utf8
+    severity: utf8
     path: utf8
     message: utf8
     line: usize
@@ -170,6 +171,7 @@ micro valkyrie_lint_block(
                         let position: TextPosition = valkyrie_position_at(source, span.start)
                         result = valkan_push(result, ValkyrieLintFinding {
                             rule: "valkyrie.prefer-match",
+                            severity: "warning",
                             path: path,
                             message: "同一绑定 " ++ name ++ " 对 " ++ "{count}" ++ " 个不同值做互斥判断，建议改用 match",
                             line: position.line,
@@ -260,6 +262,7 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
                             let position: TextPosition = valkyrie_position_at(source, span.start)
                             findings = valkan_push(findings, ValkyrieLintFinding {
                                 rule: "valkyrie.raw-flags",
+                                severity: "warning",
                                 path: path,
                                 message: "绑定 " ++ name ++ " 对 " ++ "{count}" ++ " 个单比特掩码做裸位测试，建议改用同域 flags 类型",
                                 line: position.line,
@@ -336,6 +339,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                             let position: TextPosition = valkyrie_position_at(source, span.start)
                             findings = valkan_push(findings, ValkyrieLintFinding {
                                 rule: "valkyrie.raw-discriminant",
+                                severity: "warning",
                                 path: path,
                                 message: "绑定 " ++ name ++ " 与 " ++ "{count}" ++ " 个裸字面量判别，建议改用领域 enums 或 unite",
                                 line: position.line,

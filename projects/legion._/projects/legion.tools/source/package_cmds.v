@@ -300,7 +300,7 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
         while finding_index < findings.length() {
             let finding: ValkyrieLintFinding = findings⁅finding_index⁆
             std.io.print_line(finding.path ++ ":" ++ "{finding.line}" ++ ":" ++ "{finding.column}"
-                ++ ": " ++ finding.message ++ " [" ++ finding.rule ++ "]")
+                ++ ": " ++ finding.severity ++ ": " ++ finding.message ++ " [" ++ finding.rule ++ "]")
             finding_index = finding_index + 1
         }
     }
