@@ -1267,7 +1267,7 @@ imply ValkyrieAnalyzer {
         if ty.length() == 0 {
             return true
         }
-        if ty == "Self" {
+        if valkyrie_type_is_self(ty) {
             return self._current_owner_type.length() > 0
         }
         if ty.ends_with("?") && ty.length() >= 2 {
@@ -1469,7 +1469,7 @@ imply ValkyrieAnalyzer {
             let unit_type: utf8 = "unit"
             self._current_return_type = unit_type
         }
-        if function_decl.owner_type.length() > 0 && self._current_return_type == "Self" {
+        if function_decl.owner_type.length() > 0 && valkyrie_type_is_self(self._current_return_type) {
             self._current_return_type = function_decl.owner_type
         }
         let mut type_params: [utf8] = []
@@ -1535,7 +1535,7 @@ imply ValkyrieAnalyzer {
             if param.is_self && p_ty.length() == 0 {
                 p_ty = function_decl.owner_type
             }
-            if p_ty == "Self" && function_decl.owner_type.length() > 0 {
+            if valkyrie_type_is_self(p_ty) && function_decl.owner_type.length() > 0 {
                 p_ty = function_decl.owner_type
             }
             if p_ty.length() == 0 {
@@ -1700,10 +1700,10 @@ imply ValkyrieAnalyzer {
         if left_ty == right_ty {
             return left_ty
         }
-        if left_ty == "[]" && right_ty.length() > 0 {
+        if valkyrie_type_is_empty_array(left_ty) && right_ty.length() > 0 {
             return right_ty
         }
-        if right_ty == "[]" && left_ty.length() > 0 {
+        if valkyrie_type_is_empty_array(right_ty) && left_ty.length() > 0 {
             return left_ty
         }
         let optional_left: utf8 = valkyrie_normalize_optional(left_ty)
@@ -1742,11 +1742,11 @@ imply ValkyrieAnalyzer {
             }
         }
         if valkyrie_is_numeric_type(left_ty) && valkyrie_is_numeric_type(right_ty) {
-            if left_ty == "i64" && self.ast_expr_is_unsuffixed_integer(left_id) {
+            if valkyrie_type_is_default_integer(left_ty) && self.ast_expr_is_unsuffixed_integer(left_id) {
                 self.set_expr_type(left_id, right_ty)
                 return right_ty
             }
-            if right_ty == "i64" && self.ast_expr_is_unsuffixed_integer(right_id) {
+            if valkyrie_type_is_default_integer(right_ty) && self.ast_expr_is_unsuffixed_integer(right_id) {
                 self.set_expr_type(right_id, left_ty)
                 return left_ty
             }

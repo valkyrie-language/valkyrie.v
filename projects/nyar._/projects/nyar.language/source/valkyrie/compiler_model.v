@@ -238,6 +238,18 @@ micro valkyrie_type_is_null(ty: utf8) -> bool {
     return ty == "null"
 }
 
+micro valkyrie_type_is_self(ty: utf8) -> bool {
+    return ty == "Self"
+}
+
+micro valkyrie_type_is_empty_array(ty: utf8) -> bool {
+    return ty == "[]"
+}
+
+micro valkyrie_type_is_default_integer(ty: utf8) -> bool {
+    return ty == "i64"
+}
+
 micro valkyrie_type_is_array_container(ty: utf8) -> bool {
     let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
     return base == "ArrayList" || base == "List" || base == "Array"

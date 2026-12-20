@@ -531,7 +531,7 @@ imply ValkyrieAnalyzer {
                                 self._current_module, span)
                             return ""
                         }
-                        else if valkyrie_is_numeric_type(expected) && bound == "i64"
+                        else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
                             && self.ast_expr_is_unsuffixed_integer(binding_args⁅param_index⁆) {
                             bindings⁅param_index⁆ = expected
                             self.set_expr_type(binding_args⁅param_index⁆, expected)
@@ -572,7 +572,7 @@ imply ValkyrieAnalyzer {
                     self._current_module, span)
                 return ""
             }
-            if valkyrie_is_numeric_type(declared_resolved) && value_type == "i64"
+            if valkyrie_is_numeric_type(declared_resolved) && valkyrie_type_is_default_integer(value_type)
                 && self.ast_expr_is_unsuffixed_integer(field_values⁅index⁆) {
                 self.set_expr_type(field_values⁅index⁆, declared_resolved)
             }
@@ -614,7 +614,7 @@ imply ValkyrieAnalyzer {
             return "object"
         }
         let mut resolved_type: utf8 = type_name
-        if resolved_type == "Self" && self._current_owner_type.length() > 0 {
+        if valkyrie_type_is_self(resolved_type) && self._current_owner_type.length() > 0 {
             resolved_type = self._current_owner_type
         }
         if valkyrie_type_arguments(resolved_type).length() == 0 && self._expected_type_hint.length() > 0 {
@@ -639,7 +639,7 @@ imply ValkyrieAnalyzer {
         let mut index: usize = 0
         while index < field_values.length() {
             let mut declared: utf8 = self.struct_field_type(resolved_type, field_names⁅index⁆)
-            if declared == "Self" && self._current_owner_type.length() > 0 {
+            if valkyrie_type_is_self(declared) && self._current_owner_type.length() > 0 {
                 declared = self._current_owner_type
             }
             if declared.length() == 0 {
@@ -1607,7 +1607,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index + 1⁆
-            if valkyrie_is_numeric_type(expected) && argument_types⁅index⁆ == "i64" && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
             }
             index = index + 1
@@ -1629,7 +1629,7 @@ imply ValkyrieAnalyzer {
         if call_prefix.length() == 0 {
             return ""
         }
-        let effective_prefix: utf8 = if call_prefix == "Self" && self._current_owner_type.length() > 0 {
+        let effective_prefix: utf8 = if valkyrie_type_is_self(call_prefix) && self._current_owner_type.length() > 0 {
             self._current_owner_type
         }
         else {
@@ -1854,7 +1854,7 @@ imply ValkyrieAnalyzer {
                     "函数值调用参数不匹配：" ++ symbol_name, self._current_module, self.span_of_expr(call_expr_id))
                 return ""
             }
-            if valkyrie_is_numeric_type(expected) && argument_types⁅param_index⁆ == "i64" && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅param_index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
                 self.set_expr_type(argument_ids⁅param_index⁆, expected)
             }
             param_index = param_index + 1
@@ -2067,7 +2067,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index⁆
-            if valkyrie_is_numeric_type(expected) && argument_types⁅index⁆ == "i64" && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
                 argument_types⁅index⁆ = expected
             }
@@ -2075,7 +2075,7 @@ imply ValkyrieAnalyzer {
         }
         let mut call_return_type: utf8 = selected_match.return_type
         if call_prefix.length() > 0 {
-            let effective_prefix: utf8 = if call_prefix == "Self" && self._current_owner_type.length() > 0 {
+            let effective_prefix: utf8 = if valkyrie_type_is_self(call_prefix) && self._current_owner_type.length() > 0 {
                 self._current_owner_type
             }
             else {
@@ -2272,7 +2272,7 @@ imply ValkyrieAnalyzer {
                                 self._current_module, span)
                             return ""
                         }
-                        else if valkyrie_is_numeric_type(expected) && bound == "i64"
+                        else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
                             && self.ast_expr_is_unsuffixed_integer(binding_args⁅param_index⁆) {
                             bindings⁅param_index⁆ = expected
                             self.set_expr_type(binding_args⁅param_index⁆, expected)
@@ -2302,7 +2302,7 @@ imply ValkyrieAnalyzer {
                     "变体构造参数类型不匹配：" ++ found_type ++ "." ++ call_name, self._current_module, span)
                 return ""
             }
-            if valkyrie_is_numeric_type(declared) && argument_types⁅index⁆ == "i64" && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, declared)
             }
             index = index + 1

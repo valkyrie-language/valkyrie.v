@@ -14,7 +14,7 @@ imply ValkyrieAnalyzer {
         match stmt.kind {
             case Let { is_mutable, name, ty, has_type, has_init, init }:
                 let mut declared: utf8 = valkyrie_trim_type_text(ty)
-                if declared == "Self" && self._current_owner_type.length() > 0 {
+                if valkyrie_type_is_self(declared) && self._current_owner_type.length() > 0 {
                     declared = self._current_owner_type
                 }
                 if has_type {
@@ -46,10 +46,10 @@ imply ValkyrieAnalyzer {
                             self._current_module, stmt.span)
                         return
                     }
-                    if valkyrie_is_numeric_type(declared) && init_type == "i64" && self.ast_expr_is_unsuffixed_integer(init) {
+                    if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(init_type) && self.ast_expr_is_unsuffixed_integer(init) {
                         self.set_expr_type(init, declared)
                     }
-                    if declared.starts_with("[") && init_type == "[]" {
+                    if declared.starts_with("[") && valkyrie_type_is_empty_array(init_type) {
                         self.set_expr_type(init, declared)
                     }
                 }
@@ -76,10 +76,10 @@ imply ValkyrieAnalyzer {
                             self._current_module, stmt.span)
                         return
                     }
-                    if valkyrie_is_numeric_type(target_type) && value_type == "i64" && self.ast_expr_is_unsuffixed_integer(value) {
+                    if valkyrie_is_numeric_type(target_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, target_type)
                     }
-                    if target_type.starts_with("[") && value_type == "[]" {
+                    if target_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
                         self.set_expr_type(value, target_type)
                     }
                 }
@@ -121,10 +121,10 @@ imply ValkyrieAnalyzer {
                             self._current_module, stmt.span)
                         return
                     }
-                    if valkyrie_is_numeric_type(self._current_return_type) && value_type == "i64" && self.ast_expr_is_unsuffixed_integer(value) {
+                    if valkyrie_is_numeric_type(self._current_return_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, self._current_return_type)
                     }
-                    if self._current_return_type.starts_with("[") && value_type == "[]" {
+                    if self._current_return_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
                         self.set_expr_type(value, self._current_return_type)
                     }
                     self._current_has_return = true
@@ -279,10 +279,10 @@ imply ValkyrieAnalyzer {
                 return true
             }
         }
-        if valkyrie_is_numeric_type(exp_norm) && act_norm == "i64" && self.ast_expr_is_unsuffixed_integer(expr_id) {
+        if valkyrie_is_numeric_type(exp_norm) && valkyrie_type_is_default_integer(act_norm) && self.ast_expr_is_unsuffixed_integer(expr_id) {
             return true
         }
-        if exp_norm.starts_with("[") && exp_norm.ends_with("]") && act_norm == "[]" {
+        if exp_norm.starts_with("[") && exp_norm.ends_with("]") && valkyrie_type_is_empty_array(act_norm) {
             return true
         }
         if valkyrie_type_is_array_sugar(exp_norm) && valkyrie_type_is_array_container(act_norm) {
@@ -381,7 +381,7 @@ imply ValkyrieAnalyzer {
                     let exp_arg: utf8 = exp_args⁅arg_index⁆
                     let act_arg: utf8 = act_args⁅arg_index⁆
                     if exp_arg != act_arg {
-                        let inferred_literal: bool = valkyrie_is_integer_type(exp_arg) && act_arg == "i64"
+                        let inferred_literal: bool = valkyrie_is_integer_type(exp_arg) && valkyrie_type_is_default_integer(act_arg)
                             && self.expr_has_unsuffixed_integer_literal(expr_id)
                         if !inferred_literal && !self.types_compatible(exp_arg, act_arg, -1) {
                             all_ok = false
@@ -892,7 +892,7 @@ imply ValkyrieAnalyzer {
                 unite_variant_index = unite_variant_index + 1
             }
         }
-        if result_type == "i64" && valkyrie_is_integer_type(self._expected_type_hint) {
+        if valkyrie_type_is_default_integer(result_type) && valkyrie_is_integer_type(self._expected_type_hint) {
             result_type = self._expected_type_hint
         }
         self.set_expr_type(expr_id, result_type)
