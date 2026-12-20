@@ -372,6 +372,15 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.target.retired" { return "VAL_TARGET_RETIRED" }
     if key == "valkyrie.target.unsupported" { return "VAL_TARGET_UNSUPPORTED" }
     if key == "valkyrie.emit.unimplemented" { return "VAL_EMIT_UNIMPLEMENTED" }
+    if key == "valkyrie.lex.string_escape" { return "VAL_LEX_STRING_ESCAPE" }
+    if key == "valkyrie.lex.string_terminator" { return "VAL_LEX_STRING_TERMINATOR" }
+    if key == "valkyrie.lex.triple_character_terminator" { return "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR" }
+    if key == "valkyrie.lex.character_escape" { return "VAL_LEX_CHARACTER_ESCAPE" }
+    if key == "valkyrie.lex.character_terminator" { return "VAL_LEX_CHARACTER_TERMINATOR" }
+    if key == "valkyrie.lex.block_comment" { return "VAL_LEX_BLOCK_COMMENT" }
+    if key == "valkyrie.lex.backtick" { return "VAL_LEX_BACKTICK" }
+    if key == "valkyrie.lex.raw_string" { return "VAL_LEX_RAW_STRING" }
+    if key == "valkyrie.lex.unknown" { return "VAL_LEX_UNKNOWN" }
     return ""
 }
 

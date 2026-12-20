@@ -202,5 +202,23 @@
     "valkyrie.target.unsupported":
         "サポートされていないビルドターゲット：{0}",
     "valkyrie.emit.unimplemented":
-        "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：{0}"
+        "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：{0}",
+    "valkyrie.lex.string_escape":
+        "文字列エスケープに後続文字がありません。",
+    "valkyrie.lex.string_terminator":
+        "文字列リテラルに終端引用符がありません。",
+    "valkyrie.lex.triple_character_terminator":
+        "文字リテラルに終端の三重単一引用符がありません。",
+    "valkyrie.lex.character_escape":
+        "文字エスケープに後続文字がありません。",
+    "valkyrie.lex.character_terminator":
+        "文字リテラルに終端の単一引用符がありません。",
+    "valkyrie.lex.block_comment":
+        "ブロックコメントに終端記号 #> がありません。",
+    "valkyrie.lex.backtick":
+        "バッククォート識別子に終端のバッククォートがありません。",
+    "valkyrie.lex.raw_string":
+        "raw 文字列リテラルに終端引用符がありません。",
+    "valkyrie.lex.unknown":
+        "認識できない Valkyrie 文字が含まれています。"
 }

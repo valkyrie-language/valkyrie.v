@@ -202,5 +202,23 @@
     "valkyrie.target.unsupported":
         "Unsupported build target: {0}.",
     "valkyrie.emit.unimplemented":
-        "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}."
+        "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}.",
+    "valkyrie.lex.string_escape":
+        "String escape is missing a following character.",
+    "valkyrie.lex.string_terminator":
+        "String literal is missing a closing quote.",
+    "valkyrie.lex.triple_character_terminator":
+        "Character literal is missing the closing triple single quote.",
+    "valkyrie.lex.character_escape":
+        "Character escape is missing a following character.",
+    "valkyrie.lex.character_terminator":
+        "Character literal is missing a closing single quote.",
+    "valkyrie.lex.block_comment":
+        "Block comment is missing the closing marker #>.",
+    "valkyrie.lex.backtick":
+        "Backtick identifier is missing a closing backtick.",
+    "valkyrie.lex.raw_string":
+        "Raw string literal is missing a closing quote.",
+    "valkyrie.lex.unknown":
+        "Unrecognized Valkyrie character."
 }

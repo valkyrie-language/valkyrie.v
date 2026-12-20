@@ -202,5 +202,23 @@
     "valkyrie.target.unsupported":
         "不支持的构建目标：{0}",
     "valkyrie.emit.unimplemented":
-        "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：{0}"
+        "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：{0}",
+    "valkyrie.lex.string_escape":
+        "字符串转义缺少后续字符",
+    "valkyrie.lex.string_terminator":
+        "字符串缺少结束引号",
+    "valkyrie.lex.triple_character_terminator":
+        "字符字面量缺少结束三单引号",
+    "valkyrie.lex.character_escape":
+        "字符字面量转义缺少后续字符",
+    "valkyrie.lex.character_terminator":
+        "字符字面量缺少结束单引号",
+    "valkyrie.lex.block_comment":
+        "块注释缺少结束标记 #>",
+    "valkyrie.lex.backtick":
+        "反引号标识符缺少结束反引号",
+    "valkyrie.lex.raw_string":
+        "raw 字符串缺少结束引号",
+    "valkyrie.lex.unknown":
+        "存在无法识别的 Valkyrie 字符"
 }
