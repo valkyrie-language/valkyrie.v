@@ -12,10 +12,16 @@ structure MirField {
     is_mutable: bool
 }
 
+enums MirTypeDeclKind {
+    Structure
+    Unite
+    Enum
+}
+
 structure MirTypeDecl {
     name: utf8
     namespace_name: utf8
-    kind: utf8
+    kind: MirTypeDeclKind
     fields: [MirField]
     variants: [utf8]
 }
@@ -447,7 +453,7 @@ imply MirLowerer {
             module.types = mir_push_item(module.types, MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
-                kind: "structure",
+                kind: Structure,
                 fields: fields,
                 variants: []
             })
@@ -465,7 +471,7 @@ imply MirLowerer {
             module.types = mir_push_item(module.types, MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
-                kind: "unite",
+                kind: Unite,
                 fields: [],
                 variants: variant_names
             })
@@ -477,7 +483,7 @@ imply MirLowerer {
             module.types = mir_push_item(module.types, MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
-                kind: "enum",
+                kind: Enum,
                 fields: [],
                 variants: item.variants
             })
