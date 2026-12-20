@@ -1,0 +1,161 @@
+namespace nyar.language.valkyrie.test;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie;
+
+# 独立宿主验收：显式内存输入直接驱动 Nyar 的 Valkyrie 前端，
+# 不安装 Legion、不读取 legion.von，也不依赖任何工程对象。
+
+micro host_unit(source: utf8) -> ValkyrieSourceUnit {
+    return ValkyrieSourceUnit {
+        package_name: "host_probe",
+        path: "host_probe.v",
+        source: source
+    }
+}
+
+[test]
+micro `in memory frontend succeeds without legion manifest`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        host_unit("micro add(a: i64, b: i64) -> i64 { return a + b }\n")
+    ])
+    if !result.success {
+        panic("in-memory source must compile without Legion")
+    }
+    if result.hir_modules.length() != 1 || result.mir_modules.length() != 1 {
+        panic("frontend must produce HIR and MIR modules")
+    }
+}
+
+[test]
+micro `in memory frontend reports structured failure without legion manifest`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        host_unit("micro f() -> i64 { return missing_identifier }\n")
+    ])
+    if result.success {
+        panic("undefined identifier must fail")
+    }
+    if result.error.stage != "typecheck" {
+        panic("failure must be attributed to typecheck stage")
+    }
+    if result.error.code.length() == 0 || result.error.owner.length() == 0 {
+        panic("diagnostic must keep stable owner and code")
+    }
+}
+
+[test]
+micro `locale keys normalize and conflicts keep both sources`() {
+    if locale_normalize_key("§.compiler::type_mismatch") != "compiler.type_mismatch" {
+        panic("locale key must normalize to the same identity")
+    }
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "§compiler.type_mismatch",
+            template: "期望 {expected}，实际 {actual}",
+            path: "a/locale/zh-CN/compiler.ftl"
+        },
+        LocaleResource {
+            package_name: "b",
+            language: "zh-CN",
+            key: "compiler::type_mismatch",
+            template: "重复键",
+            path: "b/locale/zh-CN/compiler.ftl"
+        }
+    ]
+    let validation: LocaleValidation = locale_validate(resources, "zh-CN", [
+        LocaleReference {
+            key: "§compiler.type_mismatch",
+            argument_count: 1,
+            dynamic: false,
+            path: "host_probe.v"
+        }
+    ])
+    if validation.conflicts.length() != 1 {
+        panic("duplicate language and key must report a conflict")
+    }
+    if validation.conflicts⁅0⁆.first_path == validation.conflicts⁅0⁆.second_path {
+        panic("conflict must carry both source paths")
+    }
+    if validation.argument_errors.length() != 1 {
+        panic("argument count mismatch must be reported")
+    }
+}
+
+[test]
+micro `locale pruning keeps transitive resource references`() {
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "root",
+            template: "前缀 {§detail}",
+            path: "a/locale/zh-CN/root.ftl"
+        },
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "detail",
+            template: "细节",
+            path: "a/locale/zh-CN/detail.ftl"
+        },
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "unused",
+            template: "未使用",
+            path: "a/locale/zh-CN/unused.ftl"
+        }
+    ]
+    let roots: [LocaleReference] = [
+        LocaleReference { key: "root", argument_count: 0, dynamic: false, path: "host_probe.v" }
+    ]
+    let pruned: [LocaleResource] = locale_prune_resources(resources, "zh-CN", roots, false)
+    if pruned.length() != 2 {
+        panic("pruning must keep root and transitive resource only")
+    }
+    let published: [LocaleResource] = locale_prune_resources(resources, "zh-CN", roots, true)
+    if published.length() != 3 {
+        panic("library publication must keep all public resources")
+    }
+}
+
+[test]
+micro `diagnostic localization keeps machine identity and falls back`() {
+    let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
+        "host_probe.v", "VAL_TYPECHECK_UNDEFINED", "未定义的标识符：missing",
+        0, 7, 1, 1)
+    let entries: [DiagnosticMessageEntry] = [
+        DiagnosticMessageEntry {
+            owner: "std.data.text.valkyrie",
+            code: "VAL_TYPECHECK_UNDEFINED",
+            language: "en-US",
+            template: "undefined identifier: {name}"
+        }
+    ]
+    let arguments: [DiagnosticArgument] = [
+        DiagnosticArgument { name: "name", value: "missing" }
+    ]
+    let error: ValkyrieCompileError = compile_error_with_owner(
+        "typecheck",
+        "std.data.text.valkyrie",
+        "VAL_TYPECHECK_UNDEFINED",
+        "",
+        arguments,
+        "host_probe.v",
+        ValkyrieSpan { start: 0, stop: 7 },
+        1,
+        1)
+    let rendered: utf8 = format_compile_error_localized(error, entries, "en-US")
+    if !rendered.contains("undefined identifier: missing") {
+        panic("localized template must render structured argument")
+    }
+    if !rendered.contains("VAL_TYPECHECK_UNDEFINED") {
+        panic("localized diagnostic must keep stable code")
+    }
+    let fallback: utf8 = format_compile_error_localized(error, entries, "zh-CN")
+    if !fallback.contains("VAL_TYPECHECK_UNDEFINED") || !fallback.contains("missing") {
+        panic("missing translation must keep code and arguments")
+    }
+}
