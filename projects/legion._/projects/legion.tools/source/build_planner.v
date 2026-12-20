@@ -345,17 +345,20 @@ micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_tar
                 if std.io.file_exists(member_manifest_path) {
                     match legion_read_project_manifest(member_manifest_path, false, false, false) {
                         case Fine(member_manifest):
-                            if member_manifest.sdk_kind == "distribution-default" {
-                                if member_manifest.sdk_targets.length() == 0 {
-                                    return member_manifest.name
-                                }
-                                let mut target_index: usize = 0
-                                while target_index < member_manifest.sdk_targets.length() {
-                                    if legion_canonical_target(member_manifest.sdk_targets⁅target_index⁆) == canonical_target {
+                            match member_manifest.sdk_kind {
+                                case DistributionDefault:
+                                    if member_manifest.sdk_targets.length() == 0 {
                                         return member_manifest.name
                                     }
-                                    target_index = target_index + 1
-                                }
+                                    let mut target_index: usize = 0
+                                    while target_index < member_manifest.sdk_targets.length() {
+                                        if legion_canonical_target(member_manifest.sdk_targets⁅target_index⁆) == canonical_target {
+                                            return member_manifest.name
+                                        }
+                                        target_index = target_index + 1
+                                    }
+                                else:
+                                    ()
                             }
                         case Fail(_):
                             ()

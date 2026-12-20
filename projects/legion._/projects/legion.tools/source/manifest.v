@@ -22,6 +22,12 @@ structure LegionDependency {
     abi: utf8
 }
 
+enums LegionSdkKind {
+    Absent
+    DistributionDefault
+    Unknown
+}
+
 structure LegionProjectManifest {
     name: utf8
     version: utf8
@@ -31,7 +37,7 @@ structure LegionProjectManifest {
     auto_link_core: bool
     auto_link_std: bool
     dependencies: [LegionDependency]
-    sdk_kind: utf8
+    sdk_kind: LegionSdkKind
     sdk_targets: [utf8]
 }
 
@@ -87,7 +93,7 @@ micro legion_empty_build_target_options() -> LegionBuildTargetOptions {
 # uninitialized int32 locals into Option_map/Iterator_filter (InvalidProgram).
 micro legion_collect_build_targets(value: VonValue) -> [LegionBuildTarget] {
     let items: [VonValue] = von_as_array(value)
-    let mut result: [LegionBuildTarget] = []
+    let mut result: ArrayList<LegionBuildTarget> = ArrayList::new(items.length())
     let mut i: usize = 0
     while i < items.length() {
         let item: VonValue = items⁅i⁆
@@ -99,19 +105,19 @@ micro legion_collect_build_targets(value: VonValue) -> [LegionBuildTarget] {
                 wat: von_as_bool(von_find_field(item, "wat")),
                 msil: von_as_bool(von_find_field(item, "msil"))
             }
-            result = push(result, LegionBuildTarget {
+            result.push(LegionBuildTarget {
                 name: target_name,
                 options: options
             })
         }
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> [LegionPublishTarget] {
     let items: [VonValue] = von_as_array(value)
-    let mut result: [LegionPublishTarget] = []
+    let mut result: ArrayList<LegionPublishTarget> = ArrayList::new(items.length())
     let mut i: usize = 0
     while i < items.length() {
         let item: VonValue = items⁅i⁆
@@ -121,7 +127,7 @@ micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> 
         let publish_version_raw: utf8 = von_as_text(von_find_field(item, "version"))
         let publish_version: utf8 = if publish_version_raw.length() > 0 { publish_version_raw } else { default_version }
         if target_name.length() > 0 && publish_type.length() > 0 {
-            result = push(result, LegionPublishTarget {
+            result.push(LegionPublishTarget {
                 target: target_name,
                 format_type: publish_type,
                 package_id: package_id,
@@ -130,7 +136,7 @@ micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> 
         }
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 # 从 VON 值中解析依赖对象；旧式布尔 auto_link 标志跳过，显式 `std`/`core` 依赖照常保留
@@ -254,6 +260,16 @@ micro legion_collect_manifest_sdk_targets(value: VonValue) -> [utf8] {
     return result.to_array()
 }
 
+micro legion_parse_sdk_kind(value: utf8) -> LegionSdkKind {
+    if value.length() == 0 {
+        return Absent
+    }
+    if value == "distribution-default" {
+        return DistributionDefault
+    }
+    return Unknown
+}
+
 micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
     match document {
         case Object(fields):
@@ -261,7 +277,7 @@ micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: 
             let deps_value: VonValue = von_find_field(document, "dependencies")
             let project_version: utf8 = von_as_text(von_find_field(document, "version"))
             let sdk_vendor: VonValue = von_find_field(document, "sdk_vendor")
-            let sdk_kind: utf8 = von_as_text(von_find_field(sdk_vendor, "kind"))
+            let sdk_kind: LegionSdkKind = legion_parse_sdk_kind(von_as_text(von_find_field(sdk_vendor, "kind")))
             let sdk_targets: [utf8] = legion_collect_manifest_sdk_targets(von_find_field(sdk_vendor, "targets"))
 
             return Fine(LegionProjectManifest {
@@ -285,18 +301,18 @@ micro legion_workspace_manifest_from_von(document: VonValue) -> VonParseResult<L
     match document {
         case Object(fields):
             let items: [VonValue] = von_as_array(von_find_field(document, "members"))
-            let mut members: [utf8] = []
+            let mut members: ArrayList<utf8> = ArrayList::new(items.length())
             let mut i: usize = 0
             while i < items.length() {
                 let member: utf8 = von_as_text(items⁅i⁆)
                 if member.length() > 0 {
-                    members = push(members, member)
+                    members.push(member)
                 }
                 i = i + 1
             }
 
             return Fine(LegionWorkspaceManifest {
-                members: members
+                members: members.to_array()
             })
         else:
             return Fail(new_von_diagnostic("legions.von 根节点必须是对象", 0, 0))
