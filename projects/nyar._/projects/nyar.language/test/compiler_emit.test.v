@@ -320,6 +320,32 @@ micro test_compile_project_emits_node_addon_stack_parameters() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_struct_field_set() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "structure Counter \{ value: i64 \}\n[export]\nmicro bump(start: i64) -> i64 \{ let mut c: Counter = Counter \{ value: start \}; c.value = c.value + 5; return c.value \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("结构字段写入应完成发射")
+    }
+}
+
+[test]
+micro test_compile_project_emits_array_set() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro array_mut(a: i64, b: i64) -> i64 \{ let mut items: [i64] = [a, b]; items[0] = items[0] + items[1]; return items[0] \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("数组元素写入应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
