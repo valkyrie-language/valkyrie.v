@@ -1,5 +1,6 @@
 namespace nyar.language.valkyrie;
 
+using std.types::{Result};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
@@ -21,6 +22,9 @@ micro valkyrie_push_item<T>(items: [T], value: T) -> [T] {
 
 micro valkyrie_target_is_supported(target: utf8) -> bool {
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-unknown-linux-gnu" {
+        return true
+    }
+    if target == "x86_64-pc-windows-msvc-node-api" {
         return true
     }
     if target == "wasm" || target == "wasm32-unknown-unknown-wasm" {
@@ -269,7 +273,7 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
             artifact: []
         }
     }
-    if target == "x86_64-pc-windows-msvc" {
+    if target == "x86_64-pc-windows-msvc" || target == "x86_64-pc-windows-msvc-node-api" {
         if frontend.exported_symbols.length() == 0 {
             return failed_compile_result(compile_error_with_owner(
                 Emit,
@@ -289,7 +293,13 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
         else {
             "module"
         }
-        let module_name: utf8 = if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
+        let node_addon: bool = target == "x86_64-pc-windows-msvc-node-api"
+        let module_name: utf8 = if node_addon {
+            if package_name.length() > 0 { package_name ++ ".node" } else { "module.node" }
+        }
+        else {
+            if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
+        }
         let merged: MirModule = MirModule {
             package_name: package_name,
             name: package_name,
@@ -298,7 +308,13 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
             functions: functions,
             types: []
         }
-        match valkyrie_emit_x64_dll(merged, Win64, module_name) {
+        let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
+            valkyrie_emit_x64_node_addon(merged, Win64, module_name)
+        }
+        else {
+            valkyrie_emit_x64_dll(merged, Win64, module_name)
+        }
+        match emitted {
             case Fine(image):
                 return ValkyrieCompileResult {
                     success: true,

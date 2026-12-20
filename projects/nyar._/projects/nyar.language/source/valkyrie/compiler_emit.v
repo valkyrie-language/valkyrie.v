@@ -55,13 +55,12 @@ micro valkyrie_emit_x64_dll(
         }
         function_index = function_index + 1
     }
-    let empty_fixups: [X64TextPtrFixup] = []
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
         lowered.rdata_labels,
-        empty_fixups,
+        lowered.text_ptr_fixups,
         imports,
         true,
         module_name,
@@ -94,7 +93,7 @@ micro valkyrie_emit_x64_executable(
     if entry_offset < 0 {
         return Fail("缺少入口标签：" ++ entry_symbol)
     }
-    let empty_fixups: [X64TextPtrFixup] = []
+    let empty_fixups: [X64TextPtrFixup] = lowered.text_ptr_fixups
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let empty_exports: [PeNativeExport] = []
     let image_bytes: [u8] = match x64_native_build_image(

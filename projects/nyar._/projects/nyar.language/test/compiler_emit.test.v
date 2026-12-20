@@ -189,6 +189,50 @@ micro test_compile_project_emits_native_import() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_registration() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro answer() -> i64 \{ return 42 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("Node-API 导出应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_register_module_v1") {
+        panic("制品应导出 napi_register_module_v1")
+    }
+    if !compiler_emit_test_contains(result.artifact, "node.exe") {
+        panic("制品应从 node.exe 导入 N-API 符号")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_create_function") {
+        panic("制品应导入 napi_create_function")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_create_bigint_int64") {
+        panic("整数返回应走 bigint 载体")
+    }
+    if !compiler_emit_test_contains(result.artifact, "answer") {
+        panic("制品应包含导出函数名")
+    }
+}
+
+[test]
+micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro add(a: i64) -> i64 \{ return a \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if result.success {
+        panic("带参数的 Node-API 导出当前必须结构化拒绝")
+    }
+    if result.error.code != "VAL_EMIT_LOWERING" {
+        panic("不支持的导出签名应携带 VAL_EMIT_LOWERING")
+    }
+}
+
+[test]
 micro test_compiler_emit_x64_executable_entry() -> unit {
     let module: MirModule = compiler_emit_test_module(false)
     match valkyrie_emit_x64_executable(module, Win64, "answer") {

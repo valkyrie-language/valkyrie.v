@@ -13,7 +13,7 @@ using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, J
 using std.data.binary.x64::{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
-using std.data.binary.x64::{CallImport};
+using std.data.binary.x64::{CallImport, X64TextPtrFixup};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
@@ -36,6 +36,7 @@ structure ValkyrieX64LoweredModule {
     rdata: [u8]
     rdata_labels: [X64Label]
     imports: [ValkyrieX64Import]
+    text_ptr_fixups: [X64TextPtrFixup]
 }
 
 class X64LowerState {
@@ -46,6 +47,7 @@ class X64LowerState {
     import_symbols: ArrayList<utf8>
     import_dlls: ArrayList<utf8>
     import_functions: ArrayList<utf8>
+    text_ptr_fixups: ArrayList<X64TextPtrFixup>
 }
 
 micro x64_lower_state() -> X64LowerState {
@@ -56,27 +58,66 @@ micro x64_lower_state() -> X64LowerState {
         string_count: 0,
         import_symbols: ArrayList::new(0),
         import_dlls: ArrayList::new(0),
-        import_functions: ArrayList::new(0)
+        import_functions: ArrayList::new(0),
+        text_ptr_fixups: ArrayList::new(0)
     }
+}
+
+# 登记一条 PE 导入并按首次出现顺序分配槽号；同一 `(dll, function)` 复用已有槽。
+micro x64_lower_ensure_import(mut state: X64LowerState, symbol: utf8, dll: utf8, function: utf8) -> usize {
+    let mut index: usize = 0
+    while index < state.import_symbols.length() {
+        if state.import_symbols⁅index⁆ == symbol {
+            return index
+        }
+        if state.import_dlls⁅index⁆ == dll && state.import_functions⁅index⁆ == function {
+            return index
+        }
+        index = index + 1
+    }
+    state.import_symbols.push(symbol)
+    state.import_dlls.push(dll)
+    state.import_functions.push(function)
+    return state.import_symbols.length() - 1
 }
 
 # 登记 `[c("dll", "symbol")]` 外部函数：同一 MIR 符号只分配一个导入槽。
 micro x64_lower_register_external(mut state: X64LowerState, function: MirFunction) -> unit {
     match mir_function_external_import(function) {
         case Fine(import_item):
-            let mut index: usize = 0
-            while index < state.import_symbols.length() {
-                if state.import_symbols⁅index⁆ == function.symbol {
-                    return
-                }
-                index = index + 1
+            let slot: usize = x64_lower_ensure_import(state, function.symbol, import_item.dll, import_item.function)
+            if slot > 0 {
+                ()
             }
-            state.import_symbols.push(function.symbol)
-            state.import_dlls.push(import_item.dll)
-            state.import_functions.push(import_item.function)
         case Fail(found):
             ()
     }
+}
+
+# 追加 NUL 结尾字符串到 `.rdata` 并返回标签名。
+micro x64_lower_add_cstring(mut state: X64LowerState, label: utf8, text: utf8) -> utf8 {
+    let offset: u32 = state.rdata.length() as u32
+    x64_set_label(state.rdata_labels, label, offset)
+    let raw: [u8] = text.bytes()
+    let mut index: usize = 0
+    while index < raw.length() {
+        state.rdata.push(raw⁅index⁆)
+        index = index + 1
+    }
+    state.rdata.push(0 as u8)
+    return label
+}
+
+# 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽。
+micro x64_lower_add_text_ptr(mut state: X64LowerState, slot_label: utf8, text_label: utf8) -> unit {
+    let offset: u32 = state.rdata.length() as u32
+    x64_set_label(state.rdata_labels, slot_label, offset)
+    let mut index: usize = 0
+    while index < 8 {
+        state.rdata.push(0 as u8)
+        index = index + 1
+    }
+    state.text_ptr_fixups.push(X64TextPtrFixup { offset: offset, label: text_label })
 }
 
 micro x64_lower_import_slot(state: X64LowerState, symbol: utf8) -> i32 {
@@ -732,9 +773,8 @@ micro x64_lower_function(
     return Fine(true)
 }
 
-# 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
-micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Result<ValkyrieX64LoweredModule, utf8> {
-    let state: X64LowerState = x64_lower_state()
+# 把整个 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
+micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: ValkyrieX64Abi) -> Result<bool, utf8> {
     let mut extern_index: usize = 0
     while extern_index < module.functions.length() {
         let candidate: MirFunction = module.functions⁅extern_index⁆
@@ -758,6 +798,10 @@ micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Resul
         }
         function_index = function_index + 1
     }
+    return Fine(true)
+}
+
+micro x64_lower_finish(state: X64LowerState) -> ValkyrieX64LoweredModule {
     let mut imports: [ValkyrieX64Import] = []
     let mut import_index: usize = 0
     while import_index < state.import_symbols.length() {
@@ -767,12 +811,24 @@ micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Resul
         })
         import_index = import_index + 1
     }
-    return Fine(ValkyrieX64LoweredModule {
+    return ValkyrieX64LoweredModule {
         encoded: state.encoder.finish(),
         rdata: state.rdata.to_array(),
         rdata_labels: state.rdata_labels.to_array(),
-        imports: imports
-    })
+        imports: imports,
+        text_ptr_fixups: state.text_ptr_fixups.to_array()
+    }
+}
+
+# 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
+micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Result<ValkyrieX64LoweredModule, utf8> {
+    let state: X64LowerState = x64_lower_state()
+    match mir_lower_module_into(state, module, abi) {
+        case Fine(ok):
+            return Fine(x64_lower_finish(state))
+        case Fail(error):
+            return Fail(error)
+    }
 }
 
 micro x64_lower_push_import(items: [ValkyrieX64Import], value: ValkyrieX64Import) -> [ValkyrieX64Import] {
