@@ -183,6 +183,33 @@ micro `bootstrap interpolation regression reaches mir with display`() {
 }
 
 [test]
+micro `attribute arguments accept qualified paths and strings`() {
+    let source: utf8 = "[host_provider(std::collection::array::length)]\nprivate micro provider<T>(array: [T]): usize \{ return 0 \}\n[x86_64_operator(\"array.length\")]\nprivate micro intrinsic<T>(array: [T]): usize \{ \}\n"
+    match parse_valkyrie_source(source) {
+        case Fine(module):
+            if module.functions.length() != 2 {
+                panic("two attributed functions expected")
+            }
+            let provider_attrs = module.functions⁅0⁆.attributes
+            if provider_attrs.length() != 1 || provider_attrs⁅0⁆.arguments.length() != 1 {
+                panic("host_provider attribute argument missing")
+            }
+            if provider_attrs⁅0⁆.arguments⁅0⁆ != "std.collection.array.length" {
+                panic("qualified attribute path must normalize with dots")
+            }
+            let operator_attrs = module.functions⁅1⁆.attributes
+            if operator_attrs.length() != 1 || operator_attrs⁅0⁆.arguments.length() != 1 {
+                panic("x86_64_operator attribute argument missing")
+            }
+            if operator_attrs⁅0⁆.arguments⁅0⁆ != "array.length" {
+                panic("string attribute argument must be preserved")
+            }
+        case Fail(diagnostic):
+            panic("attributed declarations must parse")
+    }
+}
+
+[test]
 micro `generic variant construction propagates tuple and self hints`() {
     let source: utf8 = "unite Result<T, E> \{ [constructor] Fine \{ value: T \}, [constructor] Fail \{ error: E \} \}\nstructure Wrap \{ value: i64 \}\nimply Wrap \{ micro build() -> Result<Self, i64> \{ return Fine \{ value: (3 as char, 1) \} \} \}\nmicro helper() -> Result<(char, usize), i64> \{ return Fine \{ value: (65 as char, 1) \} \}\n"
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
