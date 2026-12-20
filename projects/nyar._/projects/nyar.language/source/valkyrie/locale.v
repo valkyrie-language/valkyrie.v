@@ -56,18 +56,18 @@ micro locale_template_placeholders(template: utf8) -> [utf8] {
     let mut index: usize = 0
     while index < length {
         let ch: utf8 = template.slice(index, 1)
-        if ch == "{" {
+        if ch == "\{" {
             let mut cursor: usize = index + 1
             let mut name: utf8 = ""
             let mut closed: bool = false
             while cursor < length {
                 let inner: utf8 = template.slice(cursor, 1)
-                if inner == "}" {
+                if inner == "\}" {
                     closed = true
                     cursor = cursor + 1
                     break
                 }
-                if inner == "{" {
+                if inner == "\{" {
                     break
                 }
                 name = name ++ inner
@@ -93,18 +93,18 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
     let mut index: usize = 0
     while index < length {
         let ch: utf8 = template.slice(index, 1)
-        if ch == "{" {
+        if ch == "\{" {
             let mut cursor: usize = index + 1
             let mut inner_text: utf8 = ""
             let mut closed: bool = false
             while cursor < length {
                 let inner: utf8 = template.slice(cursor, 1)
-                if inner == "}" {
+                if inner == "\}" {
                     closed = true
                     cursor = cursor + 1
                     break
                 }
-                if inner == "{" {
+                if inner == "\{" {
                     break
                 }
                 inner_text = inner_text ++ inner

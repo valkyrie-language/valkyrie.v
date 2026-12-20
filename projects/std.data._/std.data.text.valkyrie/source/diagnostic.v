@@ -147,7 +147,7 @@ micro apply_diagnostic_template(template: utf8, arguments: [DiagnosticArgument])
     let mut index: usize = 0
     while index < arguments.length() {
         let argument: DiagnosticArgument = arguments⁅index⁆
-        text = text.replace("{" ++ argument.name ++ "}", argument.value)
+        text = text.replace("\{" ++ argument.name ++ "\}", argument.value)
         index = index + 1
     }
     return text

@@ -80,7 +80,7 @@ micro mir_has_instruction(result: ValkyrieCompileResult, want_unit: bool) -> boo
 
 [test]
 micro `unit literal stays distinct from null through hir and mir`() {
-    let unit_result: ValkyrieCompileResult = unit_probe_frontend("micro f() -> unit { return () }\n")
+    let unit_result: ValkyrieCompileResult = unit_probe_frontend("micro f() -> unit \{ return () \}\n")
     if !unit_result.success {
         panic("unit literal source must compile")
     }
@@ -97,7 +97,7 @@ micro `unit literal stays distinct from null through hir and mir`() {
         panic("MIR must not emit ConstNull for unit")
     }
 
-    let null_result: ValkyrieCompileResult = unit_probe_frontend("micro f() -> unit { let x = null }\n")
+    let null_result: ValkyrieCompileResult = unit_probe_frontend("micro f() -> unit \{ let x = null \}\n")
     if !null_result.success {
         panic("null literal source must compile")
     }
@@ -115,7 +115,7 @@ micro `unit literal stays distinct from null through hir and mir`() {
 [test]
 micro `empty argument call and branch merge keep unit`() {
     let call_result: ValkyrieCompileResult = unit_probe_frontend(
-        "micro g() -> unit { return () }\nmicro f() -> unit { return g() }\n")
+        "micro g() -> unit \{ return () \}\nmicro f() -> unit \{ return g() \}\n")
     if !call_result.success {
         panic("empty argument call must compile")
     }
@@ -124,7 +124,7 @@ micro `empty argument call and branch merge keep unit`() {
     }
 
     let branch_result: ValkyrieCompileResult = unit_probe_frontend(
-        "micro f(flag: bool) -> unit { if flag { () } else { () } }\n")
+        "micro f(flag: bool) -> unit \{ if flag \{ () \} else \{ () \} \}\n")
     if !branch_result.success {
         panic("unit branch merge must compile")
     }

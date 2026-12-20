@@ -28,6 +28,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
     let normalized: utf8 = source.replace("\r\n", "\n").replace("\r", "\n")
     let lines: [utf8] = normalized.split("\n")
     let mut builder: Utf8Builder = Utf8Builder::new(normalized.length() + 1)
+    let nl: char = '\n'
     let mut pending_blank: bool = false
     let mut wrote_any: bool = false
     let mut index: usize = 0
@@ -40,11 +41,11 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
         }
         else {
             if pending_blank {
-                builder.append("\n")
+                builder.append(nl)
                 pending_blank = false
             }
             builder.append(trimmed)
-            builder.append("\n")
+            builder.append(nl)
             wrote_any = true
         }
         index = index + 1

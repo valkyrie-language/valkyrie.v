@@ -17,7 +17,7 @@ micro host_unit(source: utf8) -> ValkyrieSourceUnit {
 [test]
 micro `in memory frontend succeeds without legion manifest`() {
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
-        host_unit("micro add(a: i64, b: i64) -> i64 { return a + b }\n")
+        host_unit("micro add(a: i64, b: i64) -> i64 \{ return a + b \}\n")
     ])
     if !result.success {
         panic("in-memory source must compile without Legion")
@@ -30,7 +30,7 @@ micro `in memory frontend succeeds without legion manifest`() {
 [test]
 micro `in memory frontend reports structured failure without legion manifest`() {
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
-        host_unit("micro f() -> i64 { return missing_identifier }\n")
+        host_unit("micro f() -> i64 \{ return missing_identifier \}\n")
     ])
     if result.success {
         panic("undefined identifier must fail")
@@ -53,7 +53,7 @@ micro `locale keys normalize and conflicts keep both sources`() {
             package_name: "a",
             language: "zh-CN",
             key: "§compiler.type_mismatch",
-            template: "期望 {expected}，实际 {actual}",
+            template: "期望 \{expected\}，实际 \{actual\}",
             path: "a/locale/zh-CN/compiler.ftl"
         },
         LocaleResource {
@@ -90,7 +90,7 @@ micro `locale pruning keeps transitive resource references`() {
             package_name: "a",
             language: "zh-CN",
             key: "root",
-            template: "前缀 {§detail}",
+            template: "前缀 \{§detail\}",
             path: "a/locale/zh-CN/root.ftl"
         },
         LocaleResource {
@@ -131,7 +131,7 @@ micro `diagnostic localization keeps machine identity and falls back`() {
             owner: "std.data.text.valkyrie",
             code: "VAL_TYPECHECK_UNDEFINED",
             language: "en-US",
-            template: "undefined identifier: {name}"
+            template: "undefined identifier: \{name\}"
         }
     ]
     let arguments: [DiagnosticArgument] = [
