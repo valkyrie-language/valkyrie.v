@@ -46,7 +46,7 @@ micro val_parse_tokens(tokens: [ValToken]) -> [ParseToken] {
     let mut index: usize = 0
     while index < tokens.length() {
         let token: ValToken = tokens⁅index⁆
-        out.push(parse_token(token.kind, token.text, token.span.start, token.span.stop))
+        out.push(parse_token(val_token_kind_text(token.kind), token.text, token.span.start, token.span.stop))
         index = index + 1
     }
     return out.to_array()

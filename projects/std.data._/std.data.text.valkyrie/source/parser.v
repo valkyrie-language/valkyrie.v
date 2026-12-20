@@ -124,7 +124,7 @@ imply ValkyrieParser {
     }
 
     micro at_end(self) -> bool {
-        return self.current().kind == "eof"
+        return val_token_is_eof(self.current())
     }
 
     micro advance(mut self) -> unit {
@@ -162,25 +162,25 @@ imply ValkyrieParser {
 
     micro is_symbol(self, text: utf8) -> bool {
         let tok: ValToken = self.current()
-        return tok.kind == "symbol" && tok.text == text
+        return val_token_is_symbol(tok) && tok.text == text
     }
 
     micro is_word(self, text: utf8) -> bool {
         let tok: ValToken = self.current()
-        return tok.kind == "identifier" && tok.text == text
+        return val_token_is_identifier(tok) && tok.text == text
     }
 
     micro peek_is_block_or_if(self) -> bool {
         let next: ValToken = self.peek_at(1)
-        if next.kind == "symbol" && next.text == "\{" {
+        if val_token_is_symbol(next) && next.text == "\{" {
             return true
         }
-        return next.kind == "identifier" && next.text == "if"
+        return val_token_is_identifier(next) && next.text == "if"
     }
 
     micro is_symbol_at(self, offset: usize, text: utf8) -> bool {
         let tok: ValToken = self.peek_at(offset)
-        return tok.kind == "symbol" && tok.text == text
+        return val_token_is_symbol(tok) && tok.text == text
     }
 
     micro consume_symbol(mut self, text: utf8) -> bool {
@@ -269,7 +269,7 @@ imply ValkyrieParser {
             }
 
             let tok: ValToken = self.current()
-            if tok.kind != "identifier" {
+            if !val_token_is_identifier(tok) {
                 self.fail(tok, "VAL_PARSE_DECL", "需要声明关键字")
                 break
             }
@@ -322,7 +322,7 @@ imply ValkyrieParser {
             if word == "attribute" {
                 self.advance()
                 let attr_name: ValToken = self.current()
-                if attr_name.kind != "identifier" {
+                if !val_token_is_identifier(attr_name) {
                     self.fail(attr_name, "VAL_PARSE_ATTRIBUTE_DECL", "attribute 声明需要名称")
                     break
                 }
@@ -371,7 +371,7 @@ imply ValkyrieParser {
                     continue
                 }
                 let name_tok: ValToken = self.current()
-                if name_tok.kind != "identifier" {
+                if !val_token_is_identifier(name_tok) {
                     self.fail(name_tok, "VAL_PARSE_ATTRIBUTE", "特性标注需要名称")
                     return attrs
                 }
@@ -386,7 +386,7 @@ imply ValkyrieParser {
                             continue
                         }
                         let arg_tok: ValToken = self.current()
-                        if arg_tok.kind == "symbol" && arg_tok.text != "-" {
+                        if val_token_is_symbol(arg_tok) && arg_tok.text != "-" {
                             self.fail(arg_tok, "VAL_PARSE_ATTRIBUTE", "特性参数需要文本或标识符")
                             return attrs
                         }
@@ -432,13 +432,13 @@ imply ValkyrieParser {
 
     micro parse_path_text(mut self) -> utf8 {
         let first: ValToken = self.current()
-        if first.kind != "identifier" {
+        if !val_token_is_identifier(first) {
             self.fail(first, "VAL_PARSE_PATH", "需要路径标识符")
             return ""
         }
         self.advance()
         let mut text: utf8 = first.text
-        while !self._failed && (self.is_symbol(".") || self.is_symbol("::")) && self.peek_at(1).kind == "identifier" {
+        while !self._failed && (self.is_symbol(".") || self.is_symbol("::")) && val_token_is_identifier(self.peek_at(1)) {
             self.advance()
             let seg: ValToken = self.current()
             self.advance()
@@ -481,7 +481,7 @@ imply ValkyrieParser {
             }
             else {
                 let tok: ValToken = self.current()
-                if tok.kind != "identifier" {
+                if !val_token_is_identifier(tok) {
                     self.fail(tok, "VAL_PARSE_USING", "using 绑定需要标识符")
                     return
                 }
@@ -527,7 +527,7 @@ imply ValkyrieParser {
                 }
                 else {
                     let tok: ValToken = self.current()
-                    if tok.kind != "identifier" {
+                    if !val_token_is_identifier(tok) {
                         self.fail(tok, "VAL_PARSE_USING", "using 绑定需要标识符")
                         return
                     }
@@ -565,7 +565,7 @@ imply ValkyrieParser {
                 }
                 else {
                     let tok: ValToken = self.current()
-                    if tok.kind != "identifier" {
+                    if !val_token_is_identifier(tok) {
                         self.fail(tok, "VAL_PARSE_USING", "using 绑定需要标识符")
                         return
                     }
@@ -589,7 +589,7 @@ imply ValkyrieParser {
         if self.is_word("as") {
             self.advance()
             let alias_tok: ValToken = self.current()
-            if alias_tok.kind != "identifier" {
+            if !val_token_is_identifier(alias_tok) {
                 self.fail(alias_tok, "VAL_PARSE_USING", "using 别名需要标识符")
                 return
             }
@@ -622,7 +622,7 @@ imply ValkyrieParser {
                 return params
             }
             let tok: ValToken = self.current()
-            if tok.kind != "identifier" {
+            if !val_token_is_identifier(tok) {
                 self.fail(tok, "VAL_PARSE_GENERIC", "泛型参数需要标识符")
                 return params
             }
@@ -661,14 +661,14 @@ imply ValkyrieParser {
             if stop_on_newline && depth == 0 && consumed_any && tok.line > last_line {
                 break
             }
-            if tok.kind == "symbol" && !consumed_any && (tok.text == "&" || tok.text == "*") {
+            if val_token_is_symbol(tok) && !consumed_any && (tok.text == "&" || tok.text == "*") {
                 collected = collected ++ tok.text
                 last_line = tok.line
                 consumed_any = true
                 self.advance()
                 continue
             }
-            if tok.kind == "symbol" {
+            if val_token_is_symbol(tok) {
                 let symbol_text: utf8 = tok.text
                 if symbol_text == "(" || symbol_text == "[" || symbol_text == "<" || symbol_text == "⟨" {
                     depth = depth + 1
@@ -690,7 +690,7 @@ imply ValkyrieParser {
                     }
                 }
             }
-            if tok.kind == "identifier" && depth == 0 && consumed_any {
+            if val_token_is_identifier(tok) && depth == 0 && consumed_any {
                 if tok.text == "where" || tok.text == "else" || tok.text == "case"
                     || tok.text == "as" || tok.text == "is" {
                     break
@@ -716,7 +716,7 @@ imply ValkyrieParser {
         let mut collected: utf8 = ""
         while !self._failed && !self.at_end() {
             let tok: ValToken = self.current()
-            if tok.kind == "symbol" {
+            if val_token_is_symbol(tok) {
                 if tok.text == "<" || tok.text == "⟨" {
                     depth = depth + 1
                 }
@@ -738,7 +738,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         let mut keyword: utf8 = kw.text
         let mut name_tok: ValToken = kw
-        let bare_method: bool = kw.kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "("
+        let bare_method: bool = val_token_is_identifier(kw) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "("
         if bare_method {
             keyword = "micro"
         }
@@ -746,7 +746,7 @@ imply ValkyrieParser {
             self.advance()
             name_tok = self.current()
         }
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_FUNCTION", "函数声明需要函数名")
             return
         }
@@ -772,7 +772,7 @@ imply ValkyrieParser {
                     self.advance()
                 }
                 let p_name: ValToken = self.current()
-                if p_name.kind != "identifier" {
+                if !val_token_is_identifier(p_name) {
                     self.fail(p_name, "VAL_PARSE_FUNCTION", "函数参数需要参数名")
                     return
                 }
@@ -841,7 +841,7 @@ imply ValkyrieParser {
             self.advance()
             while !self._failed && !self.at_end() && !self.is_symbol("\{") {
                 let param_tok: ValToken = self.current()
-                if param_tok.kind != "identifier" {
+                if !val_token_is_identifier(param_tok) {
                     break
                 }
                 self.advance()
@@ -855,7 +855,7 @@ imply ValkyrieParser {
                         break
                     }
                     let tok: ValToken = self.current()
-                    if tok.kind == "symbol" {
+                    if val_token_is_symbol(tok) {
                         if tok.text == "<" || tok.text == "⟨" {
                             bound_depth = bound_depth + 1
                         }
@@ -921,7 +921,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_STRUCTURE", "类型声明需要类型名")
             return
         }
@@ -990,12 +990,12 @@ imply ValkyrieParser {
                     self.parse_function_declaration(member_attrs, false, owner_text, val_has_attribute(member_attrs, "host_contract"))
                     continue
                 }
-                if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+                if val_token_is_identifier(self.current()) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                     self.parse_function_declaration(member_attrs, false, owner_text, false)
                     continue
                 }
                 let f_name: ValToken = self.current()
-                if f_name.kind != "identifier" {
+                if !val_token_is_identifier(f_name) {
                     self.fail(f_name, "VAL_PARSE_STRUCTURE", "类型成员需要字段或方法声明")
                     return
                 }

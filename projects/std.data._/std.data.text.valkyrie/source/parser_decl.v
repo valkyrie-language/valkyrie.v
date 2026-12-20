@@ -8,7 +8,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_UNITE", "unite 声明需要类型名")
             return
         }
@@ -35,7 +35,7 @@ imply ValkyrieParser {
                 break
             }
             let v_name: ValToken = self.current()
-            if v_name.kind != "identifier" {
+            if !val_token_is_identifier(v_name) {
                 self.fail(v_name, "VAL_PARSE_UNITE", "unite 变体需要名称")
                 return
             }
@@ -46,7 +46,7 @@ imply ValkyrieParser {
                 has_payload = true
                 while !self._failed && !self.at_end() && !self.is_symbol("\}") {
                     let f_name: ValToken = self.current()
-                    if f_name.kind != "identifier" {
+                    if !val_token_is_identifier(f_name) {
                         self.fail(f_name, "VAL_PARSE_UNITE", "unite 变体字段需要名称")
                         return
                     }
@@ -115,7 +115,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_ENUM", "enums 声明需要类型名")
             return
         }
@@ -130,7 +130,7 @@ imply ValkyrieParser {
                 break
             }
             let tok: ValToken = self.current()
-            if tok.kind != "identifier" {
+            if !val_token_is_identifier(tok) {
                 self.fail(tok, "VAL_PARSE_ENUM", "enums 变体需要标识符")
                 return
             }
@@ -155,7 +155,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_CONSTANT", "常量声明需要名称")
             return
         }
@@ -196,7 +196,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_TRAIT", "trait 声明需要名称")
             return
         }
@@ -259,7 +259,7 @@ imply ValkyrieParser {
                 let type_line: usize = self.current().line
                 self.advance()
                 let assoc_tok: ValToken = self.current()
-                if assoc_tok.kind == "identifier" {
+                if val_token_is_identifier(assoc_tok) {
                     assoc_names = val_push(assoc_names, assoc_tok.text)
                 }
                 while !self._failed && !self.at_end() {
@@ -279,7 +279,7 @@ imply ValkyrieParser {
                 self.parse_function_declaration(member_attrs, member_private, owner_text, true)
                 continue
             }
-            if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+            if val_token_is_identifier(self.current()) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                 self.parse_function_declaration(member_attrs, member_private, owner_text, true)
                 continue
             }
@@ -300,7 +300,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let target_tok: ValToken = self.current()
-        if target_tok.kind != "identifier" {
+        if !val_token_is_identifier(target_tok) {
             self.fail(target_tok, "VAL_PARSE_IMPLY", "imply 声明需要目标类型名")
             return
         }
@@ -396,7 +396,7 @@ imply ValkyrieParser {
                 self.parse_function_declaration(member_attrs, member_private, owner_type, val_has_attribute(member_attrs, "host_contract"))
                 continue
             }
-            if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+            if val_token_is_identifier(self.current()) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                 self.parse_function_declaration(member_attrs, member_private, owner_type, false)
                 continue
             }
@@ -404,7 +404,7 @@ imply ValkyrieParser {
                 let type_line: usize = self.current().line
                 self.advance()
                 let assoc_tok: ValToken = self.current()
-                if assoc_tok.kind == "identifier" {
+                if val_token_is_identifier(assoc_tok) {
                     self.advance()
                     let mut target_text: utf8 = ""
                     if self.consume_symbol("=") {
@@ -445,7 +445,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_TYPE_ALIAS", "type 声明需要类型名")
             return
         }
@@ -640,7 +640,7 @@ imply ValkyrieParser {
             self.advance()
         }
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_LET", "let 绑定需要变量名")
             return -1
         }
@@ -749,7 +749,7 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let name_tok: ValToken = self.current()
-        if name_tok.kind != "identifier" {
+        if !val_token_is_identifier(name_tok) {
             self.fail(name_tok, "VAL_PARSE_LOOP", "loop 绑定需要变量名")
             return -1
         }

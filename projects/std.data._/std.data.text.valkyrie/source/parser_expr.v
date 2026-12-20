@@ -8,7 +8,7 @@ imply ValkyrieParser {
 
     micro current_binary_precedence(self) -> i32 {
         let tok: ValToken = self.current()
-        if tok.kind != "symbol" {
+        if !val_token_is_symbol(tok) {
             return 0
         }
         let text: utf8 = tok.text
@@ -20,7 +20,7 @@ imply ValkyrieParser {
         }
         if (text == ">" || text == "<") {
             let next: ValToken = self.peek_at(1)
-            if next.kind == "symbol" && next.text == text && tok.span.stop == next.span.start {
+            if val_token_is_symbol(next) && next.text == text && tok.span.stop == next.span.start {
                 return 8
             }
         }
@@ -143,7 +143,7 @@ imply ValkyrieParser {
             if self.is_symbol(".") {
                 self.advance()
                 let field_tok: ValToken = self.current()
-                if field_tok.kind != "identifier" && field_tok.kind != "integer" {
+                if !val_token_is_identifier(field_tok) && !val_token_is_integer(field_tok) {
                     self.fail(field_tok, "VAL_PARSE_FIELD", "成员访问需要成员名")
                     return -1
                 }
@@ -200,7 +200,7 @@ imply ValkyrieParser {
         }
         let name_tok: ValToken = self.peek_at(1)
         let colon_tok: ValToken = self.peek_at(2)
-        return name_tok.kind == "identifier" && colon_tok.kind == "symbol" && colon_tok.text == ":"
+        return val_token_is_identifier(name_tok) && val_token_is_symbol(colon_tok) && colon_tok.text == ":"
     }
 
     micro is_object_literal_ahead(self) -> bool {
@@ -208,14 +208,14 @@ imply ValkyrieParser {
             return false
         }
         let next: ValToken = self.peek_at(1)
-        if next.kind == "symbol" && next.text == "\}" {
+        if val_token_is_symbol(next) && next.text == "\}" {
             return true
         }
-        if next.kind != "identifier" {
+        if !val_token_is_identifier(next) {
             return false
         }
         let after: ValToken = self.peek_at(2)
-        if after.kind != "symbol" {
+        if !val_token_is_symbol(after) {
             return false
         }
         return after.text == ":" || after.text == "=" || after.text == "," || after.text == "\}"
@@ -231,7 +231,7 @@ imply ValkyrieParser {
                 break
             }
             let name_tok: ValToken = self.current()
-            if name_tok.kind != "identifier" {
+            if !val_token_is_identifier(name_tok) {
                 self.fail(name_tok, "VAL_PARSE_STRUCT_LITERAL", "结构字面量需要字段名")
                 return -1
             }
@@ -263,30 +263,30 @@ imply ValkyrieParser {
 
     micro parse_primary_expression(mut self) -> i32 {
         let tok: ValToken = self.current()
-        if tok.kind == "integer" {
+        if val_token_is_integer(tok) {
             self.advance()
             return self.push_expression(IntegerLiteral { value: tok.text }, tok.span)
         }
-        if tok.kind == "float" {
+        if val_token_is_float(tok) {
             self.advance()
             return self.push_expression(FloatLiteral { value: tok.text }, tok.span)
         }
-        if tok.kind == "text" {
+        if val_token_is_text(tok) {
             self.advance()
             return self.push_expression(StringLiteral { value: tok.text }, tok.span)
         }
-        if tok.kind == "character" {
+        if val_token_is_character(tok) {
             self.advance()
             return self.push_expression(CharacterLiteral { value: tok.text }, tok.span)
         }
-        if tok.kind == "byte" {
+        if val_token_is_byte(tok) {
             self.advance()
             let char_expr: i32 = self.push_expression(CharacterLiteral { value: tok.text }, tok.span)
             return self.push_expression(Cast { value: char_expr, ty: "u8" }, tok.span)
         }
-        if tok.kind == "identifier" {
+        if val_token_is_identifier(tok) {
             if (tok.text == "micro" || tok.text == "mezzo" || tok.text == "macro")
-                && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+                && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                 return self.parse_lambda_expression()
             }
             if tok.text == "true" {
@@ -311,7 +311,7 @@ imply ValkyrieParser {
             let mut path: utf8 = tok.text
             let mut path_running: bool = true
             while path_running {
-                if (self.is_symbol("::") || self.is_symbol("⸬")) && self.peek_at(1).kind == "identifier" {
+                if (self.is_symbol("::") || self.is_symbol("⸬")) && val_token_is_identifier(self.peek_at(1)) {
                     self.advance()
                     let seg: ValToken = self.current()
                     self.advance()
@@ -320,10 +320,10 @@ imply ValkyrieParser {
                 }
                 if self.is_symbol(".") {
                     let mut lookahead: usize = 1
-                    while self.peek_at(lookahead).kind == "identifier" && self.is_symbol_at(lookahead + 1, ".") {
+                    while val_token_is_identifier(self.peek_at(lookahead)) && self.is_symbol_at(lookahead + 1, ".") {
                         lookahead = lookahead + 2
                     }
-                    if self.peek_at(lookahead).kind == "identifier" && self.is_symbol_at(lookahead + 1, "::") {
+                    if val_token_is_identifier(self.peek_at(lookahead)) && self.is_symbol_at(lookahead + 1, "::") {
                         self.advance()
                         let seg: ValToken = self.current()
                         self.advance()
@@ -343,7 +343,7 @@ imply ValkyrieParser {
             }
             return self.push_expression(Name { path: path }, tok.span)
         }
-        if tok.kind == "symbol" {
+        if val_token_is_symbol(tok) {
             if tok.text == "(" {
                 self.advance()
                 if self.is_symbol(")") {
@@ -406,7 +406,7 @@ imply ValkyrieParser {
                 # 可选参数列表按普通表达式解析，不依赖 Name Space 或 Type Space。
                 self.advance()
                 self.consume_symbol(".")
-                if self.current().kind != "identifier" {
+                if !val_token_is_identifier(self.current()) {
                     self.fail_current("VAL_PARSE_LOCALE", "locale 引用需要资源键")
                     return -1
                 }
@@ -416,7 +416,7 @@ imply ValkyrieParser {
                 while running {
                     if self.is_symbol(".") || self.is_symbol("::") || self.is_symbol("⸬") {
                         self.advance()
-                        if self.current().kind != "identifier" {
+                        if !val_token_is_identifier(self.current()) {
                             self.fail_current("VAL_PARSE_LOCALE", "locale 资源键缺少后续段")
                             return -1
                         }
@@ -481,7 +481,7 @@ imply ValkyrieParser {
                     self.advance()
                 }
                 let p_name: ValToken = self.current()
-                if p_name.kind != "identifier" {
+                if !val_token_is_identifier(p_name) {
                     self.fail(p_name, "VAL_PARSE_LAMBDA", "lambda 参数需要参数名")
                     return -1
                 }
