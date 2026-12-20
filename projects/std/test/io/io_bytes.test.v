@@ -122,42 +122,36 @@ micro `bytes reader streams chunks and drains`() {
     let mut reader: BytesReader = bytes_reader([10 as u8, 11 as u8, 12 as u8, 13 as u8, 14 as u8])
     let first: Result<[u8], IoError> = reader.read(3)
     match first {
-        case Fine(chunk): {
+        case Fine(chunk):
             if chunk.length != 3 {
                 panic("first chunk must carry three bytes")
             }
             if chunk⁅2⁆ != 12 as u8 {
                 panic("first chunk must keep source order")
             }
-        }
-        case Fail(error): {
+        case Fail(error):
             panic("first chunk must not fail")
-        }
     }
     let second: Result<[u8], IoError> = reader.read(3)
     match second {
-        case Fine(chunk): {
+        case Fine(chunk):
             if chunk.length != 2 {
                 panic("second chunk must carry the remaining two bytes")
             }
             if chunk⁅0⁆ != 13 as u8 {
                 panic("second chunk must resume at the cursor")
             }
-        }
-        case Fail(error): {
+        case Fail(error):
             panic("second chunk must not fail")
-        }
     }
     let third: Result<[u8], IoError> = reader.read(3)
     match third {
-        case Fine(chunk): {
+        case Fine(chunk):
             if chunk.length != 0 {
                 panic("drained reader must yield empty chunks")
             }
-        }
-        case Fail(error): {
+        case Fail(error):
             panic("drained read must stay in bounds")
-        }
     }
 }
 
@@ -202,7 +196,7 @@ micro `read to end roundtrips through the bytes pair`() {
     let mut reader: BytesReader = bytes_reader(stored)
     let result: Result<[u8], IoError> = read_to_end(reader)
     match result {
-        case Fine(bytes): {
+        case Fine(bytes):
             if bytes.length != 4 {
                 panic("roundtrip must keep the byte count")
             }
@@ -212,10 +206,8 @@ micro `read to end roundtrips through the bytes pair`() {
             if bytes⁅2⁆ != 128 as u8 {
                 panic("roundtrip must keep bytes outside the text range")
             }
-        }
-        case Fail(error): {
+        case Fail(error):
             panic("read_to_end must succeed on the memory reader")
-        }
     }
 }
 
@@ -224,14 +216,12 @@ micro `read exact surfaces end of stream as structured failure`() {
     let mut reader: BytesReader = bytes_reader([9 as u8])
     let result: Result<[u8], IoError> = read_exact(reader, 2)
     match result {
-        case Fine(chunk): {
+        case Fine(chunk):
             panic("read_exact must fail on a short source")
-        }
-        case Fail(error): {
+        case Fail(error):
             if io_error_code(error) != 1 {
                 panic("short read_exact must report EndOfStream")
             }
-        }
     }
 }
 

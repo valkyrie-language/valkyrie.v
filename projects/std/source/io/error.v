@@ -37,24 +37,18 @@ micro io_error_kind(error: IoError) -> IoErrorKind {
 # 不以 `match` 形态把种类暴露给必须逐点判别的消费方。
 micro io_error_code(error: IoError) -> i64 {
     match error.kind {
-        case EndOfStream: {
+        case EndOfStream:
             return 1
-        }
-        case Closed: {
+        case Closed:
             return 2
-        }
-        case Unsupported: {
+        case Unsupported:
             return 3
-        }
-        case InvalidInput: {
+        case InvalidInput:
             return 4
-        }
-        case Failed: {
+        case Failed:
             return 5
-        }
-        case InvalidEncoding: {
+        case InvalidEncoding:
             return 6
-        }
     }
 }
 

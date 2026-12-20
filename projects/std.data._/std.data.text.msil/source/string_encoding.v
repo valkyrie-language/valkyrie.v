@@ -36,8 +36,7 @@ micro msil_quote_char() -> utf8 {
 # 不可编码输入（源文本非合法 UTF-8）以 `MsilParseResult::Fail` 结构化失败。
 micro render_msil_ldstr_from_utf8_source(utf8_source: utf8) -> MsilParseResult<utf8> {
     match std::text::validate_utf8(utf8_source.bytes()) {
-        case Fine(ok): {
-        }
+        case Fine(ok):
         case Fail(error):
             return Fail(new_msil_diagnostic("ldstr 源文本不是合法 UTF-8，无法编码为字符串堆内容", 0, utf8_source.length()))
     }

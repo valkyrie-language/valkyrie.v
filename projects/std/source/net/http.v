@@ -349,27 +349,20 @@ micro push_crlf(out: ArrayList<u8>) -> unit {
 
 micro method_token(method: HttpMethod) -> utf8 {
     match method {
-        case Get: {
+        case Get:
             return "GET"
-        }
-        case Post: {
+        case Post:
             return "POST"
-        }
-        case Put: {
+        case Put:
             return "PUT"
-        }
-        case Delete: {
+        case Delete:
             return "DELETE"
-        }
-        case Head: {
+        case Head:
             return "HEAD"
-        }
-        case Options: {
+        case Options:
             return "OPTIONS"
-        }
-        case Patch: {
+        case Patch:
             return "PATCH"
-        }
     }
 }
 
@@ -400,12 +393,10 @@ micro method_from_token(token: utf8) -> Option<HttpMethod> {
 
 micro version_token(version: HttpVersion) -> utf8 {
     match version {
-        case Http10: {
+        case Http10:
             return "HTTP/1.0"
-        }
-        case Http11: {
+        case Http11:
             return "HTTP/1.1"
-        }
     }
 }
 
@@ -541,7 +532,7 @@ micro read_ascii_line<R>(mut reader: R) -> Result<[u8], HttpError>
     while reading {
         let next: Result<[u8], IoError> = reader.read(1)
         match next {
-            case Fine(chunk): {
+            case Fine(chunk):
                 if chunk.length == 0 {
                     return Fail { error: UnexpectedEof }
                 }
@@ -553,7 +544,6 @@ micro read_ascii_line<R>(mut reader: R) -> Result<[u8], HttpError>
                     return Fine { value: line.to_array() }
                 }
                 line.push(byte)
-            }
             case Fail(error):
                 return Fail { error: Transport { error: error } }
         }
@@ -571,7 +561,7 @@ micro read_body_bytes<R>(mut reader: R, count: usize) -> Result<[u8], HttpError>
         let remaining: usize = count - collected.length
         let chunk_result: Result<[u8], IoError> = reader.read(remaining)
         match chunk_result {
-            case Fine(chunk): {
+            case Fine(chunk):
                 if chunk.length == 0 {
                     return Fail { error: UnexpectedEof }
                 }
@@ -580,7 +570,6 @@ micro read_body_bytes<R>(mut reader: R, count: usize) -> Result<[u8], HttpError>
                     collected.push(chunk⁅index⁆)
                     index = index + 1
                 }
-            }
             case Fail(error):
                 return Fail { error: Transport { error: error } }
         }
@@ -598,14 +587,14 @@ micro read_headers<R>(mut reader: R) -> Result<[HttpHeader], HttpError>
     while !done {
         let line_result: Result<[u8], HttpError> = read_ascii_line(reader)
         match line_result {
-            case Fine(line): {
+            case Fine(line):
                 if line.length == 0 {
                     done = true
                 }
                 else {
                     let colon: Option<ByteParts> = split_first_byte(line, b':')
                     match colon {
-                        case Some(parts): {
+                        case Some(parts):
                             let value_bytes: [u8] = trim_leading_spaces(parts.tail)
                             let name: utf8 = match decode_wire_text(parts.head, "头部名段非 UTF-8") {
                                 case Fine(text):
@@ -620,12 +609,10 @@ micro read_headers<R>(mut reader: R) -> Result<[HttpHeader], HttpError>
                                     return Fail { error: error }
                             }
                             headers = headers.push(HttpHeader { name: name, value: value })
-                        }
                         case None:
                             return Fail { error: Malformed { detail: "头部行缺少冒号分隔" } }
                     }
                 }
-            }
             case Fail(error):
                 return Fail { error: error }
         }
@@ -666,7 +653,7 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
             return Fail { error: error }
     }
     match first {
-        case Some(version_parts): {
+        case Some(version_parts):
             let version_token: utf8 = match decode_wire_text(version_parts.head, "状态行版本段非 UTF-8") {
                 case Fine(text):
                     text
@@ -677,15 +664,15 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
             match version {
                 case None:
                     return Fail { error: Malformed { detail: "状态行版本段非法" } }
-                case Some(parsed_version): {
+                case Some(parsed_version):
                     let second: Option<ByteParts> = split_first_byte(version_parts.tail, b' ')
                     match second {
-                        case Some(status_parts): {
+                        case Some(status_parts):
                             let status_value: Option<u64> = parse_digits_u64(status_parts.head)
                             match status_value {
                                 case None:
                                     return Fail { error: Malformed { detail: "状态码非十进制数字" } }
-                                case Some(raw_status): {
+                                case Some(raw_status):
                                     if raw_status > 65535 {
                                         return Fail { error: Malformed { detail: "状态码越出 u16" } }
                                     }
@@ -693,12 +680,12 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
                                     match headers_result {
                                         case Fail(error):
                                             return Fail { error: error }
-                                        case Fine(headers): {
+                                        case Fine(headers):
                                             let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body)
                                             match body_result {
                                                 case Fail(error):
                                                     return Fail { error: error }
-                                                case Fine(body): {
+                                                case Fine(body):
                                                     let reason: utf8 = match decode_wire_text(status_parts.tail, "原因短语段非 UTF-8") {
                                                         case Fine(text):
                                                             text
@@ -712,25 +699,21 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
                                                         headers: headers,
                                                         body: body,
                                                     } }
-                                                }
                                             }
-                                        }
                                     }
-                                }
                             }
-                        }
-                        case None: {
+                        case None:
                             # 「HTTP/1.1 204」允许无原因短语：整段即状态码。
                             let status_value: Option<u64> = parse_digits_u64(version_parts.tail)
                             match status_value {
                                 case None:
                                     return Fail { error: Malformed { detail: "状态行结构非法" } }
-                                case Some(raw_status): {
+                                case Some(raw_status):
                                     let headers_result: Result<[HttpHeader], HttpError> = read_headers(reader)
                                     match headers_result {
                                         case Fail(error):
                                             return Fail { error: error }
-                                        case Fine(headers): {
+                                        case Fine(headers):
                                             let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body)
                                             match body_result {
                                                 case Fail(error):
@@ -744,15 +727,10 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
                                                         body: body,
                                                     } }
                                             }
-                                        }
                                     }
-                                }
                             }
-                        }
                     }
-                }
             }
-        }
         case None:
             return Fail { error: Malformed { detail: "状态行缺少空格分隔" } }
     }
@@ -787,21 +765,19 @@ micro frame_body<R>(mut reader: R, headers: [HttpHeader], want_body: bool) -> Re
     match length_text {
         case None:
             return Fine { value: [] }
-        case Some(text): {
+        case Some(text):
             let length_value: Option<u64> = parse_digits_u64(Utf8Text::bytes(text))
             match length_value {
                 case None:
                     return Fail { error: InvalidContentLength }
-                case Some(count): {
+                case Some(count):
                     # 长度溢出：计数域回折后无法原样回到本目标地址域即拒绝，
                     # 不得截断成错误的实体长度去读。
                     if (count as usize) as u64 != count {
                         return Fail { error: InvalidContentLength }
                     }
                     return read_body_bytes(reader, count as usize)
-                }
             }
-        }
     }
 }
 
@@ -813,12 +789,12 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
     match request_line_result {
         case Fail(error):
             return Fail { error: error }
-        case Fine(line): {
+        case Fine(line):
             let first: Option<ByteParts> = split_first_byte(line, b' ')
             match first {
                 case None:
                     return Fail { error: Malformed { detail: "请求行缺少空格分隔" } }
-                case Some(method_parts): {
+                case Some(method_parts):
                     let method_token: utf8 = match decode_wire_text(method_parts.head, "方法段非 UTF-8") {
                         case Fine(text):
                             text
@@ -829,12 +805,12 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
                     match method {
                         case None:
                             return Fail { error: Malformed { detail: "方法不在已交付集合内" } }
-                        case Some(parsed_method): {
+                        case Some(parsed_method):
                             let second: Option<ByteParts> = split_first_byte(method_parts.tail, b' ')
                             match second {
                                 case None:
                                     return Fail { error: Malformed { detail: "请求行缺少版本段" } }
-                                case Some(target_parts): {
+                                case Some(target_parts):
                                     let version_token: utf8 = match decode_wire_text(target_parts.tail, "版本段非 UTF-8") {
                                         case Fine(text):
                                             text
@@ -845,18 +821,18 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
                                     match version {
                                         case None:
                                             return Fail { error: Malformed { detail: "版本段非法" } }
-                                        case Some(parsed_version): {
+                                        case Some(parsed_version):
                                             let headers_result: Result<[HttpHeader], HttpError> = read_headers(reader)
                                             match headers_result {
                                                 case Fail(error):
                                                     return Fail { error: error }
-                                                case Fine(headers): {
+                                                case Fine(headers):
                                                     let host_value: Option<utf8> = header_lookup(headers, "Host")
                                                     let body_result: Result<[u8], HttpError> = frame_body(reader, headers, true)
                                                     match body_result {
                                                         case Fail(error):
                                                             return Fail { error: error }
-                                                        case Fine(body): {
+                                                        case Fine(body):
                                                             let target: utf8 = match decode_wire_text(target_parts.head, "请求目标段非 UTF-8") {
                                                                 case Fine(text):
                                                                     text
@@ -871,19 +847,12 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
                                                                 headers: headers,
                                                                 body: body,
                                                             } }
-                                                        }
                                                     }
-                                                }
                                             }
-                                        }
                                     }
-                                }
                             }
-                        }
                     }
-                }
             }
-        }
     }
 }
 

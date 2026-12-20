@@ -49,10 +49,9 @@ micro container_runtime_state(container: Container) -> ContainerState {
 # create → start：仅 StateCreated 可启动。
 micro container_runtime_start(mut container: Container) -> Container {
     match container.state {
-        case StateCreated: {
+        case StateCreated:
             container.state = StateRunning
             return container
-        }
         case StateRunning:
             container_failure_raise_runtime("container.runtime.invalid_state", "容器已在运行")
         case StateStopped:
@@ -65,10 +64,9 @@ micro container_runtime_start(mut container: Container) -> Container {
 # start → stop：仅 StateRunning 可停止。
 micro container_runtime_stop(mut container: Container) -> Container {
     match container.state {
-        case StateRunning: {
+        case StateRunning:
             container.state = StateStopped
             return container
-        }
         case StateCreated:
             container_failure_raise_runtime("container.runtime.invalid_state", "未启动容器不可停止")
         case StateStopped:

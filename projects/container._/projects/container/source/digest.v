@@ -178,11 +178,10 @@ micro container_digest_validate_with_registrations(registrations: [DigestAlgorit
 
     let found: Option<DigestAlgorithmRegistration> = container_digest_lookup_registration(registrations, algorithm)
     match found {
-        case None: {
+        case None:
             diagnostics = push(diagnostics, container_diagnostic(DigestUnsupportedAlgorithm, new_span(0, algorithm.length())))
             return data_outcome_partial(digest, diagnostics)
-        }
-        case Some(registration): {
+        case Some(registration):
             if encoded_length != registration.encoded_length {
                 diagnostics = push(diagnostics, container_diagnostic(DigestBadEncodedLength, new_span(0, encoded_length)))
             }
@@ -199,7 +198,6 @@ micro container_digest_validate_with_registrations(registrations: [DigestAlgorit
                 }
             }
             return data_outcome_partial(digest, diagnostics)
-        }
     }
 }
 

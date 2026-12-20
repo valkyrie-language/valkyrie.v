@@ -278,9 +278,8 @@ micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, fra
                 let partial: TemplateChunk = template_render_partial(payload.parameters, payload.body, context, runtime, settings, depth)
                 text = text + partial.text
                 diagnostics = template_merge_diagnostics(diagnostics, partial.diagnostics)
-            case MacroNode(payload): {
+            case MacroNode(payload):
                 # 宏定义位：不产生输出（装配段已登记入宏表）。
-            }
             case CallNode(payload):
                 let called: TemplateChunk = template_render_call(payload.callee, payload.caller_parameters, payload.body, runtime, frames, context, settings, depth)
                 text = text + called.text
@@ -291,9 +290,8 @@ micro template_render_nodes(nodes: [TemplateNode], runtime: TemplateRuntime, fra
                 diagnostics = push(diagnostics, template_diagnostic(RenderBrokenNodeMissing, new_span(0, 0)))
             case PoisonNode(payload):
                 diagnostics = push(diagnostics, template_diagnostic(RenderBrokenNodePoison, new_span(0, 0)))
-            else: {
+            else:
                 # CommentNode：注释不进入渲染输出。
-            }
         }
         index = index + 1
     }
@@ -353,9 +351,8 @@ micro template_render_loop(item: utf8, iterable: usize, body: [TemplateNode], ru
                 match chunk.signal {
                     case SignalBreak:
                         index = total
-                    else: {
+                    else:
                         # SignalNone / SignalContinue：进入下一次迭代。
-                    }
                 }
                 index = index + 1
             }
@@ -404,17 +401,14 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
     let mut reference: utf8 = ""
     let mut reference_ok: bool = false
     match evaluated.value {
-        case TextValue(payload): {
+        case TextValue(payload):
             reference = payload
             reference_ok = true
-        }
-        case SafeTextValue(payload): {
+        case SafeTextValue(payload):
             reference = payload
             reference_ok = true
-        }
-        else: {
+        else:
             diagnostics = push(diagnostics, template_diagnostic(RenderInvalidIncludePath, new_span(0, 0)))
-        }
     }
     if !reference_ok {
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
@@ -431,25 +425,22 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
     let mut include_context: TemplateValue = context
     if has_with {
         match with_object {
-            case ObjectValue(payload): {
+            case ObjectValue(payload):
                 if only {
                     include_context = with_object
                 }
                 else {
                     include_context = template_merge_context(context, with_object)
                 }
-            }
-            case NullValue: {
+            case NullValue:
                 if only {
                     include_context = ObjectValue { fields: [] }
                 }
-            }
-            else: {
+            else:
                 diagnostics = push(diagnostics, template_diagnostic(RenderIncludeWithNotObject, new_span(0, 0)))
                 if only {
                     include_context = ObjectValue { fields: [] }
                 }
-            }
         }
     }
     else {
@@ -489,17 +480,15 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
     if target_body.length() == 1 {
         let only_node: TemplateNode = target_body⁅0⁆.unwrap()
         match only_node {
-            case PartialNode(payload): {
+            case PartialNode(payload):
                 let mut source: TemplateValue = NullValue
                 if has_with {
                     source = with_object
                 }
                 let bound: TemplateChunk = template_partial_chunk(payload.parameters, payload.body, source, true, inner_runtime, settings, depth + 1)
                 return TemplateChunk { text: bound.text, signal: SignalNone, diagnostics: template_merge_diagnostics(diagnostics, bound.diagnostics) }
-            }
-            else: {
+            else:
                 # 非 partial 目标走常规范渲染。
-            }
         }
     }
     let fresh_frames: [TemplateFrame] = []
@@ -510,10 +499,10 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
 # with 合并：基底对象字段（未被覆盖者）在前，with 字段在后。
 micro template_merge_context(base: TemplateValue, overlay: TemplateValue) -> TemplateValue {
     match overlay {
-        case ObjectValue(overlay_payload): {
+        case ObjectValue(overlay_payload):
             let mut fields: [TemplateField] = []
             match base {
-                case ObjectValue(base_payload): {
+                case ObjectValue(base_payload):
                     let mut index: usize = 0
                     while index < base_payload.length() {
                         let field: TemplateField = base_payload⁅index⁆.unwrap()
@@ -522,10 +511,8 @@ micro template_merge_context(base: TemplateValue, overlay: TemplateValue) -> Tem
                         }
                         index = index + 1
                     }
-                }
-                else: {
+                else:
                     # 非对象基底不参与合并。
-                }
             }
             let mut overlay_index: usize = 0
             while overlay_index < overlay_payload.length() {
@@ -533,7 +520,6 @@ micro template_merge_context(base: TemplateValue, overlay: TemplateValue) -> Tem
                 overlay_index = overlay_index + 1
             }
             return ObjectValue { fields: fields }
-        }
         else:
             return overlay
     }
@@ -563,7 +549,7 @@ micro template_render_partial(parameters: [TemplateParameter], body: [TemplateNo
 micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNode], source: TemplateValue, strict_keys: bool, runtime: TemplateRuntime, settings: TemplateRenderSettings, depth: usize) -> TemplateChunk {
     let mut diagnostics: [Diagnostic] = []
     match source {
-        case ObjectValue(payload): {
+        case ObjectValue(payload):
             let mut fields: [TemplateField] = []
             let mut index: usize = 0
             while index < parameters.length() {
@@ -600,10 +586,8 @@ micro template_partial_chunk(parameters: [TemplateParameter], body: [TemplateNod
             let fresh_frames: [TemplateFrame] = [frame]
             let chunk: TemplateChunk = template_render_nodes(body, runtime, fresh_frames, ObjectValue { fields: [] }, settings, depth + 1)
             return TemplateChunk { text: chunk.text, signal: chunk.signal, diagnostics: template_merge_diagnostics(diagnostics, chunk.diagnostics) }
-        }
-        case NullValue: {
+        case NullValue:
             return template_partial_chunk(parameters, body, ObjectValue { fields: [] }, strict_keys, runtime, settings, depth)
-        }
         else:
             diagnostics = push(diagnostics, template_diagnostic(RenderPartialSourceNotObject, new_span(0, 0)))
             return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
@@ -631,14 +615,14 @@ micro template_render_call(callee: usize, caller_parameters: [utf8], body: [Temp
     }
     let callee_expression: TemplateExpression = runtime.arena⁅callee⁆.unwrap()
     match callee_expression {
-        case Call(call): {
+        case Call(call):
             if call.callee >= runtime.arena.length() {
                 diagnostics = push(diagnostics, template_diagnostic(RenderBrokenExpressionCallTarget, new_span(0, 0)))
                 return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
             }
             let name_expression: TemplateExpression = runtime.arena⁅call.callee⁆.unwrap()
             match name_expression {
-                case Identifier(identifier): {
+                case Identifier(identifier):
                     let mut arguments: [TemplateValue] = []
                     let mut index: usize = 0
                     while index < call.arguments.length() {
@@ -655,17 +639,13 @@ micro template_render_call(callee: usize, caller_parameters: [utf8], body: [Temp
                     let caller_block: TemplateCallerBlock = TemplateCallerBlock { available: true, parameters: caller_parameters, body: body, frames: frames, context: context }
                     let invoked: TemplateChunk = template_invoke_macro(macro_entry.unwrap(), arguments, caller_block, runtime, context, settings, depth)
                     return TemplateChunk { text: invoked.text, signal: SignalNone, diagnostics: template_merge_diagnostics(diagnostics, invoked.diagnostics) }
-                }
-                else: {
+                else:
                     diagnostics = push(diagnostics, template_diagnostic(RenderInvalidMacroCall, new_span(0, 0)))
                     return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
-                }
             }
-        }
-        else: {
+        else:
             diagnostics = push(diagnostics, template_diagnostic(RenderInvalidMacroCall, new_span(0, 0)))
             return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
-        }
     }
 }
 

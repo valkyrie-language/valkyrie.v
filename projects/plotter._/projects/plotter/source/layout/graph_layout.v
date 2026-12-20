@@ -44,49 +44,39 @@ unite GraphLayoutOutcome {
 # 能力坐标：缺席能力指向的标准库模块入口，供调用方转发与复现。
 micro graph_layout_capability(mode: GraphLayoutMode) -> utf8 {
     match mode {
-        case Explicit: {
+        case Explicit:
             return "plotter.layout.explicit"
-        }
-        case Layered: {
+        case Layered:
             return "std.collection.graph.layered_layout"
-        }
-        case ForceDirected: {
+        case ForceDirected:
             return "std.math.graph_theory.force_directed_layout"
-        }
-        case Tree: {
+        case Tree:
             return "std.collection.graph.tree_layout"
-        }
-        case Orthogonal: {
+        case Orthogonal:
             return "std.collection.graph.orthogonal_routing"
-        }
     }
 }
 
 micro layout_graph(model: GraphModel, request: GraphLayoutRequest) -> GraphLayoutOutcome {
     match request.mode {
-        case Explicit: {
+        case Explicit:
             return graph_layout_explicit(model, request)
-        }
-        case Layered: {
+        case Layered:
             return GraphLayoutUnavailable {
                 capability: graph_layout_capability(request.mode)
             }
-        }
-        case ForceDirected: {
+        case ForceDirected:
             return GraphLayoutUnavailable {
                 capability: graph_layout_capability(request.mode)
             }
-        }
-        case Tree: {
+        case Tree:
             return GraphLayoutUnavailable {
                 capability: graph_layout_capability(request.mode)
             }
-        }
-        case Orthogonal: {
+        case Orthogonal:
             return GraphLayoutUnavailable {
                 capability: graph_layout_capability(request.mode)
             }
-        }
     }
 }
 

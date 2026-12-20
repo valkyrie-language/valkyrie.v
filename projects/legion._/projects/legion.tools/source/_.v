@@ -357,20 +357,20 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     return 1
                                 }
                                 match write_compile_plan_snapshot(compile_plan) {
-                                    case Fine(written): {}
+                                    case Fine(written):
                                     case Fail(error):
                                         std.io.error("错误：写入编译计划快照失败 - " ++ compile_plan.output_dir)
                                         return 1
                                 }
                                 match write_backend_execution_request_snapshot(execution_request) {
-                                    case Fine(written): {}
+                                    case Fine(written):
                                     case Fail(error):
                                         std.io.error("错误：写入后端执行请求快照失败 - " ++ execution_request.output_dir)
                                         return 1
                                 }
                                 let execution_result: LegionBackendExecutionResult = execute_backend_request(execution_request)
                                 match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
-                                    case Fine(written): {}
+                                    case Fine(written):
                                     case Fail(error):
                                         std.io.error("错误：写入后端执行结果快照失败 - " ++ execution_request.output_dir)
                                         return 1

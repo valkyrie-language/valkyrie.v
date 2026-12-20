@@ -55,15 +55,14 @@ imply BufferedReader<R>: Reader {
             if self._cursor >= self._buffer.length {
                 let refill: Result<[u8], IoError> = self._source.read(self._capacity)
                 match refill {
-                    case Fine(chunk): {
+                    case Fine(chunk):
                         if chunk.length == 0 {
                             # 底层流尽：返回已收集的前缀（可能为空块）。
                             return Fine { value: collected.to_array() }
                         }
                         self._buffer = chunk
                         self._cursor = 0
-                    }
-                    case Fail(error): {
+                    case Fail(error):
                         if collected.length == 0 {
                             # 无前缀可交：游标不动，错误直接返回。
                             return Fail { error: error }
@@ -72,7 +71,6 @@ imply BufferedReader<R>: Reader {
                         # `read` 报告——返回的数据与游标推进严格一致。
                         self._pending_error = Some(error)
                         return Fine { value: collected.to_array() }
-                    }
                 }
             }
             collected.push(self._buffer⁅self._cursor⁆)
@@ -121,14 +119,12 @@ imply BufferedWriter<W>: Writer {
         if self._buffer.length >= self._capacity {
             let drain: Result<usize, PartialWrite> = write_all(self._sink, self._buffer.view())
             match drain {
-                case Fine(committed): {
+                case Fine(committed):
                     # 全量吸收（committed 即当时的缓冲长度）。
                     self._buffer.clear()
-                }
-                case Fail(partial): {
+                case Fail(partial):
                     self._buffer = buffer_retain_suffix(self._buffer, partial.committed)
                     return Fail { error: WriteFailure { absorbed: total, error: partial.error } }
-                }
             }
         }
         return Fine { value: total }
@@ -138,13 +134,11 @@ imply BufferedWriter<W>: Writer {
         if self._buffer.length > 0 {
             let drain: Result<usize, PartialWrite> = write_all(self._sink, self._buffer.view())
             match drain {
-                case Fine(committed): {
+                case Fine(committed):
                     self._buffer.clear()
-                }
-                case Fail(partial): {
+                case Fail(partial):
                     self._buffer = buffer_retain_suffix(self._buffer, partial.committed)
                     return Some(partial.error)
-                }
             }
         }
         return self._sink.flush()

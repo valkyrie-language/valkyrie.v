@@ -82,21 +82,16 @@ micro layer_open(layer: SceneLayer) -> utf8 {
 
 micro mark_kind_code(mark: SceneMark) -> i32 {
     match mark.kind {
-        case Rect: {
+        case Rect:
             return 0
-        }
-        case Line: {
+        case Line:
             return 1
-        }
-        case Path: {
+        case Path:
             return 2
-        }
-        case Circle: {
+        case Circle:
             return 3
-        }
-        case Text: {
+        case Text:
             return 4
-        }
     }
 }
 

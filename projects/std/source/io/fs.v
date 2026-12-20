@@ -138,12 +138,11 @@ imply File {
 micro read_file(path: utf8) -> Result<[u8], IoError> {
     let opened: Result<File, IoError> = open_file(path, Read)
     match opened {
-        case Fine(file): {
+        case Fine(file):
             let mut handle: File = file
             let content: Result<[u8], IoError> = read_to_end(handle)
             handle.close()
             return content
-        }
         case Fail(error):
             return Fail { error: error }
     }
@@ -154,7 +153,7 @@ micro read_file(path: utf8) -> Result<[u8], IoError> {
 micro write_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
     let opened: Result<File, IoError> = open_file(path, Write)
     match opened {
-        case Fine(file): {
+        case Fine(file):
             let mut handle: File = file
             let commit: Result<usize, PartialWrite> = write_all(handle, array_view(bytes))
             let drain: Option<IoError> = handle.flush()
@@ -162,7 +161,7 @@ micro write_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
             match commit {
                 case Fail(partial):
                     return Fail { error: partial.error }
-                case Fine(written): {
+                case Fine(written):
                     if drain.is_some() {
                         return Fail { error: drain.unwrap() }
                     }
@@ -170,9 +169,7 @@ micro write_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
                         return Fail { error: release.unwrap() }
                     }
                     return Fine { value: written }
-                }
             }
-        }
         case Fail(error):
             return Fail { error: error }
     }

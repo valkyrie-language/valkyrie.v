@@ -29,21 +29,16 @@ structure SceneMark {
 
 micro scene_mark_kind_name(kind: SceneMarkKind) -> utf8 {
     match kind {
-        case Rect: {
+        case Rect:
             return "rect"
-        }
-        case Line: {
+        case Line:
             return "line"
-        }
-        case Path: {
+        case Path:
             return "path"
-        }
-        case Circle: {
+        case Circle:
             return "circle"
-        }
-        case Text: {
+        case Text:
             return "text"
-        }
     }
 }
 

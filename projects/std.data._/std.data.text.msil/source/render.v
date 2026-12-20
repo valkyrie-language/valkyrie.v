@@ -15,143 +15,128 @@ micro render_i64_text(value: i64) -> utf8 {
 
 micro render_msil_type(ty: MsilType) -> utf8 {
     match ty {
-        case Void: {
+        case Void:
             return "void"
-        }
-        case Bool: {
+        case Bool:
             return "bool"
-        }
-        case Char: {
+        case Char:
             return "char"
-        }
-        case Int8 { signed }: {
+        case Int8 { signed }:
             if signed {
                 return "int8"
             }
             return "uint8"
-        }
-        case Int16 { signed }: {
+        case Int16 { signed }:
             if signed {
                 return "int16"
             }
             return "uint16"
-        }
-        case Int32 { signed }: {
+        case Int32 { signed }:
             if signed {
                 return "int32"
             }
             return "uint32"
-        }
-        case Int64 { signed }: {
+        case Int64 { signed }:
             if signed {
                 return "int64"
             }
             return "uint64"
-        }
-        case Float32: {
+        case Float32:
             return "float32"
-        }
-        case Float64: {
+        case Float64:
             return "float64"
-        }
-        case String: {
+        case String:
             return "string"
-        }
-        case Object: {
+        case Object:
             return "object"
-        }
-        case IntPtr { signed }: {
+        case IntPtr { signed }:
             if signed {
                 return "native int"
             }
             return "native unsigned int"
-        }
-        case SzArrayNamed { element_name }: {
+        case SzArrayNamed { element_name }:
             return element_name + "[]"
-        }
-        case Named { name }: {
+        case Named { name }:
             return name
-        }
     }
 }
 
 micro render_msil_opcode(op: MsilOpcode) -> utf8 {
     match op {
-        case Nop: { return "nop" }
-        case Break: { return "break" }
-        case Ret: { return "ret" }
-        case Pop: { return "pop" }
-        case Dup: { return "dup" }
-        case Ldnull: { return "ldnull" }
-        case Ldarg0: { return "ldarg.0" }
-        case Ldarg1: { return "ldarg.1" }
-        case Ldarg2: { return "ldarg.2" }
-        case Ldarg3: { return "ldarg.3" }
-        case Ldarg: { return "ldarg" }
-        case Ldloc0: { return "ldloc.0" }
-        case Ldloc1: { return "ldloc.1" }
-        case Ldloc2: { return "ldloc.2" }
-        case Ldloc3: { return "ldloc.3" }
-        case Ldloc: { return "ldloc" }
-        case Stloc0: { return "stloc.0" }
-        case Stloc1: { return "stloc.1" }
-        case Stloc2: { return "stloc.2" }
-        case Stloc3: { return "stloc.3" }
-        case Stloc: { return "stloc" }
-        case LdcI4M1: { return "ldc.i4.m1" }
-        case LdcI4_0: { return "ldc.i4.0" }
-        case LdcI4_1: { return "ldc.i4.1" }
-        case LdcI4_2: { return "ldc.i4.2" }
-        case LdcI4_3: { return "ldc.i4.3" }
-        case LdcI4_4: { return "ldc.i4.4" }
-        case LdcI4_5: { return "ldc.i4.5" }
-        case LdcI4_6: { return "ldc.i4.6" }
-        case LdcI4_7: { return "ldc.i4.7" }
-        case LdcI4_8: { return "ldc.i4.8" }
-        case LdcI4: { return "ldc.i4" }
-        case LdcI8: { return "ldc.i8" }
-        case Ldstr: { return "ldstr" }
-        case Call: { return "call" }
-        case Callvirt: { return "callvirt" }
-        case Newobj: { return "newobj" }
-        case Initobj: { return "initobj" }
-        case Ldfld: { return "ldfld" }
-        case Stfld: { return "stfld" }
-        case Ldsfld: { return "ldsfld" }
-        case Stsfld: { return "stsfld" }
-        case Br: { return "br" }
-        case Brfalse: { return "brfalse" }
-        case Brtrue: { return "brtrue" }
-        case Beq: { return "beq" }
-        case BneUn: { return "bne.un" }
-        case Add: { return "add" }
-        case Sub: { return "sub" }
-        case Mul: { return "mul" }
-        case Div: { return "div" }
-        case Rem: { return "rem" }
-        case Neg: { return "neg" }
-        case Not: { return "not" }
-        case And: { return "and" }
-        case Or: { return "or" }
-        case Xor: { return "xor" }
-        case Ceq: { return "ceq" }
-        case Clt: { return "clt" }
-        case Cgt: { return "cgt" }
-        case ConvI4: { return "conv.i4" }
-        case ConvI8: { return "conv.i8" }
-        case Ldlen: { return "ldlen" }
-        case Newarr: { return "newarr" }
-        case Box: { return "box" }
-        case UnboxAny: { return "unbox.any" }
-        case Castclass: { return "castclass" }
-        case Isinst: { return "isinst" }
-        case LdelemRef: { return "ldelem.ref" }
-        case StelemRef: { return "stelem.ref" }
-        case LdelemI4: { return "ldelem.i4" }
-        case StelemI4: { return "stelem.i4" }
-        else: {
+        case Nop: return "nop"
+        case Break: return "break"
+        case Ret: return "ret"
+        case Pop: return "pop"
+        case Dup: return "dup"
+        case Ldnull: return "ldnull"
+        case Ldarg0: return "ldarg.0"
+        case Ldarg1: return "ldarg.1"
+        case Ldarg2: return "ldarg.2"
+        case Ldarg3: return "ldarg.3"
+        case Ldarg: return "ldarg"
+        case Ldloc0: return "ldloc.0"
+        case Ldloc1: return "ldloc.1"
+        case Ldloc2: return "ldloc.2"
+        case Ldloc3: return "ldloc.3"
+        case Ldloc: return "ldloc"
+        case Stloc0: return "stloc.0"
+        case Stloc1: return "stloc.1"
+        case Stloc2: return "stloc.2"
+        case Stloc3: return "stloc.3"
+        case Stloc: return "stloc"
+        case LdcI4M1: return "ldc.i4.m1"
+        case LdcI4_0: return "ldc.i4.0"
+        case LdcI4_1: return "ldc.i4.1"
+        case LdcI4_2: return "ldc.i4.2"
+        case LdcI4_3: return "ldc.i4.3"
+        case LdcI4_4: return "ldc.i4.4"
+        case LdcI4_5: return "ldc.i4.5"
+        case LdcI4_6: return "ldc.i4.6"
+        case LdcI4_7: return "ldc.i4.7"
+        case LdcI4_8: return "ldc.i4.8"
+        case LdcI4: return "ldc.i4"
+        case LdcI8: return "ldc.i8"
+        case Ldstr: return "ldstr"
+        case Call: return "call"
+        case Callvirt: return "callvirt"
+        case Newobj: return "newobj"
+        case Initobj: return "initobj"
+        case Ldfld: return "ldfld"
+        case Stfld: return "stfld"
+        case Ldsfld: return "ldsfld"
+        case Stsfld: return "stsfld"
+        case Br: return "br"
+        case Brfalse: return "brfalse"
+        case Brtrue: return "brtrue"
+        case Beq: return "beq"
+        case BneUn: return "bne.un"
+        case Add: return "add"
+        case Sub: return "sub"
+        case Mul: return "mul"
+        case Div: return "div"
+        case Rem: return "rem"
+        case Neg: return "neg"
+        case Not: return "not"
+        case And: return "and"
+        case Or: return "or"
+        case Xor: return "xor"
+        case Ceq: return "ceq"
+        case Clt: return "clt"
+        case Cgt: return "cgt"
+        case ConvI4: return "conv.i4"
+        case ConvI8: return "conv.i8"
+        case Ldlen: return "ldlen"
+        case Newarr: return "newarr"
+        case Box: return "box"
+        case UnboxAny: return "unbox.any"
+        case Castclass: return "castclass"
+        case Isinst: return "isinst"
+        case LdelemRef: return "ldelem.ref"
+        case StelemRef: return "stelem.ref"
+        case LdelemI4: return "ldelem.i4"
+        case StelemI4: return "stelem.i4"
+        else:
             return "nop"
-        }
     }
 }
 
@@ -164,31 +149,25 @@ micro render_typed_instruction(ins: TypedMsilInstruction) -> utf8 {
     line = line + "        "
     line = line + render_msil_opcode(ins.opcode)
     match ins.operand {
-        case None: {
-        }
-        case StringLiteral { utf8_source }: {
+        case None:
+        case StringLiteral { utf8_source }:
             line = line + " "
             line = line + render_msil_ldstr_from_utf8_source(utf8_source)
-        }
-        case BranchTarget { label }: {
+        case BranchTarget { label }:
             line = line + " "
             line = line + label
-        }
-        case Symbol { value }: {
+        case Symbol { value }:
             line = line + " "
             line = line + value
-        }
-        case TypeName { value }: {
+        case TypeName { value }:
             line = line + " "
             line = line + value
-        }
-        case Field { owner, name }: {
+        case Field { owner, name }:
             line = line + " "
             line = line + owner
             line = line + "::"
             line = line + name
-        }
-        case Method { value }: {
+        case Method { value }:
             line = line + " "
             line = line + render_msil_type(value.signature.return_type)
             line = line + " "
@@ -197,23 +176,18 @@ micro render_typed_instruction(ins: TypedMsilInstruction) -> utf8 {
                 line = line + "::"
             }
             line = line + value.name
-        }
-        case Raw { value }: {
+        case Raw { value }:
             line = line + " "
             line = line + value
-        }
-        case Integer { value }: {
+        case Integer { value }:
             line = line + " "
             line = line + render_i64_text(value)
-        }
-        case FloatText { value }: {
+        case FloatText { value }:
             line = line + " "
             line = line + value
-        }
-        case Token { value }: {
+        case Token { value }:
             line = line + " "
             line = line + render_i64_text(value as i64)
-        }
     }
     return line
 }

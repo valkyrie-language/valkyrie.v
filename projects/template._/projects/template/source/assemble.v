@@ -109,12 +109,10 @@ micro template_assemble(root: utf8, path: utf8, catalog: TemplateCatalog) -> Dat
         while scan < chain_body.length() {
             let chain_node: TemplateNode = chain_body⁅scan⁆.unwrap()
             match chain_node {
-                case BlockNode(payload): {
+                case BlockNode(payload):
                     versions = template_block_versions_push(versions, payload.name, payload.body)
-                }
-                else: {
+                else:
                     # 非 block 节点不进版本表。
-                }
             }
             scan = scan + 1
         }
@@ -139,7 +137,7 @@ micro template_assemble(root: utf8, path: utf8, catalog: TemplateCatalog) -> Dat
     while index < base_body.length() {
         let base_node: TemplateNode = base_body⁅index⁆.unwrap()
         match base_node {
-            case BlockNode(payload): {
+            case BlockNode(payload):
                 let found: TemplateBlockVersions? = template_find_block_versions(versions, payload.name)
                 if found.is_some() {
                     let block_versions: TemplateBlockVersions = found.unwrap()
@@ -150,13 +148,10 @@ micro template_assemble(root: utf8, path: utf8, catalog: TemplateCatalog) -> Dat
                 else {
                     final_body = push(final_body, base_node)
                 }
-            }
-            case ImportNode(payload): {
+            case ImportNode(payload):
                 # 已登记进宏表，不产生渲染节点。
-            }
-            else: {
+            else:
                 final_body = push(final_body, base_node)
-            }
         }
         index = index + 1
     }
@@ -183,16 +178,13 @@ micro template_assemble_single(document: TemplateDocument) -> DataOutcome<Templa
     while index < document.body.length() {
         let node: TemplateNode = document.body⁅index⁆.unwrap()
         match node {
-            case MacroNode(payload): {
+            case MacroNode(payload):
                 macros = push(macros, TemplateMacroEntry { name: payload.name, parameters: payload.parameters, body: payload.body })
                 body = push(body, node)
-            }
-            case ImportNode(payload): {
+            case ImportNode(payload):
                 diagnostics = push(diagnostics, template_diagnostic(AssembleImportWithoutCatalog, new_span(0, 0)))
-            }
-            else: {
+            else:
                 body = push(body, node)
-            }
         }
         index = index + 1
     }
@@ -217,7 +209,7 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
     while index < body.length() {
         let node: TemplateNode = body⁅index⁆.unwrap()
         match node {
-            case ExtendsNode(payload): {
+            case ExtendsNode(payload):
                 if payload >= arena.length() {
                     let mut broken: [Diagnostic] = []
                     broken = push(broken, template_diagnostic(AssembleBrokenExtends, new_span(0, 0)))
@@ -225,7 +217,7 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
                 }
                 let expression: TemplateExpression = arena⁅payload⁆.unwrap()
                 match expression {
-                    case LiteralString(text): {
+                    case LiteralString(text):
                         let resolved: DataOutcome<TemplateResolution> = template_resolve(text, canonical, catalog)
                         if data_outcome_has_errors(resolved) {
                             return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: data_outcome_diagnostics(resolved) }
@@ -233,17 +225,13 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
                         let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
                         let target: utf8 = data_outcome_value_or(resolved, fallback_resolution).canonical
                         return TemplateChainStep { found: true, stop: false, canonical: target, diagnostics: [] }
-                    }
-                    else: {
+                    else:
                         let mut not_literal: [Diagnostic] = []
                         not_literal = push(not_literal, template_diagnostic(AssembleExtendsNotLiteral, new_span(0, 0)))
                         return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: not_literal }
-                    }
                 }
-            }
-            else: {
+            else:
                 # 继续扫描。
-            }
         }
         index = index + 1
     }
@@ -310,7 +298,7 @@ micro template_expand_super_nodes(nodes: [TemplateNode], bodies: [[TemplateNode]
     while index < nodes.length() {
         let node: TemplateNode = nodes⁅index⁆.unwrap()
         match node {
-            case SuperNode: {
+            case SuperNode:
                 if version == 0 {
                     diagnostics = push(diagnostics, template_diagnostic(AssembleSuperWithoutParent, new_span(0, 0)))
                 }
@@ -323,8 +311,7 @@ micro template_expand_super_nodes(nodes: [TemplateNode], bodies: [[TemplateNode]
                     }
                     diagnostics = template_merge_diagnostics(diagnostics, expanded.diagnostics)
                 }
-            }
-            case IfNode(payload): {
+            case IfNode(payload):
                 let mut branches: [TemplateIfBranch] = []
                 let mut branch_index: usize = 0
                 while branch_index < payload.branches.length() {
@@ -337,35 +324,28 @@ micro template_expand_super_nodes(nodes: [TemplateNode], bodies: [[TemplateNode]
                 let expanded_alternate: TemplateExpansion = template_expand_super_nodes(payload.alternate, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_alternate.diagnostics)
                 result = push(result, IfNode { branches: branches, alternate: expanded_alternate.body })
-            }
-            case LoopNode(payload): {
+            case LoopNode(payload):
                 let expanded_body: TemplateExpansion = template_expand_super_nodes(payload.body, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_body.diagnostics)
                 result = push(result, LoopNode { item: payload.item, iterable: payload.iterable, body: expanded_body.body })
-            }
-            case BlockNode(payload): {
+            case BlockNode(payload):
                 let expanded_body: TemplateExpansion = template_expand_super_nodes(payload.body, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_body.diagnostics)
                 result = push(result, BlockNode { name: payload.name, body: expanded_body.body })
-            }
-            case PartialNode(payload): {
+            case PartialNode(payload):
                 let expanded_body: TemplateExpansion = template_expand_super_nodes(payload.body, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_body.diagnostics)
                 result = push(result, PartialNode { parameters: payload.parameters, body: expanded_body.body })
-            }
-            case MacroNode(payload): {
+            case MacroNode(payload):
                 let expanded_body: TemplateExpansion = template_expand_super_nodes(payload.body, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_body.diagnostics)
                 result = push(result, MacroNode { name: payload.name, parameters: payload.parameters, body: expanded_body.body })
-            }
-            case CallNode(payload): {
+            case CallNode(payload):
                 let expanded_body: TemplateExpansion = template_expand_super_nodes(payload.body, bodies, version)
                 diagnostics = template_merge_diagnostics(diagnostics, expanded_body.diagnostics)
                 result = push(result, CallNode { callee: payload.callee, caller_parameters: payload.caller_parameters, body: expanded_body.body })
-            }
-            else: {
+            else:
                 result = push(result, node)
-            }
         }
         index = index + 1
     }
@@ -381,17 +361,14 @@ micro template_collect_macros(canonical: utf8, body: [TemplateNode], documents: 
     while index < body.length() {
         let node: TemplateNode = body⁅index⁆.unwrap()
         match node {
-            case MacroNode(payload): {
+            case MacroNode(payload):
                 macros = push(macros, TemplateMacroEntry { name: payload.name, parameters: payload.parameters, body: payload.body })
-            }
-            case ImportNode(payload): {
+            case ImportNode(payload):
                 let imported: TemplateMacroCollection = template_import_macros(canonical, payload.path, payload.names, documents, arena, catalog)
                 macros = template_concat_macros(macros, imported.macros)
                 diagnostics = template_merge_diagnostics(diagnostics, imported.diagnostics)
-            }
-            else: {
+            else:
                 # 非宏节点不登记。
-            }
         }
         index = index + 1
     }
@@ -407,7 +384,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
     }
     let expression: TemplateExpression = arena⁅path⁆.unwrap()
     match expression {
-        case LiteralString(text): {
+        case LiteralString(text):
             let resolved: DataOutcome<TemplateResolution> = template_resolve(text, canonical, catalog)
             if data_outcome_has_errors(resolved) {
                 diagnostics = template_merge_diagnostics(diagnostics, data_outcome_diagnostics(resolved))
@@ -434,10 +411,8 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
                 }
                 index = index + 1
             }
-        }
-        else: {
+        else:
             diagnostics = push(diagnostics, template_diagnostic(AssembleImportNotLiteral, new_span(0, 0)))
-        }
     }
     return TemplateMacroCollection { macros: macros, diagnostics: diagnostics }
 }
@@ -447,14 +422,12 @@ micro template_find_macro_in_body(body: [TemplateNode], name: utf8) -> TemplateM
     while index < body.length() {
         let node: TemplateNode = body⁅index⁆.unwrap()
         match node {
-            case MacroNode(payload): {
+            case MacroNode(payload):
                 if payload.name == name {
                     return TemplateMacroEntry { name: payload.name, parameters: payload.parameters, body: payload.body }
                 }
-            }
-            else: {
+            else:
                 # 继续扫描。
-            }
         }
         index = index + 1
     }

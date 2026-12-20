@@ -30,7 +30,7 @@ micro read_exact<R>(mut reader: R, count: usize) -> Result<[u8], IoError>
         let remaining: usize = count - collected.length
         let chunk_result: Result<[u8], IoError> = reader.read(remaining)
         match chunk_result {
-            case Fine(chunk): {
+            case Fine(chunk):
                 if chunk.length == 0 {
                     return Fail { error: io_end_of_stream() }
                 }
@@ -39,7 +39,6 @@ micro read_exact<R>(mut reader: R, count: usize) -> Result<[u8], IoError>
                     collected.push(chunk⁅index⁆)
                     index = index + 1
                 }
-            }
             case Fail(error):
                 return Fail { error: error }
         }
@@ -59,7 +58,7 @@ micro read_to_end<R>(mut reader: R) -> Result<[u8], IoError>
     while reading {
         let chunk_result: Result<[u8], IoError> = reader.read(chunk_size)
         match chunk_result {
-            case Fine(chunk): {
+            case Fine(chunk):
                 if chunk.length == 0 {
                     reading = false
                 }
@@ -70,7 +69,6 @@ micro read_to_end<R>(mut reader: R) -> Result<[u8], IoError>
                         index = index + 1
                     }
                 }
-            }
             case Fail(error):
                 return Fail { error: error }
         }

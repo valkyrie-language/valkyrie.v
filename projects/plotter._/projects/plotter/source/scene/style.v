@@ -71,14 +71,11 @@ micro text_anchor_end() -> TextAnchor {
 
 micro text_anchor_name(anchor: TextAnchor) -> utf8 {
     match anchor {
-        case Start: {
+        case Start:
             return "start"
-        }
-        case Middle: {
+        case Middle:
             return "middle"
-        }
-        case End: {
+        case End:
             return "end"
-        }
     }
 }

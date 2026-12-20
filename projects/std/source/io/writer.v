@@ -60,18 +60,16 @@ micro write_all<W>(mut writer: W, bytes: ArrayView<u8>) -> Result<usize, Partial
         let window: ArrayView<u8> = view_suffix(bytes, absorbed)
         let step: Result<usize, WriteFailure> = writer.write(window)
         match step {
-            case Fine(n): {
+            case Fine(n):
                 if n == 0 {
                     return Fail { error: PartialWrite { committed: absorbed, error: io_failed() } }
                 }
                 absorbed = absorbed + n
-            }
-            case Fail(failure): {
+            case Fail(failure):
                 # 失败轮同样有归属：`absorbed` 字节已被写者收下，
                 # 恢复点必须含入，否则重传即重复。
                 let recovered: usize = absorbed + failure.absorbed
                 return Fail { error: PartialWrite { committed: recovered, error: failure.error } }
-            }
         }
     }
     return Fine { value: total }

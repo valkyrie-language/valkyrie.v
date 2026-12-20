@@ -28,33 +28,27 @@ micro test_build_text_and_interpolation() -> unit {
     }
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
-        case TextNode(payload): {
+        case TextNode(payload):
             if payload != "Hello " {
                 panic("text content mismatch")
             }
-        }
-        else: {
+        else:
             panic("text node expected")
-        }
     }
     let second_node: TemplateNode = document.body⁅1⁆.unwrap()
     match second_node {
-        case InterpolationNode(payload): {
+        case InterpolationNode(payload):
             let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
-                case Identifier(identifier): {
+                case Identifier(identifier):
                     if identifier != "name" {
                         panic("identifier name mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("identifier expression expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("interpolation node expected")
-        }
     }
 }
 
@@ -67,33 +61,29 @@ micro test_build_if_loop_structure() -> unit {
     }
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
-        case IfNode(payload): {
+        case IfNode(payload):
             if payload.branches.length() != 1 {
                 panic("expected one branch")
             }
             if payload.alternate.length() != 1 {
                 panic("expected alternate body")
             }
-        }
-        else: {
+        else:
             panic("if node expected")
-        }
     }
     let looped: DataOutcome<TemplateDocument> = build_source("<% loop item in xs %><% item %><% end loop %>")
     let loop_document: TemplateDocument = data_outcome_value_or(looped, TemplateDocument { body: [], expressions: [] })
     let loop_node: TemplateNode = loop_document.body⁅0⁆.unwrap()
     match loop_node {
-        case LoopNode(payload): {
+        case LoopNode(payload):
             if payload.item != "item" {
                 panic("loop item name mismatch")
             }
             if payload.body.length() != 1 {
                 panic("loop body must hold the interpolation")
             }
-        }
-        else: {
+        else:
             panic("loop node expected")
-        }
     }
 }
 
@@ -103,43 +93,35 @@ micro test_build_literals() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
-        case InterpolationNode(payload): {
+        case InterpolationNode(payload):
             let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
-                case LiteralNumber(number): {
+                case LiteralNumber(number):
                     if number != 42.0 {
                         panic("number literal mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("number literal expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("interpolation expected")
-        }
     }
     let text_outcome: DataOutcome<TemplateDocument> = build_source("<% 'hi' %>")
     let text_document: TemplateDocument = data_outcome_value_or(text_outcome, TemplateDocument { body: [], expressions: [] })
     let text_node: TemplateNode = text_document.body⁅0⁆.unwrap()
     match text_node {
-        case InterpolationNode(payload): {
+        case InterpolationNode(payload):
             let text_expression: TemplateExpression = text_document.expressions⁅payload⁆.unwrap()
             match text_expression {
-                case LiteralString(string): {
+                case LiteralString(string):
                     if string != "hi" {
                         panic("string literal mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("string literal expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("interpolation expected")
-        }
     }
 }
 
@@ -161,22 +143,18 @@ micro test_build_missing_maps_faithfully() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let first_node: TemplateNode = document.body⁅0⁆.unwrap()
     match first_node {
-        case InterpolationNode(payload): {
+        case InterpolationNode(payload):
             let expression: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match expression {
-                case ExpressionMissing(missing): {
+                case ExpressionMissing(missing):
                     if missing.length() == 0 {
                         panic("missing expression must carry a reason")
                     }
-                }
-                else: {
+                else:
                     panic("missing expression placeholder expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("interpolation expected")
-        }
     }
 }
 
@@ -203,26 +181,22 @@ micro test_build_extends_block_super() -> unit {
     }
     let extends_node: TemplateNode = document.body⁅0⁆.unwrap()
     match extends_node {
-        case ExtendsNode(payload): {
+        case ExtendsNode(payload):
             let parent: TemplateExpression = document.expressions⁅payload⁆.unwrap()
             match parent {
-                case LiteralString(text): {
+                case LiteralString(text):
                     if text != "base" {
                         panic("extends parent mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("string parent expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("extends node expected")
-        }
     }
     let block_node: TemplateNode = document.body⁅1⁆.unwrap()
     match block_node {
-        case BlockNode(payload): {
+        case BlockNode(payload):
             if payload.name != "content" {
                 panic("block name mismatch")
             }
@@ -232,20 +206,16 @@ micro test_build_extends_block_super() -> unit {
             let super_node: TemplateNode = payload.body⁅0⁆.unwrap()
             let mut saw_super: bool = false
             match super_node {
-                case SuperNode: {
+                case SuperNode:
                     saw_super = true
-                }
-                else: {
+                else:
                     saw_super = false
-                }
             }
             if !saw_super {
                 panic("super node expected")
             }
-        }
-        else: {
+        else:
             panic("block node expected")
-        }
     }
 }
 
@@ -258,55 +228,47 @@ micro test_build_include_modifiers() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let include_node: TemplateNode = document.body⁅0⁆.unwrap()
     match include_node {
-        case IncludeNode(payload): {
+        case IncludeNode(payload):
             if !payload.only {
                 panic("only flag must be set")
             }
             let path: TemplateExpression = document.expressions⁅payload.path⁆.unwrap()
             match path {
-                case LiteralString(text): {
+                case LiteralString(text):
                     if text != "item" {
                         panic("include path mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("string path expected")
-                }
             }
             if !payload.with_expression.is_some() {
                 panic("with expression must be present")
             }
             let with_expression: TemplateExpression = document.expressions⁅payload.with_expression.unwrap()⁆.unwrap()
             match with_expression {
-                case Identifier(identifier): {
+                case Identifier(identifier):
                     if identifier != "ctx" {
                         panic("with expression mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("identifier with expression expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("include node expected")
-        }
     }
     let bare_outcome: DataOutcome<TemplateDocument> = build_source("<% include 'item' without context %>")
     let bare_document: TemplateDocument = data_outcome_value_or(bare_outcome, TemplateDocument { body: [], expressions: [] })
     let bare_node: TemplateNode = bare_document.body⁅0⁆.unwrap()
     match bare_node {
-        case IncludeNode(payload): {
+        case IncludeNode(payload):
             if !payload.only {
                 panic("without context must map to only")
             }
             if payload.with_expression.is_some() {
                 panic("without context must not carry a with expression")
             }
-        }
-        else: {
+        else:
             panic("include node expected")
-        }
     }
 }
 
@@ -319,7 +281,7 @@ micro test_build_partial_parameters() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let partial_node: TemplateNode = document.body⁅0⁆.unwrap()
     match partial_node {
-        case PartialNode(payload): {
+        case PartialNode(payload):
             if payload.parameters.length() != 2 {
                 panic("expected two parameters")
             }
@@ -337,22 +299,18 @@ micro test_build_partial_parameters() -> unit {
             }
             let default_expression: TemplateExpression = document.expressions⁅payload.parameters⁅1⁆.unwrap().default.unwrap()⁆.unwrap()
             match default_expression {
-                case LiteralNumber(number): {
+                case LiteralNumber(number):
                     if number != 2.0 {
                         panic("default value mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("number default expected")
-                }
             }
             if payload.body.length() != 1 {
                 panic("partial body must hold the text")
             }
-        }
-        else: {
+        else:
             panic("partial node expected")
-        }
     }
 }
 
@@ -365,7 +323,7 @@ micro test_build_macro_and_call() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let macro_node: TemplateNode = document.body⁅0⁆.unwrap()
     match macro_node {
-        case MacroNode(payload): {
+        case MacroNode(payload):
             if payload.name != "greet" {
                 panic("macro name mismatch")
             }
@@ -380,19 +338,15 @@ micro test_build_macro_and_call() -> unit {
             }
             let default_expression: TemplateExpression = document.expressions⁅payload.parameters⁅0⁆.unwrap().default.unwrap()⁆.unwrap()
             match default_expression {
-                case LiteralString(text): {
+                case LiteralString(text):
                     if text != "world" {
                         panic("macro default mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("string default expected")
-                }
             }
-        }
-        else: {
+        else:
             panic("macro node expected")
-        }
     }
     let call_outcome: DataOutcome<TemplateDocument> = build_source("<% call (row) render(row) %>body<% end call %>")
     if data_outcome_diagnostics(call_outcome).length() != 0 {
@@ -401,7 +355,7 @@ micro test_build_macro_and_call() -> unit {
     let call_document: TemplateDocument = data_outcome_value_or(call_outcome, TemplateDocument { body: [], expressions: [] })
     let call_node: TemplateNode = call_document.body⁅0⁆.unwrap()
     match call_node {
-        case CallNode(payload): {
+        case CallNode(payload):
             if payload.caller_parameters.length() != 1 {
                 panic("expected one caller parameter")
             }
@@ -410,33 +364,27 @@ micro test_build_macro_and_call() -> unit {
             }
             let callee: TemplateExpression = call_document.expressions⁅payload.callee⁆.unwrap()
             match callee {
-                case Call(call): {
+                case Call(call):
                     let callee_name: TemplateExpression = call_document.expressions⁅call.callee⁆.unwrap()
                     match callee_name {
-                        case Identifier(identifier): {
+                        case Identifier(identifier):
                             if identifier != "render" {
                                 panic("callee name mismatch")
                             }
-                        }
-                        else: {
+                        else:
                             panic("identifier callee expected")
-                        }
                     }
                     if call.arguments.length() != 1 {
                         panic("expected one call argument")
                     }
-                }
-                else: {
+                else:
                     panic("call expression expected")
-                }
             }
             if payload.body.length() != 1 {
                 panic("call body must hold the caller block")
             }
-        }
-        else: {
+        else:
             panic("call node expected")
-        }
     }
 }
 
@@ -449,17 +397,15 @@ micro test_build_import_names() -> unit {
     let document: TemplateDocument = data_outcome_value_or(outcome, TemplateDocument { body: [], expressions: [] })
     let import_node: TemplateNode = document.body⁅0⁆.unwrap()
     match import_node {
-        case ImportNode(payload): {
+        case ImportNode(payload):
             let path: TemplateExpression = document.expressions⁅payload.path⁆.unwrap()
             match path {
-                case LiteralString(text): {
+                case LiteralString(text):
                     if text != "forms" {
                         panic("import path mismatch")
                     }
-                }
-                else: {
+                else:
                     panic("string path expected")
-                }
             }
             if payload.names.length() != 2 {
                 panic("expected two import names")
@@ -479,10 +425,8 @@ micro test_build_import_names() -> unit {
             if payload.names⁅1⁆.unwrap().alias.unwrap() != "btn" {
                 panic("import alias mismatch")
             }
-        }
-        else: {
+        else:
             panic("import node expected")
-        }
     }
 }
 
@@ -510,12 +454,10 @@ micro test_build_parameter_name_rules() -> unit {
 
 micro text_of(node: TemplateNode) -> utf8 {
     match node {
-        case TextNode(payload): {
+        case TextNode(payload):
             return payload
-        }
-        else: {
+        else:
             panic("text node expected")
-        }
     }
 }
 

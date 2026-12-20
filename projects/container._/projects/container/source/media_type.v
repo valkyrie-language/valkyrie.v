@@ -44,41 +44,36 @@ micro container_media_kind_is(media_type: utf8, registry: [MediaTypeRegistration
     match found {
         case None:
             false
-        case Some(registration): {
+        case Some(registration):
             match registration.kind {
-                case MediaLayer: {
+                case MediaLayer:
                     match wanted {
                         case MediaLayer: true
                         case MediaManifestFamily: false
                         case MediaConfigFamily: false
                         case MediaOther: false
                     }
-                }
-                case MediaManifestFamily: {
+                case MediaManifestFamily:
                     match wanted {
                         case MediaLayer: false
                         case MediaManifestFamily: true
                         case MediaConfigFamily: false
                         case MediaOther: false
                     }
-                }
-                case MediaConfigFamily: {
+                case MediaConfigFamily:
                     match wanted {
                         case MediaLayer: false
                         case MediaManifestFamily: false
                         case MediaConfigFamily: true
                         case MediaOther: false
                     }
-                }
-                case MediaOther: {
+                case MediaOther:
                     match wanted {
                         case MediaLayer: false
                         case MediaManifestFamily: false
                         case MediaConfigFamily: false
                         case MediaOther: true
                     }
-                }
             }
-        }
     }
 }

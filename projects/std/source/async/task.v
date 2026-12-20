@@ -73,13 +73,11 @@ imply Promise<T>: Future {
     ⍝ 单赋值语义：首个终态生效，已处于终态时后续写入被忽略。
     micro resolve(mut self, value: T): unit {
         match self._state {
-            case Pending: {
+            case Pending:
                 self._slot = Some::<T>(value)
                 self._state = Resolved
-            }
-            else: {
+            else:
                 return
-            }
         }
     }
 
@@ -87,28 +85,23 @@ imply Promise<T>: Future {
     ⍝ 取消后 `poll` 恒产出 `Cancelled`，不存在取到空槽的路径。
     micro cancel(mut self): unit {
         match self._state {
-            case Pending: {
+            case Pending:
                 self._slot = None
                 self._state = Cancelled
-            }
-            else: {
+            else:
                 return
-            }
         }
     }
 
     ⍝ 三值终态查询；就绪值随 `Ready` 一并产出。
     micro poll(mut self): Poll<T> {
         match self._state {
-            case Cancelled: {
+            case Cancelled:
                 return Cancelled
-            }
-            case Resolved: {
+            case Resolved:
                 return Ready { output: self._slot.unwrap() }
-            }
-            case Pending: {
+            case Pending:
                 return Pending
-            }
         }
     }
 }
