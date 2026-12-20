@@ -1,11 +1,12 @@
 # std.adaptor.windows: 原生文件系统 provider
 #
-# 归属：本文件是 std.io 文件合同的 Windows 原生 ABI 绑定，经共享原生运行时
-# `interpreter_runtime_native` 的版本化 `nyar_fs_v0_*` 入口访问系统文件 API。
+# 归属：本文件是 std.io 文件合同的 Windows 原生实现，直接绑定 Win32 文件接口
+# （`kernel32`）。UTF-8/UTF-16 转换、路径拆分、递归目录创建、glob 匹配、错误
+# 映射、缓冲读写与句柄所有权全部在本标准库实现，不经独立运行时文件桥。
 # 指针与访问权限使用 Valkyrie 原生符号：◇u8 只读字节，◆u8 可写字节，
-# ◆(◆NativeFileHandle) 为句柄出参，◆usize 为计数出参；不在 provider 边界
-# 用 u64 模拟地址，也不手写八字节槽布局。
-# 句柄所有权：open 成功把新句柄写入出参槽；close 消费句柄；其余入口只借用。
+# ◆u16/◇u16 为 UTF-16 码元缓冲，◆(◆NativeFileHandle) 为句柄；不在 provider
+# 边界用 u64 模拟地址，也不手写八字节槽布局。
+# 句柄所有权：open 成功返回新句柄；close 消费句柄；其余入口只借用。
 
 namespace std.adaptor.windows.io;
 
@@ -15,246 +16,480 @@ using std.io::{
     IoError,
     WriteFailure,
     file_handle,
-    io_end_of_stream,
     io_failed,
     io_invalid_encoding,
     io_invalid_input,
-    io_unsupported,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
 using std.collection::{ArrayView, ArrayList};
-using std.text::{utf8, Utf8Text};
+using std.text::{
+    utf8,
+    Utf8Text,
+    Utf8DecodeError,
+    Utf16DecodeError,
+    decode_char_at,
+    encode_char,
+    decode_utf16_at,
+    encode_utf16,
+};
 
 # 外部不透明原生文件对象占位：仅作为指针被指类型，不构造、不解引用。
 structure NativeFileHandle { }
 
-# ── 原生运行时 ABI v0（共享原生运行时导出）────────────────────────────
+# ── Win32 文件系统绑定（直接访问系统接口）──────────────────────────────
 
-[c("interpreter_runtime_native", "nyar_fs_v0_open")]
-private micro __fs_v0_open(path: ◇u8, length: usize, mode: u32, out: ◆(◆NativeFileHandle)): u32
+[c("kernel32", "CreateFileW")]
+private micro __create_file_w(
+    path: ◇u16,
+    access: u32,
+    share: u32,
+    security: ◇u8,
+    disposition: u32,
+    flags: u32,
+    template: ◆NativeFileHandle
+): ◆NativeFileHandle
 
-[c("interpreter_runtime_native", "nyar_fs_v0_read")]
-private micro __fs_v0_read(handle: ◆NativeFileHandle, buffer: ◆u8, capacity: usize, written: ◆usize): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_write")]
-private micro __fs_v0_write(handle: ◆NativeFileHandle, buffer: ◇u8, length: usize, written: ◆usize): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_flush")]
-private micro __fs_v0_flush(handle: ◆NativeFileHandle): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_close")]
-private micro __fs_v0_close(handle: ◆NativeFileHandle): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_is_file")]
-private micro __fs_v0_is_file(path: ◇u8, length: usize): u8
-
-[c("interpreter_runtime_native", "nyar_fs_v0_is_directory")]
-private micro __fs_v0_is_directory(path: ◇u8, length: usize): u8
-
-[c("interpreter_runtime_native", "nyar_fs_v0_create_directory")]
-private micro __fs_v0_create_directory(path: ◇u8, length: usize): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_current_directory")]
-private micro __fs_v0_current_directory(buffer: ◆u8, capacity: usize, length: ◆usize): u32
-
-[c("interpreter_runtime_native", "nyar_fs_v0_list_directory")]
-private micro __fs_v0_list_directory(
-    path: ◇u8,
-    path_length: usize,
-    pattern: ◇u8,
-    pattern_length: usize,
-    recursive: u8,
+[c("kernel32", "ReadFile")]
+private micro __read_file(
+    handle: ◆NativeFileHandle,
     buffer: ◆u8,
-    capacity: usize,
-    length: ◆usize
-): u32
+    length: u32,
+    written: ◆u32,
+    overlapped: ◇u8
+): i32
+
+[c("kernel32", "WriteFile")]
+private micro __write_file(
+    handle: ◆NativeFileHandle,
+    buffer: ◇u8,
+    length: u32,
+    written: ◆u32,
+    overlapped: ◇u8
+): i32
+
+[c("kernel32", "FlushFileBuffers")]
+private micro __flush_file_buffers(handle: ◆NativeFileHandle): i32
+
+[c("kernel32", "CloseHandle")]
+private micro __close_handle(handle: ◆NativeFileHandle): i32
+
+[c("kernel32", "GetFileAttributesW")]
+private micro __get_file_attributes_w(path: ◇u16): u32
+
+[c("kernel32", "CreateDirectoryW")]
+private micro __create_directory_w(path: ◇u16, security: ◇u8): i32
+
+[c("kernel32", "GetCurrentDirectoryW")]
+private micro __get_current_directory_w(length: u32, buffer: ◆u16): u32
+
+[c("kernel32", "FindFirstFileW")]
+private micro __find_first_file_w(path: ◇u16, data: ◆u8): ◆NativeFileHandle
+
+[c("kernel32", "FindNextFileW")]
+private micro __find_next_file_w(handle: ◆NativeFileHandle, data: ◆u8): i32
+
+[c("kernel32", "FindClose")]
+private micro __find_close(handle: ◆NativeFileHandle): i32
+
+[c("kernel32", "GetLastError")]
+private micro __get_last_error(): u32
 
 # ── 目标适配器私有类型化桥（x86-64 机器 lane 的物理访存/分配/数组视图）──
-# 签名全部使用语言原始指针与数组类型；不暴露 u64 地址伪装。
 
 [x86_64_operator("slot.address")]
-private micro __usize_slot(): ◆usize
+private micro __usize_slot(): ◆usize { }
 
 [x86_64_operator("slot.address")]
-private micro __handle_slot(): ◆(◆NativeFileHandle)
+private micro __u32_slot(): ◆u32 { }
 
 [x86_64_operator("memory.alloc")]
-private micro __memory_alloc(size: usize): ◆u8
+private micro __memory_alloc(size: usize): ◆u8 { }
 
 [x86_64_operator("memory.release")]
-private micro __memory_release(pointer: ◆u8): unit
+private micro __memory_release(pointer: ◆u8): unit { }
 
-[x86_64_operator("utf8.pack")]
-private micro __utf8_pack(text: utf8): ◆u8
+[x86_64_operator("pointer.null")]
+private micro __null_const_u8(): ◇u8 { }
+
+[x86_64_operator("pointer.null")]
+private micro __null_mut_u16(): ◆u16 { }
+
+[x86_64_operator("pointer.null")]
+private micro __null_handle(): ◆NativeFileHandle { }
+
+[x86_64_operator("pointer.byte_offset")]
+private micro __offset_const_u16(pointer: ◇u16, offset: usize): ◇u16 { }
 
 [x86_64_operator("bytes.pack_range")]
-private micro __bytes_pack_range(data: [u8], offset: usize, length: usize): ◆u8
+private micro __bytes_pack_range(data: [u8], offset: usize, length: usize): ◆u8 { }
 
 [x86_64_operator("bytes.unpack")]
-private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8]
+private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8] { }
 
-# ── 状态码映射（与 nyar_fs_v0_* 的 FileStatus 数值一致）───────────────
-# 0 Ok / 1 EndOfStream / 2 InvalidArgument / 3 OsError / 4 BufferTooSmall / 5 InvalidEncoding
+[x86_64_operator("u16.pack")]
+private micro __u16_pack(values: [u16]): ◆u16 { }
 
-enums NativeFileStatus {
-    Ok
-    EndOfStream
-    InvalidArgument
-    OsError
-    BufferTooSmall
-    InvalidEncoding
-    Unknown
+[x86_64_operator("u16.unpack")]
+private micro __u16_unpack(pointer: ◇u16, length: usize): [u16] { }
+
+# ── 错误映射 ───────────────────────────────────────────────────────────
+
+# Win32 错误码到 std.io 错误种类：参数/路径形态错误映射为 InvalidInput，
+# 其余系统失败统一映射为 Failed。调用点必须在任何其他 Win32 调用前读取
+# GetLastError，避免释放路径缓冲时改写线程错误码。
+private micro map_last_error(code: u32) -> IoError {
+    if code == 123 as u32 || code == 111 as u32 || code == 161 as u32 {
+        return io_invalid_input()
+    }
+    return io_failed()
 }
 
-private micro decode_file_status(status: u32) -> NativeFileStatus {
-    if status == 0 as u32 {
-        return Ok
-    }
-    if status == 1 as u32 {
-        return EndOfStream
-    }
-    if status == 2 as u32 {
-        return InvalidArgument
-    }
-    if status == 3 as u32 {
-        return OsError
-    }
-    if status == 4 as u32 {
-        return BufferTooSmall
-    }
-    if status == 5 as u32 {
-        return InvalidEncoding
-    }
-    return Unknown
-}
-
-private micro status_is_ok(status: NativeFileStatus) -> bool {
-    match status {
-        case Ok:
-            return true
-        else:
-            return false
-    }
-}
-
-private micro status_is_end_of_stream(status: NativeFileStatus) -> bool {
-    match status {
-        case EndOfStream:
-            return true
-        else:
-            return false
-    }
-}
-
-private micro status_needs_retry(status: NativeFileStatus) -> bool {
-    match status {
-        case BufferTooSmall:
-            return true
-        else:
-            return false
-    }
-}
-
-private micro status_error(status: NativeFileStatus) -> IoError {
-    match status {
-        case EndOfStream:
-            return io_end_of_stream()
-        case InvalidArgument:
-            return io_invalid_input()
-        case BufferTooSmall:
-            return io_unsupported()
-        case InvalidEncoding:
-            return io_invalid_encoding()
-        case Ok:
-            return io_failed()
-        case OsError:
-            return io_failed()
-        case Unknown:
-            return io_failed()
-    }
-}
-
-private micro mode_code(mode: FileOpenMode) -> u32 {
-    match mode {
-        case Read:
-            return 0 as u32
-        case Write:
-            return 1 as u32
-        case Append:
-            return 2 as u32
-        case ReadWrite:
-            return 3 as u32
-    }
+private micro is_invalid_handle(handle: ◆NativeFileHandle) -> bool {
+    return (handle as i64) == (-1 as i64)
 }
 
 private micro handle_of(handle: FileHandle) -> ◆NativeFileHandle {
     return handle._host as ◆NativeFileHandle
 }
 
-# 把运行时输出的 NUL 终止 UTF-8 路径串切成 [utf8]；运行时保证每条都是合法 UTF-8。
-private micro split_listed_paths(data: [u8], total: usize) -> [utf8] {
-    let mut paths: ArrayList<utf8> = ArrayList::new(0)
-    let mut start: usize = 0
+# ── UTF-8 / UTF-16 转换（全部在本标准库实现）──────────────────────────
+
+private micro bytes_to_text(bytes: [u8]) -> utf8 {
+    return Utf8Text::from_bytes_unchecked(bytes)
+}
+
+private micro contains_nul(text: utf8) -> bool {
+    let bytes: [u8] = text.bytes()
+    let size: usize = bytes.length()
     let mut index: usize = 0
-    while index < total {
-        if data⁅index⁆ == 0 as u8 {
-            if index > start {
-                let length: usize = index - start
-                let packed: ◆u8 = __bytes_pack_range(data, start, length)
-                let bytes: [u8] = __bytes_unpack(packed as ◇u8, length)
-                __memory_release(packed)
-                match Utf8Text::from_bytes(bytes) {
-                    case Fine(text):
-                        paths.push(text)
-                    case Fail(decoding):
-                        break
+    while index < size {
+        if bytes⁅index⁆ == 0 as u8 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+private micro utf8_to_utf16_units(text: utf8) -> [u16] {
+    let bytes: [u8] = text.bytes()
+    let size: usize = bytes.length()
+    let mut units: ArrayList<u16> = ArrayList::new(size)
+    let mut position: usize = 0
+    while position < size {
+        let decoded: Result<(char, usize), Utf8DecodeError> = decode_char_at(bytes, position)
+        let pair: (char, usize) = decoded.unwrap()
+        let encoded: [u16] = encode_utf16(pair.0)
+        let mut unit_index: usize = 0
+        while unit_index < encoded.length() {
+            units.push(encoded⁅unit_index⁆)
+            unit_index = unit_index + 1
+        }
+        position = position + pair.1
+    }
+    return units.to_array()
+}
+
+private micro utf16_units_to_utf8(units: [u16]) -> Result<utf8, IoError> {
+    let size: usize = units.length()
+    let mut bytes: ArrayList<u8> = ArrayList::new(size)
+    let mut position: usize = 0
+    while position < size {
+        let decoded: Result<(char, usize), Utf16DecodeError> = decode_utf16_at(units, position)
+        match decoded {
+            case Fine(pair):
+                let encoded: [u8] = encode_char(pair.0)
+                let mut byte_index: usize = 0
+                while byte_index < encoded.length() {
+                    bytes.push(encoded⁅byte_index⁆)
+                    byte_index = byte_index + 1
+                }
+                position = position + pair.1
+            case Fail(error):
+                return Fail { error: io_invalid_encoding() }
+        }
+    }
+    let packed: [u8] = bytes.to_array()
+    match Utf8Text::from_bytes(packed) {
+        case Fine(text):
+            return Fine { value: text }
+        case Fail(error):
+            return Fail { error: io_invalid_encoding() }
+    }
+}
+
+# 把 UTF-8 路径编码成 NUL 终止 UTF-16 缓冲；调用方负责释放。
+private micro pack_path(text: utf8) -> ◆u16 {
+    let units: [u16] = utf8_to_utf16_units(text)
+    return __u16_pack(units)
+}
+
+# 从 NUL 终止 UTF-16 缓冲读取最多 capacity 个码元（不含 NUL）。
+private micro unpack_utf16_until_nul(pointer: ◇u16, capacity: usize) -> [u16] {
+    let mut length: usize = 0
+    while length < capacity {
+        let unit: u16 = __offset_const_u16(pointer, length + length).◇
+        if unit == 0 as u16 {
+            break
+        }
+        length = length + 1
+    }
+    return __u16_unpack(pointer, length)
+}
+
+# ── 路径与目录辅助 ─────────────────────────────────────────────────────
+
+private micro is_separator(byte: u8) -> bool {
+    return byte == 92 as u8 || byte == 47 as u8
+}
+
+private micro path_ends_with_separator(path: utf8) -> bool {
+    let bytes: [u8] = path.bytes()
+    let size: usize = bytes.length()
+    if size == 0 {
+        return false
+    }
+    return is_separator(bytes⁅size - (1)⁆)
+}
+
+private micro join_path(base: utf8, name: utf8) -> utf8 {
+    if path_ends_with_separator(base) {
+        return base ++ name
+    }
+    return base ++ "\\" ++ name
+}
+
+private micro slice_bytes_to_text(bytes: [u8], start: usize, end: usize) -> utf8 {
+    let mut out: ArrayList<u8> = ArrayList::new(end - start)
+    let mut index: usize = start
+    while index < end {
+        out.push(bytes⁅index⁆)
+        index = index + 1
+    }
+    return bytes_to_text(out.to_array())
+}
+
+private micro is_drive_only_prefix(bytes: [u8], end: usize) -> bool {
+    if end != 2 {
+        return false
+    }
+    return bytes⁅1⁆ == 58 as u8
+}
+
+private micro file_attributes_of(path: utf8) -> u32 {
+    let wide: ◆u16 = pack_path(path)
+    let attributes: u32 = __get_file_attributes_w(wide as ◇u16)
+    __memory_release(wide as ◆u8)
+    return attributes
+}
+
+private micro create_single_directory(path: utf8) -> Option<IoError> {
+    let wide: ◆u16 = pack_path(path)
+    let created: i32 = __create_directory_w(wide as ◇u16, __null_const_u8())
+    let error_code: u32 = __get_last_error()
+    __memory_release(wide as ◆u8)
+    if created != 0 as i32 {
+        return None
+    }
+    if error_code == 183 as u32 {
+        let attributes: u32 = file_attributes_of(path)
+        if attributes != 4294967295 as u32 && (attributes & (16 as u32)) != 0 as u32 {
+            return None
+        }
+        return Some(io_failed())
+    }
+    return Some(map_last_error(error_code))
+}
+
+# 逐级创建缺失祖先：目录已存在视为成功，同名文件占位是 OS 失败。
+private micro create_directory_tree(path: utf8) -> Option<IoError> {
+    let bytes: [u8] = path.bytes()
+    let size: usize = bytes.length()
+    if size == 0 {
+        return Some(io_invalid_input())
+    }
+    let unc: bool = size >= 2 && bytes⁅0⁆ == 92 as u8 && bytes⁅1⁆ == 92 as u8
+    let mut separators: usize = 0
+    let mut index: usize = 0
+    while index < size {
+        let byte: u8 = bytes⁅index⁆
+        if is_separator(byte) {
+            separators = separators + 1
+            if index > 0 {
+                let skip: bool = is_drive_only_prefix(bytes, index) || (unc && separators <= 3)
+                if !skip {
+                    let prefix: utf8 = slice_bytes_to_text(bytes, 0, index)
+                    let result: Option<IoError> = create_single_directory(prefix)
+                    if result.is_some() {
+                        return result
+                    }
                 }
             }
-            start = index + 1 as usize
         }
-        index = index + 1 as usize
+        index = index + 1
     }
-    return paths.to_array()
+    return create_single_directory(path)
+}
+
+# ── glob 匹配与路径排序 ────────────────────────────────────────────────
+
+private micro utf8_compare(left: utf8, right: utf8) -> i32 {
+    let left_bytes: [u8] = left.bytes()
+    let right_bytes: [u8] = right.bytes()
+    let left_size: usize = left_bytes.length()
+    let right_size: usize = right_bytes.length()
+    let mut index: usize = 0
+    while index < left_size && index < right_size {
+        let left_byte: u32 = left_bytes⁅index⁆ as u32
+        let right_byte: u32 = right_bytes⁅index⁆ as u32
+        if left_byte < right_byte {
+            return -1 as i32
+        }
+        if left_byte > right_byte {
+            return 1 as i32
+        }
+        index = index + 1
+    }
+    if left_size < right_size {
+        return -1 as i32
+    }
+    if left_size > right_size {
+        return 1 as i32
+    }
+    return 0 as i32
+}
+
+private micro sort_paths(paths: [utf8]) -> [utf8] {
+    let mut sorted: [utf8] = paths
+    let count: usize = sorted.length()
+    let mut index: usize = 1
+    while index < count {
+        let current: utf8 = sorted⁅index⁆
+        let mut cursor: usize = index
+        while cursor > 0 {
+            let previous: utf8 = sorted⁅cursor - (1)⁆
+            if utf8_compare(previous, current) <= 0 as i32 {
+                break
+            }
+            sorted⁅cursor⁆ = previous
+            cursor = cursor - 1
+        }
+        sorted⁅cursor⁆ = current
+        index = index + 1
+    }
+    return sorted
+}
+
+private micro glob_pattern_matches(pattern: utf8, name: utf8) -> bool {
+    let lowered_pattern: utf8 = pattern.to_lower()
+    let lowered_name: utf8 = name.to_lower()
+    let pattern_length: usize = lowered_pattern.length()
+    let name_length: usize = lowered_name.length()
+    let mut pattern_index: usize = 0
+    let mut name_index: usize = 0
+    let mut star: Option<usize> = None
+    let mut retry_name: usize = 0
+    while name_index < name_length {
+        if pattern_index < pattern_length {
+            let pattern_code: u32 = lowered_pattern.character_at(pattern_index) as u32
+            let name_code: u32 = lowered_name.character_at(name_index) as u32
+            if pattern_code == 63 as u32 || pattern_code == name_code {
+                pattern_index = pattern_index + 1
+                name_index = name_index + 1
+                continue
+            }
+            if pattern_code == 42 as u32 {
+                star = Some(pattern_index)
+                retry_name = name_index
+                pattern_index = pattern_index + 1
+                continue
+            }
+        }
+        match star {
+            case Some(star_index):
+                pattern_index = star_index + 1
+                retry_name = retry_name + 1
+                name_index = retry_name
+            case None:
+                return false
+        }
+    }
+    while pattern_index < pattern_length {
+        let pattern_code: u32 = lowered_pattern.character_at(pattern_index) as u32
+        if pattern_code != 42 as u32 {
+            break
+        }
+        pattern_index = pattern_index + 1
+    }
+    return pattern_index == pattern_length
 }
 
 # ── std.io 文件合同 provider ───────────────────────────────────────────
 
 [host_provider(std::io::fs_open)]
 micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError> {
-    let length: usize = path.byte_length()
-    let packed: ◆u8 = __utf8_pack(path)
-    let out: ◆(◆NativeFileHandle) = __handle_slot()
-    let status: NativeFileStatus = decode_file_status(__fs_v0_open(packed as ◇u8, length, mode_code(mode), out))
-    __memory_release(packed)
-    if !status_is_ok(status) {
-        return Fail { error: status_error(status) }
+    if path.byte_length() == 0 || contains_nul(path) {
+        return Fail { error: io_invalid_input() }
     }
-    let native: ◆NativeFileHandle = out.◇
+    match mode {
+        case Read:
+            return open_with(path, 2147483648 as u32, 3 as u32)
+        case Write:
+            return open_with(path, 1073741824 as u32, 2 as u32)
+        case Append:
+            return open_with(path, 4 as u32, 4 as u32)
+        case ReadWrite:
+            return open_with(path, 3221225472 as u32, 4 as u32)
+    }
+}
+
+private micro open_with(path: utf8, access: u32, disposition: u32) -> Result<FileHandle, IoError> {
+    let wide: ◆u16 = pack_path(path)
+    let native: ◆NativeFileHandle = __create_file_w(
+        wide as ◇u16,
+        access,
+        7 as u32,
+        __null_const_u8(),
+        disposition,
+        128 as u32,
+        __null_handle()
+    )
+    let error_code: u32 = __get_last_error()
+    __memory_release(wide as ◆u8)
+    if is_invalid_handle(native) {
+        return Fail { error: map_last_error(error_code) }
+    }
     return Fine { value: file_handle(native as any) }
 }
 
 [host_provider(std::io::fs_read)]
 micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
-    if max == 0 as usize {
+    if max == 0 {
         let empty: [u8] = []
         return Fine { value: empty }
     }
     let buffer: ◆u8 = __memory_alloc(max)
-    let written: ◆usize = __usize_slot()
-    let status: NativeFileStatus = decode_file_status(__fs_v0_read(handle_of(handle), buffer, max, written))
-    if status_is_ok(status) {
-        let count: usize = written.◇
-        let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
+    let written: ◆u32 = __u32_slot()
+    let request: u32 = if max > 4294967295 { 4294967295 as u32 } else { max as u32 }
+    let read_ok: i32 = __read_file(handle_of(handle), buffer, request, written, __null_const_u8())
+    let error_code: u32 = __get_last_error()
+    if read_ok == 0 as i32 {
         __memory_release(buffer)
-        return Fine { value: data }
+        if error_code == 38 as u32 {
+            let empty: [u8] = []
+            return Fine { value: empty }
+        }
+        return Fail { error: map_last_error(error_code) }
     }
-    if status_is_end_of_stream(status) {
+    let count: usize = written.◇ as usize
+    if count == 0 {
         __memory_release(buffer)
         let empty: [u8] = []
         return Fine { value: empty }
     }
+    let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
     __memory_release(buffer)
-    return Fail { error: status_error(status) }
+    return Fine { value: data }
 }
 
 [host_provider(std::io::fs_write)]
@@ -262,174 +497,177 @@ micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteF
     let count: usize = bytes._length
     let offset: usize = bytes._offset
     let source: [u8] = bytes._source
-    if count == 0 as usize {
-        return Fine { value: 0 as usize }
+    if count == 0 {
+        return Fine { value: 0 }
     }
     let packed: ◆u8 = __bytes_pack_range(source, offset, count)
-    let written: ◆usize = __usize_slot()
-    let status: NativeFileStatus = decode_file_status(__fs_v0_write(handle_of(handle), packed as ◇u8, count, written))
-    let absorbed: usize = written.◇
+    let written: ◆u32 = __u32_slot()
+    let request: u32 = if count > 4294967295 { 4294967295 as u32 } else { count as u32 }
+    let write_ok: i32 = __write_file(handle_of(handle), packed as ◇u8, request, written, __null_const_u8())
+    let error_code: u32 = __get_last_error()
+    let absorbed: usize = written.◇ as usize
     __memory_release(packed)
-    if status_is_ok(status) {
-        return Fine { value: absorbed }
+    if write_ok == 0 as i32 {
+        # Win32 WriteFile 失败不吸收任何前缀字节。
+        return Fail { error: WriteFailure { absorbed: 0, error: map_last_error(error_code) } }
     }
-    # 运行时保证 OsError 不接收任何前缀字节；其余失败同样不产生吸收。
-    return Fail { error: WriteFailure { absorbed: 0 as usize, error: status_error(status) } }
+    return Fine { value: absorbed }
 }
 
 [host_provider(std::io::fs_flush)]
 micro fs_flush(handle: FileHandle) -> Option<IoError> {
-    let status: NativeFileStatus = decode_file_status(__fs_v0_flush(handle_of(handle)))
-    if status_is_ok(status) {
+    let flushed: i32 = __flush_file_buffers(handle_of(handle))
+    let error_code: u32 = __get_last_error()
+    if flushed != 0 as i32 {
         return None
     }
-    return Some(status_error(status))
+    return Some(map_last_error(error_code))
 }
 
 [host_provider(std::io::fs_close)]
 micro fs_close(handle: FileHandle) -> Option<IoError> {
-    let status: NativeFileStatus = decode_file_status(__fs_v0_close(handle_of(handle)))
-    if status_is_ok(status) {
+    let closed: i32 = __close_handle(handle_of(handle))
+    let error_code: u32 = __get_last_error()
+    if closed != 0 as i32 {
         return None
     }
-    return Some(status_error(status))
+    return Some(map_last_error(error_code))
 }
 
 [host_provider(std::io::fs_file_exists)]
 micro fs_file_exists(path: utf8) -> bool {
-    let length: usize = path.byte_length()
-    let packed: ◆u8 = __utf8_pack(path)
-    let present: u8 = __fs_v0_is_file(packed as ◇u8, length)
-    __memory_release(packed)
-    return present != 0 as u8
+    if path.byte_length() == 0 || contains_nul(path) {
+        return false
+    }
+    let attributes: u32 = file_attributes_of(path)
+    if attributes == 4294967295 as u32 {
+        return false
+    }
+    return (attributes & (16 as u32)) == 0 as u32
 }
 
 [host_provider(std::io::fs_directory_exists)]
 micro fs_directory_exists(path: utf8) -> bool {
-    let length: usize = path.byte_length()
-    let packed: ◆u8 = __utf8_pack(path)
-    let present: u8 = __fs_v0_is_directory(packed as ◇u8, length)
-    __memory_release(packed)
-    return present != 0 as u8
+    if path.byte_length() == 0 || contains_nul(path) {
+        return false
+    }
+    let attributes: u32 = file_attributes_of(path)
+    if attributes == 4294967295 as u32 {
+        return false
+    }
+    return (attributes & (16 as u32)) != 0 as u32
 }
 
 [host_provider(std::io::fs_create_directory)]
 micro fs_create_directory(path: utf8) -> Option<IoError> {
-    let length: usize = path.byte_length()
-    let packed: ◆u8 = __utf8_pack(path)
-    let status: NativeFileStatus = decode_file_status(__fs_v0_create_directory(packed as ◇u8, length))
-    __memory_release(packed)
-    if status_is_ok(status) {
-        return None
+    if path.byte_length() == 0 || contains_nul(path) {
+        return Some(io_invalid_input())
     }
-    return Some(status_error(status))
+    return create_directory_tree(path)
 }
 
 [host_provider(std::io::fs_current_directory)]
 micro fs_current_directory() -> Result<utf8, IoError> {
-    let length: ◆usize = __usize_slot()
-    # 零容量查询所需字节数：运行时写入所需长度并返回 BufferTooSmall(4)。
-    let probe_buffer: ◆u8 = __memory_alloc(0 as usize)
-    let probe_status: NativeFileStatus = decode_file_status(__fs_v0_current_directory(probe_buffer, 0 as usize, length))
-    __memory_release(probe_buffer)
-    if !status_is_ok(probe_status) && !status_needs_retry(probe_status) {
-        return Fail { error: status_error(probe_status) }
+    let probe: u32 = __get_current_directory_w(0 as u32, __null_mut_u16())
+    let probe_error: u32 = __get_last_error()
+    if probe == 0 as u32 {
+        return Fail { error: map_last_error(probe_error) }
     }
-    let mut capacity: usize = length.◇
-    let mut buffer: ◆u8 = __memory_alloc(capacity)
-    let mut status: NativeFileStatus = decode_file_status(__fs_v0_current_directory(buffer, capacity, length))
-    let mut retried: bool = false
-    while status_needs_retry(status) {
-        if retried {
-            break
+    let mut capacity: u32 = probe
+    let mut raw: ◆u8 = __memory_alloc((capacity as usize) + (capacity as usize))
+    let mut written: u32 = __get_current_directory_w(capacity, raw as ◆u16)
+    let mut last_error: u32 = __get_last_error()
+    while written > capacity {
+        __memory_release(raw)
+        capacity = written
+        raw = __memory_alloc((capacity as usize) + (capacity as usize))
+        written = __get_current_directory_w(capacity, raw as ◆u16)
+        last_error = __get_last_error()
+    }
+    if written == 0 as u32 {
+        __memory_release(raw)
+        return Fail { error: map_last_error(last_error) }
+    }
+    let units: [u16] = __u16_unpack(raw as ◇u16, written as usize)
+    __memory_release(raw)
+    return utf16_units_to_utf8(units)
+}
+
+private micro collect_files(directory: utf8, pattern: utf8, recursive: bool) -> Result<[utf8], IoError> {
+    let find_data: ◆u8 = __memory_alloc(592)
+    let search: utf8 = join_path(directory, "*")
+    let wide: ◆u16 = pack_path(search)
+    let handle: ◆NativeFileHandle = __find_first_file_w(wide as ◇u16, find_data)
+    let first_error: u32 = __get_last_error()
+    __memory_release(wide as ◆u8)
+    if is_invalid_handle(handle) {
+        __memory_release(find_data)
+        return Fail { error: map_last_error(first_error) }
+    }
+    let mut paths: ArrayList<utf8> = ArrayList::new(0)
+    let mut keep_going: bool = true
+    while keep_going {
+        let attributes: u32 = (find_data as ◇u32).◇
+        let name_pointer: ◇u16 = __offset_const_u16(find_data as ◇u16, 44)
+        let name_units: [u16] = unpack_utf16_until_nul(name_pointer, 260)
+        let name_result: Result<utf8, IoError> = utf16_units_to_utf8(name_units)
+        match name_result {
+            case Fail(error):
+                __find_close(handle)
+                __memory_release(find_data)
+                return Fail { error: error }
+            case Fine(name):
+                if name != "." && name != ".." {
+                    let full_path: utf8 = join_path(directory, name)
+                    if (attributes & (16 as u32)) != 0 as u32 {
+                        if recursive {
+                            let nested: Result<[utf8], IoError> = collect_files(full_path, pattern, recursive)
+                            match nested {
+                                case Fine(items):
+                                    let mut item_index: usize = 0
+                                    while item_index < items.length() {
+                                        paths.push(items⁅item_index⁆)
+                                        item_index = item_index + 1
+                                    }
+                                case Fail(error):
+                                    __find_close(handle)
+                                    __memory_release(find_data)
+                                    return Fail { error: error }
+                            }
+                        }
+                    }
+                    else {
+                        if glob_pattern_matches(pattern, name) {
+                            paths.push(full_path)
+                        }
+                    }
+                }
         }
-        retried = true
-        __memory_release(buffer)
-        capacity = length.◇
-        buffer = __memory_alloc(capacity)
-        status = decode_file_status(__fs_v0_current_directory(buffer, capacity, length))
+        let more: i32 = __find_next_file_w(handle, find_data)
+        if more == 0 as i32 {
+            let next_error: u32 = __get_last_error()
+            if next_error != 18 as u32 && next_error != 0 as u32 {
+                __find_close(handle)
+                __memory_release(find_data)
+                return Fail { error: map_last_error(next_error) }
+            }
+            keep_going = false
+        }
     }
-    if !status_is_ok(status) {
-        __memory_release(buffer)
-        return Fail { error: status_error(status) }
-    }
-    let count: usize = length.◇
-    let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
-    __memory_release(buffer)
-    match Utf8Text::from_bytes(data) {
-        case Fine(text):
-            return Fine { value: text }
-        case Fail(decoding):
-            return Fail { error: io_invalid_encoding() }
-    }
+    __find_close(handle)
+    __memory_release(find_data)
+    let collected: [utf8] = paths.to_array()
+    return Fine { value: sort_paths(collected) }
 }
 
 [host_provider(std::io::fs_list_directory)]
 micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[utf8], IoError> {
-    let path_length: usize = path.byte_length()
-    let packed_path: ◆u8 = __utf8_pack(path)
-    let pattern_length: usize = pattern.byte_length()
-    let packed_pattern: ◆u8 = __utf8_pack(pattern)
-    let recursive_flag: u8 = if recursive { 1 as u8 } else { 0 as u8 }
-    let length: ◆usize = __usize_slot()
-    # 零容量 sizing 查询：运行时写入所需字节数并返回 BufferTooSmall(4)。
-    let probe_buffer: ◆u8 = __memory_alloc(0 as usize)
-    let probe_status: NativeFileStatus = decode_file_status(__fs_v0_list_directory(
-        packed_path as ◇u8,
-        path_length,
-        packed_pattern as ◇u8,
-        pattern_length,
-        recursive_flag,
-        probe_buffer,
-        0 as usize,
-        length
-    ))
-    __memory_release(probe_buffer)
-    if !status_is_ok(probe_status) && !status_needs_retry(probe_status) {
-        __memory_release(packed_path)
-        __memory_release(packed_pattern)
-        return Fail { error: status_error(probe_status) }
+    if path.byte_length() == 0 || contains_nul(path) || contains_nul(pattern) {
+        return Fail { error: io_invalid_input() }
     }
-    let mut capacity: usize = length.◇
-    let mut buffer: ◆u8 = __memory_alloc(capacity)
-    let mut status: NativeFileStatus = decode_file_status(__fs_v0_list_directory(
-        packed_path as ◇u8,
-        path_length,
-        packed_pattern as ◇u8,
-        pattern_length,
-        recursive_flag,
-        buffer,
-        capacity,
-        length
-    ))
-    let mut retried: bool = false
-    while status_needs_retry(status) {
-        if retried {
-            break
-        }
-        retried = true
-        __memory_release(buffer)
-        capacity = length.◇
-        buffer = __memory_alloc(capacity)
-        status = decode_file_status(__fs_v0_list_directory(
-            packed_path as ◇u8,
-            path_length,
-            packed_pattern as ◇u8,
-            pattern_length,
-            recursive_flag,
-            buffer,
-            capacity,
-            length
-        ))
+    let mut effective_pattern: utf8 = pattern
+    if effective_pattern.byte_length() == 0 {
+        effective_pattern = "*"
     }
-    __memory_release(packed_path)
-    __memory_release(packed_pattern)
-    if !status_is_ok(status) {
-        __memory_release(buffer)
-        return Fail { error: status_error(status) }
-    }
-    let total: usize = length.◇
-    let data: [u8] = __bytes_unpack(buffer as ◇u8, total)
-    __memory_release(buffer)
-    return Fine { value: split_listed_paths(data, total) }
+    return collect_files(path, effective_pattern, recursive)
 }
