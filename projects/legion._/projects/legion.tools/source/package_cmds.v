@@ -312,6 +312,9 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.pattern_variant_binding" { return "VAL_TYPECHECK_PATTERN_VARIANT_BINDING" }
     if key == "valkyrie.typecheck.pattern_unknown_variant" { return "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT" }
     if key == "valkyrie.typecheck.pattern_invalid" { return "VAL_TYPECHECK_PATTERN" }
+    if key == "valkyrie.typecheck.if_expression_condition" { return "VAL_TYPECHECK_IF_EXPR_CONDITION" }
+    if key == "valkyrie.typecheck.if_expression_missing_else" { return "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE" }
+    if key == "valkyrie.typecheck.if_expression_branch_mismatch" { return "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH" }
     return ""
 }
 

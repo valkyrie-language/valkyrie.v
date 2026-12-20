@@ -336,7 +336,16 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT", "ja-JP", "型 \{0\} に変異体 \{1\} はありません"),
         valkyrie_builtin_entry("VAL_TYPECHECK_PATTERN", "zh-CN", "模式绑定布局无效：\{0\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_PATTERN", "en-US", "Invalid pattern binding layout: \{0\}."),
-        valkyrie_builtin_entry("VAL_TYPECHECK_PATTERN", "ja-JP", "パターンバインディングのレイアウトが無効です：\{0\}")
+        valkyrie_builtin_entry("VAL_TYPECHECK_PATTERN", "ja-JP", "パターンバインディングのレイアウトが無効です：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_CONDITION", "zh-CN", "if 表达式条件必须是 bool，实际 \{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_CONDITION", "en-US", "If expression condition must be bool, found \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_CONDITION", "ja-JP", "if 式の条件は bool である必要があります：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_MISSING_ELSE", "zh-CN", "if 表达式缺少 else 分支"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_MISSING_ELSE", "en-US", "If expression requires an else branch."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_MISSING_ELSE", "ja-JP", "if 式には else 分岐が必要です。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH", "zh-CN", "if 分支类型不一致：\{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH", "en-US", "If branch type mismatch: \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH", "ja-JP", "if 分岐の型が一致しません：\{0\} と \{1\}")
     ]
 }
 

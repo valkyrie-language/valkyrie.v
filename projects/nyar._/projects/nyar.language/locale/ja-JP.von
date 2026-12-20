@@ -82,5 +82,11 @@
     "valkyrie.typecheck.pattern_unknown_variant":
         "型 {0} に変異体 {1} はありません",
     "valkyrie.typecheck.pattern_invalid":
-        "パターンバインディングのレイアウトが無効です：{0}"
+        "パターンバインディングのレイアウトが無効です：{0}",
+    "valkyrie.typecheck.if_expression_condition":
+        "if 式の条件は bool である必要があります：{0}",
+    "valkyrie.typecheck.if_expression_missing_else":
+        "if 式には else 分岐が必要です。",
+    "valkyrie.typecheck.if_expression_branch_mismatch":
+        "if 分岐の型が一致しません：{0} と {1}"
 }

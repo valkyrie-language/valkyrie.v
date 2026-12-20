@@ -953,8 +953,14 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 if !valkyrie_type_is_bool(condition_type) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
-                        "if 表达式条件必须是 bool，实际 " ++ condition_type, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_CONDITION",
+                        "",
+                        [DiagnosticArgument { name: "actual", value: condition_type }],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 let then_type: utf8 = self.check_block(then_block)
@@ -962,8 +968,14 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 if !has_else || else_block < 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_IF_EXPR",
-                        "if 表达式缺少 else 分支", self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE",
+                        "",
+                        [],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 let else_type: utf8 = self.check_block(else_block)
@@ -972,8 +984,17 @@ imply ValkyrieAnalyzer {
                 }
                 let unified: utf8 = self.normalize_common_type(-1, then_type, -1, else_type)
                 if then_type != else_type && unified.length() == 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_IF_EXPR",
-                        "if 分支类型不一致：" ++ then_type ++ " 与 " ++ else_type, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH",
+                        "",
+                        [
+                            DiagnosticArgument { name: "first", value: then_type },
+                            DiagnosticArgument { name: "second", value: else_type }
+                        ],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 let result_type: utf8 = if unified.length() > 0 { unified } else { then_type }
