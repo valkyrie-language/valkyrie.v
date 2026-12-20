@@ -377,8 +377,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
     }
 }
 
-micro execute_check(args: [utf8]) -> unit {
-    let request: BuildRequest = parse_build_request(args)
+micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions) -> unit {
     let project_dir: utf8 = match resolve_project_dir(request.project) {
         case Fine(path):
             path
@@ -388,7 +387,6 @@ micro execute_check(args: [utf8]) -> unit {
     }
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
-    let lint: LegionLintOptions = parse_lint_options(args)
     let mut ok: bool = false
     if std.io.file_exists(project_manifest) {
         ok = check_single_project(project_dir, request.target, request.verbose, lint)
@@ -405,7 +403,7 @@ micro execute_check(args: [utf8]) -> unit {
     }
 }
 
-micro execute_registry_publish(args: [utf8]) -> unit {
+micro execute_registry_publish() -> unit {
     std.io.error("Registry publishing requires a verified distribution provider")
 }
 

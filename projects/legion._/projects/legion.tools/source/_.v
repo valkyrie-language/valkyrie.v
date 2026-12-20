@@ -12,6 +12,33 @@ structure BuildRequest {
     verbose: bool
 }
 
+unite LegionCliRequest {
+    [constructor]
+    Build { request: BuildRequest }
+    [constructor]
+    Check { request: BuildRequest, lint: LegionLintOptions }
+    [constructor]
+    Publish { request: BuildRequest, registry_mode: bool }
+    [constructor]
+    Install { args: [utf8] }
+    [constructor]
+    Add { args: [utf8] }
+    [constructor]
+    Remove { args: [utf8] }
+    [constructor]
+    Update { args: [utf8] }
+    [constructor]
+    Search { args: [utf8] }
+    [constructor]
+    Info { args: [utf8] }
+    [constructor]
+    Vendor { args: [utf8] }
+    Help
+    Version
+    [constructor]
+    Unknown { name: utf8 }
+}
+
 structure PublishSelection {
     found: bool
     target: LegionPublishTarget
@@ -180,8 +207,7 @@ micro print_root_help() -> unit {
     std.io.print_line("  legion --version")
 }
 
-micro execute_pack(args: [utf8]) -> unit {
-    let request: BuildRequest = parse_build_request(args)
+micro execute_pack(request: BuildRequest) -> unit {
     let project_dir: utf8 = match resolve_project_dir(request.project) {
         case Fine(path):
             path
@@ -247,14 +273,14 @@ micro args_has_flag(args: [utf8], flag: utf8) -> bool {
     return false
 }
 
-micro execute_publish(args: [utf8]) -> unit {
-    if args_has_flag(args, "--registry") || args_has_flag(args, "--dry-run") || args_has_flag(args, "--bump") {
+micro execute_publish(request: BuildRequest, registry_mode: bool) -> unit {
+    if registry_mode {
         std.io.print_line("publish：注册表发布")
-        execute_registry_publish(args)
+        execute_registry_publish()
         return
     }
     std.io.print_line("publish：执行 build(验证) -> pack（产物信道）")
-    execute_pack(args)
+    execute_pack(request)
 }
 
 # 尝试从项目目录向上查找 workspace legions.von，返回 workspace 级 auto_link 默认值
@@ -433,8 +459,36 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
     }
 }
 
-micro execute_build(args: [utf8]) -> unit {
-    let _exit_code: i32 = execute_build_from_request(parse_build_request(args))
+micro parse_legion_request(command: LegionCommand, command_name: utf8, args: [utf8]) -> LegionCliRequest {
+    match command {
+        case Build:
+            return Build { request: parse_build_request(args) }
+        case Check:
+            return Check { request: parse_build_request(args), lint: parse_lint_options(args) }
+        case Publish:
+            let registry_mode: bool = args_has_flag(args, "--registry") || args_has_flag(args, "--dry-run") || args_has_flag(args, "--bump")
+            return Publish { request: parse_build_request(args), registry_mode: registry_mode }
+        case Install:
+            return Install { args: args }
+        case Add:
+            return Add { args: args }
+        case Remove:
+            return Remove { args: args }
+        case Update:
+            return Update { args: args }
+        case Search:
+            return Search { args: args }
+        case Info:
+            return Info { args: args }
+        case Vendor:
+            return Vendor { args: args }
+        case Help:
+            return Help
+        case Version:
+            return Version
+        case Unknown:
+            return Unknown { name: command_name }
+    }
 }
 
 micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool) -> i32 {
@@ -548,34 +602,35 @@ micro legion(args: [utf8]) -> unit {
     let cmd_name: utf8 = args⁅0⁆
     let command: LegionCommand = parse_legion_command(cmd_name)
     let cmd_args: [utf8] = collect_tail_args(args, 1)
+    let request: LegionCliRequest = parse_legion_request(command, cmd_name, cmd_args)
 
-    match command {
+    match request {
         case Version:
             std.io.print_line("Legion 构建工具 v0.1.0")
         case Help:
             print_root_help()
-        case Build:
-            execute_build(cmd_args)
-        case Check:
-            execute_check(cmd_args)
-        case Publish:
-            execute_publish(cmd_args)
-        case Install:
-            execute_install(cmd_args)
-        case Add:
-            execute_add(cmd_args)
-        case Remove:
-            execute_remove(cmd_args)
-        case Update:
-            execute_update(cmd_args)
-        case Search:
-            execute_search(cmd_args)
-        case Info:
-            execute_info(cmd_args)
-        case Vendor:
-            execute_vendor(cmd_args)
-        case Unknown:
-            std.io.error("未知命令：" ++ cmd_name)
+        case Build { request }:
+            let _exit_code: i32 = execute_build_from_request(request)
+        case Check { request, lint }:
+            execute_check_from_request(request, lint)
+        case Publish { request, registry_mode }:
+            execute_publish(request, registry_mode)
+        case Install { args }:
+            execute_install(args)
+        case Add { args }:
+            execute_add(args)
+        case Remove { args }:
+            execute_remove(args)
+        case Update { args }:
+            execute_update(args)
+        case Search { args }:
+            execute_search(args)
+        case Info { args }:
+            execute_info(args)
+        case Vendor { args }:
+            execute_vendor(args)
+        case Unknown { name }:
+            std.io.error("未知命令：" ++ name)
             print_root_help()
     }
 }
