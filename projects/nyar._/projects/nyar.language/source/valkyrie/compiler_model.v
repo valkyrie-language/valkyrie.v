@@ -387,7 +387,28 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_TYPECHECK_MISSING_RETURN", "ja-JP", "unit 以外の関数に return がありません：\{0\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_BLOCK", "zh-CN", "未知代码块"),
         valkyrie_builtin_entry("VAL_TYPECHECK_BLOCK", "en-US", "Unknown block."),
-        valkyrie_builtin_entry("VAL_TYPECHECK_BLOCK", "ja-JP", "未知のブロックです。")
+        valkyrie_builtin_entry("VAL_TYPECHECK_BLOCK", "ja-JP", "未知のブロックです。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_LOGICAL", "zh-CN", "逻辑运算需要 bool 操作数，实际 \{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_LOGICAL", "en-US", "Logical operator requires bool operands, found \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_LOGICAL", "ja-JP", "論理演算には bool オペランドが必要です：\{0\} と \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_FLAGS_EQ", "zh-CN", "flags 只支持相等比较：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_FLAGS_EQ", "en-US", "Flags only support equality comparison: \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_FLAGS_EQ", "ja-JP", "flags は等値比較のみサポートします：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_COMPARE", "zh-CN", "比较运算类型不匹配：\{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_COMPARE", "en-US", "Comparison operand type mismatch: \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_COMPARE", "ja-JP", "比較演算の型が一致しません：\{0\} と \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_CONCAT", "zh-CN", "拼接运算需要相同文本或数组类型，实际 \{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_CONCAT", "en-US", "Concatenation requires matching text or array types, found \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_CONCAT", "ja-JP", "連結演算には一致するテキスト型または配列型が必要です：\{0\} と \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_OPERANDS", "zh-CN", "二元运算类型不匹配：\{0\} \{1\} \{2\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_OPERANDS", "en-US", "Binary operand type mismatch: \{0\} \{1\} \{2\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_BINARY_OPERANDS", "ja-JP", "二項演算の型が一致しません：\{0\} \{1\} \{2\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_AMBIGUOUS_OPERATOR", "zh-CN", "自定义运算符存在歧义：\{0\} on \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_AMBIGUOUS_OPERATOR", "en-US", "Ambiguous custom operator: \{0\} on \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_AMBIGUOUS_OPERATOR", "ja-JP", "カスタム演算子が曖昧です：\{0\} on \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "zh-CN", "数组元素类型不一致：\{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "en-US", "Array element type mismatch: \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "ja-JP", "配列要素の型が一致しません：\{0\} と \{1\}")
     ]
 }
 

@@ -116,5 +116,19 @@
     "valkyrie.typecheck.missing_return":
         "unit 以外の関数に return がありません：{0}",
     "valkyrie.typecheck.unknown_block":
-        "未知のブロックです。"
+        "未知のブロックです。",
+    "valkyrie.typecheck.binary_logical":
+        "論理演算には bool オペランドが必要です：{0} と {1}",
+    "valkyrie.typecheck.binary_flags_equality":
+        "flags は等値比較のみサポートします：{0}",
+    "valkyrie.typecheck.binary_comparison_mismatch":
+        "比較演算の型が一致しません：{0} と {1}",
+    "valkyrie.typecheck.binary_concat":
+        "連結演算には一致するテキスト型または配列型が必要です：{0} と {1}",
+    "valkyrie.typecheck.binary_operands_mismatch":
+        "二項演算の型が一致しません：{0} {1} {2}",
+    "valkyrie.typecheck.ambiguous_custom_operator":
+        "カスタム演算子が曖昧です：{0} on {1}",
+    "valkyrie.typecheck.array_literal_mismatch":
+        "配列要素の型が一致しません：{0} と {1}"
 }

@@ -329,6 +329,13 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.missing_parameter_type" { return "VAL_TYPECHECK_MISSING_PARAM_TYPE" }
     if key == "valkyrie.typecheck.missing_return" { return "VAL_TYPECHECK_MISSING_RETURN" }
     if key == "valkyrie.typecheck.unknown_block" { return "VAL_TYPECHECK_BLOCK" }
+    if key == "valkyrie.typecheck.binary_logical" { return "VAL_TYPECHECK_BINARY_LOGICAL" }
+    if key == "valkyrie.typecheck.binary_flags_equality" { return "VAL_TYPECHECK_BINARY_FLAGS_EQ" }
+    if key == "valkyrie.typecheck.binary_comparison_mismatch" { return "VAL_TYPECHECK_BINARY_COMPARE" }
+    if key == "valkyrie.typecheck.binary_concat" { return "VAL_TYPECHECK_BINARY_CONCAT" }
+    if key == "valkyrie.typecheck.binary_operands_mismatch" { return "VAL_TYPECHECK_BINARY_OPERANDS" }
+    if key == "valkyrie.typecheck.ambiguous_custom_operator" { return "VAL_TYPECHECK_AMBIGUOUS_OPERATOR" }
+    if key == "valkyrie.typecheck.array_literal_mismatch" { return "VAL_TYPECHECK_ARRAY_LITERAL" }
     return ""
 }
 

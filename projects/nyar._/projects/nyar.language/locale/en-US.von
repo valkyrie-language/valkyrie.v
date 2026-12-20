@@ -116,5 +116,19 @@
     "valkyrie.typecheck.missing_return":
         "Non-unit function is missing a return: {0}.",
     "valkyrie.typecheck.unknown_block":
-        "Unknown block."
+        "Unknown block.",
+    "valkyrie.typecheck.binary_logical":
+        "Logical operator requires bool operands, found {0} and {1}.",
+    "valkyrie.typecheck.binary_flags_equality":
+        "Flags only support equality comparison: {0}.",
+    "valkyrie.typecheck.binary_comparison_mismatch":
+        "Comparison operand type mismatch: {0} and {1}.",
+    "valkyrie.typecheck.binary_concat":
+        "Concatenation requires matching text or array types, found {0} and {1}.",
+    "valkyrie.typecheck.binary_operands_mismatch":
+        "Binary operand type mismatch: {0} {1} {2}.",
+    "valkyrie.typecheck.ambiguous_custom_operator":
+        "Ambiguous custom operator: {0} on {1}.",
+    "valkyrie.typecheck.array_literal_mismatch":
+        "Array element type mismatch: {0} and {1}."
 }

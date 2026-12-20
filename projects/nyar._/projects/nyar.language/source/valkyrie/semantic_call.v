@@ -39,9 +39,17 @@ imply ValkyrieAnalyzer {
     micro check_binary_type(mut self, expr_id: i32, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
         if valkyrie_binary_operator_is_logical(op) {
             if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-                    "逻辑运算需要 bool 操作数，实际 " ++ left_type ++ " 与 " ++ right_type,
-                    self._current_module, self.span_of_expr(left_id))
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_BINARY_LOGICAL",
+                    "",
+                    [
+                        DiagnosticArgument { name: "left", value: left_type },
+                        DiagnosticArgument { name: "right", value: right_type }
+                    ],
+                    self._current_module,
+                    self.span_of_expr(left_id)
+                )
                 return ""
             }
             return "bool"
@@ -51,15 +59,29 @@ imply ValkyrieAnalyzer {
                 if valkyrie_binary_operator_is_equality(op) {
                     return "bool"
                 }
-                self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-                    "flags 只支持相等比较：" ++ left_type, self._current_module, self.span_of_expr(left_id))
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_BINARY_FLAGS_EQ",
+                    "",
+                    [DiagnosticArgument { name: "type", value: left_type }],
+                    self._current_module,
+                    self.span_of_expr(left_id)
+                )
                 return ""
             }
             let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
             if common.length() == 0 {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-                    "比较运算类型不匹配：" ++ left_type ++ " 与 " ++ right_type,
-                    self._current_module, self.span_of_expr(left_id))
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_BINARY_COMPARE",
+                    "",
+                    [
+                        DiagnosticArgument { name: "left", value: left_type },
+                        DiagnosticArgument { name: "right", value: right_type }
+                    ],
+                    self._current_module,
+                    self.span_of_expr(left_id)
+                )
                 return ""
             }
             return "bool"
@@ -74,9 +96,17 @@ imply ValkyrieAnalyzer {
             if left_type == right_type && left_type.starts_with("[") {
                 return left_type
             }
-            self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-                "拼接运算需要相同文本或数组类型，实际 " ++ left_type ++ " 与 " ++ right_type,
-                self._current_module, self.span_of_expr(left_id))
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_BINARY_CONCAT",
+                "",
+                [
+                    DiagnosticArgument { name: "left", value: left_type },
+                    DiagnosticArgument { name: "right", value: right_type }
+                ],
+                self._current_module,
+                self.span_of_expr(left_id)
+            )
             return ""
         }
         # 算术与位运算
@@ -102,9 +132,18 @@ imply ValkyrieAnalyzer {
         if custom_type.length() > 0 {
             return custom_type
         }
-        self.fail_at(Typecheck, "VAL_TYPECHECK_BINARY",
-            "二元运算类型不匹配：" ++ left_type ++ " " ++ valkyrie_binary_operator_text(op) ++ " " ++ right_type,
-            self._current_module, self.span_of_expr(left_id))
+        self.fail_at_with_arguments(
+            Typecheck,
+            "VAL_TYPECHECK_BINARY_OPERANDS",
+            "",
+            [
+                DiagnosticArgument { name: "left", value: left_type },
+                DiagnosticArgument { name: "op", value: valkyrie_binary_operator_text(op) },
+                DiagnosticArgument { name: "right", value: right_type }
+            ],
+            self._current_module,
+            self.span_of_expr(left_id)
+        )
         return ""
     }
 
@@ -146,9 +185,17 @@ imply ValkyrieAnalyzer {
                     let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params, combined_args)
                     if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
                         if selected >= 0 {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_AMBIGUOUS_CALL",
-                                "自定义运算符存在歧义：" ++ op_text ++ " on " ++ left_type,
-                                self._current_module, self.span_of_expr(expr_id))
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_AMBIGUOUS_OPERATOR",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "op", value: op_text },
+                                    DiagnosticArgument { name: "type", value: left_type }
+                                ],
+                                self._current_module,
+                                self.span_of_expr(expr_id)
+                            )
                             return ""
                         }
                         selected = symbol_index as i32
@@ -196,8 +243,17 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(element_type, current, elements⁅index⁆) {
                 let unified: utf8 = self.normalize_common_type(elements⁅0⁆, element_type, elements⁅index⁆, current)
                 if unified.length() == 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_ARRAY_LITERAL",
-                        "数组元素类型不一致：" ++ element_type ++ " 与 " ++ current, self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_ARRAY_LITERAL",
+                        "",
+                        [
+                            DiagnosticArgument { name: "first", value: element_type },
+                            DiagnosticArgument { name: "second", value: current }
+                        ],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 element_type = unified

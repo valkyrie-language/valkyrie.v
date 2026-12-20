@@ -116,5 +116,19 @@
     "valkyrie.typecheck.missing_return":
         "非 unit 函数缺少 return：{0}",
     "valkyrie.typecheck.unknown_block":
-        "未知代码块"
+        "未知代码块",
+    "valkyrie.typecheck.binary_logical":
+        "逻辑运算需要 bool 操作数，实际 {0} 与 {1}",
+    "valkyrie.typecheck.binary_flags_equality":
+        "flags 只支持相等比较：{0}",
+    "valkyrie.typecheck.binary_comparison_mismatch":
+        "比较运算类型不匹配：{0} 与 {1}",
+    "valkyrie.typecheck.binary_concat":
+        "拼接运算需要相同文本或数组类型，实际 {0} 与 {1}",
+    "valkyrie.typecheck.binary_operands_mismatch":
+        "二元运算类型不匹配：{0} {1} {2}",
+    "valkyrie.typecheck.ambiguous_custom_operator":
+        "自定义运算符存在歧义：{0} on {1}",
+    "valkyrie.typecheck.array_literal_mismatch":
+        "数组元素类型不一致：{0} 与 {1}"
 }
