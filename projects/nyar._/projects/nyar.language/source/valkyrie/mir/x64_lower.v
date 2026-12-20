@@ -125,14 +125,43 @@ micro x64_lower_collect_locals(function: MirFunction) -> [utf8] {
     return locals
 }
 
-micro x64_lower_base_offset(abi: ValkyrieX64Abi) -> u32 {
+micro x64_lower_stack_arg_base(abi: ValkyrieX64Abi) -> i32 {
     match abi {
         case Win64:
-            return 32 as u32
+            return 32
         case SysV:
-            return 0 as u32
+            return 0
         else:
-            return 0 as u32
+            return 0
+    }
+}
+
+# 超出寄存器参数数量的实参在栈上的序号；返回 -1 表示走寄存器。
+micro x64_lower_arg_stack_index(abi: ValkyrieX64Abi, index: usize) -> i32 {
+    let register_count: usize = x64_lower_arg_count(abi)
+    if index < register_count {
+        return -1
+    }
+    return (index - register_count) as i32
+}
+
+micro x64_lower_stack_args_size(abi: ValkyrieX64Abi, argument_count: usize) -> u32 {
+    let register_count: usize = x64_lower_arg_count(abi)
+    if argument_count <= register_count {
+        return 0 as u32
+    }
+    return ((argument_count - register_count) * 8) as u32
+}
+
+micro x64_lower_base_offset(abi: ValkyrieX64Abi, max_call_args: usize) -> u32 {
+    let extra: u32 = x64_lower_stack_args_size(abi, max_call_args)
+    match abi {
+        case Win64:
+            return 32 as u32 + extra
+        case SysV:
+            return extra
+        else:
+            return extra
     }
 }
 
@@ -330,17 +359,23 @@ micro x64_lower_call(
     base: u32,
     abi: ValkyrieX64Abi
 ) -> Result<[X64Instruction], utf8> {
-    if arguments.length() > x64_lower_arg_count(abi) {
-        return Fail("调用参数超出寄存器调用约定：" ++ symbol)
-    }
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let mut index: usize = 0
     while index < arguments.length() {
         let argument_offset: i32 = x64_lower_value_offset(arguments⁅index⁆, local_count, base)
-        out.push(MovRegRspOffset {
-            dst: x64_lower_arg_register(abi, index),
-            offset: argument_offset
-        })
+        let stack_index: i32 = x64_lower_arg_stack_index(abi, index)
+        if stack_index < 0 {
+            out.push(MovRegRspOffset {
+                dst: x64_lower_arg_register(abi, index),
+                offset: argument_offset
+            })
+        } else {
+            out.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
+            out.push(MovRspOffsetReg32 {
+                offset: x64_lower_stack_arg_base(abi) + stack_index * 8,
+                src: Rax
+            })
+        }
         index = index + 1
     }
     out.push(CallLabel { label: x64_lower_function_label(symbol) })
@@ -481,6 +516,28 @@ micro x64_lower_terminator(
     }
 }
 
+micro x64_lower_max_call_args(function: MirFunction) -> usize {
+    let mut max_args: usize = 0
+    let mut block_index: usize = 0
+    while block_index < function.blocks.length() {
+        let block: MirBlock = function.blocks⁅block_index⁆
+        let mut instruction_index: usize = 0
+        while instruction_index < block.instructions.length() {
+            match block.instructions⁅instruction_index⁆.kind {
+                case Call { symbol, arguments, return_type }:
+                    if arguments.length() > max_args {
+                        max_args = arguments.length()
+                    }
+                else:
+                    ()
+            }
+            instruction_index = instruction_index + 1
+        }
+        block_index = block_index + 1
+    }
+    return max_args
+}
+
 micro x64_lower_function(
     state: X64LowerState,
     function: MirFunction,
@@ -488,16 +545,14 @@ micro x64_lower_function(
 ) -> Result<bool, utf8> {
     let locals: [utf8] = x64_lower_collect_locals(function)
     let local_count: usize = locals.length()
-    let base: u32 = x64_lower_base_offset(abi)
+    let max_call_args: usize = x64_lower_max_call_args(function)
+    let base: u32 = x64_lower_base_offset(abi, max_call_args)
     let slot_count: usize = local_count + function.value_count as usize
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
     if frame_size > 0 {
         state.encoder.push(SubRsp { imm: frame_size })
-    }
-    if function.params.length() > x64_lower_arg_count(abi) {
-        return Fail("函数参数超出寄存器调用约定：" ++ function.symbol)
     }
     let mut param_index: usize = 0
     while param_index < function.params.length() {
@@ -506,10 +561,20 @@ micro x64_lower_function(
         if offset < 0 {
             return Fail("参数未分配槽位：" ++ param.name)
         }
-        state.encoder.push(MovRspOffsetReg32 {
-            offset: offset,
-            src: x64_lower_arg_register(abi, param_index)
-        })
+        let stack_index: i32 = x64_lower_arg_stack_index(abi, param_index)
+        if stack_index < 0 {
+            state.encoder.push(MovRspOffsetReg32 {
+                offset: offset,
+                src: x64_lower_arg_register(abi, param_index)
+            })
+        } else {
+            # 入栈参数位于返回地址与 shadow space 之上（调用者栈帧）。
+            let incoming_offset: i32 = frame_size as i32 + 8
+                + x64_lower_stack_arg_base(abi)
+                + stack_index * 8
+            state.encoder.push(MovRegRspOffset { dst: Rax, offset: incoming_offset })
+            state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
+        }
         param_index = param_index + 1
     }
 

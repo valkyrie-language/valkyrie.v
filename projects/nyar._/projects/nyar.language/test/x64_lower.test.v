@@ -334,6 +334,94 @@ micro test_x64_lower_bitwise_binary_succeeds() -> unit {
 }
 
 [test]
+micro test_x64_lower_stack_arguments_win64() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let helper: MirFunction = MirFunction {
+        symbol: "take_five",
+        name: "take_five",
+        package_name: "test",
+        namespace_name: "",
+        params: [
+            MirParam { name: "a", ty: "i64", is_mutable: false, is_self: false },
+            MirParam { name: "b", ty: "i64", is_mutable: false, is_self: false },
+            MirParam { name: "c", ty: "i64", is_mutable: false, is_self: false },
+            MirParam { name: "d", ty: "i64", is_mutable: false, is_self: false },
+            MirParam { name: "e", ty: "i64", is_mutable: false, is_self: false }
+        ],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: LoadLocal { name: "e", ty: "i64" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let caller: MirFunction = MirFunction {
+        symbol: "caller",
+        name: "caller",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction { result: 0, ty: "i64", kind: ConstInt { value: "1" }, span: span },
+                    MirInstruction { result: 1, ty: "i64", kind: ConstInt { value: "2" }, span: span },
+                    MirInstruction { result: 2, ty: "i64", kind: ConstInt { value: "3" }, span: span },
+                    MirInstruction { result: 3, ty: "i64", kind: ConstInt { value: "4" }, span: span },
+                    MirInstruction { result: 4, ty: "i64", kind: ConstInt { value: "5" }, span: span },
+                    MirInstruction {
+                        result: 5,
+                        ty: "i64",
+                        kind: Call { symbol: "take_five", arguments: [0, 1, 2, 3, 4], return_type: "i64" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 5 },
+                span: span
+            }
+        ],
+        value_count: 6,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [helper, caller],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            if encoded.text.length() == 0 || encoded.fixups.length() != 1 {
+                panic("五参数调用应成功降低并记录一个调用 fixup")
+            }
+        case Fail(error):
+            panic("Win64 栈参数降低不应失败")
+    }
+}
+
+[test]
 micro test_x64_lower_rejects_unsupported_instruction() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
