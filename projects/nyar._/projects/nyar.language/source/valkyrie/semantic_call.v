@@ -2676,6 +2676,9 @@ imply ValkyrieAnalyzer {
             inner_name = declared
         }
         else if declared.starts_with("[") && declared.ends_with("]") && declared.length() >= 3 {
+            if actual == "[]" {
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+            }
             inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 2))
             if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
                 inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))

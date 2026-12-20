@@ -210,6 +210,16 @@ micro `attribute arguments accept qualified paths and strings`() {
 }
 
 [test]
+micro `pointer width alias resolves display and empty array arguments bind`() {
+    let source: utf8 = "trait Display \{ micro display(self): utf8 \}\nimply u64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nstructure S \{ value: i64 \}\nimply S \{ micro take(self, items: [i64]) -> i64 \{ return items.length as i64 \} \}\nmicro label(x: usize) -> utf8 \{ return \"n=\{x\}\" \}\nmicro use_empty() -> i64 \{ let s: S = S \{ value: 1 \}; return s.take([]) \}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+}
+
+[test]
 micro `empty braces remain literal template text`() {
     let source: utf8 = "micro f(x: i64) -> utf8 \{ return \"x=\{\} y=\{\}\" \}\n"
     let unit: ValkyrieSourceUnit = interpolation_test_unit(source)

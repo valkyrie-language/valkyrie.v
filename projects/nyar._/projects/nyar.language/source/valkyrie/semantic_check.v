@@ -559,6 +559,13 @@ imply ValkyrieAnalyzer {
 
     micro valkyrie_alias_target(self, ty: utf8) -> utf8 {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
+        # 64 位目标上指针宽度别名与固定宽度整数共享 impl/provider。
+        if base == "usize" {
+            return "u64"
+        }
+        if base == "isize" {
+            return "i64"
+        }
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
