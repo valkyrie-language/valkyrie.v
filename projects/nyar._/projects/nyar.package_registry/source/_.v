@@ -52,11 +52,17 @@ structure TokenVerifyResult {
     error_message: utf8
 }
 
+enums RegistryKind {
+    Npm
+    Local
+    Mock
+}
+
 # 注册表句柄：kind = npm | local | mock
 structure Registry {
     name: utf8
     endpoint: utf8
-    kind: utf8
+    kind: RegistryKind
     root: utf8
 }
 
@@ -236,7 +242,7 @@ micro new_local_registry(name: utf8, root: utf8) -> Registry {
     return Registry {
         name: name,
         endpoint: "file://" ++ root,
-        kind: "local",
+        kind: Local,
         root: root
     }
 }
@@ -246,7 +252,7 @@ micro new_mock_registry(name: utf8, root: utf8) -> Registry {
     return Registry {
         name: name,
         endpoint: "mock://" ++ root,
-        kind: "mock",
+        kind: Mock,
         root: root
     }
 }
@@ -256,7 +262,7 @@ micro new_npm_registry(endpoint: utf8, cache_root: utf8) -> Registry {
     return Registry {
         name: "npm",
         endpoint: normalize_endpoint(endpoint),
-        kind: "npm",
+        kind: Npm,
         root: cache_root
     }
 }
@@ -449,10 +455,14 @@ micro registry_verify_token(registry: Registry, token: utf8) -> TokenVerifyResul
     if token.trim().length() == 0 {
         return token_failure("empty token")
     }
-    if registry.kind == "mock" || registry.kind == "local" {
-        return token_success("local-user")
+    match registry.kind {
+        case Mock:
+            return token_success("local-user")
+        case Local:
+            return token_success("local-user")
+        case Npm:
+            return token_success("npm-user")
     }
-    return token_success("npm-user")
 }
 
 micro registry_insert_package(registry: Registry, package: Package, source_directory: utf8) -> bool {
