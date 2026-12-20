@@ -6,6 +6,8 @@ namespace std.adaptor.linux.math;
 
 #region i32 算术
 
+[host_provider(std::operator::reference_equal)] [x86_64_operator("reference.compare_equal")] micro reference_equal<T>(left: T, right: T): bool
+
 [host_provider(std::primitive::__i32_add)] [x86_64_operator("integer.add")] micro i32_add(a: i32, b: i32): i32
 
 [host_provider(std::primitive::__i32_sub)] [x86_64_operator("integer.subtract")] micro i32_sub(a: i32, b: i32): i32

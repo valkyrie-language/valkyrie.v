@@ -13,6 +13,16 @@ class SessionSlots {
     ints: ArrayList<i32>
 }
 
+imply SessionSlots: std::operator::Equal {
+    infix `==`(self, other: Self): bool {
+        return std::operator::reference_equal(self, other)
+    }
+
+    infix `!=`(self, other: Self): bool {
+        return !(self == other)
+    }
+}
+
 ⍝ 会话生命周期合同（本模块的语义事实，不是实现细节）：
 ⍝ - 创建：`TuiSession::new()` 产出空会话，不触碰终端。状态槽由
 ⍝   `declare_flag` / `declare_choice` / `declare_int` 分配，句柄身份是

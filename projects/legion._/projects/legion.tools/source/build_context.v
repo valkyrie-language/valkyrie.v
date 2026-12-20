@@ -2,7 +2,8 @@ namespace legion;
 
 using nyar;
 using std.collection;
-using std.types::{Result};
+using std.io::IoError;
+using std.types::{Result, Fine, Fail};
 
 enums LegionArchitecture {
     X86_64
@@ -42,6 +43,21 @@ structure LegionBuildContext {
     build_options: LegionBuildTargetOptions
 }
 
+# 当前宿主平台三元组：`node` 是原生 Node-API 宿主请求，展开到构建宿主的机器平台。
+micro legion_host_target() -> utf8 {
+    let cwd: Result<utf8, IoError> = std.io.get_current_directory()
+    match cwd {
+        case Fine(path):
+            let bytes: [u8] = path.bytes()
+            if bytes.length() >= 2 && bytes⁅1⁆ == 58 as u8 {
+                return "x86_64-pc-windows-msvc"
+            }
+            return "x86_64-unknown-linux-gnu"
+        case Fail(error):
+            return ""
+    }
+}
+
 # 将短目标名归一化为完整三元组前缀，供 legion_canonical_target 使用。
 # 这里只做短名展开，不做结构化解析，结构化解析交给 nyar.parse_target。
 micro legion_normalize_short_target(value: utf8) -> utf8 {
@@ -57,8 +73,8 @@ micro legion_normalize_short_target(value: utf8) -> utf8 {
     if value == "browser" || value == "wasm32-unknown-browser-wasm" {
         return "wasm32-unknown-browser-wasm"
     }
-    if value == "wasm-node" || value == "wasm32-node-unknown-wasm" {
-        return "wasm32-node-unknown-wasm"
+    if value == "node" {
+        return legion_host_target()
     }
     if value == "deno" || value == "wasm32-deno-unknown-wasm" {
         return "wasm32-deno-unknown-wasm"
