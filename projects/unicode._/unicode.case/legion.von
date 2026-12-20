@@ -35,10 +35,11 @@
             target: "wasm32-wechat-unknown-wasm"
         },
         {
-            target: "wasm32-node-unknown-wasm"
+            target: "wasm"
         }
     ],
     engines: {
         vcc: "0.1.*"
     }
 }
+

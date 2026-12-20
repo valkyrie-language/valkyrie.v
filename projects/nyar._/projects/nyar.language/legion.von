@@ -11,10 +11,11 @@
     build: [
         { target: "x86_64-pc-windows-msvc" },
         { target: "x86_64-unknown-linux-gnu" },
-        { target: "wasm-node" },
+        { target: "wasm" },
         { target: "ovm" },
         {
             target: "clr"
         }
     ]
 }
+
