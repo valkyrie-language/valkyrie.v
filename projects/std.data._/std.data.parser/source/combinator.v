@@ -107,6 +107,7 @@ micro pn_separated_by(inner: i32, separator: i32, allow_trailing: bool) -> Parse
 
 micro pn_delimited_by(inner: i32, open: i32, close: i32) -> ParserNode {
     let mut node: ParserNode = pn_base("delimited_by")
+    node.inner = inner
     node.items = [inner, open, close]
     return node
 }
