@@ -70,7 +70,7 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
         }
         param_index = param_index + 1
     }
-    if function.return_type == "bool" || function.return_type == "[i64]" || function.return_type == "utf8" {
+    if function.return_type == "bool" || function.return_type == "[i64]" || function.return_type == "utf8" || function.return_type == "unit" {
         return true
     }
     return valkyrie_node_export_is_integer(function.return_type)
@@ -506,6 +506,9 @@ micro valkyrie_node_emit_export_wrapper(
             result_offset,
             out_offset,
             scratch_count)
+    }
+    else if function.return_type == "unit" {
+        state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
     }
     else {
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
