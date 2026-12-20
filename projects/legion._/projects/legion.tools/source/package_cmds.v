@@ -3,6 +3,8 @@ namespace legion;
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};
+using std.data.text.valkyrie;
+using std.data.text.von;
 using nyar.package_registry;
 using nyar.package_manager;
 using nyar.language.valkyrie;
@@ -266,6 +268,82 @@ micro count_source_lines(source: utf8) -> usize {
     return count
 }
 
+# Locale 资源键到稳定机器错误码的关联表；消息键与机器码各自独立演进。
+micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
+    if key == "valkyrie.typecheck.initialization_mismatch" { return "VAL_TYPECHECK_INITIALIZATION_MISMATCH" }
+    if key == "valkyrie.typecheck.assignment_mismatch" { return "VAL_TYPECHECK_ASSIGNMENT_MISMATCH" }
+    if key == "valkyrie.typecheck.compound_assignment_numeric_target" { return "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET" }
+    if key == "valkyrie.typecheck.compound_assignment_mismatch" { return "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" }
+    if key == "valkyrie.typecheck.invalid_assignment_target" { return "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET" }
+    if key == "valkyrie.typecheck.assignment_target_not_lvalue" { return "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE" }
+    if key == "valkyrie.typecheck.constant_initialization_mismatch" { return "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH" }
+    return ""
+}
+
+micro diagnostic_entries_from_locale_text(source: utf8, language: utf8) -> [DiagnosticMessageEntry] {
+    match parse_von(source) {
+        case Fine(value):
+            let fields: [VonField] = von_as_object(value)
+            let mut collected: ArrayList<DiagnosticMessageEntry> = ArrayList::new(fields.length())
+            let mut index: usize = 0
+            while index < fields.length() {
+                let field: VonField = fields⁅index⁆
+                let code: utf8 = diagnostic_code_from_locale_key(field.name)
+                if code.length() > 0 {
+                    collected.push(DiagnosticMessageEntry {
+                        owner: "nyar.language.valkyrie",
+                        code: code,
+                        language: language,
+                        template: von_as_text(field.value)
+                    })
+                }
+                index = index + 1
+            }
+            return collected.to_array()
+        case Fail(_):
+            return []
+    }
+}
+
+micro valkyrie_locale_package_dir(package_dirs: [utf8]) -> utf8 {
+    let mut index: usize = 0
+    while index < package_dirs.length() {
+        let directory: utf8 = normalize_path(package_dirs⁅index⁆)
+        if legion_last_path_segment(directory) == "nyar.language" {
+            return directory
+        }
+        index = index + 1
+    }
+    return ""
+}
+
+# 从语言包的 locale/<language>.von 加载整句诊断模板；缺失或解析失败时回退到编译器内置表。
+micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
+    let package_dir: utf8 = valkyrie_locale_package_dir(package_dirs)
+    if package_dir.length() > 0 {
+        let locale_path: utf8 = path_join(path_join(package_dir, "locale"), language ++ ".von")
+        match std.io.read_file_text(locale_path) {
+            case Fine(source):
+                let entries: [DiagnosticMessageEntry] = diagnostic_entries_from_locale_text(source, language)
+                if entries.length() > 0 {
+                    return entries
+                }
+            case Fail(_):
+                ()
+        }
+    }
+    let mut fallback: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
+    let builtin: [DiagnosticMessageEntry] = valkyrie_builtin_diagnostic_entries()
+    let mut index: usize = 0
+    while index < builtin.length() {
+        if builtin⁅index⁆.language == language {
+            fallback.push(builtin⁅index⁆)
+        }
+        index = index + 1
+    }
+    return fallback.to_array()
+}
+
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
     let files: [utf8] = plan.source_closure.files
     let package_dirs: [utf8] = plan.source_closure.package_dirs
@@ -299,7 +377,8 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
     }
     let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
     if !result.success {
-        std.io.error(format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN"))
+        let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
+        std.io.error(format_compile_error_localized(result.error, entries, "zh-CN"))
         return false
     }
     if lint.enabled && lint.semantic_enabled {
