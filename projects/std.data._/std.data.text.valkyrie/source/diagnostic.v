@@ -253,17 +253,3 @@ micro format_valkyrie_diagnostic_localized(
         ++ suffix
 }
 
-micro format_valkyrie_diagnostic(diagnostic: ValkyrieDiagnostic) -> utf8 {
-    let path_text: utf8 = if diagnostic.path.length() > 0 { diagnostic.path } else { "<source>" }
-    let message_text: utf8 = if diagnostic.message.length() > 0 {
-        diagnostic.message
-    }
-    else {
-        format_diagnostic_arguments(diagnostic.arguments)
-    }
-    return path_text
-        ++ ":" ++ "{diagnostic.line}"
-        ++ ":" ++ "{diagnostic.column}"
-        ++ ": " ++ message_text
-        ++ " [" ++ diagnostic.owner ++ "/" ++ diagnostic.code ++ "]"
-}
