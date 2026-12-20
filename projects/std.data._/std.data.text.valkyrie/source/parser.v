@@ -608,8 +608,7 @@ imply ValkyrieParser {
             return ""
         }
         let first: ValToken = self.current()
-        let start: usize = first.span.start
-        let mut stop: usize = first.span.stop
+        let mut collected: utf8 = ""
         let mut last_line: usize = first.line
         let mut depth: i32 = 0
         let mut consumed_any: bool = false
@@ -619,11 +618,11 @@ imply ValkyrieParser {
                 break
             }
             if tok.kind == "symbol" {
-                let text: utf8 = tok.text
-                if text == "(" || text == "[" || text == "<" || text == "⟨" {
+                let symbol_text: utf8 = tok.text
+                if symbol_text == "(" || symbol_text == "[" || symbol_text == "<" || symbol_text == "⟨" {
                     depth = depth + 1
                 }
-                else if text == ")" || text == "]" || text == ">" || text == "⟩" {
+                else if symbol_text == ")" || symbol_text == "]" || symbol_text == ">" || symbol_text == "⟩" {
                     if depth > 0 {
                         depth = depth - 1
                     }
@@ -631,7 +630,7 @@ imply ValkyrieParser {
                         break
                     }
                 }
-                else if depth == 0 && val_type_text_delimiter(text) {
+                else if depth == 0 && val_type_text_delimiter(symbol_text) {
                     break
                 }
             }
@@ -641,7 +640,7 @@ imply ValkyrieParser {
                     break
                 }
             }
-            stop = tok.span.stop
+            collected = collected ++ tok.text
             last_line = tok.line
             consumed_any = true
             self.advance()
@@ -649,7 +648,7 @@ imply ValkyrieParser {
         if !consumed_any {
             return ""
         }
-        return self._source.slice(start, stop - start).trim()
+        return collected.trim()
     }
 
     micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8) -> unit {
