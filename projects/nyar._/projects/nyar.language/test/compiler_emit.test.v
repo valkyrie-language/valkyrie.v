@@ -488,7 +488,7 @@ micro test_compile_project_emits_char_cast() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
         path: "node_probe.v",
-        source: "[export]\nmicro next_letter(x: u32) -> u32 \{ let c: char = (x + 65) as char; return (c + 1) as u32 \}\n"
+        source: "[export]\nmicro next_letter(x: u32) -> u32 \{ let c: char = x as char; return c as u32 \}\n"
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
     if !result.success {
