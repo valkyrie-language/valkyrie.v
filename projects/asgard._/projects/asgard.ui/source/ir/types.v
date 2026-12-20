@@ -18,8 +18,15 @@ class RenderAttr {
     dynamic_value: utf8
 }
 
+enums RenderNodeKind {
+    Tag
+    Text
+    If
+    Loop
+}
+
 class RenderNode {
-    kind: i32
+    kind: RenderNodeKind
     tag: utf8
     node_kind: i32
     attrs: [RenderAttr]

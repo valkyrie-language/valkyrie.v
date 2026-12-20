@@ -14,10 +14,21 @@ micro asgard_ui_magic(): [u8] {
     return [0x41, 0x53, 0x47, 0x41, 0x52, 0x44, 0x55, 0x49]
 }
 
-micro node_tag(): i32 { return 1 }
-micro node_text(): i32 { return 2 }
-micro node_if(): i32 { return 3 }
-micro node_loop(): i32 { return 4 }
+micro decode_node_kind(code: i32) -> RenderNodeKind? {
+    if code == 1 {
+        return Some(Tag)
+    }
+    if code == 2 {
+        return Some(Text)
+    }
+    if code == 3 {
+        return Some(If)
+    }
+    if code == 4 {
+        return Some(Loop)
+    }
+    return null
+}
 
 micro attr_static(): i32 { return 1 }
 micro attr_dynamic(): i32 { return 2 }
@@ -205,134 +216,139 @@ micro read_ir_nodes(data: [u8], offset: i32): Result<NodeRead, Utf8DecodeError> 
     let mut nodes: [RenderNode] = []
     let mut i: i32 = 0
     while i < count {
-        let kind: i32 = i32(data[cursor])
+        let raw_kind: i32 = i32(data[cursor])
         cursor = cursor + 1
-        if kind == node_tag() {
-            let tag: StringRead = match read_string(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
+        let decoded: RenderNodeKind? = decode_node_kind(raw_kind)
+        if decoded.is_some() {
+            let kind: RenderNodeKind = decoded.unwrap()
+            match kind {
+                case Tag:
+                    let tag: StringRead = match read_string(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = tag.next
+                    let node_kind: i32 = i32(data[cursor])
+                    cursor = cursor + 1
+                    let attrs: AttrRead = match read_attrs(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = attrs.next
+                    let children: NodeRead = match read_ir_nodes(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = children.next
+                    push(nodes, RenderNode {
+                        kind: Tag,
+                        tag: tag.value,
+                        node_kind: node_kind,
+                        attrs: attrs.attrs,
+                        children: children.nodes,
+                        else_children: [],
+                        text_parts: [],
+                        cond_expr: "",
+                        loop_items: "",
+                        loop_item_var: "",
+                    })
+                case Text:
+                    let parts: StringRead = match read_text_parts(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = parts.next
+                    let mut text_parts: [utf8] = []
+                    push(text_parts, parts.value)
+                    push(nodes, RenderNode {
+                        kind: Text,
+                        tag: "",
+                        node_kind: 0,
+                        attrs: [],
+                        children: [],
+                        else_children: [],
+                        text_parts: text_parts,
+                        cond_expr: "",
+                        loop_items: "",
+                        loop_item_var: "",
+                    })
+                case If:
+                    let cond: StringRead = match read_string(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = cond.next
+                    let then_branch: NodeRead = match read_ir_nodes(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = then_branch.next
+                    let else_branch: NodeRead = match read_ir_nodes(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = else_branch.next
+                    push(nodes, RenderNode {
+                        kind: If,
+                        tag: "",
+                        node_kind: 0,
+                        attrs: [],
+                        children: then_branch.nodes,
+                        else_children: else_branch.nodes,
+                        text_parts: [],
+                        cond_expr: cond.value,
+                        loop_items: "",
+                        loop_item_var: "",
+                    })
+                case Loop:
+                    let items: StringRead = match read_string(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = items.next
+                    let item_var: StringRead = match read_string(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = item_var.next
+                    let body: NodeRead = match read_ir_nodes(data, cursor) {
+                        case Fine(loaded):
+                            loaded
+                        case Fail(error):
+                            return Fail { error: error }
+                    }
+                    cursor = body.next
+                    push(nodes, RenderNode {
+                        kind: Loop,
+                        tag: "",
+                        node_kind: 0,
+                        attrs: [],
+                        children: body.nodes,
+                        else_children: [],
+                        text_parts: [],
+                        cond_expr: "",
+                        loop_items: items.value,
+                        loop_item_var: item_var.value,
+                    })
             }
-            cursor = tag.next
-            let node_kind: i32 = i32(data[cursor])
-            cursor = cursor + 1
-            let attrs: AttrRead = match read_attrs(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = attrs.next
-            let children: NodeRead = match read_ir_nodes(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = children.next
-            push(nodes, RenderNode {
-                kind: node_tag(),
-                tag: tag.value,
-                node_kind: node_kind,
-                attrs: attrs.attrs,
-                children: children.nodes,
-                else_children: [],
-                text_parts: [],
-                cond_expr: "",
-                loop_items: "",
-                loop_item_var: "",
-            })
-        } else if kind == node_text() {
-            let parts: StringRead = match read_text_parts(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = parts.next
-            let mut text_parts: [utf8] = []
-            push(text_parts, parts.value)
-            push(nodes, RenderNode {
-                kind: node_text(),
-                tag: "",
-                node_kind: 0,
-                attrs: [],
-                children: [],
-                else_children: [],
-                text_parts: text_parts,
-                cond_expr: "",
-                loop_items: "",
-                loop_item_var: "",
-            })
-        } else if kind == node_if() {
-            let cond: StringRead = match read_string(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = cond.next
-            let then_branch: NodeRead = match read_ir_nodes(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = then_branch.next
-            let else_branch: NodeRead = match read_ir_nodes(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = else_branch.next
-            push(nodes, RenderNode {
-                kind: node_if(),
-                tag: "",
-                node_kind: 0,
-                attrs: [],
-                children: then_branch.nodes,
-                else_children: else_branch.nodes,
-                text_parts: [],
-                cond_expr: cond.value,
-                loop_items: "",
-                loop_item_var: "",
-            })
-        } else if kind == node_loop() {
-            let items: StringRead = match read_string(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = items.next
-            let item_var: StringRead = match read_string(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = item_var.next
-            let body: NodeRead = match read_ir_nodes(data, cursor) {
-                case Fine(loaded):
-                    loaded
-                case Fail(error):
-                    return Fail { error: error }
-            }
-            cursor = body.next
-            push(nodes, RenderNode {
-                kind: node_loop(),
-                tag: "",
-                node_kind: 0,
-                attrs: [],
-                children: body.nodes,
-                else_children: [],
-                text_parts: [],
-                cond_expr: "",
-                loop_items: items.value,
-                loop_item_var: item_var.value,
-            })
         }
         i = i + 1
     }

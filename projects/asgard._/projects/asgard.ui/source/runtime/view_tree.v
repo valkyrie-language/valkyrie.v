@@ -43,16 +43,16 @@ micro register_event(state: ViewTreeState, name: utf8): ViewTreeState {
 }
 
 micro render_node_summary(node: RenderNode): utf8 {
-    if node.kind == 1 {
-        return node.tag
+    match node.kind {
+        case Tag:
+            return node.tag
+        case Text:
+            return "Text"
+        case If:
+            return "If"
+        case Loop:
+            return "Loop"
     }
-    if node.kind == 2 {
-        return "Text"
-    }
-    if node.kind == 3 {
-        return "If"
-    }
-    return "Loop"
 }
 
 micro component_summary(component: UiComponent): utf8 {
