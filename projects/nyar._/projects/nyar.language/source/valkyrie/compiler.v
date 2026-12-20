@@ -57,10 +57,12 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
             case Fine(module):
                 parsed_modules = valkyrie_push_item(parsed_modules, module)
             case Fail(diagnostic):
-                let error: ValkyrieCompileError = compile_error(
+                let error: ValkyrieCompileError = compile_error_with_owner(
                     "parse",
+                    diagnostic.owner,
                     diagnostic.code,
                     diagnostic.message,
+                    diagnostic.arguments,
                     diagnostic.path,
                     diagnostic.span,
                     diagnostic.line,

@@ -16,8 +16,10 @@ structure ValkyrieSourceUnit {
 
 structure ValkyrieCompileError {
     stage: utf8
+    owner: utf8
     code: utf8
     message: utf8
+    arguments: [DiagnosticArgument]
     path: utf8
     span: ValkyrieSpan
     line: usize
@@ -38,8 +40,10 @@ structure ValkyrieCompileResult {
 micro empty_compile_error() -> ValkyrieCompileError {
     return ValkyrieCompileError {
         stage: "",
+        owner: "nyar.language.valkyrie",
         code: "",
         message: "",
+        arguments: [],
         path: "",
         span: ValkyrieSpan { start: 0, stop: 0 },
         line: 1,
@@ -58,13 +62,32 @@ micro compile_error(
 ) -> ValkyrieCompileError {
     return ValkyrieCompileError {
         stage: stage,
+        owner: "nyar.language.valkyrie",
         code: code,
         message: message,
+        arguments: [],
         path: path,
         span: span,
         line: line,
         column: column
     }
+}
+
+micro compile_error_with_owner(
+    stage: utf8,
+    owner: utf8,
+    code: utf8,
+    message: utf8,
+    arguments: [DiagnosticArgument],
+    path: utf8,
+    span: ValkyrieSpan,
+    line: usize,
+    column: usize
+) -> ValkyrieCompileError {
+    let mut error: ValkyrieCompileError = compile_error(stage, code, message, path, span, line, column)
+    error.owner = owner
+    error.arguments = arguments
+    return error
 }
 
 micro compile_error_at_source(
@@ -98,10 +121,16 @@ micro failed_stage_result(stage: utf8, code: utf8, message: utf8) -> ValkyrieCom
 
 micro format_compile_error(error: ValkyrieCompileError) -> utf8 {
     let path_text: utf8 = if error.path.length() > 0 { error.path } else { "<project>" }
+    let message_text: utf8 = if error.message.length() > 0 {
+        error.message
+    }
+    else {
+        format_diagnostic_arguments(error.arguments)
+    }
     return "[" ++ error.stage ++ "] "
         ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
-        ++ ": " ++ error.message
-        ++ " (" ++ error.code ++ ")"
+        ++ ": " ++ message_text
+        ++ " (" ++ error.owner ++ "/" ++ error.code ++ ")"
 }
 
 # ── 通用文本/类型辅助 ──────────────────────────────────────────

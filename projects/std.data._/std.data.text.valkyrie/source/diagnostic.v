@@ -5,10 +5,19 @@ using std.text::{Utf8ByteIndicator, byte_indicates};
 # Valkyrie 源码诊断：自带路径、码表、消息与一基行列位置。
 # 词法/语法错误在解析期产出；语义阶段复用同一结构以便归因到首个失败阶段。
 
+structure DiagnosticArgument {
+    name: utf8
+    value: utf8
+}
+
+# 稳定诊断身份：owner 标明产出方，code 是机器码，arguments 为具名结构化参数；
+# message 只是当前语言下的展示文本，不参与身份判定。
 structure ValkyrieDiagnostic {
+    owner: utf8
     path: utf8
     code: utf8
     message: utf8
+    arguments: [DiagnosticArgument]
     span: ValkyrieSpan
     line: usize
     column: usize
@@ -26,9 +35,11 @@ unite ValkyrieParseResult<T> {
 
 micro empty_valkyrie_diagnostic() -> ValkyrieDiagnostic {
     return ValkyrieDiagnostic {
+        owner: "std.data.text.valkyrie",
         path: "",
         code: "",
         message: "",
+        arguments: [],
         span: ValkyrieSpan { start: 0, stop: 0 },
         line: 1,
         column: 1
@@ -45,9 +56,11 @@ micro new_valkyrie_diagnostic(
     column: usize
 ) -> ValkyrieDiagnostic {
     return ValkyrieDiagnostic {
+        owner: "std.data.text.valkyrie",
         path: path,
         code: code,
         message: message,
+        arguments: [],
         span: ValkyrieSpan { start: start, stop: stop },
         line: line,
         column: column
@@ -88,11 +101,33 @@ micro valkyrie_position_at(source: utf8, offset: usize) -> TextPosition {
     return TextPosition { line: line, column: column }
 }
 
+micro format_diagnostic_arguments(arguments: [DiagnosticArgument]) -> utf8 {
+    if arguments.length() == 0 {
+        return ""
+    }
+    let mut text: utf8 = ""
+    let mut index: usize = 0
+    while index < arguments.length() {
+        if index > 0 {
+            text = text ++ ", "
+        }
+        text = text ++ arguments⁅index⁆.name ++ "=" ++ arguments⁅index⁆.value
+        index = index + 1
+    }
+    return text
+}
+
 micro format_valkyrie_diagnostic(diagnostic: ValkyrieDiagnostic) -> utf8 {
     let path_text: utf8 = if diagnostic.path.length() > 0 { diagnostic.path } else { "<source>" }
+    let message_text: utf8 = if diagnostic.message.length() > 0 {
+        diagnostic.message
+    }
+    else {
+        format_diagnostic_arguments(diagnostic.arguments)
+    }
     return path_text
         ++ ":" ++ "{diagnostic.line}"
         ++ ":" ++ "{diagnostic.column}"
-        ++ ": " ++ diagnostic.message
-        ++ " [" ++ diagnostic.code ++ "]"
+        ++ ": " ++ message_text
+        ++ " [" ++ diagnostic.owner ++ "/" ++ diagnostic.code ++ "]"
 }
