@@ -479,9 +479,18 @@ micro skip_abi_section(data: [u8], offset: i32): Result<i32, Utf8DecodeError> {
         }
         cursor = prop.next
         cursor = cursor + 1
+        if cursor >= data.length {
+            return Fail { error: Truncated { position: cursor as usize } }
+        }
         let flags: i32 = i32(data[cursor])
+        let flags_position: i32 = cursor
         cursor = cursor + 1
-        if flags & 2 != 0 {
+        let required: bool = flags & 1 != 0
+        let has_default: bool = flags & 2 != 0
+        if (required && has_default) || (flags & 252) != 0 {
+            return Fail { error: InvalidLead { position: flags_position as usize } }
+        }
+        if has_default {
             let def: StringRead = match read_string(data, cursor) {
                 case Fine(loaded):
                     loaded
