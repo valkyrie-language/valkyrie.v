@@ -227,33 +227,17 @@ micro test_x64_lower_string_constant_interns_rdata() -> unit {
     }
     match mir_lower_module_x64_full(module, Win64) {
         case Fine(lowered):
-            if lowered.rdata.length() != 10 {
-                panic("字符串描述符长度应为 8 + 2 字节")
+            if lowered.rdata.length() != 0 || lowered.rdata_labels.length() != 0 {
+                panic("字符串字面量应在运行时构造 Utf8Text 对象，不再写入静态描述符")
             }
-            if lowered.rdata⁅0⁆ != 8 || lowered.rdata⁅4⁆ != 2 {
-                panic("描述符头应为相对偏移 8 与长度 2")
+            if lowered.encoded.fixups.length() != 0 {
+                panic("运行时字符串构造不应依赖 rdata 重定位")
             }
-            if lowered.rdata⁅8⁆ != 104 || lowered.rdata⁅9⁆ != 105 {
-                panic("描述符字节区应为 UTF-8 原文")
+            if lowered.encoded.text.length() == 0 {
+                panic("字符串常量降低应产生机器码")
             }
-            if lowered.rdata_labels.length() != 1 || lowered.rdata_labels⁅0⁆.name != "str:0" {
-                panic("应登记字符串标签 str:0")
-            }
-            if lowered.encoded.fixups.length() != 1 {
-                panic("字符串地址应记录一个 RIP 相对 fixup")
-            }
-            match x64_apply_fixups(
-                lowered.encoded,
-                0x1000 as u32,
-                lowered.rdata_labels,
-                0x2000 as u32,
-                []) {
-                case Fine(text):
-                    if text.length() == 0 {
-                        panic("回填后的 text 不得为空")
-                    }
-                case Fail(error):
-                    panic("字符串 RIP 相对回填不应失败")
+            if lowered.imports.length() < 2 {
+                panic("字符串对象与数组分配应登记堆分配导入")
             }
         case Fail(error):
             panic("字符串常量降低不应失败")

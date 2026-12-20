@@ -119,6 +119,10 @@ unite X64Instruction {
     [constructor]
     MovRegMemReg { dst: Reg64, base: Reg64, offset: i32 }
     [constructor]
+    MovzxRegMem8 { dst: Reg64, base: Reg64, offset: i32 }
+    [constructor]
+    MovMem8Reg { base: Reg64, offset: i32, src: Reg64 }
+    [constructor]
     MovMemRegReg { base: Reg64, offset: i32, src: Reg64 }
     [constructor]
     LeaRegMem { dst: Reg64, base: Reg64, offset: i32 }
@@ -417,6 +421,19 @@ micro x64_emit_mov_reg_mem_reg(mut out: X64ByteWriter, dst: Reg64, base: Reg64, 
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
+micro x64_emit_movzx_reg_mem8(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+    out.push_u8(0x0F as u8)
+    out.push_u8(0xB6 as u8)
+    x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
+}
+
+micro x64_emit_mov_mem8_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+    out.push_u8(0x88 as u8)
+    x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
+}
+
 micro x64_emit_mov_mem_reg_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
     x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
     out.push_u8(0x89 as u8)
@@ -663,6 +680,10 @@ imply X64Encoder {
                     x64_emit_lea_rsp_offset(out, dst, offset)
                 case MovRegMemReg { dst, base, offset }:
                     x64_emit_mov_reg_mem_reg(out, dst, base, offset)
+                case MovzxRegMem8 { dst, base, offset }:
+                    x64_emit_movzx_reg_mem8(out, dst, base, offset)
+                case MovMem8Reg { base, offset, src }:
+                    x64_emit_mov_mem8_reg(out, base, offset, src)
                 case MovMemRegReg { base, offset, src }:
                     x64_emit_mov_mem_reg_reg(out, base, offset, src)
                 case LeaRegMem { dst, base, offset }:

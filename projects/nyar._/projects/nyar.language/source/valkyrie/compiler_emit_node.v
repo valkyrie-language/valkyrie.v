@@ -6,7 +6,7 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
-using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, CallLabel, CallImport, Ret, XorReg};
+using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
@@ -264,20 +264,25 @@ micro valkyrie_node_emit_array_return(
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
-# 把 JS 字符串实参复制为 guest utf8 描述符 `{i32 rel = 8, u32 长度, UTF-8 字节}`。
+# 把 JS 字符串实参复制为 guest utf8（`Utf8Text` 对象 + `[u8]` 槽数组）。
 micro valkyrie_node_emit_string_param(
     state: X64LowerState,
     slots: ValkyrieNodeImportSlots,
+    wrapper_label: utf8,
+    param_index: u32,
     env_offset: i32,
     argv_offset: i32,
     value_offset: i32,
     scratch_array: i32,
     scratch_count: i32,
+    scratch_index: i32,
     scratch_element: i32,
     scratch_value: i32,
     scratch_heap: i32,
     error_label: utf8
 ) -> unit {
+    let loop_label: utf8 = "{wrapper_label}:sp:{param_index}:loop"
+    let done_label: utf8 = "{wrapper_label}:sp:{param_index}:done"
     # 先读取字符串字节数：buf = NULL, bufsize = 0。
     state.encoder.push(XorReg { dst: Rax, src: Rax })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
@@ -290,13 +295,39 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(CallImport { slot: slots.get_string_utf8 })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Jne { label: error_label })
-    # 分配 8 字节描述符头 + 字节数 + 1 字节 NUL。
-    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
-    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 9 as u32 })
-    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
+    # 分配临时连续字节缓冲（len + 1）。
     state.encoder.push(CallImport { slot: slots.heap_get_process })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: R8, src: Rax })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Je { label: error_label })
+    # 复制 JS 字符串到连续缓冲：written 放入 scratch_index。
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_element })
+    state.encoder.push(MovRegRspOffset { dst: R9, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: R9, src: Rax })
+    state.encoder.push(LeaRspOffset { dst: Rax, offset: scratch_index })
+    state.encoder.push(MovRspOffsetReg32 { offset: 32, src: Rax })
+    state.encoder.push(CallImport { slot: slots.get_string_utf8 })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    # 分配槽数组：16 + 8 * len。
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rax })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
     state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
     state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_value })
@@ -304,53 +335,111 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
-    # 头 8 字节：低 32 位相对偏移 8，高 32 位字节长度。
-    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
-    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
-    state.encoder.push(ShiftLeftCl { dst: Rax })
-    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 8 as u32 })
-    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_array })
-    state.encoder.push(MovMemRegReg { base: Rcx, offset: 0, src: Rax })
-    # 复制字符串到描述符字节区。
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_count })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_value })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
+    # 把连续字节逐个写入槽数组（每槽 8 字节，低字节存值）。
     state.encoder.push(XorReg { dst: Rax, src: Rax })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
-    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
-    state.encoder.push(LeaRegMem { dst: R8, base: Rax, offset: 8 })
-    state.encoder.push(MovRegRspOffset { dst: R9, offset: scratch_count })
-    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
-    state.encoder.push(AddRegReg { dst: R9, src: Rax })
-    state.encoder.push(LeaRspOffset { dst: Rax, offset: scratch_element })
-    state.encoder.push(MovRspOffsetReg32 { offset: 32, src: Rax })
-    state.encoder.push(CallImport { slot: slots.get_string_utf8 })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
+    state.encoder.push(Label { name: loop_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(Je { label: done_label })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_element })
+    state.encoder.push(AddRegReg { dst: Rdx, src: Rcx })
+    state.encoder.push(MovzxRegMem8 { dst: Rax, base: Rdx, offset: 0 })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rdx })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_array })
+    state.encoder.push(AddRegReg { dst: R8, src: Rdx })
+    state.encoder.push(MovMemRegReg { base: R8, offset: 16, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
+    state.encoder.push(Jmp { label: loop_label })
+    state.encoder.push(Label { name: done_label })
+    # 分配 8 字节 Utf8Text 对象并挂接数组指针。
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegImm32 { reg: R8, imm: 8 as u32 })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
-    state.encoder.push(Jne { label: error_label })
-    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(Je { label: error_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_array })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
 }
 
-# 把 guest utf8 描述符复制为 JS 字符串回调结果。
+# 把 guest utf8（`Utf8Text` 对象 + `[u8]` 槽数组）复制为 JS 字符串回调结果。
 micro valkyrie_node_emit_string_return(
     state: X64LowerState,
     slots: ValkyrieNodeImportSlots,
+    wrapper_label: utf8,
     env_offset: i32,
     result_offset: i32,
     out_offset: i32,
-    scratch_count: i32
+    scratch_count: i32,
+    scratch_index: i32,
+    scratch_element: i32,
+    scratch_value: i32,
+    scratch_heap: i32,
+    error_label: utf8
 ) -> unit {
+    let loop_label: utf8 = "{wrapper_label}:sr:loop"
+    let done_label: utf8 = "{wrapper_label}:sr:done"
+    # 对象指针 -> _repr 数组指针与元素个数。
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: result_offset })
     state.encoder.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
-    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
-    state.encoder.push(ShiftRightLogicalCl { dst: Rax })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
+    state.encoder.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rcx })
+    # 分配连续字节缓冲（len + 1）。
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: R8, src: Rax })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Je { label: error_label })
+    # 槽数组 -> 连续字节。
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
+    state.encoder.push(Label { name: loop_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(Je { label: done_label })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rdx })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_element })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rdx })
+    state.encoder.push(MovRegMemReg { dst: Rax, base: Rax, offset: 16 })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_value })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_index })
+    state.encoder.push(AddRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(MovMem8Reg { base: Rcx, offset: 0, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
+    state.encoder.push(Jmp { label: loop_label })
+    state.encoder.push(Label { name: done_label })
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: result_offset })
-    state.encoder.push(LeaRegMem { dst: Rdx, base: Rdx, offset: 8 })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_value })
     state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
     state.encoder.push(LeaRspOffset { dst: R9, offset: out_offset })
     state.encoder.push(CallImport { slot: slots.create_string_utf8 })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
@@ -432,11 +521,14 @@ micro valkyrie_node_emit_export_wrapper(
             valkyrie_node_emit_string_param(
                 state,
                 slots,
+                export_item.wrapper_label,
+                param_index,
                 env_offset,
                 argv_offset,
                 value_offset,
                 scratch_array,
                 scratch_count,
+                scratch_index,
                 scratch_element,
                 scratch_value,
                 scratch_heap,
@@ -502,10 +594,16 @@ micro valkyrie_node_emit_export_wrapper(
         valkyrie_node_emit_string_return(
             state,
             slots,
+            export_item.wrapper_label,
             env_offset,
             result_offset,
             out_offset,
-            scratch_count)
+            scratch_count,
+            scratch_index,
+            scratch_element,
+            scratch_value,
+            scratch_heap,
+            error_label)
     }
     else if function.return_type == "unit" {
         state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })

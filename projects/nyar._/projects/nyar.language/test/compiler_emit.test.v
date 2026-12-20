@@ -148,8 +148,8 @@ micro test_compile_project_emits_string_concat() -> unit {
     if !result.success {
         panic("字符串拼接应完成发射")
     }
-    if !compiler_emit_test_contains(result.artifact, "RtlMoveMemory") {
-        panic("字符串拼接应通过 RtlMoveMemory 复制字节")
+    if !compiler_emit_test_contains(result.artifact, "HeapAlloc") {
+        panic("字符串拼接应通过进程堆分配新 Utf8Text 对象")
     }
 }
 
