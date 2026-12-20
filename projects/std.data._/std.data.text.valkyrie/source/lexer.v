@@ -140,6 +140,21 @@ imply ValLexCursor {
         let nl: char = '\n'
         let cr: char = '\r'
         let tab: char = '\t'
+        # 三单引号字符字面量：`'''"'''` 表示双引号字符本身。
+        if self.position + 1 < self.chars.length() && self.chars⁅self.position⁆ == '\'' && self.chars⁅self.position + 1⁆ == '\'' {
+            self.advance()
+            self.advance()
+            while !self.at_end() {
+                if self.position + 2 < self.chars.length() && self.chars⁅self.position⁆ == '\'' && self.chars⁅self.position + 1⁆ == '\'' && self.chars⁅self.position + 2⁆ == '\'' {
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return Fine(builder.build())
+                }
+                builder.append(self.advance())
+            }
+            return Fail(val_lex_error("VAL_LEX_CHARACTER", "字符字面量缺少结束三单引号", start, self.position, start_line, start_col))
+        }
         let mut closed: bool = false
         while !self.at_end() && !closed {
             let c: char = self.advance()
