@@ -890,9 +890,17 @@ imply ValkyrieAnalyzer {
                 }
                 else if constant.has_init {
                     if !self.types_compatible(declared, init_type, constant.init) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
-                            "常量初始化类型不匹配：期望 " ++ declared ++ "，实际 " ++ init_type,
-                            module_index, constant.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH",
+                            "",
+                            [
+                                DiagnosticArgument { name: "expected", value: declared },
+                                DiagnosticArgument { name: "actual", value: init_type }
+                            ],
+                            module_index,
+                            constant.span
+                        )
                         return
                     }
                 }

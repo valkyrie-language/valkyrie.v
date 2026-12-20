@@ -365,6 +365,82 @@ micro `assignment mismatch emits structured locale arguments`() {
 }
 
 [test]
+micro `assignment family diagnostics split into distinct structured codes`() {
+    let init_source: utf8 = "micro f() -> unit \{\n    let x: i32 = \"a\"\n\}\n"
+    let init_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(init_source)])
+    if init_result.success || init_result.error.code != "VAL_TYPECHECK_INITIALIZATION_MISMATCH" {
+        panic("initialization mismatch must use its own stable code")
+    }
+    if init_result.error.message.length() != 0 || init_result.error.arguments.length() != 2 {
+        panic("initialization mismatch must carry structured arguments")
+    }
+    let init_zh: utf8 = format_compile_error_localized(init_result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    if !init_zh.contains("初始化类型不匹配：期望 i32，实际 utf8") {
+        panic("zh-CN initialization mismatch must render from positional slots")
+    }
+    let numeric_source: utf8 = "micro f() -> unit \{\n    let mut x: bool = false\n    x += 1\n\}\n"
+    let numeric_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(numeric_source)])
+    if numeric_result.success || numeric_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET" {
+        panic("non-numeric compound target must use its own stable code")
+    }
+    if numeric_result.error.arguments.length() != 1 || numeric_result.error.arguments⁅0⁆.name != "target" {
+        panic("numeric target diagnostic must carry target argument")
+    }
+    let compound_source: utf8 = "micro f() -> unit \{\n    let mut x: i32 = 1\n    x += \"a\"\n\}\n"
+    let compound_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(compound_source)])
+    if compound_result.success || compound_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" {
+        panic("compound mismatch must use its own stable code")
+    }
+    let compound_en: utf8 = format_compile_error_localized(compound_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    if !compound_en.contains("Compound assignment type mismatch: i32 and utf8.") {
+        panic("en-US compound mismatch must render from positional slots")
+    }
+}
+
+[test]
+micro `locale positional slots allow unused and repeated references`() {
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "§example.message",
+            template: "Hello \{1\}",
+            path: "a/locale/zh-CN/main.ftl"
+        },
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "§example.repeat",
+            template: "\{1\}/\{0\}/\{1\}",
+            path: "a/locale/zh-CN/repeat.ftl"
+        },
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "§example.named",
+            template: "Hello \{name\}",
+            path: "a/locale/zh-CN/named.ftl"
+        },
+        LocaleResource {
+            package_name: "a",
+            language: "zh-CN",
+            key: "§example.oob",
+            template: "\{0\}/\{2\}",
+            path: "a/locale/zh-CN/oob.ftl"
+        }
+    ]
+    let validation: LocaleValidation = locale_validate(resources, "zh-CN", [
+        LocaleReference { key: "§example.message", argument_count: 2, dynamic: false, path: "a.v" },
+        LocaleReference { key: "§example.repeat", argument_count: 2, dynamic: false, path: "b.v" },
+        LocaleReference { key: "§example.named", argument_count: 1, dynamic: false, path: "c.v" },
+        LocaleReference { key: "§example.oob", argument_count: 2, dynamic: false, path: "d.v" }
+    ])
+    if validation.argument_errors.length() != 2 {
+        panic("only named and out-of-range slots must be reported")
+    }
+}
+
+[test]
 micro `match arms reject braced statement wrappers`() {
     let braced_case: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1: \{ return 10 \}\n        else:\n            return 0\n    \}\n\}\n"
     let rejected_case: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(braced_case)])

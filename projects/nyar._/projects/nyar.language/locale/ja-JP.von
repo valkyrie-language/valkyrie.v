@@ -1,4 +1,16 @@
 {
+    "valkyrie.typecheck.initialization_mismatch":
+        "型 {0} の変数を型 {1} の値で初期化できません。",
     "valkyrie.typecheck.assignment_mismatch":
-        "型 {0} の変数に型 {1} の値を代入できません。"
+        "型 {0} の変数に型 {1} の値を代入できません。",
+    "valkyrie.typecheck.compound_assignment_numeric_target":
+        "複合代入の左辺には数値型が必要です：{0}",
+    "valkyrie.typecheck.compound_assignment_mismatch":
+        "複合代入の型が一致しません：{0} と {1}",
+    "valkyrie.typecheck.invalid_assignment_target":
+        "代入先が無効です。",
+    "valkyrie.typecheck.assignment_target_not_lvalue":
+        "代入先はローカル変数またはフィールドでなければなりません。",
+    "valkyrie.typecheck.constant_initialization_mismatch":
+        "定数型 {0} を型 {1} の値で初期化できません。"
 }

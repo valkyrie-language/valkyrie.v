@@ -1,4 +1,16 @@
 {
+    "valkyrie.typecheck.initialization_mismatch":
+        "Cannot initialize a value of type {0} with {1}.",
     "valkyrie.typecheck.assignment_mismatch":
-        "Cannot assign {1} to a value of type {0}."
+        "Cannot assign {1} to a value of type {0}.",
+    "valkyrie.typecheck.compound_assignment_numeric_target":
+        "Compound assignment requires a numeric target, found {0}.",
+    "valkyrie.typecheck.compound_assignment_mismatch":
+        "Compound assignment type mismatch: {0} and {1}.",
+    "valkyrie.typecheck.invalid_assignment_target":
+        "Invalid assignment target.",
+    "valkyrie.typecheck.assignment_target_not_lvalue":
+        "Assignment target must be a local variable or field.",
+    "valkyrie.typecheck.constant_initialization_mismatch":
+        "Cannot initialize constant of type {0} with {1}."
 }

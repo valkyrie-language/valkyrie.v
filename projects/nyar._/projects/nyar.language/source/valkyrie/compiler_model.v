@@ -199,27 +199,39 @@ micro format_compile_error_localized(
         ++ suffix
 }
 
+micro valkyrie_builtin_entry(code: utf8, language: utf8, template: utf8) -> DiagnosticMessageEntry {
+    return DiagnosticMessageEntry {
+        owner: "nyar.language.valkyrie",
+        code: code,
+        language: language,
+        template: template
+    }
+}
+
 # Valkyrie 编译器内置诊断资源（首版覆盖已结构化迁移的错误；资源文件见 locale/*.von）。
 micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
     return [
-        DiagnosticMessageEntry {
-            owner: "nyar.language.valkyrie",
-            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
-            language: "zh-CN",
-            template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}"
-        },
-        DiagnosticMessageEntry {
-            owner: "nyar.language.valkyrie",
-            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
-            language: "en-US",
-            template: "Cannot assign \{1\} to a value of type \{0\}."
-        },
-        DiagnosticMessageEntry {
-            owner: "nyar.language.valkyrie",
-            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
-            language: "ja-JP",
-            template: "型 \{0\} の変数に型 \{1\} の値を代入できません。"
-        }
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_MISMATCH", "zh-CN", "赋值类型不匹配：期望 \{0\}，实际 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_MISMATCH", "en-US", "Cannot assign \{1\} to a value of type \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_MISMATCH", "ja-JP", "型 \{0\} の変数に型 \{1\} の値を代入できません。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INITIALIZATION_MISMATCH", "zh-CN", "初始化类型不匹配：期望 \{0\}，实际 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INITIALIZATION_MISMATCH", "en-US", "Cannot initialize a value of type \{0\} with \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INITIALIZATION_MISMATCH", "ja-JP", "型 \{0\} の変数を型 \{1\} の値で初期化できません。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET", "zh-CN", "复合赋值需要数值左值：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET", "en-US", "Compound assignment requires a numeric target, found \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET", "ja-JP", "複合代入の左辺には数値型が必要です：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH", "zh-CN", "复合赋值类型不匹配：\{0\} 与 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH", "en-US", "Compound assignment type mismatch: \{0\} and \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH", "ja-JP", "複合代入の型が一致しません：\{0\} と \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET", "zh-CN", "赋值目标无效"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET", "en-US", "Invalid assignment target."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET", "ja-JP", "代入先が無効です。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE", "zh-CN", "赋值目标必须是局部变量或字段"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE", "en-US", "Assignment target must be a local variable or field."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE", "ja-JP", "代入先はローカル変数またはフィールドでなければなりません。"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH", "zh-CN", "常量初始化类型不匹配：期望 \{0\}，实际 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH", "en-US", "Cannot initialize constant of type \{0\} with \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH", "ja-JP", "定数型 \{0\} を型 \{1\} の値で初期化できません。")
     ]
 }
 

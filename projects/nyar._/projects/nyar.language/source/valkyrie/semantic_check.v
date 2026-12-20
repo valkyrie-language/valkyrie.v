@@ -41,9 +41,17 @@ imply ValkyrieAnalyzer {
                 else if has_init {
                     let compatible: bool = self.types_compatible(declared, init_type, init)
                     if !compatible {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
-                            "初始化类型不匹配：期望 " ++ declared ++ "，实际 " ++ init_type,
-                            self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_INITIALIZATION_MISMATCH",
+                            "",
+                            [
+                                DiagnosticArgument { name: "expected", value: declared },
+                                DiagnosticArgument { name: "actual", value: init_type }
+                            ],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                     if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(init_type) && self.ast_expr_is_unsuffixed_integer(init) {
@@ -93,14 +101,28 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     if !valkyrie_is_numeric_type(target_type) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
-                            "复合赋值需要数值左值：" ++ target_type, self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET",
+                            "",
+                            [DiagnosticArgument { name: "target", value: target_type }],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                     if !self.types_compatible(target_type, value_type, value) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
-                            "复合赋值类型不匹配：" ++ target_type ++ " 与 " ++ value_type,
-                            self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH",
+                            "",
+                            [
+                                DiagnosticArgument { name: "expected", value: target_type },
+                                DiagnosticArgument { name: "actual", value: value_type }
+                            ],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                 }
@@ -208,7 +230,14 @@ imply ValkyrieAnalyzer {
     micro check_lvalue_type(mut self, target_id: i32) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if target_id < 0 || target_id as usize >= module.expressions.length() {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN", "赋值目标无效", self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET",
+                "",
+                [],
+                self._current_module,
+                ValkyrieSpan { start: 0, stop: 0 }
+            )
             return ""
         }
         let expr: ValkyrieExpression = module.expressions⁅target_id as usize⁆
@@ -261,7 +290,14 @@ imply ValkyrieAnalyzer {
                 self.set_expr_type(target_id, element_type)
                 return element_type
             else:
-                self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量或字段", self._current_module, expr.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE",
+                    "",
+                    [],
+                    self._current_module,
+                    expr.span
+                )
                 return ""
         }
     }

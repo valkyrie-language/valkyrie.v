@@ -1,4 +1,16 @@
 {
+    "valkyrie.typecheck.initialization_mismatch":
+        "初始化类型不匹配：期望 {0}，实际 {1}",
     "valkyrie.typecheck.assignment_mismatch":
-        "赋值类型不匹配：期望 {0}，实际 {1}"
+        "赋值类型不匹配：期望 {0}，实际 {1}",
+    "valkyrie.typecheck.compound_assignment_numeric_target":
+        "复合赋值需要数值左值：{0}",
+    "valkyrie.typecheck.compound_assignment_mismatch":
+        "复合赋值类型不匹配：{0} 与 {1}",
+    "valkyrie.typecheck.invalid_assignment_target":
+        "赋值目标无效",
+    "valkyrie.typecheck.assignment_target_not_lvalue":
+        "赋值目标必须是局部变量或字段",
+    "valkyrie.typecheck.constant_initialization_mismatch":
+        "常量初始化类型不匹配：期望 {0}，实际 {1}"
 }
