@@ -212,6 +212,11 @@ micro `flags members combine and reject cross type`() {
     if ordered_result.success || ordered_result.error.code != "VAL_TYPECHECK_BINARY" {
         panic("flags ordering comparison must fail with stable code")
     }
+    let matched: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission) -> i32 \{\n    match p \{\n        case Read:\n            return 1\n        else:\n            return 0\n    \}\n\}\n"
+    let matched_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(matched)])
+    if matched_result.success || matched_result.error.code != "VAL_TYPECHECK_FLAGS_MATCH" {
+        panic("flags variant match must fail with stable code")
+    }
     let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
     let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
     if invalid_result.success || invalid_result.error.code != "VAL_TYPECHECK_FLAGS_VALUE" {

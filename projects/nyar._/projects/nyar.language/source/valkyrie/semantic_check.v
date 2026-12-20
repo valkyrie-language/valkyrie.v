@@ -786,6 +786,11 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return ""
         }
+        if self.flags_type_exists(scrutinee_type) {
+            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_MATCH",
+                "flags 类型不支持按变体穷举 match：" ++ scrutinee_type, self._current_module, span)
+            return ""
+        }
         if arms.length() == 0 {
             self.fail_at(Typecheck, "VAL_TYPECHECK_MATCH_EMPTY",
                 "match 至少需要一个分支", self._current_module, span)
