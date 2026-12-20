@@ -19,8 +19,14 @@ imply ValkyrieAnalyzer {
                 }
                 if has_type {
                     if !self.type_is_known(declared) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                            "未知类型标注：" ++ declared, self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_UNKNOWN_TYPE",
+                            "",
+                            [DiagnosticArgument { name: "type", value: declared }],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                 }
@@ -138,17 +144,31 @@ imply ValkyrieAnalyzer {
                     }
                     if valkyrie_type_is_unit(self._current_return_type) {
                         if !valkyrie_type_is_unit(value_type) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
-                                "unit 函数不能返回非 unit 值：实际 " ++ value_type, self._current_module, stmt.span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT",
+                                "",
+                                [DiagnosticArgument { name: "actual", value: value_type }],
+                                self._current_module,
+                                stmt.span
+                            )
                             return
                         }
                         self._current_has_return = true
                         return
                     }
                     if !self.types_compatible(self._current_return_type, value_type, value) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
-                            "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ value_type,
-                            self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_RETURN_MISMATCH",
+                            "",
+                            [
+                                DiagnosticArgument { name: "expected", value: self._current_return_type },
+                                DiagnosticArgument { name: "actual", value: value_type }
+                            ],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                     if valkyrie_is_numeric_type(self._current_return_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
@@ -161,9 +181,14 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     if !valkyrie_type_is_unit(self._current_return_type) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
-                            "非 unit 函数必须返回值：期望 " ++ self._current_return_type,
-                            self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_RETURN_MISSING",
+                            "",
+                            [DiagnosticArgument { name: "expected", value: self._current_return_type }],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                     self._current_has_return = true
@@ -174,8 +199,14 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 if !valkyrie_type_is_bool(condition_type) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
-                        "if 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_CONDITION",
+                        "",
+                        [DiagnosticArgument { name: "actual", value: condition_type }],
+                        self._current_module,
+                        stmt.span
+                    )
                     return
                 }
                 let ignored_then: utf8 = self.check_block(then_block)
@@ -191,8 +222,14 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 if !valkyrie_type_is_bool(condition_type) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONDITION",
-                        "while 条件必须是 bool，实际 " ++ condition_type, self._current_module, stmt.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_WHILE_CONDITION",
+                        "",
+                        [DiagnosticArgument { name: "actual", value: condition_type }],
+                        self._current_module,
+                        stmt.span
+                    )
                     return
                 }
                 self._current_loop_depth = self._current_loop_depth + 1
@@ -216,11 +253,25 @@ imply ValkyrieAnalyzer {
                 self._current_locals = saved_locals
             case Break:
                 if self._current_loop_depth <= 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_BREAK", "break 位于循环之外", self._current_module, stmt.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_BREAK",
+                        "",
+                        [],
+                        self._current_module,
+                        stmt.span
+                    )
                 }
             case Continue:
                 if self._current_loop_depth <= 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CONTINUE", "continue 位于循环之外", self._current_module, stmt.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_CONTINUE",
+                        "",
+                        [],
+                        self._current_module,
+                        stmt.span
+                    )
                 }
             case NestedFunction { function_index }:
                 ()
@@ -245,14 +296,26 @@ imply ValkyrieAnalyzer {
             case Name { path }:
                 let local_index: i32 = self.find_local(path)
                 if local_index < 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_UNDEFINED",
-                        "未定义的局部变量：" ++ path, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_UNDEFINED_LOCAL",
+                        "",
+                        [DiagnosticArgument { name: "name", value: path }],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 let local: ValkyrieLocal = self._current_locals⁅local_index as usize⁆
                 if !local.is_mutable {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_IMMUTABLE",
-                        "不可变绑定不能赋值：" ++ path, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IMMUTABLE",
+                        "",
+                        [DiagnosticArgument { name: "name", value: path }],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 self.set_expr_type(target_id, local.ty)
@@ -609,8 +672,14 @@ imply ValkyrieAnalyzer {
                         return enum_type
                     }
                 }
-                self.fail_at(Typecheck, "VAL_TYPECHECK_UNDEFINED",
-                    "未定义的标识符：" ++ path, self._current_module, expr.span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_UNDEFINED",
+                    "",
+                    [DiagnosticArgument { name: "name", value: path }],
+                    self._current_module,
+                    expr.span
+                )
                 return ""
             case Unary { op, operand }:
                 let operand_type: utf8 = self.check_expr(operand)
@@ -746,15 +815,30 @@ imply ValkyrieAnalyzer {
                 }
                 let target_type: utf8 = valkyrie_trim_type_text(ty)
                 if !self.type_is_known(target_type) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                        "未知转换目标类型：" ++ target_type, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_UNKNOWN_CAST_TYPE",
+                        "",
+                        [DiagnosticArgument { name: "type", value: target_type }],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 let value_castable: bool = valkyrie_is_numeric_type(value_type) || valkyrie_type_is_char(value_type)
                 let target_castable: bool = valkyrie_is_numeric_type(target_type) || valkyrie_type_is_char(target_type)
                 if !value_castable || !target_castable {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_CAST",
-                        "不支持的类型转换：" ++ value_type ++ " as " ++ target_type, self._current_module, expr.span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_CAST",
+                        "",
+                        [
+                            DiagnosticArgument { name: "from", value: value_type },
+                            DiagnosticArgument { name: "to", value: target_type }
+                        ],
+                        self._current_module,
+                        expr.span
+                    )
                     return ""
                 }
                 self.set_expr_type(expr_id, target_type)

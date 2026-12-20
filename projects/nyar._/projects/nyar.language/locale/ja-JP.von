@@ -12,5 +12,31 @@
     "valkyrie.typecheck.assignment_target_not_lvalue":
         "代入先はローカル変数またはフィールドでなければなりません。",
     "valkyrie.typecheck.constant_initialization_mismatch":
-        "定数型 {0} を型 {1} の値で初期化できません。"
+        "定数型 {0} を型 {1} の値で初期化できません。",
+    "valkyrie.typecheck.unknown_type":
+        "未知の型注釈：{0}",
+    "valkyrie.typecheck.unknown_cast_type":
+        "未知の変換先型：{0}",
+    "valkyrie.typecheck.cast":
+        "サポートされていない型変換：{0} as {1}",
+    "valkyrie.typecheck.return_value_in_unit":
+        "unit 関数は unit 以外の値を返せません：{0}",
+    "valkyrie.typecheck.return_mismatch":
+        "戻り値の型が一致しません：期待 {0}、実際 {1}",
+    "valkyrie.typecheck.return_missing":
+        "unit 以外の関数は値を返す必要があります：期待 {0}",
+    "valkyrie.typecheck.if_condition":
+        "if 条件は bool である必要があります：{0}",
+    "valkyrie.typecheck.while_condition":
+        "while 条件は bool である必要があります：{0}",
+    "valkyrie.typecheck.undefined_local":
+        "未定義のローカル変数：{0}",
+    "valkyrie.typecheck.undefined_identifier":
+        "未定義の識別子：{0}",
+    "valkyrie.typecheck.immutable_binding":
+        "不変バインディングには代入できません：{0}",
+    "valkyrie.typecheck.break_outside_loop":
+        "break はループ内でのみ使用できます。",
+    "valkyrie.typecheck.continue_outside_loop":
+        "continue はループ内でのみ使用できます。"
 }

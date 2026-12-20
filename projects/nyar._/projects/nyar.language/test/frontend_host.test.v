@@ -398,6 +398,45 @@ micro `assignment family diagnostics split into distinct structured codes`() {
 }
 
 [test]
+micro `return and condition diagnostics carry structured locale arguments`() {
+    let ret_source: utf8 = "micro f() -> i32 \{\n    return \"a\"\n\}\n"
+    let ret_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ret_source)])
+    if ret_result.success || ret_result.error.code != "VAL_TYPECHECK_RETURN_MISMATCH" {
+        panic("return mismatch must use its own stable code")
+    }
+    if ret_result.error.arguments.length() != 2 || ret_result.error.message.length() != 0 {
+        panic("return mismatch must carry structured arguments")
+    }
+    let ret_en: utf8 = format_compile_error_localized(ret_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    if !ret_en.contains("Return type mismatch: expected i32, found utf8.") {
+        panic("en-US return mismatch must render from positional slots")
+    }
+    let cond_source: utf8 = "micro f() -> unit \{\n    if 1 \{\n    \}\n\}\n"
+    let cond_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cond_source)])
+    if cond_result.success || cond_result.error.code != "VAL_TYPECHECK_IF_CONDITION" {
+        panic("if condition must use its own stable code")
+    }
+    let cond_zh: utf8 = format_compile_error_localized(cond_result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    if !cond_zh.contains("if 条件必须是 bool，实际 i32") {
+        panic("zh-CN if condition must render from positional slots")
+    }
+    let missing_source: utf8 = "micro f() -> i32 \{\n    return\n\}\n"
+    let missing_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing_source)])
+    if missing_result.success || missing_result.error.code != "VAL_TYPECHECK_RETURN_MISSING" {
+        panic("missing return value must use its own stable code")
+    }
+    let break_source: utf8 = "micro f() -> unit \{\n    break\n\}\n"
+    let break_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(break_source)])
+    if break_result.success || break_result.error.code != "VAL_TYPECHECK_BREAK" {
+        panic("break outside loop must use its own stable code")
+    }
+    let break_en: utf8 = format_compile_error_localized(break_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    if !break_en.contains("break is only allowed inside a loop.") {
+        panic("en-US break diagnostic must render from locale template")
+    }
+}
+
+[test]
 micro `locale positional slots allow unused and repeated references`() {
     let resources: [LocaleResource] = [
         LocaleResource {

@@ -12,5 +12,31 @@
     "valkyrie.typecheck.assignment_target_not_lvalue":
         "Assignment target must be a local variable or field.",
     "valkyrie.typecheck.constant_initialization_mismatch":
-        "Cannot initialize constant of type {0} with {1}."
+        "Cannot initialize constant of type {0} with {1}.",
+    "valkyrie.typecheck.unknown_type":
+        "Unknown type annotation: {0}.",
+    "valkyrie.typecheck.unknown_cast_type":
+        "Unknown cast target type: {0}.",
+    "valkyrie.typecheck.cast":
+        "Unsupported cast from {0} to {1}.",
+    "valkyrie.typecheck.return_value_in_unit":
+        "A unit function cannot return a non-unit value, found {0}.",
+    "valkyrie.typecheck.return_mismatch":
+        "Return type mismatch: expected {0}, found {1}.",
+    "valkyrie.typecheck.return_missing":
+        "Non-unit function must return a value of type {0}.",
+    "valkyrie.typecheck.if_condition":
+        "If condition must be bool, found {0}.",
+    "valkyrie.typecheck.while_condition":
+        "While condition must be bool, found {0}.",
+    "valkyrie.typecheck.undefined_local":
+        "Undefined local variable: {0}.",
+    "valkyrie.typecheck.undefined_identifier":
+        "Undefined identifier: {0}.",
+    "valkyrie.typecheck.immutable_binding":
+        "Cannot assign to immutable binding: {0}.",
+    "valkyrie.typecheck.break_outside_loop":
+        "break is only allowed inside a loop.",
+    "valkyrie.typecheck.continue_outside_loop":
+        "continue is only allowed inside a loop."
 }

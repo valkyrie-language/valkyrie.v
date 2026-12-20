@@ -12,5 +12,31 @@
     "valkyrie.typecheck.assignment_target_not_lvalue":
         "赋值目标必须是局部变量或字段",
     "valkyrie.typecheck.constant_initialization_mismatch":
-        "常量初始化类型不匹配：期望 {0}，实际 {1}"
+        "常量初始化类型不匹配：期望 {0}，实际 {1}",
+    "valkyrie.typecheck.unknown_type":
+        "未知类型标注：{0}",
+    "valkyrie.typecheck.unknown_cast_type":
+        "未知转换目标类型：{0}",
+    "valkyrie.typecheck.cast":
+        "不支持的类型转换：{0} as {1}",
+    "valkyrie.typecheck.return_value_in_unit":
+        "unit 函数不能返回非 unit 值：实际 {0}",
+    "valkyrie.typecheck.return_mismatch":
+        "返回值类型不匹配：期望 {0}，实际 {1}",
+    "valkyrie.typecheck.return_missing":
+        "非 unit 函数必须返回值：期望 {0}",
+    "valkyrie.typecheck.if_condition":
+        "if 条件必须是 bool，实际 {0}",
+    "valkyrie.typecheck.while_condition":
+        "while 条件必须是 bool，实际 {0}",
+    "valkyrie.typecheck.undefined_local":
+        "未定义的局部变量：{0}",
+    "valkyrie.typecheck.undefined_identifier":
+        "未定义的标识符：{0}",
+    "valkyrie.typecheck.immutable_binding":
+        "不可变绑定不能赋值：{0}",
+    "valkyrie.typecheck.break_outside_loop":
+        "break 位于循环之外",
+    "valkyrie.typecheck.continue_outside_loop":
+        "continue 位于循环之外"
 }
