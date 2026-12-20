@@ -6,8 +6,8 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
-using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, CallLabel, CallImport, Ret, XorReg};
-using std.data.binary.x64::{CmpRegImm32, Jne};
+using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, CallLabel, CallImport, Ret, XorReg};
+using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, AddRegReg};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
 
@@ -31,6 +31,10 @@ structure ValkyrieNodeImportSlots {
     get_cb_info: usize
     get_bigint: usize
     get_boolean_value: usize
+    get_array_length: usize
+    get_element: usize
+    heap_get_process: usize
+    heap_alloc: usize
     throw_type_error: usize
 }
 
@@ -47,11 +51,17 @@ micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
     return false
 }
 
+micro valkyrie_node_export_param_supported(param_ty: utf8) -> bool {
+    if param_ty == "bool" || param_ty == "[i64]" {
+        return true
+    }
+    return valkyrie_node_export_is_integer(param_ty)
+}
+
 micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     let mut param_index: usize = 0
     while param_index < function.params.length() {
-        let param_ty: utf8 = function.params⁅param_index⁆.ty
-        if param_ty != "bool" && !valkyrie_node_export_is_integer(param_ty) {
+        if !valkyrie_node_export_param_supported(function.params⁅param_index⁆.ty) {
             return false
         }
         param_index = param_index + 1
@@ -84,6 +94,10 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         get_cb_info: valkyrie_node_import_slot(state, "napi_get_cb_info"),
         get_bigint: valkyrie_node_import_slot(state, "napi_get_value_bigint_int64"),
         get_boolean_value: valkyrie_node_import_slot(state, "napi_get_value_bool"),
+        get_array_length: valkyrie_node_import_slot(state, "napi_get_array_length"),
+        get_element: valkyrie_node_import_slot(state, "napi_get_element"),
+        heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
+        heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
     }
 }
@@ -93,6 +107,96 @@ micro valkyrie_node_arg_register(index: u32) -> Reg64 {
     if index == 1 { return Rdx }
     if index == 2 { return R8 }
     return R9
+}
+
+# 把一个 JS BigInt 序列实参复制成宿主可见的 guest `[i64]` 堆数组。
+micro valkyrie_node_emit_array_param(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    wrapper_label: utf8,
+    param_index: u32,
+    env_offset: i32,
+    argv_offset: i32,
+    value_offset: i32,
+    lossless_offset: i32,
+    scratch_array: i32,
+    scratch_count: i32,
+    scratch_index: i32,
+    scratch_element: i32,
+    scratch_value: i32,
+    scratch_heap: i32,
+    error_label: utf8
+) -> unit {
+    let loop_label: utf8 = "{wrapper_label}:ap:{param_index}:loop"
+    # napi_get_array_length(env, argv[i], &count)
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+    state.encoder.push(LeaRspOffset { dst: R8, offset: scratch_count })
+    state.encoder.push(CallImport { slot: slots.get_array_length })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    # 分配字节数 = 16 + 8 * count
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rax })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
+    # HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, bytes)
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_value })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Je { label: error_label })
+    # 写入 `{count, bytes}` 头
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_count })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_value })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+    # 逐元素读取 BigInt 并写入 guest 数组 16 + 8 * index 槽位。
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
+    state.encoder.push(Label { name: loop_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_index })
+    state.encoder.push(LeaRspOffset { dst: R9, offset: scratch_element })
+    state.encoder.push(CallImport { slot: slots.get_element })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: lossless_offset, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_element })
+    state.encoder.push(LeaRspOffset { dst: R8, offset: scratch_value })
+    state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
+    state.encoder.push(CallImport { slot: slots.get_bigint })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rdx })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rdx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_value })
+    state.encoder.push(MovMemRegReg { base: Rax, offset: 16, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_index })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: scratch_count })
+    state.encoder.push(CmpRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(Jne { label: loop_label })
 }
 
 micro valkyrie_node_emit_export_wrapper(
@@ -108,7 +212,7 @@ micro valkyrie_node_emit_export_wrapper(
     let extra_call_slots: u32 = if param_count > 4 as u32 { param_count - 4 as u32 } else { 0 as u32 }
     let call_arg_bytes: u32 = 32 as u32 + extra_call_slots * 8 as u32
     let base: u32 = if call_arg_bytes > 48 as u32 { call_arg_bytes } else { 48 as u32 }
-    let total_slots: usize = 6 + (param_count as usize) * 2
+    let total_slots: usize = 12 + (param_count as usize) * 2
     let frame_size: u32 = x64_lower_frame_size(base, total_slots)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
     let info_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
@@ -118,6 +222,13 @@ micro valkyrie_node_emit_export_wrapper(
     let result_offset: i32 = valkyrie_node_frame_slot(base, 5 as u32)
     let argv_first: u32 = 6 as u32
     let values_first: u32 = argv_first + param_count
+    let scratch_first: u32 = values_first + param_count
+    let scratch_array: i32 = valkyrie_node_frame_slot(base, scratch_first)
+    let scratch_count: i32 = valkyrie_node_frame_slot(base, scratch_first + 1 as u32)
+    let scratch_index: i32 = valkyrie_node_frame_slot(base, scratch_first + 2 as u32)
+    let scratch_element: i32 = valkyrie_node_frame_slot(base, scratch_first + 3 as u32)
+    let scratch_value: i32 = valkyrie_node_frame_slot(base, scratch_first + 4 as u32)
+    let scratch_heap: i32 = valkyrie_node_frame_slot(base, scratch_first + 5 as u32)
     let error_label: utf8 = export_item.wrapper_label ++ ":error"
     state.encoder.push(Label { name: export_item.wrapper_label })
     state.encoder.push(SubRsp { imm: frame_size })
@@ -143,22 +254,43 @@ micro valkyrie_node_emit_export_wrapper(
     while param_index < param_count {
         let argv_offset: i32 = valkyrie_node_frame_slot(base, argv_first + param_index)
         let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
-        state.encoder.push(XorReg { dst: Rax, src: Rax })
-        state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
-        state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
-        state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-        state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
-        if function.params⁅param_index as usize⁆.ty == "bool" {
-            state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
-            state.encoder.push(CallImport { slot: slots.get_boolean_value })
+        let param_ty: utf8 = function.params⁅param_index as usize⁆.ty
+        if param_ty == "[i64]" {
+            valkyrie_node_emit_array_param(
+                state,
+                slots,
+                export_item.wrapper_label,
+                param_index,
+                env_offset,
+                argv_offset,
+                value_offset,
+                lossless_offset,
+                scratch_array,
+                scratch_count,
+                scratch_index,
+                scratch_element,
+                scratch_value,
+                scratch_heap,
+                error_label)
         }
         else {
-            state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
-            state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
-            state.encoder.push(CallImport { slot: slots.get_bigint })
+            state.encoder.push(XorReg { dst: Rax, src: Rax })
+            state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+            state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
+            state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+            state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+            if param_ty == "bool" {
+                state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
+                state.encoder.push(CallImport { slot: slots.get_boolean_value })
+            }
+            else {
+                state.encoder.push(LeaRspOffset { dst: R8, offset: value_offset })
+                state.encoder.push(LeaRspOffset { dst: R9, offset: lossless_offset })
+                state.encoder.push(CallImport { slot: slots.get_bigint })
+            }
+            state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+            state.encoder.push(Jne { label: error_label })
         }
-        state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
-        state.encoder.push(Jne { label: error_label })
         param_index = param_index + 1
     }
     param_index = 0
