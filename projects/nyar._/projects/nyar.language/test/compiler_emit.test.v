@@ -497,6 +497,19 @@ micro test_compile_project_keeps_host_contract_body() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_radix_integer_literal() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[export]\nmicro answer() -> i64 \{ return 0x7F + 0b10 + 0o10 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("十六进制、二进制与八进制整数常量应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_emits_char_cast() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
