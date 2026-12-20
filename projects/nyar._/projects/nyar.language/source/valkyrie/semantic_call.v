@@ -3,6 +3,38 @@ namespace nyar.language.valkyrie;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
+enums ValkyrieFlagsMethod {
+    Contains
+    Intersects
+    Insert
+    Remove
+    IsEmpty
+    Bits
+    Unknown
+}
+
+micro parse_valkyrie_flags_method(name: utf8) -> ValkyrieFlagsMethod {
+    if name == "contains" {
+        return Contains
+    }
+    if name == "intersects" {
+        return Intersects
+    }
+    if name == "insert" {
+        return Insert
+    }
+    if name == "remove" {
+        return Remove
+    }
+    if name == "is_empty" {
+        return IsEmpty
+    }
+    if name == "bits" {
+        return Bits
+    }
+    return Unknown
+}
+
 imply ValkyrieAnalyzer {
     micro check_binary_type(mut self, expr_id: i32, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
         if valkyrie_binary_operator_is_logical(op) {
@@ -1132,45 +1164,88 @@ imply ValkyrieAnalyzer {
         let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
         let flags_receiver: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed_receiver))
         if self.flags_type_exists(flags_receiver) {
-            if (method_name == "contains" || method_name == "intersects") && argument_ids.length() == 1 {
-                if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                        "flags 成员测试跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                        self._current_module, span)
-                    return ""
-                }
-                self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                self.set_expr_type(call_expr_id, "bool")
-                return "bool"
-            }
-            if (method_name == "insert" || method_name == "remove") && argument_ids.length() == 1 {
-                if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
-                        "flags 组合跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
-                        self._current_module, span)
-                    return ""
-                }
-                self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                self.set_expr_type(call_expr_id, flags_receiver)
-                return flags_receiver
-            }
-            if (method_name == "is_empty" || method_name == "bits") && argument_ids.length() == 0 {
-                self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                if method_name == "bits" {
-                    self.set_expr_type(call_expr_id, "i64")
-                    return "i64"
-                }
-                self.set_expr_type(call_expr_id, "bool")
-                return "bool"
+            let flags_method: ValkyrieFlagsMethod = parse_valkyrie_flags_method(method_name)
+            match flags_method {
+                case Contains:
+                    if argument_ids.length() == 1 {
+                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
+                                "flags 成员测试跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
+                                self._current_module, span)
+                            return ""
+                        }
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, "bool")
+                        return "bool"
+                    }
+                case Intersects:
+                    if argument_ids.length() == 1 {
+                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
+                                "flags 成员测试跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
+                                self._current_module, span)
+                            return ""
+                        }
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, "bool")
+                        return "bool"
+                    }
+                case Insert:
+                    if argument_ids.length() == 1 {
+                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
+                                "flags 组合跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
+                                self._current_module, span)
+                            return ""
+                        }
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, flags_receiver)
+                        return flags_receiver
+                    }
+                case Remove:
+                    if argument_ids.length() == 1 {
+                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DOMAIN",
+                                "flags 组合跨域：" ++ flags_receiver ++ " 与 " ++ argument_types⁅0⁆,
+                                self._current_module, span)
+                            return ""
+                        }
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, flags_receiver)
+                        return flags_receiver
+                    }
+                case IsEmpty:
+                    if argument_ids.length() == 0 {
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, "bool")
+                        return "bool"
+                    }
+                case Bits:
+                    if argument_ids.length() == 0 {
+                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+                        }
+                        self.set_expr_type(call_expr_id, "i64")
+                        return "i64"
+                    }
+                else:
+                    ()
             }
         }
         if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
