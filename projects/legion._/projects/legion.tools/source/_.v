@@ -3,6 +3,7 @@ namespace legion;
 using std.data.text.von;
 using std.io;
 using std.collection;
+using std.types::{Result};
 
 structure BuildRequest {
     project: utf8
@@ -61,21 +62,22 @@ micro path_join(base: utf8, child: utf8) -> utf8 {
         return right
     }
     if left.ends_with("/") {
-        return left + right
+        return left ++ right
     }
-    return left + "/" + right
+    return left ++ "/" ++ right
 }
 
-micro resolve_project_dir(project: utf8) -> utf8 {
-    if project.trim().length() == 0 {
-        return normalize_path(std.io.get_current_directory())
-    }
-
+micro resolve_project_dir(project: utf8) -> Result<utf8, utf8> {
     let normalized: utf8 = normalize_path(project.trim())
     if normalized.starts_with("/") || path_has_drive_separator(normalized) {
-        return normalized
+        return Fine(normalized)
     }
-    return path_join(std.io.get_current_directory(), normalized)
+    match std.io.get_current_directory() {
+        case Fine(cwd):
+            return Fine(path_join(cwd, normalized))
+        case Fail(error):
+            return Fail("无法读取当前工作目录")
+    }
 }
 
 micro parse_build_request(args: [utf8]) -> BuildRequest {
@@ -153,13 +155,13 @@ micro default_package_output_dir(project_dir: utf8) -> utf8 {
 }
 
 micro collect_tail_args(args: [utf8], start_index: usize) -> [utf8] {
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(args.length())
     let mut i: usize = start_index
     while i < args.length() {
-        result = push(result, args⁅i⁆)
+        result.push(args⁅i⁆)
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 micro print_root_help() -> unit {
@@ -180,7 +182,13 @@ micro print_root_help() -> unit {
 
 micro execute_pack(args: [utf8]) -> unit {
     let request: BuildRequest = parse_build_request(args)
-    let project_dir: utf8 = resolve_project_dir(request.project)
+    let project_dir: utf8 = match resolve_project_dir(request.project) {
+        case Fine(path):
+            path
+        case Fail(error):
+            std.io.error(error)
+            return
+    }
     let workspace_manifest: utf8 = path_join(project_dir, "legions.von")
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
@@ -200,7 +208,7 @@ micro execute_pack(args: [utf8]) -> unit {
             let requested_target: utf8 = if request.target.length() > 0 { request.target } else { "clr" }
             let selected: PublishSelection = select_publish_target(manifest, requested_target, "nuget")
             if !selected.found {
-                std.io.error("错误：未找到匹配的 nuget 发布目标，target = " + requested_target)
+                std.io.error("错误：未找到匹配的 nuget 发布目标，target = " ++ requested_target)
                 return
             }
 
@@ -222,7 +230,7 @@ micro execute_pack(args: [utf8]) -> unit {
             std.io.error("错误：NuGet 打包尚未在 CLR 自举产物中实现")
             return
         case Fail(error):
-            std.io.error("错误：解析 legion.von 失败 - " + error.message)
+            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
             return
     }
 }
@@ -231,7 +239,7 @@ micro args_has_flag(args: [utf8], flag: utf8) -> bool {
     let mut i: usize = 0
     while i < args.length() {
         let arg: utf8 = args⁅i⁆
-        if arg == flag || arg.starts_with(flag + "=") {
+        if arg == flag || arg.starts_with(flag ++ "=") {
             return true
         }
         i = i + 1
@@ -280,25 +288,25 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                     let mut context_index: usize = 0
                     while context_index < contexts.length() {
                         let context: LegionBuildContext = contexts⁅context_index⁆
-                        std.io.print_line("正在构建 " + context.project_dir + " -> " + context.canonical_target + "...")
+                        std.io.print_line("正在构建 " ++ context.project_dir ++ " -> " ++ context.canonical_target ++ "...")
                         std.io.print_line("[debug] before build_compile_plan")
                         if context.verbose {
-                            std.io.print_line("  清单：" + context.manifest_path)
-                            std.io.print_line("  包名：" + context.project_name)
-                            std.io.print_line("  输出：" + context.output_dir)
-                            std.io.print_line("  后端家族：" + context.backend_family)
-                            std.io.print_line("  宿主标签：" + context.arch_tag)
-                            std.io.print_line("  ABI：" + context.abi)
-                            std.io.print_line("  测试源码：" + if context.include_test_sources { "启用" } else { "关闭" })
+                            std.io.print_line("  清单：" ++ context.manifest_path)
+                            std.io.print_line("  包名：" ++ context.project_name)
+                            std.io.print_line("  输出：" ++ context.output_dir)
+                            std.io.print_line("  后端家族：" ++ context.backend_family)
+                            std.io.print_line("  宿主标签：" ++ context.arch_tag)
+                            std.io.print_line("  ABI：" ++ context.abi)
+                            std.io.print_line("  测试源码：" ++ if context.include_test_sources { "启用" } else { "关闭" })
                             if context.preferred_logical_entry.length() > 0 {
-                                std.io.print_line("  优先入口：" + context.preferred_logical_entry)
+                                std.io.print_line("  优先入口：" ++ context.preferred_logical_entry)
                             }
                             if context.build_options.source_map || context.build_options.type_script || context.build_options.wat || context.build_options.msil {
                                 std.io.print_line("  构建选项："
-                                    + " source_map=" + if context.build_options.source_map { "true" } else { "false" }
-                                    + ", type_script=" + if context.build_options.type_script { "true" } else { "false" }
-                                    + ", wat=" + if context.build_options.wat { "true" } else { "false" }
-                                    + ", msil=" + if context.build_options.msil { "true" } else { "false" })
+                                    ++ " source_map=" ++ if context.build_options.source_map { "true" } else { "false" }
+                                    ++ ", type_script=" ++ if context.build_options.type_script { "true" } else { "false" }
+                                    ++ ", wat=" ++ if context.build_options.wat { "true" } else { "false" }
+                                    ++ ", msil=" ++ if context.build_options.msil { "true" } else { "false" })
                             }
                             if context.dependency_names.length() > 0 {
                                 std.io.print_line("  直接依赖：" ++ "{context.dependency_names.length()}" ++ " 个")
@@ -307,7 +315,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                 std.io.print_line("  编译拓扑序：" ++ "{context.dependency_order.length()}" ++ " 个包")
                                 let mut dep_idx: usize = 0
                                 while dep_idx < context.dependency_order.length() {
-                                    std.io.print_line("    " + context.dependency_order⁅dep_idx⁆)
+                                    std.io.print_line("    " ++ context.dependency_order⁅dep_idx⁆)
                                     dep_idx = dep_idx + 1
                                 }
                             }
@@ -317,54 +325,63 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             case Fine(compile_plan):
                                 std.io.print_line("[debug] build_compile_plan done, building execution_request")
                                 let execution_request: LegionBackendExecutionRequest = build_backend_execution_request(compile_plan, verbose)
-                                std.io.print_line("[debug] execution_request built, executor_mode=" + execution_request.executor_mode)
-                                std.io.create_directory(compile_plan.output_dir)
-                                if !write_compile_plan_snapshot(compile_plan) {
-                                    std.io.error("错误：写入编译计划快照失败 - " + compile_plan.output_dir)
+                                std.io.print_line("[debug] execution_request built, executor_mode=" ++ execution_request.executor_mode)
+                                if std.io.create_directory(compile_plan.output_dir).is_some() && !std.io.directory_exists(compile_plan.output_dir) {
+                                    std.io.error("错误：无法创建输出目录 - " ++ compile_plan.output_dir)
                                     return 1
                                 }
-                                if !write_backend_execution_request_snapshot(execution_request) {
-                                    std.io.error("错误：写入后端执行请求快照失败 - " + execution_request.output_dir)
-                                    return 1
+                                match write_compile_plan_snapshot(compile_plan) {
+                                    case Fine(written): {}
+                                    case Fail(error):
+                                        std.io.error("错误：写入编译计划快照失败 - " ++ compile_plan.output_dir)
+                                        return 1
+                                }
+                                match write_backend_execution_request_snapshot(execution_request) {
+                                    case Fine(written): {}
+                                    case Fail(error):
+                                        std.io.error("错误：写入后端执行请求快照失败 - " ++ execution_request.output_dir)
+                                        return 1
                                 }
                                 let execution_result: LegionBackendExecutionResult = execute_backend_request(execution_request)
-                                if !write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
-                                    std.io.error("错误：写入后端执行结果快照失败 - " + execution_request.output_dir)
-                                    return 1
+                                match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
+                                    case Fine(written): {}
+                                    case Fail(error):
+                                        std.io.error("错误：写入后端执行结果快照失败 - " ++ execution_request.output_dir)
+                                        return 1
                                 }
                                 std.io.print_line("  源码闭包：" ++ "{compile_plan.source_closure.package_names.length()}" ++ " 个包，" ++ "{compile_plan.source_closure.files.length()}" ++ " 个文件")
                                 if context.verbose {
                                     let mut pkg_idx: usize = 0
                                     while pkg_idx < compile_plan.source_closure.package_names.length() {
-                                        std.io.print_line("    包：" + compile_plan.source_closure.package_names⁅pkg_idx⁆)
+                                        std.io.print_line("    包：" ++ compile_plan.source_closure.package_names⁅pkg_idx⁆)
                                         pkg_idx = pkg_idx + 1
                                     }
-                                    std.io.print_line("  计划目标：" + compile_plan.canonical_target)
-                                    std.io.print_line("  计划输出：" + compile_plan.output_dir)
-                                    std.io.print_line("  执行模式：" + execution_request.executor_mode)
-                                    std.io.print_line("  计划快照：" + compile_plan_snapshot_path(compile_plan.output_dir))
-                                    std.io.print_line("  后端请求：" + backend_execution_snapshot_path(execution_request.output_dir))
-                                    std.io.print_line("  执行结果：" + backend_execution_result_snapshot_path(execution_request.output_dir))
-                                    std.io.print_line("  执行器：" + execution_result.executor_kind)
+                                    std.io.print_line("  计划目标：" ++ compile_plan.canonical_target)
+                                    std.io.print_line("  计划输出：" ++ compile_plan.output_dir)
+                                    std.io.print_line("  执行模式：" ++ execution_request.executor_mode)
+                                    std.io.print_line("  计划快照：" ++ compile_plan_snapshot_path(compile_plan.output_dir))
+                                    std.io.print_line("  后端请求：" ++ backend_execution_snapshot_path(execution_request.output_dir))
+                                    std.io.print_line("  执行结果：" ++ backend_execution_result_snapshot_path(execution_request.output_dir))
+                                    std.io.print_line("  执行器：" ++ execution_result.executor_kind)
                                 }
 
                                 if !execution_result.success {
-                                    std.io.error("错误：" + execution_result.error)
+                                    std.io.error("错误：" ++ execution_result.error)
                                     return 1
                                 }
                             case Fail(error):
-                                std.io.error("错误：生成编译计划失败 - " + error.message)
+                                std.io.error("错误：生成编译计划失败 - " ++ error.message)
                                 return 1
                         }
                         context_index = context_index + 1
                     }
                     return 0
                 case Fail(error):
-                    std.io.error("错误：生成构建上下文失败 - " + error.message)
+                    std.io.error("错误：生成构建上下文失败 - " ++ error.message)
                     return 1
             }
         case Fail(error):
-            std.io.error("错误：解析 legion.von 失败 - " + error.message)
+            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
             return 1
     }
     return 1
@@ -411,7 +428,7 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
             }
             return 0
         case Fail(error):
-            std.io.error("错误：解析 legions.von 失败 - " + error.message)
+            std.io.error("错误：解析 legions.von 失败 - " ++ error.message)
             return 1
     }
 }
@@ -421,7 +438,13 @@ micro execute_build(args: [utf8]) -> unit {
 }
 
 micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool) -> i32 {
-    let project_dir: utf8 = resolve_project_dir(project)
+    let project_dir: utf8 = match resolve_project_dir(project) {
+        case Fine(path):
+            path
+        case Fail(error):
+            std.io.error(error)
+            return 1
+    }
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
@@ -458,6 +481,63 @@ micro build_from_cli_state() -> i32 {
     return execute_build_from_cli(cli_get_project(), cli_get_target(), cli_get_output(), cli_get_verbose())
 }
 
+enums LegionCommand {
+    Build
+    Check
+    Publish
+    Install
+    Add
+    Remove
+    Update
+    Search
+    Info
+    Vendor
+    Help
+    Version
+    Unknown
+}
+
+# CLI 边界唯一一次把命令文本解析为封闭枚举；执行层只消费枚举，不再比较字符串。
+micro parse_legion_command(name: utf8) -> LegionCommand {
+    if name == "--version" || name == "-V" {
+        return Version
+    }
+    if name == "--help" || name == "-h" {
+        return Help
+    }
+    if name == "build" {
+        return Build
+    }
+    if name == "check" {
+        return Check
+    }
+    if name == "publish" {
+        return Publish
+    }
+    if name == "install" {
+        return Install
+    }
+    if name == "add" {
+        return Add
+    }
+    if name == "remove" {
+        return Remove
+    }
+    if name == "update" {
+        return Update
+    }
+    if name == "search" {
+        return Search
+    }
+    if name == "info" {
+        return Info
+    }
+    if name == "vendor" {
+        return Vendor
+    }
+    return Unknown
+}
+
 [main]
 micro legion(args: [utf8]) -> unit {
     if args.length() == 0 {
@@ -466,70 +546,38 @@ micro legion(args: [utf8]) -> unit {
     }
 
     let cmd_name: utf8 = args⁅0⁆
-    if cmd_name == "--version" || cmd_name == "-V" {
-        std.io.print_line("Legion 构建工具 v0.1.0")
-        return
-    }
-
-    if cmd_name == "--help" || cmd_name == "-h" {
-        print_root_help()
-        return
-    }
-
+    let command: LegionCommand = parse_legion_command(cmd_name)
     let cmd_args: [utf8] = collect_tail_args(args, 1)
 
-    if cmd_name == "build" {
-        execute_build(cmd_args)
-        return
+    match command {
+        case Version:
+            std.io.print_line("Legion 构建工具 v0.1.0")
+        case Help:
+            print_root_help()
+        case Build:
+            execute_build(cmd_args)
+        case Check:
+            execute_check(cmd_args)
+        case Publish:
+            execute_publish(cmd_args)
+        case Install:
+            execute_install(cmd_args)
+        case Add:
+            execute_add(cmd_args)
+        case Remove:
+            execute_remove(cmd_args)
+        case Update:
+            execute_update(cmd_args)
+        case Search:
+            execute_search(cmd_args)
+        case Info:
+            execute_info(cmd_args)
+        case Vendor:
+            execute_vendor(cmd_args)
+        case Unknown:
+            std.io.error("未知命令：" ++ cmd_name)
+            print_root_help()
     }
-
-    if cmd_name == "check" {
-        execute_check(cmd_args)
-        return
-    }
-
-    if cmd_name == "publish" {
-        execute_publish(cmd_args)
-        return
-    }
-
-    if cmd_name == "install" {
-        execute_install(cmd_args)
-        return
-    }
-
-    if cmd_name == "add" {
-        execute_add(cmd_args)
-        return
-    }
-
-    if cmd_name == "remove" {
-        execute_remove(cmd_args)
-        return
-    }
-
-    if cmd_name == "update" {
-        execute_update(cmd_args)
-        return
-    }
-
-    if cmd_name == "search" {
-        execute_search(cmd_args)
-        return
-    }
-
-    if cmd_name == "info" {
-        execute_info(cmd_args)
-        return
-    }
-
-    if cmd_name == "vendor" {
-        execute_vendor(cmd_args)
-        return
-    }
-
-    std.io.error("未知命令：" + cmd_name)
-    print_root_help()
 }
 
 
