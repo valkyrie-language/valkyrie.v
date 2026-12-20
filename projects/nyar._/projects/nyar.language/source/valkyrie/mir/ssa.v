@@ -401,6 +401,7 @@ class MirLowerer {
     _error_arguments: [DiagnosticArgument]
     _loop_headers: [u32]
     _loop_exits: [u32]
+    _current_owner_type: utf8
 }
 
 imply MirLowerer {
@@ -418,7 +419,8 @@ imply MirLowerer {
             _error_code: "",
             _error_arguments: [],
             _loop_headers: [],
-            _loop_exits: []
+            _loop_exits: [],
+            _current_owner_type: ""
         }
     }
 
@@ -611,6 +613,7 @@ imply MirLowerer {
     }
 
     micro lower_function(mut self, function: HirFunction) -> MirFunction {
+        self._current_owner_type = function.owner_type
         if function.body_block < 0 {
             return MirFunction {
                 symbol: function.symbol,
