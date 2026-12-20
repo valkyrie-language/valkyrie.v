@@ -334,5 +334,41 @@
     "valkyrie.parse.structure_close":
         "类型声明缺少右大括号",
     "valkyrie.parse.structure_body":
-        "类型声明需要字段体"
+        "类型声明需要字段体",
+    "valkyrie.parse.unite_open":
+        "unite 声明缺少左大括号",
+    "valkyrie.parse.unite_field_close":
+        "unite 变体字段缺少右大括号",
+    "valkyrie.parse.unite_variant_close":
+        "unite 变体缺少右括号",
+    "valkyrie.parse.enum_open":
+        "enums 声明缺少左大括号",
+    "valkyrie.parse.flags_open":
+        "flags 声明缺少左大括号",
+    "valkyrie.parse.trait_open":
+        "trait 声明缺少左大括号",
+    "valkyrie.parse.imply_open":
+        "imply 声明缺少左大括号",
+    "valkyrie.parse.block_open":
+        "代码块缺少左大括号",
+    "valkyrie.parse.unite_empty":
+        "unite 至少需要一个变体",
+    "valkyrie.parse.enum_empty":
+        "enums 至少需要一个变体",
+    "valkyrie.parse.flags_empty":
+        "flags 至少需要一个成员",
+    "valkyrie.parse.constant_value":
+        "常量声明需要类型标注或初始化表达式",
+    "valkyrie.parse.type_alias_equals":
+        "type 别名声明需要等号",
+    "valkyrie.parse.type_alias_target":
+        "type 别名缺少目标类型",
+    "valkyrie.parse.block_close":
+        "代码块缺少右大括号",
+    "valkyrie.parse.let_type":
+        "let 类型标注缺少类型",
+    "valkyrie.parse.let_value":
+        "let 绑定需要类型标注或初始化表达式",
+    "valkyrie.parse.loop_in":
+        "loop 绑定后缺少 in"
 }

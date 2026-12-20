@@ -17,7 +17,7 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        if !self.expect_symbol("\{", "unite 声明缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_UNITE_OPEN") {
             return
         }
         let mut variants: [ValkyrieVariant] = []
@@ -63,7 +63,7 @@ imply ValkyrieParser {
                         span: ValkyrieSpan { start: f_name.span.start, stop: self.previous_stop() }
                     })
                 }
-                if !self.expect_symbol("\}", "unite 变体字段缺少右大括号") {
+                if !self.expect_symbol("\}", "VAL_PARSE_UNITE_FIELD_CLOSE") {
                     return
                 }
             }
@@ -84,7 +84,7 @@ imply ValkyrieParser {
                         break
                     }
                 }
-                if !self.expect_symbol(")", "unite 变体缺少右括号") {
+                if !self.expect_symbol(")", "VAL_PARSE_UNITE_VARIANT_CLOSE") {
                     return
                 }
             }
@@ -99,7 +99,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && variants.length() == 0 {
-            self.fail_current("VAL_PARSE_UNITE", "unite 至少需要一个变体")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_UNITE_EMPTY", [])
             return
         }
         self._unites.push(ValkyrieUnite {
@@ -120,7 +120,7 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        if !self.expect_symbol("\{", "enums 声明缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_ENUM_OPEN") {
             return
         }
         let mut variants: [utf8] = []
@@ -140,7 +140,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && variants.length() == 0 {
-            self.fail_current("VAL_PARSE_ENUM", "enums 至少需要一个变体")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_ENUM_EMPTY", [])
             return
         }
         self._enums.push(ValkyrieEnum {
@@ -160,7 +160,7 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        if !self.expect_symbol("\{", "flags 声明缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_FLAGS_OPEN") {
             return
         }
         let mut members: [ValkyrieFlagMember] = []
@@ -191,7 +191,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && members.length() == 0 {
-            self.fail_current("VAL_PARSE_FLAGS", "flags 至少需要一个成员")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_FLAGS_EMPTY", [])
             return
         }
         self._flags.push(ValkyrieFlags {
@@ -227,7 +227,7 @@ imply ValkyrieParser {
             }
         }
         if !has_type && !has_init {
-            self.fail_current("VAL_PARSE_CONSTANT", "常量声明需要类型标注或初始化表达式")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_CONSTANT_VALUE", [])
             return
         }
         self.consume_symbol(";")
@@ -273,7 +273,7 @@ imply ValkyrieParser {
                 self.advance()
             }
         }
-        if !self.expect_symbol("\{", "trait 声明缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_TRAIT_OPEN") {
             return
         }
         let mut owner_text: utf8 = name_tok.text
@@ -423,7 +423,7 @@ imply ValkyrieParser {
         }
         let mut assoc_names: [utf8] = []
         let mut assoc_types: [utf8] = []
-        if !self.expect_symbol("\{", "imply 声明缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_IMPLY_OPEN") {
             return
         }
         while !self._failed && !self.at_end() {
@@ -503,12 +503,12 @@ imply ValkyrieParser {
         self.advance()
         let ignored_params: [utf8] = self.parse_type_parameters()
         if !self.consume_symbol("=") {
-            self.fail_current("VAL_PARSE_TYPE_ALIAS", "type 别名声明需要等号")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_TYPE_ALIAS_EQUALS", [])
             return
         }
         let target: utf8 = self.collect_type_text(true)
         if target.length() == 0 && !self._failed {
-            self.fail_current("VAL_PARSE_TYPE_ALIAS", "type 别名缺少目标类型")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_TYPE_ALIAS_TARGET", [])
             return
         }
         self.consume_symbol(";")
@@ -533,7 +533,7 @@ imply ValkyrieParser {
     # ── 语句与块 ────────────────────────────────────────────────
 
     micro parse_block(mut self) -> i32 {
-        if !self.expect_symbol("\{", "代码块缺少左大括号") {
+        if !self.expect_symbol("\{", "VAL_PARSE_BLOCK_OPEN") {
             return -1
         }
         return self.parse_block_after_open()
@@ -669,7 +669,7 @@ imply ValkyrieParser {
             stmt_ids = val_push(stmt_ids, sid)
         }
         if !self._failed {
-            self.fail_current("VAL_PARSE_BLOCK", "代码块缺少右大括号")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_BLOCK_CLOSE", [])
         }
         return -1
     }
@@ -702,7 +702,7 @@ imply ValkyrieParser {
             has_type = true
             ty = self.collect_type_text(true)
             if ty.length() == 0 && !self._failed {
-                self.fail_current("VAL_PARSE_LET", "let 类型标注缺少类型")
+                self.fail_with_arguments(self.current(), "VAL_PARSE_LET_TYPE", [])
                 return -1
             }
         }
@@ -716,7 +716,7 @@ imply ValkyrieParser {
             }
         }
         if !has_type && !has_init {
-            self.fail_current("VAL_PARSE_LET", "let 绑定需要类型标注或初始化表达式")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_LET_VALUE", [])
             return -1
         }
         self.consume_symbol(";")
@@ -806,7 +806,7 @@ imply ValkyrieParser {
         }
         self.advance()
         if !self.is_word("in") {
-            self.fail_current("VAL_PARSE_LOOP", "loop 绑定后缺少 in")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_LOOP_IN", [])
             return -1
         }
         self.advance()

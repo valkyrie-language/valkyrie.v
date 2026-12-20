@@ -334,5 +334,41 @@
     "valkyrie.parse.structure_close":
         "型宣言に右波括弧がありません。",
     "valkyrie.parse.structure_body":
-        "型宣言にはフィールド本体が必要です。"
+        "型宣言にはフィールド本体が必要です。",
+    "valkyrie.parse.unite_open":
+        "unite 宣言に左波括弧がありません。",
+    "valkyrie.parse.unite_field_close":
+        "unite 変異体フィールドに右波括弧がありません。",
+    "valkyrie.parse.unite_variant_close":
+        "unite 変異体に右括弧がありません。",
+    "valkyrie.parse.enum_open":
+        "enums 宣言に左波括弧がありません。",
+    "valkyrie.parse.flags_open":
+        "flags 宣言に左波括弧がありません。",
+    "valkyrie.parse.trait_open":
+        "trait 宣言に左波括弧がありません。",
+    "valkyrie.parse.imply_open":
+        "imply 宣言に左波括弧がありません。",
+    "valkyrie.parse.block_open":
+        "ブロックに左波括弧がありません。",
+    "valkyrie.parse.unite_empty":
+        "unite には少なくとも 1 つの変異体が必要です。",
+    "valkyrie.parse.enum_empty":
+        "enums には少なくとも 1 つの変異体が必要です。",
+    "valkyrie.parse.flags_empty":
+        "flags には少なくとも 1 つのメンバーが必要です。",
+    "valkyrie.parse.constant_value":
+        "定数宣言には型注釈または初期化式が必要です。",
+    "valkyrie.parse.type_alias_equals":
+        "type エイリアス宣言には等号が必要です。",
+    "valkyrie.parse.type_alias_target":
+        "type エイリアスに対象型がありません。",
+    "valkyrie.parse.block_close":
+        "ブロックに右波括弧がありません。",
+    "valkyrie.parse.let_type":
+        "let の型注釈に型がありません。",
+    "valkyrie.parse.let_value":
+        "let バインディングには型注釈または初期化式が必要です。",
+    "valkyrie.parse.loop_in":
+        "loop バインディングの後に in がありません。"
 }

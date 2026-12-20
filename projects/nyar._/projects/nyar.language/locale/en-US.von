@@ -334,5 +334,41 @@
     "valkyrie.parse.structure_close":
         "Type declaration is missing the closing brace.",
     "valkyrie.parse.structure_body":
-        "Type declaration requires a field body."
+        "Type declaration requires a field body.",
+    "valkyrie.parse.unite_open":
+        "unite declaration is missing the opening brace.",
+    "valkyrie.parse.unite_field_close":
+        "unite variant field is missing the closing brace.",
+    "valkyrie.parse.unite_variant_close":
+        "unite variant is missing the closing parenthesis.",
+    "valkyrie.parse.enum_open":
+        "enums declaration is missing the opening brace.",
+    "valkyrie.parse.flags_open":
+        "flags declaration is missing the opening brace.",
+    "valkyrie.parse.trait_open":
+        "trait declaration is missing the opening brace.",
+    "valkyrie.parse.imply_open":
+        "imply declaration is missing the opening brace.",
+    "valkyrie.parse.block_open":
+        "Block is missing the opening brace.",
+    "valkyrie.parse.unite_empty":
+        "unite requires at least one variant.",
+    "valkyrie.parse.enum_empty":
+        "enums requires at least one variant.",
+    "valkyrie.parse.flags_empty":
+        "flags requires at least one member.",
+    "valkyrie.parse.constant_value":
+        "A constant declaration requires a type annotation or initializer.",
+    "valkyrie.parse.type_alias_equals":
+        "A type alias declaration requires an equals sign.",
+    "valkyrie.parse.type_alias_target":
+        "Type alias is missing its target type.",
+    "valkyrie.parse.block_close":
+        "Block is missing the closing brace.",
+    "valkyrie.parse.let_type":
+        "A let type annotation is missing its type.",
+    "valkyrie.parse.let_value":
+        "A let binding requires a type annotation or initializer.",
+    "valkyrie.parse.loop_in":
+        "A loop binding is missing the in keyword."
 }
