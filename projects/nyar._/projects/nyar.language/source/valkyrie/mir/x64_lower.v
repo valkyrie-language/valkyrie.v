@@ -14,6 +14,7 @@ using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, J
 using std.data.binary.x64::{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
+using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
 using std.data.binary.x64::{CallImport, X64TextPtrFixup};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
@@ -412,13 +413,21 @@ micro x64_lower_unary(
     return Fine(out.to_array())
 }
 
+micro x64_lower_type_is_unsigned(ty: utf8) -> bool {
+    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize" {
+        return true
+    }
+    return false
+}
+
 micro x64_lower_binary(
     op: ValkyrieBinaryOperator,
     left: u32,
     right: u32,
     result: u32,
     local_count: usize,
-    base: u32
+    base: u32,
+    unsigned: bool
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let left_offset: i32 = x64_lower_value_offset(left, local_count, base)
@@ -434,9 +443,19 @@ micro x64_lower_binary(
         case Multiply:
             out.push(ImulRegReg { dst: Rax, src: Rcx })
         case Divide:
-            out.push(IdivReg { divisor: Rcx })
+            if unsigned {
+                out.push(DivReg { divisor: Rcx })
+            }
+            else {
+                out.push(IdivReg { divisor: Rcx })
+            }
         case Remainder:
-            out.push(IdivReg { divisor: Rcx })
+            if unsigned {
+                out.push(DivReg { divisor: Rcx })
+            }
+            else {
+                out.push(IdivReg { divisor: Rcx })
+            }
             out.push(MovRegReg { dst: Rax, src: Rdx })
         case BitAnd:
             out.push(AndRegReg { dst: Rax, src: Rcx })
@@ -447,7 +466,12 @@ micro x64_lower_binary(
         case ShiftLeft:
             out.push(ShiftLeftCl { dst: Rax })
         case ShiftRight:
-            out.push(ShiftRightArithmeticCl { dst: Rax })
+            if unsigned {
+                out.push(ShiftRightLogicalCl { dst: Rax })
+            }
+            else {
+                out.push(ShiftRightArithmeticCl { dst: Rax })
+            }
         case LogicalAnd:
             out.push(AndRegReg { dst: Rax, src: Rcx })
         case LogicalOr:
@@ -466,16 +490,36 @@ micro x64_lower_binary(
             out.push(SetccRax { cc: NotEqual })
         case Less:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
-            out.push(SetccRax { cc: Less })
+            if unsigned {
+                out.push(SetccRax { cc: Below })
+            }
+            else {
+                out.push(SetccRax { cc: Less })
+            }
         case LessEqual:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
-            out.push(SetccRax { cc: LessEqual })
+            if unsigned {
+                out.push(SetccRax { cc: BelowEqual })
+            }
+            else {
+                out.push(SetccRax { cc: LessEqual })
+            }
         case Greater:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
-            out.push(SetccRax { cc: Greater })
+            if unsigned {
+                out.push(SetccRax { cc: Above })
+            }
+            else {
+                out.push(SetccRax { cc: Greater })
+            }
         case GreaterEqual:
             out.push(CmpRegReg { dst: Rax, src: Rcx })
-            out.push(SetccRax { cc: GreaterEqual })
+            if unsigned {
+                out.push(SetccRax { cc: AboveEqual })
+            }
+            else {
+                out.push(SetccRax { cc: GreaterEqual })
+            }
         else:
             return Fail("MIR 降低暂不支持该二元运算")
     }
@@ -709,7 +753,20 @@ micro x64_lower_instruction(
         case Unary { op, operand }:
             return x64_lower_unary(op, operand, instruction.result, local_count, base)
         case Binary { op, left, right }:
-            return x64_lower_binary(op, left, right, instruction.result, local_count, base)
+            let operand_ty: utf8 = if (left as usize) < value_types.length() {
+                value_types⁅left as usize⁆
+            }
+            else {
+                instruction.ty
+            }
+            return x64_lower_binary(
+                op,
+                left,
+                right,
+                instruction.result,
+                local_count,
+                base,
+                x64_lower_type_is_unsigned(operand_ty))
         case LoadLocal { name, ty }:
             let offset: i32 = x64_lower_local_offset(name, locals, base)
             if offset < 0 {

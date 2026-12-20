@@ -268,6 +268,19 @@ micro test_compile_project_emits_array_literal_and_index() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_unsigned_binary() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro above() -> bool \{ let x: u64 = (0 - 1) as u64; return x > 1 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("无符号比较应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
