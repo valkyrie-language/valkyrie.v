@@ -97,9 +97,9 @@ unite HirExprKind {
     [constructor]
     Name { path: utf8 }
     [constructor]
-    Unary { op: utf8, operand: i32 }
+    Unary { op: ValkyrieUnaryOperator, operand: i32 }
     [constructor]
-    Binary { op: utf8, left: i32, right: i32 }
+    Binary { op: ValkyrieBinaryOperator, left: i32, right: i32 }
     [constructor]
     Call { symbol: utf8, callee_text: utf8, arguments: [i32] }
     [constructor]
@@ -139,7 +139,7 @@ unite HirStmtKind {
     [constructor]
     Let { is_mutable: bool, name: utf8, ty: utf8, has_init: bool, init: i32 }
     [constructor]
-    Assign { target: i32, op: utf8, value: i32 }
+    Assign { target: i32, op: ValkyrieAssignOperator, value: i32 }
     [constructor]
     Expr { expr: i32 }
     [constructor]
@@ -269,11 +269,11 @@ micro hir_expr_name(path: utf8) -> HirExprKind {
     return Name { path: path }
 }
 
-micro hir_expr_unary(op: utf8, operand: i32) -> HirExprKind {
+micro hir_expr_unary(op: ValkyrieUnaryOperator, operand: i32) -> HirExprKind {
     return Unary { op: op, operand: operand }
 }
 
-micro hir_expr_binary(op: utf8, left: i32, right: i32) -> HirExprKind {
+micro hir_expr_binary(op: ValkyrieBinaryOperator, left: i32, right: i32) -> HirExprKind {
     return Binary { op: op, left: left, right: right }
 }
 
@@ -337,7 +337,7 @@ micro hir_stmt_let(is_mutable: bool, name: utf8, ty: utf8, has_init: bool, init:
     return Let { is_mutable: is_mutable, name: name, ty: ty, has_init: has_init, init: init }
 }
 
-micro hir_stmt_assign(target: i32, op: utf8, value: i32) -> HirStmtKind {
+micro hir_stmt_assign(target: i32, op: ValkyrieAssignOperator, value: i32) -> HirStmtKind {
     return Assign { target: target, op: op, value: value }
 }
 

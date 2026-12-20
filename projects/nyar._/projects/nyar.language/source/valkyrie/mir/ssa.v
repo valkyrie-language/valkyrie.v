@@ -60,9 +60,9 @@ unite MirInstructionKind {
     ConstUnit
     ConstNull
     [constructor]
-    Unary { op: utf8, operand: u32 }
+    Unary { op: ValkyrieUnaryOperator, operand: u32 }
     [constructor]
-    Binary { op: utf8, left: u32, right: u32 }
+    Binary { op: ValkyrieBinaryOperator, left: u32, right: u32 }
     [constructor]
     Call { symbol: utf8, arguments: [u32], return_type: utf8 }
     [constructor]
@@ -647,16 +647,12 @@ imply MirLowerer {
                         if self._failed {
                             return
                         }
-                        if op == "=" {
+                        if valkyrie_assign_operator_is_plain(op) {
                             let stored: u32 = self.emit(StoreLocal { name: path, value: rhs, ty: target_expr.ty }, target_expr.ty, stmt.span)
                         }
                         else {
                             let loaded: u32 = self.emit(LoadLocal { name: path, ty: target_expr.ty }, target_expr.ty, target_expr.span)
-                            let operator: utf8 = mir_compound_operator(op)
-                            if operator.length() == 0 {
-                                self.fail("不支持的复合赋值运算：" ++ op)
-                                return
-                            }
+                            let operator: ValkyrieBinaryOperator = mir_compound_operator(op)
                             let combined: u32 = self.emit(Binary { op: operator, left: loaded, right: rhs }, target_expr.ty, stmt.span)
                             let stored: u32 = self.emit(StoreLocal { name: path, value: combined, ty: target_expr.ty }, target_expr.ty, stmt.span)
                         }
@@ -669,8 +665,8 @@ imply MirLowerer {
                         if self._failed {
                             return
                         }
-                        if op != "=" {
-                            self.fail("字段赋值不支持复合运算：" ++ op)
+                        if !valkyrie_assign_operator_is_plain(op) {
+                            self.fail("字段赋值不支持复合运算：" ++ valkyrie_assign_operator_text(op))
                             return
                         }
                         let stored: u32 = self.emit(FieldSet {
@@ -691,8 +687,8 @@ imply MirLowerer {
                         if self._failed {
                             return
                         }
-                        if op != "=" {
-                            self.fail("索引赋值不支持复合运算：" ++ op)
+                        if !valkyrie_assign_operator_is_plain(op) {
+                            self.fail("索引赋值不支持复合运算：" ++ valkyrie_assign_operator_text(op))
                             return
                         }
                         let stored: u32 = self.emit(ArraySet {

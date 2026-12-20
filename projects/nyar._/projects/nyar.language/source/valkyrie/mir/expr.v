@@ -219,7 +219,7 @@ imply MirLowerer {
                     if self._failed {
                         return 0
                     }
-                    let test: u32 = self.emit(Binary { op: "==", left: scrutinee_value, right: literal_value }, "bool", span)
+                    let test: u32 = self.emit(Binary { op: Equal, left: scrutinee_value, right: literal_value }, "bool", span)
                     self.close_block(CondBranch { condition: test, then_target: body_id, else_target: next_id }, span)
                 }
                 else {
@@ -318,23 +318,21 @@ imply MirLowerer {
     }
 }
 
-micro mir_compound_operator(op: utf8) -> utf8 {
-    if op == "+=" {
-        return "+"
+micro mir_compound_operator(op: ValkyrieAssignOperator) -> ValkyrieBinaryOperator {
+    match op {
+        case AddAssign:
+            return Add
+        case SubtractAssign:
+            return Subtract
+        case MultiplyAssign:
+            return Multiply
+        case DivideAssign:
+            return Divide
+        case RemainderAssign:
+            return Remainder
+        case Assign:
+            return Add
     }
-    if op == "-=" {
-        return "-"
-    }
-    if op == "*=" {
-        return "*"
-    }
-    if op == "/=" {
-        return "/"
-    }
-    if op == "%=" {
-        return "%"
-    }
-    return ""
 }
 
 micro mir_drop_last_u32(items: [u32]) -> [u32] {
