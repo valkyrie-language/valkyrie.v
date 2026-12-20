@@ -248,6 +248,17 @@ imply ValkyrieAnalyzer {
         }
     }
 
+    micro is_builtin_length_receiver(self, ty: utf8) -> bool {
+        if ty.starts_with("[") && ty.ends_with("]") {
+            return true
+        }
+        if ty == "utf8" || ty == "string" {
+            return true
+        }
+        let base: utf8 = valkyrie_type_base(ty)
+        return base == "ArrayList" || base == "List" || base == "Array"
+    }
+
     micro check_method_call(
         mut self,
         call_expr_id: i32,
@@ -269,6 +280,15 @@ imply ValkyrieAnalyzer {
         }
         if self._failed {
             return ""
+        }
+        let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
+        if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
+            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.length"
+            if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+                self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+            }
+            self.set_expr_type(call_expr_id, "usize")
+            return "usize"
         }
         let receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(receiver_type))
         let mut candidate_indices: [i32] = []
