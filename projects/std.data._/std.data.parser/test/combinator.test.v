@@ -94,6 +94,83 @@ micro test_failure_rolls_back_and_tracks_furthest() -> unit {
 }
 
 [test]
+micro test_memo_invalidation_after_edit_matches_full_parse() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
+    let _root: i32 = builder.rule("root", sequence_node)
+    let grammar: Grammar = builder.build()
+    let old_tokens: [ParseToken] = [test_token("literal", "a", 0, 1), test_token("literal", "b", 1, 2)]
+    let memo: MemoTable = MemoTable::new()
+    let old_result: ParseRunResult = run_parser_incremental(grammar, old_tokens, "root", memo)
+    if !old_result.ok || old_result.next != 2 {
+        std::types::panic("initial incremental parse must succeed")
+    }
+    invalidate_memo(memo, 1, 1, 1)
+    let new_tokens: [ParseToken] = [test_token("literal", "a", 0, 1), test_token("literal", "c", 1, 2)]
+    let incremental: ParseRunResult = run_parser_incremental(grammar, new_tokens, "root", memo)
+    let full: ParseRunResult = run_parser(grammar, new_tokens, "root")
+    if incremental.ok || full.ok {
+        std::types::panic("edited token stream must fail in both modes")
+    }
+    if incremental.next != full.next || incremental.examined_end != full.examined_end {
+        std::types::panic("incremental result after invalidation must match full parse")
+    }
+}
+
+[test]
+micro test_delimited_rollback_on_invalid_separator() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let item: i32 = builder.literal("a")
+    let comma: i32 = builder.literal(",")
+    let separated: i32 = builder.separated_by(item, comma, false)
+    let delimited: i32 = builder.delimited_by(separated, builder.literal("("), builder.literal(")"))
+    let _root: i32 = builder.rule("root", delimited)
+    let grammar: Grammar = builder.build()
+    let valid_tokens: [ParseToken] = [
+        test_token("literal", "(", 0, 1),
+        test_token("literal", "a", 1, 2),
+        test_token("literal", ",", 2, 3),
+        test_token("literal", "a", 3, 4),
+        test_token("literal", ")", 4, 5)
+    ]
+    let valid: ParseRunResult = run_parser(grammar, valid_tokens, "root")
+    if !valid.ok || valid.next != 5 {
+        std::types::panic("delimited separated list must parse")
+    }
+    let invalid_tokens: [ParseToken] = [
+        test_token("literal", "(", 0, 1),
+        test_token("literal", "a", 1, 2),
+        test_token("literal", ",", 2, 3),
+        test_token("literal", ")", 3, 4)
+    ]
+    let invalid: ParseRunResult = run_parser(grammar, invalid_tokens, "root")
+    if invalid.ok || invalid.next != 0 {
+        std::types::panic("trailing separator without allow_trailing must roll back whole delimited node")
+    }
+}
+
+[test]
+micro test_expected_message_and_named_tree() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let pair: i32 = builder.named("pair", builder.sequence([builder.literal("a"), builder.literal("b")]))
+    let _root: i32 = builder.rule("root", builder.expected(pair, "expected pair"))
+    let grammar: Grammar = builder.build()
+    let good_tokens: [ParseToken] = [test_token("literal", "a", 0, 1), test_token("literal", "b", 1, 2)]
+    let good: ParseRunResult = run_parser(grammar, good_tokens, "root")
+    if !good.ok || good.root < 0 || good.tree.nodes⁅good.root as usize⁆.kind != "root" {
+        std::types::panic("named pair must produce named root tree node")
+    }
+    let bad_tokens: [ParseToken] = [test_token("literal", "a", 0, 1), test_token("literal", "c", 1, 2)]
+    let bad: ParseRunResult = run_parser(grammar, bad_tokens, "root")
+    if bad.ok || bad.diagnostics.length() == 0 || bad.diagnostics⁅0⁆.code != "PARSE_EXPECTED" {
+        std::types::panic("expected wrapper must emit PARSE_EXPECTED diagnostic")
+    }
+    if bad.diagnostics⁅0⁆.message != "expected pair" {
+        std::types::panic("expected wrapper must keep custom message")
+    }
+}
+
+[test]
 micro test_incremental_memo_matches_full_parse() -> unit {
     let mut builder: GrammarBuilder = GrammarBuilder::new()
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
