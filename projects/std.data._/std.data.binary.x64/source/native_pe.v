@@ -1,0 +1,214 @@
+namespace std.data.binary.x64;
+
+using std.collection::{ArrayList};
+using std.types::{Result};
+using std.data.binary.pe;
+
+# 原生 PE 镜像构建器：把 x86-64 指令、`.rdata` 与导入槽编排为可执行文件或 DLL。
+# 只负责编码结果到容器字节的接线；入口语义、导出集合与 MIR 降低由上层拥有。
+
+structure X64TextPtrFixup {
+    offset: u32
+    label: utf8
+}
+
+class X64NativeImageBuilder {
+    encoder: X64Encoder
+    rdata: ArrayList<u8>
+    rdata_labels: ArrayList<X64Label>
+    text_ptr_fixups: ArrayList<X64TextPtrFixup>
+    import_order: ArrayList<PeNativeImportRequest>
+}
+
+imply X64NativeImageBuilder {
+    micro new() -> Self {
+        return X64NativeImageBuilder {
+            encoder: x64_encoder(),
+            rdata: ArrayList::new(0),
+            rdata_labels: ArrayList::new(0),
+            text_ptr_fixups: ArrayList::new(0),
+            import_order: ArrayList::new(0)
+        }
+    }
+
+    micro push(mut self, instruction: X64Instruction) -> unit {
+        self.encoder.push(instruction)
+    }
+
+    # 注册导入并返回 IAT 槽索引；同一 `(dll, function)` 复用首个槽。
+    micro import_symbol(mut self, dll: utf8, function: utf8) -> usize {
+        let mut index: usize = 0
+        while index < self.import_order.length() {
+            let existing: PeNativeImportRequest = self.import_order⁅index⁆
+            if existing.dll == dll && existing.function == function {
+                return index
+            }
+            index = index + 1
+        }
+        self.import_order.push(PeNativeImportRequest { dll: dll, function: function })
+        return self.import_order.length() - 1
+    }
+
+    # 向 `.rdata` 追加数据并返回标签偏移；数据尾部补 NUL 分隔。
+    micro add_rdata(mut self, label: utf8, data: [u8]) -> u32 {
+        let offset: u32 = self.rdata.length() as u32
+        x64_set_label(self.rdata_labels, label, offset)
+        let mut index: usize = 0
+        while index < data.length() {
+            self.rdata.push(data⁅index⁆)
+            index = index + 1
+        }
+        self.rdata.push(0 as u8)
+        return offset
+    }
+
+    # 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽。
+    micro add_rdata_text_ptr(mut self, slot_label: utf8, text_label: utf8) -> u32 {
+        let offset: u32 = self.rdata.length() as u32
+        x64_set_label(self.rdata_labels, slot_label, offset)
+        let mut index: usize = 0
+        while index < 8 {
+            self.rdata.push(0 as u8)
+            index = index + 1
+        }
+        self.text_ptr_fixups.push(X64TextPtrFixup { offset: offset, label: text_label })
+        return offset
+    }
+
+    # 在 `.rdata` 追加连续 qword 槽位，各指向 `.text` 标签；`base_label` 标记首槽。
+    micro add_rdata_text_ptr_sequence(mut self, base_label: utf8, text_labels: [utf8]) -> u32 {
+        let offset: u32 = self.rdata.length() as u32
+        x64_set_label(self.rdata_labels, base_label, offset)
+        let mut index: usize = 0
+        while index < text_labels.length() {
+            let slot_offset: u32 = self.rdata.length() as u32
+            let mut byte_index: usize = 0
+            while byte_index < 8 {
+                self.rdata.push(0 as u8)
+                byte_index = byte_index + 1
+            }
+            self.text_ptr_fixups.push(X64TextPtrFixup {
+                offset: slot_offset,
+                label: text_labels⁅index⁆
+            })
+            index = index + 1
+        }
+        return offset
+    }
+
+    # 写出 PE32+ 可执行文件；入口标签必须存在于 `.text`。
+    micro build_executable(self, entry_label: utf8) -> Result<[u8], utf8> {
+        let encoded: EncodedModule = self.encoder.finish()
+        let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
+        if entry_offset < 0 {
+            return Fail("缺少入口标签：" ++ entry_label)
+        }
+        let empty_exports: [PeNativeExport] = []
+        return x64_native_build_image(
+            encoded,
+            self.rdata.to_array(),
+            self.rdata_labels.to_array(),
+            self.text_ptr_fixups.to_array(),
+            self.import_order.to_array(),
+            false,
+            "",
+            empty_exports,
+            entry_offset as u32)
+    }
+
+    # 写出 PE32+ DLL；导出符号的偏移由调用方给出。
+    micro build_dll(self, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
+        let encoded: EncodedModule = self.encoder.finish()
+        return x64_native_build_image(
+            encoded,
+            self.rdata.to_array(),
+            self.rdata_labels.to_array(),
+            self.text_ptr_fixups.to_array(),
+            self.import_order.to_array(),
+            true,
+            module_name,
+            exports,
+            0 as u32)
+    }
+}
+
+micro x64_native_find_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < table.slot_offsets.length() {
+        if table.slot_dlls⁅index⁆ == dll && table.slot_functions⁅index⁆ == function {
+            return table.slot_offsets⁅index⁆ as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro x64_native_build_image(
+    encoded: EncodedModule,
+    rdata_bytes: [u8],
+    rdata_labels: [X64Label],
+    text_ptr_fixups: [X64TextPtrFixup],
+    import_order: [PeNativeImportRequest],
+    is_dll: bool,
+    module_name: utf8,
+    exports: [PeNativeExport],
+    entry_point: u32
+) -> Result<[u8], utf8> {
+    let table: PeNativeImportTable = pe_native_build_import_table(import_order)
+    let edata_preview: [u8] = pe_native_build_export_directory(module_name, exports)
+    let layout: PeNativeLayout = pe_native_layout_compute(
+        encoded.text.length() as u32,
+        rdata_bytes.length() as u32,
+        table.bytes.length() as u32,
+        edata_preview.length() as u32)
+    let rdata_rva: u32 = if layout.has_rdata { layout.rdata.rva } else { 0 as u32 }
+    let idata_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }
+    let mut iat_rvas: ArrayList<u32> = ArrayList::new(import_order.length())
+    let mut order_index: usize = 0
+    while order_index < import_order.length() {
+        let request: PeNativeImportRequest = import_order⁅order_index⁆
+        let slot_offset: i32 = x64_native_find_slot(table, request.dll, request.function)
+        if slot_offset < 0 {
+            return Fail("缺少导入槽：" ++ request.dll ++ "!" ++ request.function)
+        }
+        iat_rvas.push(idata_rva + slot_offset as u32)
+        order_index = order_index + 1
+    }
+    let text: [u8] = match x64_apply_fixups(
+        encoded,
+        layout.text.rva,
+        rdata_labels,
+        rdata_rva,
+        iat_rvas.to_array()) {
+        case Fine(bytes):
+            bytes
+        case Fail(error):
+            return Fail(error)
+    }
+    let mut rdata_writer: PeByteWriter = pe_byte_writer()
+    rdata_writer.push_bytes(rdata_bytes)
+    let mut ptr_index: usize = 0
+    while ptr_index < text_ptr_fixups.length() {
+        let fixup: X64TextPtrFixup = text_ptr_fixups⁅ptr_index⁆
+        let text_offset: i32 = x64_label_offset(encoded.labels, fixup.label)
+        if text_offset < 0 {
+            return Fail("缺少 .text 标签：" ++ fixup.label)
+        }
+        let value: u64 = 0x180000000 as u64
+            + (layout.text.rva + text_offset as u32) as u64
+        rdata_writer.patch_u64_le(fixup.offset as usize, value)
+        ptr_index = ptr_index + 1
+    }
+    let image: PeNativeImage = PeNativeImage {
+        text: text,
+        rdata: rdata_writer.finish(),
+        idata: table.bytes,
+        imports: table.imports,
+        exports: exports,
+        text_rel32_fixups: [],
+        is_dll: is_dll,
+        entry_point: entry_point,
+        module_name: module_name
+    }
+    return pe_write_native_image(image)
+}
