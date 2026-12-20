@@ -442,6 +442,32 @@ micro test_compile_project_emits_node_addon_unit_return() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_char_literal() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro char_code() -> u8 \{ let c: char = 'A'; return c as u8 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("字符常量应完成发射")
+    }
+}
+
+[test]
+micro test_compile_project_emits_tuple_literal() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro pair_score(a: i64, b: i64) -> i64 \{ let pair = (a, b); return pair.0 * 10 + pair.1 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("元组字面量与字段访问应完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

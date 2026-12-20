@@ -398,6 +398,37 @@ micro x64_lower_parse_i64(text: utf8) -> Result<i64, utf8> {
     return Fine(value)
 }
 
+# 解码字符常量的首个 UTF-8 码点；运行时槽位以码点整数承载 `char`。
+micro x64_lower_parse_char(text: utf8) -> Result<u64, utf8> {
+    let raw: [u8] = text.bytes()
+    if raw.length() == 0 {
+        return Fail("字符常量为空")
+    }
+    let b0: u32 = raw⁅0⁆ as u32
+    if b0 < 0x80 as u32 {
+        return Fine(b0 as u64)
+    }
+    if (b0 & 0xE0 as u32) == 0xC0 as u32 && raw.length() >= 2 {
+        let b1: u32 = raw⁅1⁆ as u32
+        return Fine((((b0 & 0x1F as u32) << 6) | (b1 & 0x3F as u32)) as u64)
+    }
+    if (b0 & 0xF0 as u32) == 0xE0 as u32 && raw.length() >= 3 {
+        let b1: u32 = raw⁅1⁆ as u32
+        let b2: u32 = raw⁅2⁆ as u32
+        return Fine((((b0 & 0x0F as u32) << 12) | ((b1 & 0x3F as u32) << 6) | (b2 & 0x3F as u32)) as u64)
+    }
+    if (b0 & 0xF8 as u32) == 0xF0 as u32 && raw.length() >= 4 {
+        let b1: u32 = raw⁅1⁆ as u32
+        let b2: u32 = raw⁅2⁆ as u32
+        let b3: u32 = raw⁅3⁆ as u32
+        return Fine((((b0 & 0x07 as u32) << 18)
+            | ((b1 & 0x3F as u32) << 12)
+            | ((b2 & 0x3F as u32) << 6)
+            | (b3 & 0x3F as u32)) as u64)
+    }
+    return Fail("字符常量编码非法：" ++ text)
+}
+
 micro x64_lower_unary(
     op: ValkyrieUnaryOperator,
     operand: u32,
@@ -711,6 +742,35 @@ micro x64_lower_struct_field_offset(state: X64LowerState, type_name: utf8, field
     return -1
 }
 
+# 元组字段布局：与数组字面量共用 16 字节头，第 n 个字段位于 `16 + n * 8`。
+micro x64_lower_tuple_field_offset(type_name: utf8, field: utf8) -> i32 {
+    if field.length() == 0 || !type_name.starts_with("(") || !type_name.ends_with(")") {
+        return -1
+    }
+    let mut index: i32 = 0
+    let mut cursor: usize = 0
+    while cursor < field.length() {
+        let ch: utf8 = field.slice(cursor, 1)
+        let mut digit: i32 = -1
+        if ch == "0" { digit = 0 }
+        if ch == "1" { digit = 1 }
+        if ch == "2" { digit = 2 }
+        if ch == "3" { digit = 3 }
+        if ch == "4" { digit = 4 }
+        if ch == "5" { digit = 5 }
+        if ch == "6" { digit = 6 }
+        if ch == "7" { digit = 7 }
+        if ch == "8" { digit = 8 }
+        if ch == "9" { digit = 9 }
+        if digit < 0 {
+            return -1
+        }
+        index = index * 10 + digit
+        cursor = cursor + 1
+    }
+    return 16 + index * 8
+}
+
 micro x64_lower_struct_new(
     state: X64LowerState,
     instruction: MirInstruction,
@@ -957,6 +1017,17 @@ micro x64_lower_instruction(
                 LeaRipRelative { dst: Rax, label: label },
                 MovRspOffsetReg32 { offset: result_offset, src: Rax }
             ])
+        case ConstChar { value }:
+            let codepoint: u64 = match x64_lower_parse_char(value) {
+                case Fine(number):
+                    number
+                case Fail(error):
+                    return Fail(error)
+            }
+            return Fine([
+                MovRegImm64 { reg: Rax, imm: codepoint },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
         case ConstNull:
             return Fine([
                 MovRegImm32 { reg: Rax, imm: 0 as u32 },
@@ -1032,7 +1103,10 @@ micro x64_lower_instruction(
             else {
                 ""
             }
-            let field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            let mut field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            if field_offset < 0 {
+                field_offset = x64_lower_tuple_field_offset(object_ty, field)
+            }
             if field_offset < 0 {
                 return Fail("MIR 字段访问缺少结构布局：" ++ object_ty ++ "." ++ field)
             }
@@ -1049,7 +1123,10 @@ micro x64_lower_instruction(
             else {
                 ""
             }
-            let field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            let mut field_offset: i32 = x64_lower_struct_field_offset(state, object_ty, field)
+            if field_offset < 0 {
+                field_offset = x64_lower_tuple_field_offset(object_ty, field)
+            }
             if field_offset < 0 {
                 return Fail("MIR 字段写入缺少结构布局：" ++ object_ty ++ "." ++ field)
             }
@@ -1072,6 +1149,14 @@ micro x64_lower_instruction(
                 base,
                 value_count)
         case ArrayLiteral { elements }:
+            return x64_lower_array_literal(
+                state,
+                instruction,
+                elements,
+                local_count,
+                base,
+                value_count)
+        case TupleLiteral { elements }:
             return x64_lower_array_literal(
                 state,
                 instruction,
