@@ -181,3 +181,13 @@ micro `bootstrap interpolation regression reaches mir with display`() {
         panic("two interpolations plus final concatenation must lower to concat instructions")
     }
 }
+
+[test]
+micro `generic variant construction propagates tuple and self hints`() {
+    let source: utf8 = "unite Result<T, E> \{ [constructor] Fine \{ value: T \}, [constructor] Fail \{ error: E \} \}\nstructure Wrap \{ value: i64 \}\nimply Wrap \{ micro build() -> Result<Self, i64> \{ return Fine \{ value: (3 as char, 1) \} \} \}\nmicro helper() -> Result<(char, usize), i64> \{ return Fine \{ value: (65 as char, 1) \} \}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+}

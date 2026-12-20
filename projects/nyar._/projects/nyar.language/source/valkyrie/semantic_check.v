@@ -390,6 +390,18 @@ imply ValkyrieAnalyzer {
         if exp_norm == act_norm {
             return true
         }
+        if self._current_owner_type.length() > 0 {
+            if valkyrie_type_is_self(valkyrie_trim_type_text(exp_norm))
+                && valkyrie_type_last_segment(valkyrie_type_base(self._current_owner_type))
+                    == valkyrie_type_last_segment(valkyrie_type_base(act_norm)) {
+                return true
+            }
+            if valkyrie_type_is_self(valkyrie_trim_type_text(act_norm))
+                && valkyrie_type_last_segment(valkyrie_type_base(self._current_owner_type))
+                    == valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) {
+                return true
+            }
+        }
         if valkyrie_type_is_text(exp_norm) && valkyrie_type_is_text(act_norm) {
             return true
         }

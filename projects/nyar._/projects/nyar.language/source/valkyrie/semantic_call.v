@@ -266,12 +266,34 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_tuple_literal(mut self, expr_id: i32, elements: [i32]) -> utf8 {
+        let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
+        let mut hint_parts: [utf8] = []
+        let mut has_hint_tuple: bool = false
+        if hint.length() >= 3 && hint.starts_with("(") && hint.ends_with(")") {
+            hint_parts = valkyrie_split_type_list(hint.slice(1, hint.length() - 2))
+            if hint_parts.length() == elements.length() {
+                has_hint_tuple = true
+            }
+        }
         let mut tuple_type: utf8 = "("
         let mut index: usize = 0
         while index < elements.length() {
-            let element_type: utf8 = self.check_expr(elements⁅index⁆)
+            let saved_hint: utf8 = self._expected_type_hint
+            if has_hint_tuple {
+                self._expected_type_hint = hint_parts⁅index⁆.trim()
+            }
+            let mut element_type: utf8 = self.check_expr(elements⁅index⁆)
+            self._expected_type_hint = saved_hint
             if self._failed {
                 return ""
+            }
+            if has_hint_tuple {
+                let expected_element: utf8 = valkyrie_trim_type_text(hint_parts⁅index⁆)
+                if valkyrie_is_numeric_type(expected_element) && valkyrie_type_is_default_integer(element_type)
+                    && self.ast_expr_is_unsuffixed_integer(elements⁅index⁆) {
+                    element_type = expected_element
+                    self.set_expr_type(elements⁅index⁆, expected_element)
+                }
             }
             if index > 0 {
                 tuple_type = tuple_type ++ ","
@@ -564,7 +586,20 @@ imply ValkyrieAnalyzer {
             }
             let declared_trimmed: utf8 = valkyrie_trim_type_text(declared)
             let saved_hint: utf8 = self._expected_type_hint
-            if valkan_string_list_index(found_params, declared_trimmed) < 0 {
+            let declared_param_index: i32 = valkan_string_list_index(found_params, declared_trimmed)
+            if declared_param_index >= 0 {
+                let outer_hint: utf8 = self._expected_type_hint
+                if outer_hint.length() > 0 {
+                    let outer_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(outer_hint))
+                    if outer_base == valkyrie_type_last_segment(valkyrie_type_base(found_type)) {
+                        let outer_args: [utf8] = valkyrie_type_arguments(outer_hint)
+                        if outer_args.length() == found_params.length() {
+                            self._expected_type_hint = valkyrie_trim_type_text(outer_args⁅declared_param_index as usize⁆)
+                        }
+                    }
+                }
+            }
+            else {
                 self._expected_type_hint = declared_trimmed
             }
             let value_type: utf8 = self.check_expr(field_values⁅index⁆)
@@ -607,7 +642,10 @@ imply ValkyrieAnalyzer {
                     let mut param_index: usize = 0
                     while param_index < found_params.length() {
                         let bound: utf8 = bindings⁅param_index⁆
-                        let expected: utf8 = valkyrie_trim_type_text(expected_args⁅param_index⁆)
+                        let mut expected: utf8 = valkyrie_trim_type_text(expected_args⁅param_index⁆)
+                        if valkyrie_type_is_self(expected) && self._current_owner_type.length() > 0 {
+                            expected = self._current_owner_type
+                        }
                         if bound.length() == 0 {
                             bindings⁅param_index⁆ = expected
                         }
@@ -2547,7 +2585,10 @@ imply ValkyrieAnalyzer {
                     let mut param_index: usize = 0
                     while param_index < found_params.length() {
                         let bound: utf8 = bindings⁅param_index⁆
-                        let expected: utf8 = valkyrie_trim_type_text(expected_args⁅param_index⁆)
+                        let mut expected: utf8 = valkyrie_trim_type_text(expected_args⁅param_index⁆)
+                        if valkyrie_type_is_self(expected) && self._current_owner_type.length() > 0 {
+                            expected = self._current_owner_type
+                        }
                         if bound.length() == 0 {
                             bindings⁅param_index⁆ = expected
                         }
