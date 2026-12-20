@@ -96,20 +96,82 @@ private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8]
 # ── 状态码映射（与 nyar_fs_v0_* 的 FileStatus 数值一致）───────────────
 # 0 Ok / 1 EndOfStream / 2 InvalidArgument / 3 OsError / 4 BufferTooSmall / 5 InvalidEncoding
 
-private micro status_error(status: u32) -> IoError {
+enums NativeFileStatus {
+    Ok
+    EndOfStream
+    InvalidArgument
+    OsError
+    BufferTooSmall
+    InvalidEncoding
+    Unknown
+}
+
+private micro decode_file_status(status: u32) -> NativeFileStatus {
+    if status == 0 as u32 {
+        return Ok
+    }
     if status == 1 as u32 {
-        return io_end_of_stream()
+        return EndOfStream
     }
     if status == 2 as u32 {
-        return io_invalid_input()
+        return InvalidArgument
+    }
+    if status == 3 as u32 {
+        return OsError
     }
     if status == 4 as u32 {
-        return io_unsupported()
+        return BufferTooSmall
     }
     if status == 5 as u32 {
-        return io_invalid_encoding()
+        return InvalidEncoding
     }
-    return io_failed()
+    return Unknown
+}
+
+private micro status_is_ok(status: NativeFileStatus) -> bool {
+    match status {
+        case Ok:
+            return true
+        else:
+            return false
+    }
+}
+
+private micro status_is_end_of_stream(status: NativeFileStatus) -> bool {
+    match status {
+        case EndOfStream:
+            return true
+        else:
+            return false
+    }
+}
+
+private micro status_needs_retry(status: NativeFileStatus) -> bool {
+    match status {
+        case BufferTooSmall:
+            return true
+        else:
+            return false
+    }
+}
+
+private micro status_error(status: NativeFileStatus) -> IoError {
+    match status {
+        case EndOfStream:
+            return io_end_of_stream()
+        case InvalidArgument:
+            return io_invalid_input()
+        case BufferTooSmall:
+            return io_unsupported()
+        case InvalidEncoding:
+            return io_invalid_encoding()
+        case Ok:
+            return io_failed()
+        case OsError:
+            return io_failed()
+        case Unknown:
+            return io_failed()
+    }
 }
 
 private micro mode_code(mode: FileOpenMode) -> u32 {
@@ -162,9 +224,9 @@ micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError> {
     let length: usize = path.byte_length()
     let packed: ◆u8 = __utf8_pack(path)
     let out: ◆(◆NativeFileHandle) = __handle_slot()
-    let status: u32 = __fs_v0_open(packed as ◇u8, length, mode_code(mode), out)
+    let status: NativeFileStatus = decode_file_status(__fs_v0_open(packed as ◇u8, length, mode_code(mode), out))
     __memory_release(packed)
-    if status != 0 as u32 {
+    if !status_is_ok(status) {
         return Fail { error: status_error(status) }
     }
     let native: ◆NativeFileHandle = out.◇
@@ -179,14 +241,14 @@ micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
     }
     let buffer: ◆u8 = __memory_alloc(max)
     let written: ◆usize = __usize_slot()
-    let status: u32 = __fs_v0_read(handle_of(handle), buffer, max, written)
-    if status == 0 as u32 {
+    let status: NativeFileStatus = decode_file_status(__fs_v0_read(handle_of(handle), buffer, max, written))
+    if status_is_ok(status) {
         let count: usize = written.◇
         let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
         __memory_release(buffer)
         return Fine { value: data }
     }
-    if status == 1 as u32 {
+    if status_is_end_of_stream(status) {
         __memory_release(buffer)
         let empty: [u8] = []
         return Fine { value: empty }
@@ -205,10 +267,10 @@ micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteF
     }
     let packed: ◆u8 = __bytes_pack_range(source, offset, count)
     let written: ◆usize = __usize_slot()
-    let status: u32 = __fs_v0_write(handle_of(handle), packed as ◇u8, count, written)
+    let status: NativeFileStatus = decode_file_status(__fs_v0_write(handle_of(handle), packed as ◇u8, count, written))
     let absorbed: usize = written.◇
     __memory_release(packed)
-    if status == 0 as u32 {
+    if status_is_ok(status) {
         return Fine { value: absorbed }
     }
     # 运行时保证 OsError 不接收任何前缀字节；其余失败同样不产生吸收。
@@ -217,8 +279,8 @@ micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteF
 
 [host_provider(std::io::fs_flush)]
 micro fs_flush(handle: FileHandle) -> Option<IoError> {
-    let status: u32 = __fs_v0_flush(handle_of(handle))
-    if status == 0 as u32 {
+    let status: NativeFileStatus = decode_file_status(__fs_v0_flush(handle_of(handle)))
+    if status_is_ok(status) {
         return None
     }
     return Some(status_error(status))
@@ -226,8 +288,8 @@ micro fs_flush(handle: FileHandle) -> Option<IoError> {
 
 [host_provider(std::io::fs_close)]
 micro fs_close(handle: FileHandle) -> Option<IoError> {
-    let status: u32 = __fs_v0_close(handle_of(handle))
-    if status == 0 as u32 {
+    let status: NativeFileStatus = decode_file_status(__fs_v0_close(handle_of(handle)))
+    if status_is_ok(status) {
         return None
     }
     return Some(status_error(status))
@@ -255,9 +317,9 @@ micro fs_directory_exists(path: utf8) -> bool {
 micro fs_create_directory(path: utf8) -> Option<IoError> {
     let length: usize = path.byte_length()
     let packed: ◆u8 = __utf8_pack(path)
-    let status: u32 = __fs_v0_create_directory(packed as ◇u8, length)
+    let status: NativeFileStatus = decode_file_status(__fs_v0_create_directory(packed as ◇u8, length))
     __memory_release(packed)
-    if status == 0 as u32 {
+    if status_is_ok(status) {
         return None
     }
     return Some(status_error(status))
@@ -268,16 +330,16 @@ micro fs_current_directory() -> Result<utf8, IoError> {
     let length: ◆usize = __usize_slot()
     # 零容量查询所需字节数：运行时写入所需长度并返回 BufferTooSmall(4)。
     let probe_buffer: ◆u8 = __memory_alloc(0 as usize)
-    let probe_status: u32 = __fs_v0_current_directory(probe_buffer, 0 as usize, length)
+    let probe_status: NativeFileStatus = decode_file_status(__fs_v0_current_directory(probe_buffer, 0 as usize, length))
     __memory_release(probe_buffer)
-    if probe_status != 0 as u32 && probe_status != 4 as u32 {
+    if !status_is_ok(probe_status) && !status_needs_retry(probe_status) {
         return Fail { error: status_error(probe_status) }
     }
     let mut capacity: usize = length.◇
     let mut buffer: ◆u8 = __memory_alloc(capacity)
-    let mut status: u32 = __fs_v0_current_directory(buffer, capacity, length)
+    let mut status: NativeFileStatus = decode_file_status(__fs_v0_current_directory(buffer, capacity, length))
     let mut retried: bool = false
-    while status == 4 as u32 {
+    while status_needs_retry(status) {
         if retried {
             break
         }
@@ -285,9 +347,9 @@ micro fs_current_directory() -> Result<utf8, IoError> {
         __memory_release(buffer)
         capacity = length.◇
         buffer = __memory_alloc(capacity)
-        status = __fs_v0_current_directory(buffer, capacity, length)
+        status = decode_file_status(__fs_v0_current_directory(buffer, capacity, length))
     }
-    if status != 0 as u32 {
+    if !status_is_ok(status) {
         __memory_release(buffer)
         return Fail { error: status_error(status) }
     }
@@ -312,7 +374,7 @@ micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[u
     let length: ◆usize = __usize_slot()
     # 零容量 sizing 查询：运行时写入所需字节数并返回 BufferTooSmall(4)。
     let probe_buffer: ◆u8 = __memory_alloc(0 as usize)
-    let probe_status: u32 = __fs_v0_list_directory(
+    let probe_status: NativeFileStatus = decode_file_status(__fs_v0_list_directory(
         packed_path as ◇u8,
         path_length,
         packed_pattern as ◇u8,
@@ -321,16 +383,16 @@ micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[u
         probe_buffer,
         0 as usize,
         length
-    )
+    ))
     __memory_release(probe_buffer)
-    if probe_status != 0 as u32 && probe_status != 4 as u32 {
+    if !status_is_ok(probe_status) && !status_needs_retry(probe_status) {
         __memory_release(packed_path)
         __memory_release(packed_pattern)
         return Fail { error: status_error(probe_status) }
     }
     let mut capacity: usize = length.◇
     let mut buffer: ◆u8 = __memory_alloc(capacity)
-    let mut status: u32 = __fs_v0_list_directory(
+    let mut status: NativeFileStatus = decode_file_status(__fs_v0_list_directory(
         packed_path as ◇u8,
         path_length,
         packed_pattern as ◇u8,
@@ -339,9 +401,9 @@ micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[u
         buffer,
         capacity,
         length
-    )
+    ))
     let mut retried: bool = false
-    while status == 4 as u32 {
+    while status_needs_retry(status) {
         if retried {
             break
         }
@@ -349,7 +411,7 @@ micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[u
         __memory_release(buffer)
         capacity = length.◇
         buffer = __memory_alloc(capacity)
-        status = __fs_v0_list_directory(
+        status = decode_file_status(__fs_v0_list_directory(
             packed_path as ◇u8,
             path_length,
             packed_pattern as ◇u8,
@@ -358,11 +420,11 @@ micro fs_list_directory(path: utf8, pattern: utf8, recursive: bool) -> Result<[u
             buffer,
             capacity,
             length
-        )
+        ))
     }
     __memory_release(packed_path)
     __memory_release(packed_pattern)
-    if status != 0 as u32 {
+    if !status_is_ok(status) {
         __memory_release(buffer)
         return Fail { error: status_error(status) }
     }
