@@ -193,6 +193,26 @@ micro test_expected_message_and_named_tree() -> unit {
 }
 
 [test]
+micro test_lookahead_and_not_followed_by_do_not_consume() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let a: i32 = builder.literal("a")
+    let b: i32 = builder.literal("b")
+    let body: i32 = builder.sequence([builder.lookahead(a), a, builder.not_followed_by(b)])
+    let _root: i32 = builder.rule("root", body)
+    let grammar: Grammar = builder.build()
+    let ok_tokens: [ParseToken] = [test_token("literal", "a", 0, 1)]
+    let ok: ParseRunResult = run_parser(grammar, ok_tokens, "root")
+    if !ok.ok || ok.next != 1 {
+        std::types::panic("lookahead and not_followed_by must not consume tokens")
+    }
+    let blocked_tokens: [ParseToken] = [test_token("literal", "a", 0, 1), test_token("literal", "b", 1, 2)]
+    let blocked: ParseRunResult = run_parser(grammar, blocked_tokens, "root")
+    if blocked.ok || blocked.next != 0 {
+        std::types::panic("not_followed_by must reject matching suffix and roll back sequence")
+    }
+}
+
+[test]
 micro test_incremental_memo_matches_full_parse() -> unit {
     let mut builder: GrammarBuilder = GrammarBuilder::new()
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
