@@ -497,6 +497,19 @@ micro test_compile_project_keeps_host_contract_body() -> unit {
 }
 
 [test]
+micro test_compile_project_mangles_overloaded_method_symbols() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "structure Over \{ value: i64 \}\nimply Over \{ micro pick(self, x: i64) -> i64 \{ return x + 1 \} micro pick(self, x: bool) -> i64 \{ if x \{ return 2 \} return 3 \} \}\n[export]\nmicro answer() -> i64 \{ let o: Over = Over \{ value: 0 \}; return o.pick(1) + o.pick(true) \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("同名不同参数类型的重载方法应生成唯一链接符号并完成发射")
+    }
+}
+
+[test]
 micro test_compile_project_emits_radix_integer_literal() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",

@@ -704,7 +704,71 @@ imply ValkyrieAnalyzer {
         return self.module_namespace(module_index)
     }
 
+    micro function_base_symbol(self, module_index: usize, function_index: usize) -> utf8 {
+        let function_decl: ValkyrieFunction = self._modules⁅module_index⁆.functions⁅function_index⁆
+        let ns: utf8 = self.function_namespace(module_index, function_index)
+        if function_decl.owner_type.length() > 0 {
+            let owner_base: utf8 = valkyrie_type_base(function_decl.owner_type)
+            if ns.length() > 0 {
+                return ns ++ "." ++ owner_base ++ "." ++ function_decl.name.name
+            }
+            return owner_base ++ "." ++ function_decl.name.name
+        }
+        if ns.length() > 0 {
+            return ns ++ "." ++ function_decl.name.name
+        }
+        return function_decl.name.name
+    }
+
+    # 链接符号中的类型片段只保留稳定标识字符，避免标签集出现空白或分隔符。
+    micro overload_symbol_sanitize(self, text: utf8) -> utf8 {
+        let mut out: utf8 = ""
+        let mut index: usize = 0
+        while index < text.length() {
+            let ch: utf8 = text.slice(index, 1)
+            if ch == "&" || ch == "<" || ch == ">" || ch == "," || ch == "[" || ch == "]"
+                || ch == " " || ch == "." || ch == ":" || ch == "/" || ch == "\\" || ch == "\{" || ch == "\}" || ch == "\t" || ch == "\n" || ch == "\r" {
+                out = out ++ "_"
+            }
+            else {
+                out = out ++ ch
+            }
+            index = index + 1
+        }
+        return out
+    }
+
+    micro overload_symbol(self, base_symbol: utf8, param_types: [utf8]) -> utf8 {
+        let mut suffix: utf8 = ""
+        let mut index: usize = 0
+        while index < param_types.length() {
+            suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(param_types⁅index⁆)
+            index = index + 1
+        }
+        return base_symbol ++ "$ov" ++ suffix
+    }
+
     micro collect_symbols(mut self) -> unit {
+        let mut base_names: [utf8] = []
+        let mut base_counts: [i64] = []
+        let mut pre_module: usize = 0
+        while pre_module < self._modules.length() {
+            let pre_functions: [ValkyrieFunction] = self._modules⁅pre_module⁆.functions
+            let mut pre_function: usize = 0
+            while pre_function < pre_functions.length() {
+                let base: utf8 = self.function_base_symbol(pre_module, pre_function)
+                let slot: i32 = valkan_string_list_index(base_names, base)
+                if slot >= 0 {
+                    base_counts⁅slot as usize⁆ = base_counts⁅slot as usize⁆ + 1
+                }
+                else {
+                    base_names = valkan_push(base_names, base)
+                    base_counts = valkan_push(base_counts, 1)
+                }
+                pre_function = pre_function + 1
+            }
+            pre_module = pre_module + 1
+        }
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -716,16 +780,6 @@ imply ValkyrieAnalyzer {
             while function_index < module.functions.length() && !self._failed {
                 let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
                 let ns: utf8 = self.function_namespace(module_index, function_index)
-                let mut symbol_name: utf8 = if ns.length() > 0 { ns ++ "." ++ function_decl.name.name } else { function_decl.name.name }
-                if function_decl.owner_type.length() > 0 {
-                    let owner_base: utf8 = valkyrie_type_base(function_decl.owner_type)
-                    symbol_name = if ns.length() > 0 {
-                        ns ++ "." ++ owner_base ++ "." ++ function_decl.name.name
-                    }
-                    else {
-                        owner_base ++ "." ++ function_decl.name.name
-                    }
-                }
                 let mut param_names: [utf8] = []
                 let mut param_types: [utf8] = []
                 let mut has_self: bool = false
@@ -742,6 +796,12 @@ imply ValkyrieAnalyzer {
                     }
                     param_types = valkan_push(param_types, p_ty)
                     param_index = param_index + 1
+                }
+                let base_symbol: utf8 = self.function_base_symbol(module_index, function_index)
+                let mut symbol_name: utf8 = base_symbol
+                let base_slot: i32 = valkan_string_list_index(base_names, base_symbol)
+                if base_slot >= 0 && base_counts⁅base_slot as usize⁆ > 1 {
+                    symbol_name = self.overload_symbol(base_symbol, param_types)
                 }
                 let is_exported: bool = hir_function_is_exported(function_decl.attributes)
                 let existing: i32 = self.find_symbol_exact(symbol_name, param_types)
