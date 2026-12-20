@@ -213,6 +213,32 @@ micro test_lookahead_and_not_followed_by_do_not_consume() -> unit {
 }
 
 [test]
+micro test_separated_trailing_policy() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let item: i32 = builder.literal("a")
+    let comma: i32 = builder.literal(",")
+    let strict_list: i32 = builder.separated_by(item, comma, false)
+    let trailing_list: i32 = builder.separated_by(item, comma, true)
+    let _strict_rule: i32 = builder.rule("strict", strict_list)
+    let _trailing_rule: i32 = builder.rule("trailing", trailing_list)
+    let grammar: Grammar = builder.build()
+    let tokens: [ParseToken] = [
+        test_token("literal", "a", 0, 1),
+        test_token("literal", ",", 1, 2),
+        test_token("literal", "a", 2, 3),
+        test_token("literal", ",", 3, 4)
+    ]
+    let strict: ParseRunResult = run_parser(grammar, tokens, "strict")
+    if !strict.ok || strict.next != 3 {
+        std::types::panic("strict separated list must stop before trailing separator")
+    }
+    let trailing: ParseRunResult = run_parser(grammar, tokens, "trailing")
+    if !trailing.ok || trailing.next != 4 {
+        std::types::panic("allow_trailing separated list must consume trailing separator")
+    }
+}
+
+[test]
 micro test_incremental_memo_matches_full_parse() -> unit {
     let mut builder: GrammarBuilder = GrammarBuilder::new()
     let sequence_node: i32 = builder.sequence([builder.literal("a"), builder.literal("b")])
