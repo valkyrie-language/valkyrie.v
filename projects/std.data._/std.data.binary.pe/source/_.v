@@ -45,6 +45,37 @@ imply PeByteWriter {
         }
     }
 
+    micro read_u32_le(self, offset: usize) -> u32 {
+        let b0: u32 = self.bytes⁅offset⁆ as u32
+        let b1: u32 = self.bytes⁅offset + 1⁆ as u32
+        let b2: u32 = self.bytes⁅offset + 2⁆ as u32
+        let b3: u32 = self.bytes⁅offset + 3⁆ as u32
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+    }
+
+    micro read_u64_le(self, offset: usize) -> u64 {
+        let low: u64 = self.read_u32_le(offset) as u64
+        let high: u64 = self.read_u32_le(offset + 4) as u64
+        return low | (high << 32)
+    }
+
+    micro patch_u16_le(mut self, offset: usize, value: u16) -> unit {
+        self.bytes⁅offset⁆ = (value & 255 as u16) as u8
+        self.bytes⁅offset + 1⁆ = ((value >> 8) & 255 as u16) as u8
+    }
+
+    micro patch_u32_le(mut self, offset: usize, value: u32) -> unit {
+        self.bytes⁅offset⁆ = (value & 255 as u32) as u8
+        self.bytes⁅offset + 1⁆ = ((value >> 8) & 255 as u32) as u8
+        self.bytes⁅offset + 2⁆ = ((value >> 16) & 255 as u32) as u8
+        self.bytes⁅offset + 3⁆ = ((value >> 24) & 255 as u32) as u8
+    }
+
+    micro patch_u64_le(mut self, offset: usize, value: u64) -> unit {
+        self.patch_u32_le(offset, (value & 0xFFFFFFFF as u64) as u32)
+        self.patch_u32_le(offset + 4, ((value >> 32) & 0xFFFFFFFF as u64) as u32)
+    }
+
     micro finish(self) -> [u8] {
         return self.bytes.to_array()
     }
