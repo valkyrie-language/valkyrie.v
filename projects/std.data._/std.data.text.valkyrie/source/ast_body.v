@@ -29,6 +29,8 @@ unite ValkyrieExprKind {
     [constructor]
     StructLiteral { type_name: utf8, field_names: [utf8], field_values: [i32] }
     [constructor]
+    ArrayLiteral { elements: [i32] }
+    [constructor]
     IfExpr { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
     [constructor]
     BlockExpr { block: i32 }

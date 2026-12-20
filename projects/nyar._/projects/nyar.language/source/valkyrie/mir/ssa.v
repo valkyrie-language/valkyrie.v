@@ -63,6 +63,8 @@ unite MirInstructionKind {
     [constructor]
     StructNew { type_name: utf8, field_names: [utf8], field_values: [u32] }
     [constructor]
+    ArrayLiteral { elements: [u32] }
+    [constructor]
     EnumVariant { type_name: utf8, variant: utf8 }
     [constructor]
     VariantConstruct { type_name: utf8, variant: utf8, field_names: [utf8], field_values: [u32] }
@@ -202,6 +204,14 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                             return "MIR 结构构造引用越界：" ++ function.symbol
                         }
                         field_index = field_index + 1
+                    }
+                case ArrayLiteral { elements }:
+                    let mut array_index: usize = 0
+                    while array_index < elements.length() {
+                        if !mir_has_value_ref(elements⁅array_index⁆, function.value_count) {
+                            return "MIR 数组字面量引用越界：" ++ function.symbol
+                        }
+                        array_index = array_index + 1
                     }
                 case VariantConstruct { type_name, variant, field_names, field_values }:
                     let mut variant_field_index: usize = 0
@@ -801,6 +811,18 @@ imply MirLowerer {
                 return self.lower_block_value(block, expr_type)
             case If { condition, then_block, has_else, else_block }:
                 return self.lower_if_expression(expr_id, condition, then_block, has_else, else_block, expr_type, span)
+            case ArrayLiteral { elements }:
+                let mut values: [u32] = []
+                let mut element_index: usize = 0
+                while element_index < elements.length() && !self._failed {
+                    let element_value: u32 = self.lower_expr(elements⁅element_index⁆)
+                    values = mir_push_item(values, element_value)
+                    element_index = element_index + 1
+                }
+                if self._failed {
+                    return 0
+                }
+                return self.emit(ArrayLiteral { elements: values }, expr_type, span)
             case EnumVariant { type_name, variant }:
                 return self.emit(EnumVariant { type_name: type_name, variant: variant }, expr_type, span)
             case VariantConstruct { type_name, variant, field_names, field_values }:

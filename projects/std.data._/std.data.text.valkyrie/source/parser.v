@@ -630,8 +630,7 @@ imply ValkyrieParser {
                         break
                     }
                 }
-                else if depth == 0 && (text == "," || text == "\{" || text == "\}" || text == "="
-                    || text == ";" || text == "->" || text == "=>" || text == ":" || text == "..") {
+                else if depth == 0 && val_type_text_delimiter(text) {
                     break
                 }
             }
@@ -1516,7 +1515,7 @@ imply ValkyrieParser {
             if self.is_symbol(".") {
                 self.advance()
                 let field_tok: ValToken = self.current()
-                if field_tok.kind != "identifier" {
+                if field_tok.kind != "identifier" && field_tok.kind != "integer" {
                     self.fail(field_tok, "VAL_PARSE_FIELD", "成员访问需要成员名")
                     return -1
                 }
@@ -1673,6 +1672,27 @@ imply ValkyrieParser {
                     return -1
                 }
                 return inner
+            }
+            if tok.text == "[" {
+                let open_tok: ValToken = self.current()
+                self.advance()
+                let mut elements: [i32] = []
+                while !self._failed && !self.at_end() && !self.is_symbol("]") {
+                    let element: i32 = self.parse_expression(0)
+                    if self._failed {
+                        return -1
+                    }
+                    elements = val_push(elements, element)
+                    if self.consume_symbol(",") {
+                        continue
+                    }
+                    break
+                }
+                if !self.expect_symbol("]", "数组字面量缺少右方括号") {
+                    return -1
+                }
+                let span: ValkyrieSpan = ValkyrieSpan { start: open_tok.span.start, stop: self.previous_stop() }
+                return self.push_expression(ArrayLiteral { elements: elements }, span)
             }
             if tok.text == "\{" {
                 let block_id: i32 = self.parse_block()
@@ -1949,6 +1969,22 @@ imply ValkyrieParser {
         })
         return self.push_expression(BlockExpr { block: block_id }, block_span)
     }
+}
+
+micro val_type_text_delimiter(text: utf8) -> bool {
+    let delimiters: [utf8] = [
+        ",", "\{", "\}", "=", ";", "->", "=>", ":", "..",
+        "⁅", "⁆", ".", "?", ">=", "<=", "==", "!=",
+        "+", "-", "*", "/", "%", "&&", "||", "|", "&", "!"
+    ]
+    let mut index: usize = 0
+    while index < delimiters.length() {
+        if delimiters⁅index⁆ == text {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 micro valkyrie_attach_path(diagnostic: ValkyrieDiagnostic, path: utf8) -> ValkyrieDiagnostic {

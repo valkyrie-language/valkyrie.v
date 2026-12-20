@@ -88,6 +88,8 @@ unite HirExprKind {
     [constructor]
     StructLiteral { type_name: utf8, field_names: [utf8], field_values: [i32] }
     [constructor]
+    ArrayLiteral { elements: [i32] }
+    [constructor]
     Block { block: i32 }
     [constructor]
     If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
@@ -262,6 +264,10 @@ micro hir_expr_block(block: i32) -> HirExprKind {
 
 micro hir_expr_if(condition: i32, then_block: i32, has_else: bool, else_block: i32) -> HirExprKind {
     return If { condition: condition, then_block: then_block, has_else: has_else, else_block: else_block }
+}
+
+micro hir_expr_array_literal(elements: [i32]) -> HirExprKind {
+    return ArrayLiteral { elements: elements }
 }
 
 micro hir_expr_enum_variant(type_name: utf8, variant: utf8) -> HirExprKind {
