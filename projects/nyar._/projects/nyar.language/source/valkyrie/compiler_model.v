@@ -226,6 +226,23 @@ micro valkyrie_type_is_bool(ty: utf8) -> bool {
     return ty == "bool"
 }
 
+micro valkyrie_type_is_text(ty: utf8) -> bool {
+    return ty == "utf8" || ty == "string"
+}
+
+micro valkyrie_type_is_char(ty: utf8) -> bool {
+    return ty == "char"
+}
+
+micro valkyrie_type_is_null(ty: utf8) -> bool {
+    return ty == "null"
+}
+
+micro valkyrie_type_is_array_container(ty: utf8) -> bool {
+    let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
+    return base == "ArrayList" || base == "List" || base == "Array"
+}
+
 micro valkyrie_type_is_option(ty: utf8) -> bool {
     return valkyrie_type_last_segment(valkyrie_type_base(ty)) == "Option"
 }

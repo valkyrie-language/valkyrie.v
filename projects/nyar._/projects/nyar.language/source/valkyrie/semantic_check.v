@@ -264,13 +264,13 @@ imply ValkyrieAnalyzer {
         if exp_norm == act_norm {
             return true
         }
-        if (exp_norm == "utf8" && act_norm == "string") || (exp_norm == "string" && act_norm == "utf8") {
+        if valkyrie_type_is_text(exp_norm) && valkyrie_type_is_text(act_norm) {
             return true
         }
-        if (exp_norm == "unit" && act_norm == "void") || (exp_norm == "void" && act_norm == "unit") {
+        if valkyrie_type_is_unit(exp_norm) && valkyrie_type_is_unit(act_norm) {
             return true
         }
-        if act_norm == "null" && valkyrie_type_is_option(exp_norm) {
+        if valkyrie_type_is_null(act_norm) && valkyrie_type_is_option(exp_norm) {
             return true
         }
         if valkyrie_type_is_option(exp_norm) && !valkyrie_type_is_option(act_norm) {
@@ -285,14 +285,14 @@ imply ValkyrieAnalyzer {
         if exp_norm.starts_with("[") && exp_norm.ends_with("]") && act_norm == "[]" {
             return true
         }
-        if valkyrie_type_is_array_sugar(exp_norm) && valkyrie_type_base(act_norm) == "Array" {
+        if valkyrie_type_is_array_sugar(exp_norm) && valkyrie_type_is_array_container(act_norm) {
             let exp_element: utf8 = exp_norm.slice(1, exp_norm.length() - 2)
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {
                 return true
             }
         }
-        if valkyrie_type_is_array_sugar(act_norm) && valkyrie_type_base(exp_norm) == "Array" {
+        if valkyrie_type_is_array_sugar(act_norm) && valkyrie_type_is_array_container(exp_norm) {
             let act_element: utf8 = act_norm.slice(1, act_norm.length() - 2)
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {
@@ -646,9 +646,8 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 let trimmed_object: utf8 = valkyrie_trim_type_text(object_type)
-                let object_field_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed_object))
-                if field == "length" && ((trimmed_object.starts_with("[") && trimmed_object.ends_with("]"))
-                    || object_field_base == "ArrayList" || object_field_base == "List" || object_field_base == "Array") {
+                if field == "length" && (valkyrie_type_is_array_sugar(trimmed_object)
+                    || valkyrie_type_is_array_container(trimmed_object)) {
                     self.set_expr_type(expr_id, "usize")
                     return "usize"
                 }
@@ -707,8 +706,8 @@ imply ValkyrieAnalyzer {
                         "未知转换目标类型：" ++ target_type, self._current_module, expr.span)
                     return ""
                 }
-                let value_castable: bool = valkyrie_is_numeric_type(value_type) || value_type == "char"
-                let target_castable: bool = valkyrie_is_numeric_type(target_type) || target_type == "char"
+                let value_castable: bool = valkyrie_is_numeric_type(value_type) || valkyrie_type_is_char(value_type)
+                let target_castable: bool = valkyrie_is_numeric_type(target_type) || valkyrie_type_is_char(target_type)
                 if !value_castable || !target_castable {
                     self.fail_at(Typecheck, "VAL_TYPECHECK_CAST",
                         "不支持的类型转换：" ++ value_type ++ " as " ++ target_type, self._current_module, expr.span)
@@ -907,10 +906,10 @@ imply ValkyrieAnalyzer {
         }
         let first: utf8 = text.slice(0, 1)
         if first == "\"" || first == "'" {
-            return ty == "utf8" || ty == "string" || ty == "char"
+            return valkyrie_type_is_text(ty) || valkyrie_type_is_char(ty)
         }
         if text == "true" || text == "false" {
-            return ty == "bool"
+            return valkyrie_type_is_bool(ty)
         }
         let dot_index: i32 = valkyrie_last_separator_index(text)
         let float_like: bool = dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64")

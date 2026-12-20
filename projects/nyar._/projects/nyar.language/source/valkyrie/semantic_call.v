@@ -36,7 +36,7 @@ imply ValkyrieAnalyzer {
             return "range"
         }
         if valkyrie_binary_operator_is_concat(op) {
-            if (left_type == "utf8" || left_type == "string") && (right_type == "utf8" || right_type == "string") {
+            if valkyrie_type_is_text(left_type) && valkyrie_type_is_text(right_type) {
                 return "utf8"
             }
             if left_type == right_type && left_type.starts_with("[") {
@@ -297,8 +297,7 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_array_sugar(ty) {
             return ty.slice(1, ty.length() - 2)
         }
-        let base: utf8 = valkyrie_type_base(ty)
-        if base == "ArrayList" || base == "List" || base == "Array" {
+        if valkyrie_type_is_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)
         }
         if valkyrie_is_integer_type(ty) {
@@ -847,8 +846,7 @@ imply ValkyrieAnalyzer {
         if ty.starts_with("[") && ty.ends_with("]") && ty.length() >= 3 {
             return ty.slice(1, ty.length() - 2)
         }
-        let base: utf8 = valkyrie_type_base(ty)
-        if base == "ArrayList" || base == "List" || base == "Array" {
+        if valkyrie_type_is_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)
         }
         return ""
@@ -952,11 +950,10 @@ imply ValkyrieAnalyzer {
         if ty.starts_with("[") && ty.ends_with("]") {
             return true
         }
-        if ty == "utf8" || ty == "string" {
+        if valkyrie_type_is_text(ty) {
             return true
         }
-        let base: utf8 = valkyrie_type_base(ty)
-        return base == "ArrayList" || base == "List" || base == "Array"
+        return valkyrie_type_is_array_container(ty)
     }
 
     micro candidate_bound_assoc(self, candidate: ValkyrieFunctionSymbol, full_ids: [i32], full_types: [utf8]) -> ValkyrieBoundMap {
@@ -2269,7 +2266,7 @@ imply ValkyrieAnalyzer {
             if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
                 inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))
             }
-            else if valkyrie_type_base(actual) == "Array" {
+            else if valkyrie_type_is_array_container(actual) {
                 inner_actual = valkyrie_type_generic_first_arg(actual)
             }
             else {

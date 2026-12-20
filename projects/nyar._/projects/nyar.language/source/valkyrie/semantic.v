@@ -1566,7 +1566,7 @@ imply ValkyrieAnalyzer {
             return
         }
         let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
-        if !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
+        if !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                     "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
@@ -1575,7 +1575,7 @@ imply ValkyrieAnalyzer {
             }
             self._current_has_return = true
         }
-        if self._current_return_type != "unit" && self._current_return_type != "void" && !self._current_has_return {
+        if !valkyrie_type_is_unit(self._current_return_type) && !self._current_has_return {
             self.fail_at(Typecheck, "VAL_TYPECHECK_MISSING_RETURN",
                 "非 unit 函数缺少 return：" ++ function_decl.name.name, module_index, function_decl.span)
         }
@@ -1615,7 +1615,7 @@ imply ValkyrieAnalyzer {
         }
         let body_type: utf8 = self.check_block(fn_decl.body_block)
         let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
-        if !self._failed && !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
+        if !self._failed && !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at(Typecheck, "VAL_TYPECHECK_RETURN",
                     "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
@@ -1759,7 +1759,7 @@ imply ValkyrieAnalyzer {
                 return right_ty
             }
         }
-        if left_ty == "string" && right_ty == "utf8" || left_ty == "utf8" && right_ty == "string" {
+        if valkyrie_type_is_text(left_ty) && valkyrie_type_is_text(right_ty) {
             return "utf8"
         }
         return ""
