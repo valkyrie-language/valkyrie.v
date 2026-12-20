@@ -67,6 +67,27 @@ micro new_valkyrie_diagnostic(
     }
 }
 
+micro new_valkyrie_diagnostic_with_arguments(
+    path: utf8,
+    code: utf8,
+    arguments: [DiagnosticArgument],
+    start: usize,
+    stop: usize,
+    line: usize,
+    column: usize
+) -> ValkyrieDiagnostic {
+    return ValkyrieDiagnostic {
+        owner: "std.data.text.valkyrie",
+        path: path,
+        code: code,
+        message: "",
+        arguments: arguments,
+        span: ValkyrieSpan { start: start, stop: stop },
+        line: line,
+        column: column
+    }
+}
+
 micro valkyrie_diagnostic_with_path(diagnostic: ValkyrieDiagnostic, path: utf8) -> ValkyrieDiagnostic {
     if diagnostic.path.length() > 0 {
         return diagnostic

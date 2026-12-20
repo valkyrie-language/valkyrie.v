@@ -220,5 +220,31 @@
     "valkyrie.lex.raw_string":
         "raw 文字列リテラルに終端引用符がありません。",
     "valkyrie.lex.unknown":
-        "認識できない Valkyrie 文字が含まれています。"
+        "認識できない Valkyrie 文字が含まれています。",
+    "valkyrie.parse.declaration_keyword":
+        "宣言キーワードが必要です。",
+    "valkyrie.parse.attribute_decl_name":
+        "attribute 宣言には名前が必要です。",
+    "valkyrie.parse.unsupported_declaration":
+        "未対応の宣言形式：{0}",
+    "valkyrie.parse.attribute_name":
+        "特性注釈には名前が必要です。",
+    "valkyrie.parse.attribute_argument":
+        "特性引数にはテキストまたは識別子が必要です。",
+    "valkyrie.parse.path_identifier":
+        "パス識別子が必要です。",
+    "valkyrie.parse.using_binding_identifier":
+        "using バインディングには識別子が必要です。",
+    "valkyrie.parse.using_alias_identifier":
+        "using エイリアスには識別子が必要です。",
+    "valkyrie.parse.generic_parameter_identifier":
+        "ジェネリック引数には識別子が必要です。",
+    "valkyrie.parse.function_name":
+        "関数宣言には関数名が必要です。",
+    "valkyrie.parse.function_parameter_name":
+        "関数引数には引数名が必要です。",
+    "valkyrie.parse.structure_name":
+        "型宣言には型名が必要です。",
+    "valkyrie.parse.structure_member":
+        "型メンバーにはフィールドまたはメソッド宣言が必要です。"
 }

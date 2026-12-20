@@ -220,5 +220,31 @@
     "valkyrie.lex.raw_string":
         "Raw string literal is missing a closing quote.",
     "valkyrie.lex.unknown":
-        "Unrecognized Valkyrie character."
+        "Unrecognized Valkyrie character.",
+    "valkyrie.parse.declaration_keyword":
+        "A declaration keyword is required.",
+    "valkyrie.parse.attribute_decl_name":
+        "An attribute declaration requires a name.",
+    "valkyrie.parse.unsupported_declaration":
+        "Unsupported declaration form: {0}.",
+    "valkyrie.parse.attribute_name":
+        "An attribute annotation requires a name.",
+    "valkyrie.parse.attribute_argument":
+        "Attribute argument must be a text literal or identifier.",
+    "valkyrie.parse.path_identifier":
+        "A path identifier is required.",
+    "valkyrie.parse.using_binding_identifier":
+        "A using binding requires an identifier.",
+    "valkyrie.parse.using_alias_identifier":
+        "A using alias requires an identifier.",
+    "valkyrie.parse.generic_parameter_identifier":
+        "A generic parameter requires an identifier.",
+    "valkyrie.parse.function_name":
+        "A function declaration requires a function name.",
+    "valkyrie.parse.function_parameter_name":
+        "A function parameter requires a parameter name.",
+    "valkyrie.parse.structure_name":
+        "A type declaration requires a type name.",
+    "valkyrie.parse.structure_member":
+        "A type member must be a field or method declaration."
 }

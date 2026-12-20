@@ -220,5 +220,31 @@
     "valkyrie.lex.raw_string":
         "raw 字符串缺少结束引号",
     "valkyrie.lex.unknown":
-        "存在无法识别的 Valkyrie 字符"
+        "存在无法识别的 Valkyrie 字符",
+    "valkyrie.parse.declaration_keyword":
+        "需要声明关键字",
+    "valkyrie.parse.attribute_decl_name":
+        "attribute 声明需要名称",
+    "valkyrie.parse.unsupported_declaration":
+        "暂不支持的声明形式：{0}",
+    "valkyrie.parse.attribute_name":
+        "特性标注需要名称",
+    "valkyrie.parse.attribute_argument":
+        "特性参数需要文本或标识符",
+    "valkyrie.parse.path_identifier":
+        "需要路径标识符",
+    "valkyrie.parse.using_binding_identifier":
+        "using 绑定需要标识符",
+    "valkyrie.parse.using_alias_identifier":
+        "using 别名需要标识符",
+    "valkyrie.parse.generic_parameter_identifier":
+        "泛型参数需要标识符",
+    "valkyrie.parse.function_name":
+        "函数声明需要函数名",
+    "valkyrie.parse.function_parameter_name":
+        "函数参数需要参数名",
+    "valkyrie.parse.structure_name":
+        "类型声明需要类型名",
+    "valkyrie.parse.structure_member":
+        "类型成员需要字段或方法声明"
 }
