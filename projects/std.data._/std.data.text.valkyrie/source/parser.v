@@ -833,7 +833,20 @@ imply ValkyrieParser {
                     }
                 }
                 if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro") {
-                    self.parse_function_declaration(member_attrs, false, name_tok.text)
+                    let mut owner_text: utf8 = name_tok.text
+                    if type_params.length() > 0 {
+                        let mut params_text: utf8 = ""
+                        let mut tp_index: usize = 0
+                        while tp_index < type_params.length() {
+                            if tp_index > 0 {
+                                params_text = params_text ++ ","
+                            }
+                            params_text = params_text ++ type_params⁅tp_index⁆
+                            tp_index = tp_index + 1
+                        }
+                        owner_text = owner_text ++ "<" ++ params_text ++ ">"
+                    }
+                    self.parse_function_declaration(member_attrs, false, owner_text)
                     continue
                 }
                 let f_name: ValToken = self.current()
@@ -1034,12 +1047,14 @@ imply ValkyrieParser {
             self.fail(target_tok, "VAL_PARSE_IMPLY", "imply 声明需要目标类型名")
             return
         }
-        let owner_type: utf8 = target_tok.text
+        let owner_start: usize = target_tok.span.start
         self.advance()
-        # 跳过泛型实参与 trait 约束，直到 impl 体左大括号。
+        # 跳过泛型实参与 trait 约束，直到 impl 体左大括号；owner_type 保留泛型形参。
         let mut depth: i32 = 0
+        let mut owner_stop: usize = target_tok.span.stop
         while !self._failed && !self.at_end() {
-            if self.is_symbol("\{") && depth == 0 {
+            if depth == 0 && (self.is_symbol("\{") || self.is_symbol(":")) {
+                owner_stop = self.current().span.start
                 break
             }
             if self.is_symbol("<") || self.is_symbol("⟨") || self.is_symbol("(") || self.is_symbol("[") {
@@ -1050,8 +1065,10 @@ imply ValkyrieParser {
                     depth = depth - 1
                 }
             }
+            owner_stop = self.current().span.stop
             self.advance()
         }
+        let owner_type: utf8 = self._source.slice(owner_start, owner_stop - owner_start).trim()
         if !self.expect_symbol("\{", "imply 声明缺少左大括号") {
             return
         }

@@ -186,6 +186,48 @@ micro valkyrie_last_separator_index(text: utf8) -> i32 {
     return last
 }
 
+micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
+    let trimmed: utf8 = valkyrie_trim_type_text(owner_type)
+    let mut start: i32 = -1
+    let mut index: usize = 0
+    while index < trimmed.length() {
+        let ch: utf8 = trimmed.slice(index, 1)
+        if ch == "<" || ch == "⟨" {
+            start = index as i32 + 1
+            break
+        }
+        index = index + 1
+    }
+    if start < 0 {
+        return []
+    }
+    let mut stop: usize = trimmed.length()
+    let mut cursor: usize = trimmed.length()
+    while cursor > start as usize {
+        cursor = cursor - 1
+        let ch: utf8 = trimmed.slice(cursor, 1)
+        if ch == ">" || ch == "⟩" {
+            stop = cursor
+            break
+        }
+    }
+    if stop <= start as usize {
+        return []
+    }
+    let inner: utf8 = trimmed.slice(start as usize, stop - start as usize)
+    let parts: [utf8] = inner.split(",")
+    let mut result: [utf8] = []
+    let mut part_index: usize = 0
+    while part_index < parts.length() {
+        let part: utf8 = parts⁅part_index⁆.trim()
+        if part.length() > 0 {
+            result = valkan_push(result, part)
+        }
+        part_index = part_index + 1
+    }
+    return result
+}
+
 micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
     let arg: utf8 = valkyrie_type_generic_first_arg(type_name)
     let mut result: [utf8] = []
@@ -377,11 +419,12 @@ imply ValkyrieAnalyzer {
                 let ns: utf8 = self.function_namespace(module_index, function_index)
                 let mut symbol_name: utf8 = if ns.length() > 0 { ns ++ "." ++ function_decl.name.name } else { function_decl.name.name }
                 if function_decl.owner_type.length() > 0 {
+                    let owner_base: utf8 = valkyrie_type_base(function_decl.owner_type)
                     symbol_name = if ns.length() > 0 {
-                        ns ++ "." ++ function_decl.owner_type ++ "." ++ function_decl.name.name
+                        ns ++ "." ++ owner_base ++ "." ++ function_decl.name.name
                     }
                     else {
-                        function_decl.owner_type ++ "." ++ function_decl.name.name
+                        owner_base ++ "." ++ function_decl.name.name
                     }
                 }
                 let mut param_names: [utf8] = []
@@ -413,6 +456,14 @@ imply ValkyrieAnalyzer {
                 while tp_index < function_decl.type_parameters.length() {
                     type_params = valkan_push(type_params, function_decl.type_parameters⁅tp_index⁆)
                     tp_index = tp_index + 1
+                }
+                let owner_params: [utf8] = valkyrie_owner_type_parameters(function_decl.owner_type)
+                let mut owner_param_index: usize = 0
+                while owner_param_index < owner_params.length() {
+                    if valkan_string_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {
+                        type_params = valkan_push(type_params, owner_params⁅owner_param_index⁆)
+                    }
+                    owner_param_index = owner_param_index + 1
                 }
                 self._symbols = valkan_push(self._symbols, ValkyrieFunctionSymbol {
                     symbol: symbol_name,
@@ -518,6 +569,7 @@ imply ValkyrieAnalyzer {
         let mut index: usize = 0
         while index < module.structures.length() {
             let item: ValkyrieStructure = module.structures⁅index⁆
+            self._current_type_parameters = item.type_parameters
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let field: ValkyrieField = item.fields⁅field_index⁆
@@ -802,6 +854,14 @@ imply ValkyrieAnalyzer {
         while tp_index < function_decl.type_parameters.length() {
             type_params = valkan_push(type_params, function_decl.type_parameters⁅tp_index⁆)
             tp_index = tp_index + 1
+        }
+        let owner_params: [utf8] = valkyrie_owner_type_parameters(function_decl.owner_type)
+        let mut owner_param_index: usize = 0
+        while owner_param_index < owner_params.length() {
+            if valkan_string_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {
+                type_params = valkan_push(type_params, owner_params⁅owner_param_index⁆)
+            }
+            owner_param_index = owner_param_index + 1
         }
         self._current_type_parameters = type_params
         let empty_locals: [ValkyrieLocal] = []
@@ -1787,10 +1847,41 @@ imply ValkyrieAnalyzer {
         }
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let receiver_args: [utf8] = valkyrie_type_arguments(receiver_type)
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
-            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, full_ids, full_types)
+            let owner_params: [utf8] = valkyrie_owner_type_parameters(candidate.owner_type)
+            let mut adjusted_params: [utf8] = []
+            let mut param_index: usize = 0
+            while param_index < candidate.param_types.length() {
+                if param_index == 0 {
+                    adjusted_params = valkan_push(adjusted_params, receiver_type)
+                }
+                else {
+                    adjusted_params = valkan_push(
+                        adjusted_params,
+                        valkyrie_substitute_type(candidate.param_types⁅param_index⁆, owner_params, receiver_args))
+                }
+                param_index = param_index + 1
+            }
+            let adjusted: ValkyrieFunctionSymbol = ValkyrieFunctionSymbol {
+                symbol: candidate.symbol,
+                package_name: candidate.package_name,
+                namespace_name: candidate.namespace_name,
+                owner_type: candidate.owner_type,
+                name: candidate.name,
+                module_index: candidate.module_index,
+                function_index: candidate.function_index,
+                param_names: candidate.param_names,
+                param_types: adjusted_params,
+                return_type: valkyrie_substitute_type(candidate.return_type, owner_params, receiver_args),
+                type_parameters: candidate.type_parameters,
+                is_private: candidate.is_private,
+                is_exported: candidate.is_exported,
+                has_self: candidate.has_self
+            }
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids, full_types)
             if outcome.ok {
                 if selected >= 0 {
                     self.fail_at("typecheck", "VAL_TYPECHECK_AMBIGUOUS_CALL",
