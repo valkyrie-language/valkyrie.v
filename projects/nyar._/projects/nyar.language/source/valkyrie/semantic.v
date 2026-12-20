@@ -1077,6 +1077,36 @@ imply ValkyrieAnalyzer {
         return false
     }
 
+    micro flags_valid_mask(self, type_name: utf8) -> i64 {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.flag_declarations.length() {
+                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
+                if item.name.name == base || item.name.name == type_name {
+                    let mut mask: i64 = 0
+                    let mut member_index: usize = 0
+                    while member_index < item.members.length() {
+                        let member: ValkyrieFlagMember = item.members⁅member_index⁆
+                        if member.value_expr >= 0 {
+                            let value: i64 = valkyrie_flags_eval(module, item, member.value_expr, 0)
+                            if value > 0 {
+                                mask = mask | value
+                            }
+                        }
+                        member_index = member_index + 1
+                    }
+                    return mask
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return 0
+    }
+
     micro flags_has_member(self, type_name: utf8, member: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
         let mut module_index: usize = 0

@@ -217,6 +217,11 @@ micro `flags members combine and reject cross type`() {
     if matched_result.success || matched_result.error.code != "VAL_TYPECHECK_FLAGS_MATCH" {
         panic("flags variant match must fail with stable code")
     }
+    let out_of_range: utf8 = "flags Permission \{\n    Read = 1\n\}\nmicro bad() -> Permission? \{ return Permission.from_bits(2) \}\n"
+    let range_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(out_of_range)])
+    if range_result.success || range_result.error.code != "VAL_TYPECHECK_FLAGS_OUT_OF_RANGE" {
+        panic("flags from_bits literal with undeclared bit must fail with stable code")
+    }
     let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
     let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
     if invalid_result.success || invalid_result.error.code != "VAL_TYPECHECK_FLAGS_VALUE" {

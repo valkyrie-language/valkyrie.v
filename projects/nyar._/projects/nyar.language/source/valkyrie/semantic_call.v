@@ -1572,6 +1572,24 @@ imply ValkyrieAnalyzer {
                     self._current_module, span)
                 return ""
             }
+            let module: ValkyrieModule = self._modules⁅self._current_module⁆
+            let argument_id: i32 = argument_ids⁅0⁆
+            if argument_id >= 0 && argument_id < module.expressions.length() as i32 {
+                let argument_expr: ValkyrieExpression = module.expressions⁅argument_id as usize⁆
+                match argument_expr.kind {
+                    case IntegerLiteral { value }:
+                        let literal_value: i64 = valkyrie_flags_parse_int(value)
+                        let valid_mask: i64 = self.flags_valid_mask(prefix_last)
+                        if literal_value < 0 || (literal_value | valid_mask) != valid_mask {
+                            self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_OUT_OF_RANGE",
+                                "flags 位值包含未声明位：" ++ prefix_last ++ " 位值 " ++ value,
+                                self._current_module, span)
+                            return ""
+                        }
+                    else:
+                        ()
+                }
+            }
             self._call_symbols⁅call_expr_id as usize⁆ = "__flags.from_bits"
             let return_type: utf8 = prefix_last ++ "?"
             self.set_expr_type(call_expr_id, return_type)
