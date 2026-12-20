@@ -1,0 +1,14 @@
+{
+    name: "legion.node",
+    product: "legion",
+    version: "workspace",
+    artifact: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "legion.tools": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}
