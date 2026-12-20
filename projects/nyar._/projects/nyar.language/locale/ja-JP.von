@@ -492,5 +492,21 @@
     "legion.check.failed":
         "チェック失敗：エラー上限を超えるソースファイルがあります。",
     "legion.check.passed":
-        "チェック成功：{0}（{1} 個のソースファイル）"
+        "チェック成功：{0}（{1} 個のソースファイル）",
+    "legion.check.plan_failed":
+        "エラー：チェック計画の生成に失敗しました - {0}",
+    "legion.check.context_failed":
+        "エラー：チェックコンテキストの生成に失敗しました - {0}",
+    "legion.check.parse_project_manifest_failed":
+        "エラー：legion.von の解析に失敗しました - {0}",
+    "legion.check.missing_workspace_manifest":
+        "エラー：legions.von が見つからないため workspace チェックを実行できません。",
+    "legion.check.empty_workspace_members":
+        "エラー：legions.von に members がありません。",
+    "legion.check.parse_workspace_manifest_failed":
+        "エラー：legions.von の解析に失敗しました - {0}",
+    "legion.check.missing_manifest":
+        "エラー：プロジェクトマニフェストが見つかりません。ディレクトリに legion.von または legions.von があるか確認してください。",
+    "legion.check.completed":
+        "チェック完了"
 }

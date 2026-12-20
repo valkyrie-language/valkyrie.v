@@ -492,5 +492,21 @@
     "legion.check.failed":
         "检查未通过：存在超出错误阈值的源文件",
     "legion.check.passed":
-        "检查通过：{0}（{1} 个源文件）"
+        "检查通过：{0}（{1} 个源文件）",
+    "legion.check.plan_failed":
+        "错误：生成检查计划失败 - {0}",
+    "legion.check.context_failed":
+        "错误：生成检查上下文失败 - {0}",
+    "legion.check.parse_project_manifest_failed":
+        "错误：解析 legion.von 失败 - {0}",
+    "legion.check.missing_workspace_manifest":
+        "错误：找不到 legions.von，无法执行 workspace 检查",
+    "legion.check.empty_workspace_members":
+        "错误：legions.von 中无 members",
+    "legion.check.parse_workspace_manifest_failed":
+        "错误：解析 legions.von 失败 - {0}",
+    "legion.check.missing_manifest":
+        "错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von",
+    "legion.check.completed":
+        "检查完成"
 }

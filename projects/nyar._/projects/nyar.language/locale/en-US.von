@@ -492,5 +492,21 @@
     "legion.check.failed":
         "Check failed: some source files exceed the error line limit.",
     "legion.check.passed":
-        "Check passed: {0} ({1} source files)."
+        "Check passed: {0} ({1} source files).",
+    "legion.check.plan_failed":
+        "Error: failed to generate the check plan - {0}",
+    "legion.check.context_failed":
+        "Error: failed to generate the check context - {0}",
+    "legion.check.parse_project_manifest_failed":
+        "Error: failed to parse legion.von - {0}",
+    "legion.check.missing_workspace_manifest":
+        "Error: legions.von not found; cannot run the workspace check.",
+    "legion.check.empty_workspace_members":
+        "Error: legions.von has no members.",
+    "legion.check.parse_workspace_manifest_failed":
+        "Error: failed to parse legions.von - {0}",
+    "legion.check.missing_manifest":
+        "Error: project manifest not found; ensure legion.von or legions.von exists in the directory.",
+    "legion.check.completed":
+        "Check completed."
 }

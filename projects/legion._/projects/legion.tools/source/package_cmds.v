@@ -517,6 +517,14 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "legion.check.read_file_failed" { return "legion.check.read_file_failed" }
     if key == "legion.check.failed" { return "legion.check.failed" }
     if key == "legion.check.passed" { return "legion.check.passed" }
+    if key == "legion.check.plan_failed" { return "legion.check.plan_failed" }
+    if key == "legion.check.context_failed" { return "legion.check.context_failed" }
+    if key == "legion.check.parse_project_manifest_failed" { return "legion.check.parse_project_manifest_failed" }
+    if key == "legion.check.missing_workspace_manifest" { return "legion.check.missing_workspace_manifest" }
+    if key == "legion.check.empty_workspace_members" { return "legion.check.empty_workspace_members" }
+    if key == "legion.check.parse_workspace_manifest_failed" { return "legion.check.parse_workspace_manifest_failed" }
+    if key == "legion.check.missing_manifest" { return "legion.check.missing_manifest" }
+    if key == "legion.check.completed" { return "legion.check.completed" }
     return ""
 }
 
@@ -590,6 +598,10 @@ micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, ar
         return apply_diagnostic_template(template, arguments)
     }
     return ""
+}
+
+micro legion_builtin_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
+    return legion_localized_message(valkyrie_builtin_diagnostic_entries(), code, arguments, language)
 }
 
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
@@ -689,18 +701,24 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
                                     ok = false
                                 }
                             case Fail(error):
-                                std.io.error("错误：生成检查计划失败 - " ++ error.message)
+                                std.io.error(legion_builtin_message("legion.check.plan_failed", [
+                                    DiagnosticArgument { name: "detail", value: error.message }
+                                ], "zh-CN"))
                                 ok = false
                         }
                         context_index = context_index + 1
                     }
                     return ok
                 case Fail(error):
-                    std.io.error("错误：生成检查上下文失败 - " ++ error.message)
+                    std.io.error(legion_builtin_message("legion.check.context_failed", [
+                        DiagnosticArgument { name: "detail", value: error.message }
+                    ], "zh-CN"))
                     return false
             }
         case Fail(error):
-            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
+            std.io.error(legion_builtin_message("legion.check.parse_project_manifest_failed", [
+                DiagnosticArgument { name: "detail", value: error.message }
+            ], "zh-CN"))
             return false
     }
 }
@@ -708,7 +726,7 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
 micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, lint: LegionLintOptions) -> bool {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
-        std.io.error("错误：找不到 legions.von，无法执行 workspace 检查")
+        std.io.error(legion_builtin_message("legion.check.missing_workspace_manifest", [], "zh-CN"))
         return false
     }
     let workspace_dir: utf8 = workspace_root_dir(manifest_path)
@@ -716,7 +734,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {
-                std.io.error("错误：legions.von 中无 members")
+                std.io.error(legion_builtin_message("legion.check.empty_workspace_members", [], "zh-CN"))
                 return false
             }
             let mut ok: bool = true
@@ -737,7 +755,9 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
             }
             return ok
         case Fail(error):
-            std.io.error("错误：解析 legions.von 失败 - " ++ error.message)
+            std.io.error(legion_builtin_message("legion.check.parse_workspace_manifest_failed", [
+                DiagnosticArgument { name: "detail", value: error.message }
+            ], "zh-CN"))
             return false
     }
 }
@@ -760,11 +780,11 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions)
         ok = check_workspace(project_dir, request.target, request.verbose, lint)
     }
     else {
-        std.io.error("错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von")
+        std.io.error(legion_builtin_message("legion.check.missing_manifest", [], "zh-CN"))
         return
     }
     if ok {
-        std.io.print_line("检查完成")
+        std.io.print_line(legion_builtin_message("legion.check.completed", [], "zh-CN"))
     }
 }
 

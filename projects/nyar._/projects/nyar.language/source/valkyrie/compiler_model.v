@@ -921,7 +921,31 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("legion.check.failed", "ja-JP", "チェック失敗：エラー上限を超えるソースファイルがあります。"),
         valkyrie_builtin_entry("legion.check.passed", "zh-CN", "检查通过：{0}（{1} 个源文件）"),
         valkyrie_builtin_entry("legion.check.passed", "en-US", "Check passed: {0} ({1} source files)."),
-        valkyrie_builtin_entry("legion.check.passed", "ja-JP", "チェック成功：{0}（{1} 個のソースファイル）")
+        valkyrie_builtin_entry("legion.check.passed", "ja-JP", "チェック成功：{0}（{1} 個のソースファイル）"),
+        valkyrie_builtin_entry("legion.check.plan_failed", "zh-CN", "错误：生成检查计划失败 - {0}"),
+        valkyrie_builtin_entry("legion.check.plan_failed", "en-US", "Error: failed to generate the check plan - {0}"),
+        valkyrie_builtin_entry("legion.check.plan_failed", "ja-JP", "エラー：チェック計画の生成に失敗しました - {0}"),
+        valkyrie_builtin_entry("legion.check.context_failed", "zh-CN", "错误：生成检查上下文失败 - {0}"),
+        valkyrie_builtin_entry("legion.check.context_failed", "en-US", "Error: failed to generate the check context - {0}"),
+        valkyrie_builtin_entry("legion.check.context_failed", "ja-JP", "エラー：チェックコンテキストの生成に失敗しました - {0}"),
+        valkyrie_builtin_entry("legion.check.parse_project_manifest_failed", "zh-CN", "错误：解析 legion.von 失败 - {0}"),
+        valkyrie_builtin_entry("legion.check.parse_project_manifest_failed", "en-US", "Error: failed to parse legion.von - {0}"),
+        valkyrie_builtin_entry("legion.check.parse_project_manifest_failed", "ja-JP", "エラー：legion.von の解析に失敗しました - {0}"),
+        valkyrie_builtin_entry("legion.check.missing_workspace_manifest", "zh-CN", "错误：找不到 legions.von，无法执行 workspace 检查"),
+        valkyrie_builtin_entry("legion.check.missing_workspace_manifest", "en-US", "Error: legions.von not found; cannot run the workspace check."),
+        valkyrie_builtin_entry("legion.check.missing_workspace_manifest", "ja-JP", "エラー：legions.von が見つからないため workspace チェックを実行できません。"),
+        valkyrie_builtin_entry("legion.check.empty_workspace_members", "zh-CN", "错误：legions.von 中无 members"),
+        valkyrie_builtin_entry("legion.check.empty_workspace_members", "en-US", "Error: legions.von has no members."),
+        valkyrie_builtin_entry("legion.check.empty_workspace_members", "ja-JP", "エラー：legions.von に members がありません。"),
+        valkyrie_builtin_entry("legion.check.parse_workspace_manifest_failed", "zh-CN", "错误：解析 legions.von 失败 - {0}"),
+        valkyrie_builtin_entry("legion.check.parse_workspace_manifest_failed", "en-US", "Error: failed to parse legions.von - {0}"),
+        valkyrie_builtin_entry("legion.check.parse_workspace_manifest_failed", "ja-JP", "エラー：legions.von の解析に失敗しました - {0}"),
+        valkyrie_builtin_entry("legion.check.missing_manifest", "zh-CN", "错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von"),
+        valkyrie_builtin_entry("legion.check.missing_manifest", "en-US", "Error: project manifest not found; ensure legion.von or legions.von exists in the directory."),
+        valkyrie_builtin_entry("legion.check.missing_manifest", "ja-JP", "エラー：プロジェクトマニフェストが見つかりません。ディレクトリに legion.von または legions.von があるか確認してください。"),
+        valkyrie_builtin_entry("legion.check.completed", "zh-CN", "检查完成"),
+        valkyrie_builtin_entry("legion.check.completed", "en-US", "Check completed."),
+        valkyrie_builtin_entry("legion.check.completed", "ja-JP", "チェック完了")
     ]
 }
 
