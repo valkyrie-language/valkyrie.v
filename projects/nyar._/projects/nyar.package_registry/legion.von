@@ -8,8 +8,11 @@
         "std.data.text.von": { version: "workspace" }
     },
     build: [
-        { target: "wasm-node" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "wasm" },
         { target: "clr" },
         { target: "ovm" }
     ]
 }
+

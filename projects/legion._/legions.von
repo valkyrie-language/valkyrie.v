@@ -3,6 +3,7 @@
     name: "legion-super-workspace",
     members: [
         "projects/legion.tools",
+        "projects/legion.node",
         "projects/legion.report"
     ],
     dependencies: {},

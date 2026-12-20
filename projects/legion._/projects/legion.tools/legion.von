@@ -13,6 +13,8 @@
         "std.data.text.von": { version: "workspace" }
     },
     build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
         {
             target: "clr",
             msil: true
@@ -21,7 +23,7 @@
             target: "jvm"
         },
         {
-            target: "wasm-node"
+            target: "wasm"
         },
         {
             target: "wasi"
@@ -35,16 +37,17 @@
     ],
     publish: [
         {
-            target: "wasm-node",
+            target: "wasm",
             type: "npm",
             package_id: "@valkyrie-language/legion",
             version: "2020.0.0"
         },
         {
-            target: "wasm-node",
+            target: "wasm",
             type: "jsr",
             package_id: "@valkyrie/legion",
             version: "2020.0.0"
         },
     ]
 }
+

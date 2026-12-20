@@ -5,6 +5,8 @@
     artifact: "library",
     dependencies: {},
     build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
         {
             target: "ovm"
         },
@@ -29,10 +31,11 @@
             target: "wasm32-wechat-unknown-wasm"
         },
         {
-            target: "wasm32-node-unknown-wasm"
+            target: "wasm"
         }
     ],
     engines: {
         vcc: "0.1.*"
     }
 }
+
