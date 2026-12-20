@@ -1,6 +1,8 @@
 namespace nyar.package_manager;
 
 using std.io;
+using std.collection::{ArrayList};
+using std.types::{Option, Result};
 using std.data.text.von;
 using nyar.package_registry;
 
@@ -42,14 +44,6 @@ structure LockFile {
     path: utf8
 }
 
-# pack 结果
-structure PackResult {
-    payload: utf8
-    sha256: utf8
-    size: usize
-    file_count: usize
-}
-
 # 包管理器上下文
 structure PackageManager {
     root: utf8
@@ -79,12 +73,6 @@ structure PackageInstallAttempt {
 structure CountInstallAttempt {
     ok: bool
     count: usize
-    error: utf8
-}
-
-structure PublishAttempt {
-    ok: bool
-    result: PublishResult
     error: utf8
 }
 
@@ -157,24 +145,33 @@ micro parse_dependency_field(name: utf8, value: VonValue) -> PackageDependency {
     }
 }
 
-micro load_package_manifest_option(root: utf8) -> PackageManifest? {
+micro load_package_manifest(root: utf8) -> PmResult<PackageManifest> {
     let path: utf8 = manifest_path(root)
     if !std.io.file_exists(path) {
-        return None
+        return Fail { error: "missing legion.von" }
     }
-    let source: utf8 = std.io.read_file_text(path)
+    let source: Result<utf8, IoError> = std.io.read_file_text(path)
+    match source {
+        case Fine(text):
+            return parse_package_manifest(text)
+        case Fail(error):
+            return Fail { error: "could not read legion.von: " ++ path }
+    }
+}
+
+private micro parse_package_manifest(source: utf8) -> PmResult<PackageManifest> {
     let parsed: VonParseResult<VonValue> = parse_von(source)
     if von_parse_take_fail(parsed).is_some() {
-        return None
+        return Fail { error: "invalid legion.von" }
     }
     let document: VonValue = von_parse_take_fine(parsed).unwrap()
     let deps_value: VonValue = von_find_field(document, "dependencies")
-    let mut dependencies: [PackageDependency] = []
     let fields: [VonField] = von_as_object(deps_value)
+    let mut dependencies: ArrayList<PackageDependency> = ArrayList::new(fields.length())
     let mut i: usize = 0
     while i < fields.length() {
         let field: VonField = fields⁅i⁆
-        push(dependencies, parse_dependency_field(field.name, field.value))
+        dependencies.push(parse_dependency_field(field.name, field.value))
         i = i + 1
     }
 
@@ -197,7 +194,7 @@ micro load_package_manifest_option(root: utf8) -> PackageManifest? {
         }
     }
 
-    return PackageManifest {
+    let manifest: PackageManifest = PackageManifest {
         name: von_as_text(von_find_field(document, "name")),
         version: von_as_text(von_find_field(document, "version")),
         description: von_as_text(von_find_field(document, "description")),
@@ -206,19 +203,9 @@ micro load_package_manifest_option(root: utf8) -> PackageManifest? {
         registry: registry,
         access: access,
         tag: tag,
-        dependencies: dependencies
+        dependencies: dependencies.to_array()
     }
-}
-
-micro load_package_manifest(root: utf8) -> PmResult<PackageManifest> {
-    let manifest_opt: PackageManifest? = load_package_manifest_option(root)
-    if manifest_opt.is_some() {
-        return Fine(manifest_opt.unwrap())
-    }
-    if !std.io.file_exists(manifest_path(root)) {
-        return Fail("missing legion.von")
-    }
-    return Fail("invalid legion.von")
+    return Fine { value: manifest }
 }
 
 micro save_lock_file(lock: LockFile) -> bool {
@@ -242,27 +229,43 @@ micro save_lock_file(lock: LockFile) -> bool {
         i = i + 1
     }
     content = content ++ "    \},\n\}\n"
-    return std.io.write_file_text(lock.path, content)
+    let written: Result<usize, IoError> = std.io.write_file_text(lock.path, content)
+    match written {
+        case Fine(count):
+            return true
+        case Fail(error):
+            return false
+    }
 }
 
 micro load_lock_file(root: utf8) -> LockFile {
     let path: utf8 = lock_path(root)
-    let mut lock: LockFile = empty_lock(path)
     if !std.io.file_exists(path) {
-        return lock
+        return empty_lock(path)
     }
-    let source: utf8 = std.io.read_file_text(path)
+    let source: Result<utf8, IoError> = std.io.read_file_text(path)
+    match source {
+        case Fine(text):
+            return parse_lock_file(path, text)
+        case Fail(error):
+            return empty_lock(path)
+    }
+}
+
+private micro parse_lock_file(path: utf8, source: utf8) -> LockFile {
+    let mut lock: LockFile = empty_lock(path)
     let parsed: VonParseResult<VonValue> = parse_von(source)
     if von_parse_take_fail(parsed).is_none() {
         let document: VonValue = von_parse_take_fine(parsed).unwrap()
         lock.version = von_as_text(von_find_field(document, "version"))
         let packages_value: VonValue = von_find_field(document, "packages")
         let fields: [VonField] = von_as_object(packages_value)
+        let mut entries: ArrayList<LockEntry> = ArrayList::new(fields.length())
         let mut i: usize = 0
         while i < fields.length() {
             let field: VonField = fields⁅i⁆
             let entry_value: VonValue = field.value
-            push(lock.packages, LockEntry {
+            entries.push(LockEntry {
                 name: von_as_text(von_find_field(entry_value, "name")),
                 version: von_as_text(von_find_field(entry_value, "version")),
                 registry: von_as_text(von_find_field(entry_value, "registry")),
@@ -273,6 +276,7 @@ micro load_lock_file(root: utf8) -> LockFile {
             })
             i = i + 1
         }
+        lock.packages = entries.to_array()
     }
     return lock
 }
@@ -290,20 +294,24 @@ micro lock_has_package(lock: LockFile, name: utf8, version: utf8) -> bool {
 }
 
 micro lock_remove_package(mut lock: LockFile, name: utf8) -> unit {
-    let mut next: [LockEntry] = []
+    lock.packages = lock_without_package(lock, name).to_array()
+}
+
+private micro lock_without_package(lock: LockFile, name: utf8) -> ArrayList<LockEntry> {
+    let mut next: ArrayList<LockEntry> = ArrayList::new(lock.packages.length())
     let mut i: usize = 0
     while i < lock.packages.length() {
         if lock.packages⁅i⁆.name != name {
-            push(next, lock.packages⁅i⁆)
+            next.push(lock.packages⁅i⁆)
         }
         i = i + 1
     }
-    lock.packages = next
+    return next
 }
 
 micro lock_add_package(mut lock: LockFile, package: Package, registry_name: utf8, install_path: utf8) -> unit {
-    lock_remove_package(lock, package.name)
-    push(lock.packages, LockEntry {
+    let mut next: ArrayList<LockEntry> = lock_without_package(lock, package.name)
+    next.push(LockEntry {
         name: package.name,
         version: package.version,
         registry: registry_name,
@@ -312,44 +320,7 @@ micro lock_add_package(mut lock: LockFile, package: Package, registry_name: utf8
         is_workspace: false,
         install_path: install_path
     })
-}
-
-micro pack_package(package_path: utf8) -> PackResult {
-    let files: [utf8] = std.io.get_files(package_path, "*", true)
-    let mut payload: utf8 = "legion-pack-v1\n"
-    let mut count: usize = 0
-    let mut i: usize = 0
-    while i < files.length() {
-        let file: utf8 = files⁅i⁆.replace("\u005c", "/")
-        if file.contains("/vendors/") || file.contains("/.git/") || file.ends_with("legion-lock.von") {
-            i = i + 1
-            continue
-        }
-        let content: utf8 = std.io.read_file_text(files⁅i⁆)
-        payload = payload ++ "FILE " ++ file ++ "\n"
-        payload = payload ++ content ++ "\nEND\n"
-        count = count + 1
-        i = i + 1
-    }
-    return PackResult {
-        payload: payload,
-        sha256: "sha256-pack",
-        size: payload.length(),
-        file_count: count
-    }
-}
-
-micro bump_version(version: utf8, bump: utf8) -> utf8 {
-    if bump == "major" {
-        return version ++ "+major"
-    }
-    if bump == "minor" {
-        return version ++ "+minor"
-    }
-    if bump == "patch" {
-        return version ++ "+patch"
-    }
-    return version
+    lock.packages = next.to_array()
 }
 
 micro open_package_manager(root: utf8, registry: Registry) -> PackageManager {
@@ -361,10 +332,13 @@ micro open_package_manager(root: utf8, registry: Registry) -> PackageManager {
         has_manifest: false,
         frozen_lockfile: false
     }
-    let manifest_opt: PackageManifest? = load_package_manifest_option(root)
-    if manifest_opt.is_some() {
-        manager.manifest = manifest_opt.unwrap()
-        manager.has_manifest = true
+    let loaded: PmResult<PackageManifest> = load_package_manifest(root)
+    match loaded {
+        case Fine(manifest):
+            manager.manifest = manifest
+            manager.has_manifest = true
+        case Fail(error):
+            return manager
     }
     return manager
 }
@@ -390,9 +364,20 @@ micro manager_install_one_attempt(mut manager: PackageManager, package_name: utf
     let install_dir: utf8 = path_join(path_join(vendors_path(manager.root), manager.registry.name), package.name ++ "@" ++ package.version)
     std.io.create_directory(vendors_path(manager.root))
     std.io.create_directory(path_join(vendors_path(manager.root), manager.registry.name))
-    let unused_path: utf8 = registry_download(manager.registry, package, install_dir)
-    lock_add_package(manager.lock_file, package, manager.registry.name, install_dir)
-    save_lock_file(manager.lock_file)
+    let downloaded: RegistryResult<utf8> = registry_download(manager.registry, package, install_dir)
+    match downloaded {
+        case Fine(path):
+            return record_package_install(manager, package, path)
+        case Fail(error):
+            return PackageInstallAttempt { ok: false, package: empty_package(), error: error }
+    }
+}
+
+private micro record_package_install(mut manager: PackageManager, package: Package, path: utf8) -> PackageInstallAttempt {
+    lock_add_package(manager.lock_file, package, manager.registry.name, path)
+    if !save_lock_file(manager.lock_file) {
+        return PackageInstallAttempt { ok: false, package: empty_package(), error: "could not save package lockfile" }
+    }
     return PackageInstallAttempt {
         ok: true,
         package: package,
@@ -455,103 +440,7 @@ micro manager_install_dependencies(mut manager: PackageManager) -> PmResult<usiz
     return Fail(attempt.error)
 }
 
-micro manager_publish_attempt(mut manager: PackageManager, mut options: PublishOptions) -> PublishAttempt {
-    if !manager.has_manifest {
-        return PublishAttempt {
-            ok: false,
-            result: PublishResult {
-                success: false,
-                package_name: "",
-                version: "",
-                message: "",
-                published_url: "",
-                dry_run: false,
-                size: 0,
-                file_count: 0,
-                sha256: ""
-            },
-            error: "current directory is not a package"
-        }
-    }
-    if options.package_name.length() == 0 {
-        options.package_name = manager.manifest.name
-    }
-    if options.version.length() == 0 {
-        options.version = manager.manifest.version
-    }
-    if options.description.length() == 0 {
-        options.description = manager.manifest.description
-    }
-    if options.package_path.length() == 0 {
-        options.package_path = manager.root
-    }
-    if options.registry_name.length() == 0 {
-        options.registry_name = manager.manifest.registry
-    }
-    if options.tag.length() == 0 {
-        options.tag = manager.manifest.tag
-    }
-    if options.access.length() == 0 {
-        options.access = manager.manifest.access
-    }
-    if options.bump.length() > 0 {
-        options.version = bump_version(options.version, options.bump)
-    }
-
-    let packed: PackResult = pack_package(options.package_path)
-    if options.dry_run {
-        return PublishAttempt {
-            ok: true,
-            result: PublishResult {
-                success: true,
-                package_name: options.package_name,
-                version: options.version,
-                message: "dry-run: skipped upload",
-                published_url: "",
-                dry_run: true,
-                size: packed.size,
-                file_count: packed.file_count,
-                sha256: packed.sha256
-            },
-            error: ""
-        }
-    }
-
-    let published: PublishResult = registry_publish(manager.registry, options, packed.payload)
-    let result: PublishResult = PublishResult {
-        success: published.success,
-        package_name: published.package_name,
-        version: published.version,
-        message: published.message,
-        published_url: published.published_url,
-        dry_run: published.dry_run,
-        size: packed.size,
-        file_count: packed.file_count,
-        sha256: packed.sha256
-    }
-    if result.success {
-        return PublishAttempt {
-            ok: true,
-            result: result,
-            error: ""
-        }
-    }
-    return PublishAttempt {
-        ok: false,
-        result: result,
-        error: result.message
-    }
-}
-
-micro manager_publish(mut manager: PackageManager, mut options: PublishOptions) -> PmResult<PublishResult> {
-    let attempt: PublishAttempt = manager_publish_attempt(manager, options)
-    if attempt.ok {
-        return Fine(attempt.result)
-    }
-    return Fail(attempt.error)
-}
-
-micro manager_search(manager: PackageManager, query: utf8) -> [Package] {
+micro manager_search(manager: PackageManager, query: utf8) -> RegistryResult<[Package]> {
     return registry_search(manager.registry, query)
 }
 

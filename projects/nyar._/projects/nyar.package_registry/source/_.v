@@ -1,6 +1,8 @@
 namespace nyar.package_registry;
 
 using std.io;
+using std.collection::{ArrayList};
+using std.types::{Result};
 using std.data.text.von;
 using std.diagnostic::{Diagnostic};
 
@@ -14,35 +16,6 @@ structure Package {
     license: utf8
     dist_path: utf8
     integrity: utf8
-}
-
-# 发布选项
-structure PublishOptions {
-    package_name: utf8
-    version: utf8
-    description: utf8
-    package_path: utf8
-    registry_name: utf8
-    auth_token: utf8
-    tag: utf8
-    access: utf8
-    bump: utf8
-    dry_run: bool
-    skip_git_check: bool
-    create_git_tag: bool
-}
-
-# 发布结果
-structure PublishResult {
-    success: bool
-    package_name: utf8
-    version: utf8
-    message: utf8
-    published_url: utf8
-    dry_run: bool
-    size: usize
-    file_count: usize
-    sha256: utf8
 }
 
 # 令牌验证结果
@@ -108,23 +81,6 @@ micro empty_package() -> Package {
         license: "",
         dist_path: "",
         integrity: ""
-    }
-}
-
-micro empty_publish_options() -> PublishOptions {
-    return PublishOptions {
-        package_name: "",
-        version: "",
-        description: "",
-        package_path: "",
-        registry_name: "npm",
-        auth_token: "",
-        tag: "latest",
-        access: "public",
-        bump: "",
-        dry_run: false,
-        skip_git_check: false,
-        create_git_tag: true
     }
 }
 
@@ -212,14 +168,29 @@ micro write_package_meta(path: utf8, package: Package) -> bool {
     content = content ++ "    dist_path: " ++ q ++ package.dist_path ++ q ++ ",\n"
     content = content ++ "    integrity: " ++ q ++ package.integrity ++ q ++ ",\n"
     content = content ++ "\}\n"
-    return std.io.write_file_text(path, content)
+    let written: Result<usize, IoError> = std.io.write_file_text(path, content)
+    match written {
+        case Fine(count):
+            return true
+        case Fail(error):
+            return false
+    }
 }
 
 micro read_package_meta(path: utf8) -> Package {
     if !std.io.file_exists(path) {
         return empty_package()
     }
-    let source: utf8 = std.io.read_file_text(path)
+    let source: Result<utf8, IoError> = std.io.read_file_text(path)
+    match source {
+        case Fine(text):
+            return parse_package_meta(text)
+        case Fail(error):
+            return empty_package()
+    }
+}
+
+private micro parse_package_meta(source: utf8) -> Package {
     let parsed: VonParseResult<VonValue> = parse_von(source)
     if von_parse_take_fail(parsed).is_some() {
         return empty_package()
@@ -271,32 +242,46 @@ micro default_npm_registry(cache_root: utf8) -> Registry {
     return new_npm_registry("https://registry.npmjs.org", cache_root)
 }
 
-micro registry_list_versions(registry: Registry, package_name: utf8) -> [utf8] {
+micro registry_list_versions(registry: Registry, package_name: utf8) -> Result<[utf8], IoError> {
     let package_root: utf8 = path_join(registry.root, package_name)
     if !std.io.directory_exists(package_root) {
-        return []
+        return Fine { value: [] }
     }
-    let entries: [utf8] = std.io.get_files(package_root, "*", false)
-    let mut versions: [utf8] = []
+    let listed: Result<[utf8], IoError> = std.io.get_files(package_root, "*", false)
+    match listed {
+        case Fine(entries):
+            return Fine { value: filter_package_versions(registry, package_name, entries) }
+        case Fail(error):
+            return Fail { error: error }
+    }
+}
+
+private micro filter_package_versions(registry: Registry, package_name: utf8, entries: [utf8]) -> [utf8] {
+    let mut versions: ArrayList<utf8> = ArrayList::new(0)
     let mut i: usize = 0
     while i < entries.length() {
         let version: utf8 = path_file_name(entries⁅i⁆)
         if version.length() > 0 && std.io.file_exists(package_meta_path(registry, package_name, version)) {
-            push(versions, version)
+            versions.push(version)
         }
         i = i + 1
     }
-    return versions
+    return versions.to_array()
 }
 
 micro registry_get_package_attempt(registry: Registry, package_name: utf8, version: utf8) -> RegistryPackageAttempt {
     let mut resolved: utf8 = version
     if version == "latest" {
-        let versions: [utf8] = registry_list_versions(registry, package_name)
-        if versions.length() == 0 {
-            return registry_package_attempt_fail("package not found: " ++ package_name)
+        let listed: Result<[utf8], IoError> = registry_list_versions(registry, package_name)
+        match listed {
+            case Fine(versions):
+                if versions.length() == 0 {
+                    return registry_package_attempt_fail("package not found: " ++ package_name)
+                }
+                resolved = versions⁅versions.length() - 1⁆
+            case Fail(error):
+                return registry_package_attempt_fail("could not list versions: " ++ package_name)
         }
-        resolved = versions⁅versions.length() - 1⁆
     }
     let meta_path: utf8 = package_meta_path(registry, package_name, resolved)
     if !std.io.file_exists(meta_path) {
@@ -317,138 +302,103 @@ micro registry_get_package(registry: Registry, package_name: utf8, version: utf8
     return Fail(attempt.error)
 }
 
-micro registry_search(registry: Registry, query: utf8) -> [Package] {
-    let roots: [utf8] = std.io.get_files(registry.root, "*", false)
-    let mut packages: [Package] = []
+micro registry_search(registry: Registry, query: utf8) -> RegistryResult<[Package]> {
+    let listed: Result<[utf8], IoError> = std.io.get_files(registry.root, "*", false)
+    match listed {
+        case Fine(roots):
+            return registry_search_entries(registry, query, roots)
+        case Fail(error):
+            return Fail { error: "could not list registry: " ++ registry.root }
+    }
+}
+
+private micro registry_search_entries(registry: Registry, query: utf8, roots: [utf8]) -> RegistryResult<[Package]> {
+    let mut packages: ArrayList<Package> = ArrayList::new(0)
     let mut i: usize = 0
     while i < roots.length() {
         let name: utf8 = path_file_name(roots⁅i⁆)
-        if name.contains(query) {
+        if name.contains(query) && std.io.directory_exists(roots⁅i⁆) {
             let attempt: RegistryPackageAttempt = registry_get_package_attempt(registry, name, "latest")
-            if attempt.ok {
-                push(packages, attempt.package)
+            if !attempt.ok {
+                return Fail { error: attempt.error }
             }
+            packages.push(attempt.package)
         }
         i = i + 1
     }
-    return packages
+    return Fine { value: packages.to_array() }
 }
 
-micro copy_directory_files(source_directory: utf8, target_directory: utf8) -> usize {
-    std.io.create_directory(target_directory)
-    if !std.io.directory_exists(source_directory) {
-        return 0
+private micro copy_directory_files(source_directory: utf8, target_directory: utf8) -> Result<usize, IoError> {
+    let listed: Result<[utf8], IoError> = std.io.get_files(source_directory, "*", true)
+    match listed {
+        case Fine(files):
+            return copy_listed_files(source_directory, target_directory, files)
+        case Fail(error):
+            return Fail { error: error }
     }
-    let files: [utf8] = std.io.get_files(source_directory, "*", true)
-    let mut count: usize = 0
+}
+
+private micro copy_listed_files(source_directory: utf8, target_directory: utf8, files: [utf8]) -> Result<usize, IoError> {
+    let mut source_prefix: utf8 = source_directory.replace("\u005c", "/")
+    if !source_prefix.ends_with("/") {
+        source_prefix = source_prefix ++ "/"
+    }
     let mut i: usize = 0
     while i < files.length() {
         let file: utf8 = files⁅i⁆
-        let content: utf8 = std.io.read_file_text(file)
-        let source_prefix: utf8 = source_directory.replace("\u005c", "/")
         let normalized: utf8 = file.replace("\u005c", "/")
-        let mut relative: utf8 = normalized
-        if normalized.starts_with(source_prefix) {
-            relative = normalized.slice(source_prefix.length(), normalized.length())
-            if relative.starts_with("/") {
-                relative = relative.slice(1, relative.length())
-            }
+        if !normalized.starts_with(source_prefix) {
+            return Fail { error: io_invalid_input() }
+        }
+        let relative: utf8 = normalized.slice(source_prefix.length(), normalized.length())
+        if relative.length() == 0 || relative.starts_with("/") || relative.contains(":") || relative == ".." || relative.starts_with("../") || relative.contains("/../") || relative.ends_with("/..") {
+            return Fail { error: io_invalid_input() }
         }
         let dest: utf8 = path_join(target_directory, relative)
-        let parent: utf8 = path_parent(dest)
-        if parent.length() > 0 {
-            std.io.create_directory(parent)
+        let copied: Result<usize, IoError> = copy_package_file(file, dest)
+        match copied {
+            case Fine(written):
+                i = i + 1
+            case Fail(error):
+                return Fail { error: error }
         }
-        if std.io.write_file_text(dest, content) {
-            count = count + 1
-        }
-        i = i + 1
     }
-    return count
+    return Fine { value: i }
 }
 
-micro registry_publish(registry: Registry, options: PublishOptions, payload: utf8) -> PublishResult {
-    if options.package_name.trim().length() == 0 || options.version.trim().length() == 0 {
-        return PublishResult {
-            success: false,
-            package_name: options.package_name,
-            version: options.version,
-            message: "package_name/version required",
-            published_url: "",
-            dry_run: options.dry_run,
-            size: payload.length(),
-            file_count: 0,
-            sha256: ""
-        }
-    }
-
-    if options.dry_run {
-        return PublishResult {
-            success: true,
-            package_name: options.package_name,
-            version: options.version,
-            message: "dry-run: skipped upload",
-            published_url: "",
-            dry_run: true,
-            size: payload.length(),
-            file_count: 0,
-            sha256: "sha256-dry-run"
-        }
-    }
-
-    let package_dir: utf8 = package_store_path(registry, options.package_name, options.version)
-    let meta_path: utf8 = package_meta_path(registry, options.package_name, options.version)
-    let version_dir: utf8 = path_join(path_join(registry.root, options.package_name), options.version)
-    std.io.create_directory(path_join(registry.root, options.package_name))
-    std.io.create_directory(version_dir)
-    std.io.create_directory(package_dir)
-
-    let payload_path: utf8 = path_join(version_dir, "payload.tgz.txt")
-    std.io.write_file_text(payload_path, payload)
-    if options.package_path.length() > 0 {
-        copy_directory_files(options.package_path, package_dir)
-    }
-
-    let package: Package = Package {
-        name: options.package_name,
-        version: options.version,
-        description: options.description,
-        homepage: "",
-        author: "",
-        license: "",
-        dist_path: payload_path,
-        integrity: "sha256-len-" ++ options.package_name
-    }
-    write_package_meta(meta_path, package)
-
-    return PublishResult {
-        success: true,
-        package_name: options.package_name,
-        version: options.version,
-        message: "published",
-        published_url: path_join(registry.endpoint, options.package_name ++ "/" ++ options.version),
-        dry_run: false,
-        size: payload.length(),
-        file_count: 1,
-        sha256: package.integrity
+private micro copy_package_file(source: utf8, dest: utf8) -> Result<usize, IoError> {
+    let content: Result<[u8], IoError> = std.io.read_file(source)
+    match content {
+        case Fine(bytes):
+            let parent: utf8 = path_parent(dest)
+            if parent.length() > 0 && !std.io.directory_exists(parent) {
+                let created = std.io.create_directory(parent)
+                if created.is_some() {
+                    return Fail { error: created.unwrap() }
+                }
+            }
+            return std.io.write_file(dest, bytes)
+        case Fail(error):
+            return Fail { error: error }
     }
 }
 
-micro registry_download(registry: Registry, package: Package, target_directory: utf8) -> utf8 {
-    std.io.create_directory(target_directory)
+micro registry_download(registry: Registry, package: Package, target_directory: utf8) -> RegistryResult<utf8> {
     let source_dir: utf8 = package_store_path(registry, package.name, package.version)
-    if std.io.directory_exists(source_dir) {
-        copy_directory_files(source_dir, target_directory)
-        return target_directory
+    if !std.io.file_exists(path_join(source_dir, "legion.von")) {
+        return Fail { error: "no materialized package: " ++ package.name ++ "@" ++ package.version }
     }
-
-    let q: utf8 = "\u0022"
-    let manifest: utf8 = "\{\n    name: " ++ q ++ package.name ++ q ++ ",\n    version: " ++ q ++ package.version ++ q ++ ",\n\}\n"
-    std.io.write_file_text(path_join(target_directory, "legion.von"), manifest)
-    if package.dist_path.length() > 0 && std.io.file_exists(package.dist_path) {
-        std.io.write_file_text(path_join(target_directory, "payload.tgz.txt"), std.io.read_file_text(package.dist_path))
+    let copied: Result<usize, IoError> = copy_directory_files(source_dir, target_directory)
+    match copied {
+        case Fine(count):
+            if count == 0 || !std.io.file_exists(path_join(target_directory, "legion.von")) {
+                return Fail { error: "package manifest was not copied: " ++ package.name }
+            }
+            return Fine { value: target_directory }
+        case Fail(error):
+            return Fail { error: "could not copy package: " ++ package.name ++ "@" ++ package.version }
     }
-    return target_directory
 }
 
 micro registry_verify_token(registry: Registry, token: utf8) -> TokenVerifyResult {
