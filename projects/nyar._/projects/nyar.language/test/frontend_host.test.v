@@ -437,6 +437,23 @@ micro `return and condition diagnostics carry structured locale arguments`() {
 }
 
 [test]
+micro `parser diagnostics carry stable codes without pre-rendered messages`() {
+    let source: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1: \{ return 10 \}\n        else:\n            return 0\n    \}\n\}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
+    if result.success || result.error.code != "VAL_PARSE_MATCH" {
+        panic("braced match arm must report VAL_PARSE_MATCH")
+    }
+    if result.error.message.length() != 0 {
+        panic("parser diagnostic must not pre-render natural language")
+    }
+    let zh: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    let en: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    if !zh.contains("match 分支禁止用裸语句块包裹") || !en.contains("must not be wrapped in a bare statement block") {
+        panic("parser diagnostic must render from locale templates")
+    }
+}
+
+[test]
 micro `locale positional slots allow unused and repeated references`() {
     let resources: [LocaleResource] = [
         LocaleResource {
