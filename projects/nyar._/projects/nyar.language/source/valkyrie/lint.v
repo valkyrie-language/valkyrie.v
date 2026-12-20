@@ -197,6 +197,86 @@ micro valkyrie_lint_block(
     return result
 }
 
+micro valkyrie_lint_single_bit_mask(text: utf8) -> bool {
+    let value: i64 = valkyrie_flags_parse_int(text)
+    if value <= 0 {
+        return false
+    }
+    return (value & (value - (1 as i64))) == 0
+}
+
+micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
+    let mut names: [utf8] = []
+    let mut literals: [utf8] = []
+    let mut spans: [ValkyrieSpan] = []
+    let mut reported: [utf8] = []
+    let mut findings: [ValkyrieLintFinding] = []
+    let mut expr_index: usize = 0
+    while expr_index < module.expressions.length() {
+        let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
+        match expr.kind {
+            case Binary { op, left, right }:
+                if op == "&" {
+                    let mut name: utf8 = ""
+                    let mut literal: utf8 = ""
+                    let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
+                    let right_expr: ValkyrieExpression = module.expressions⁅right as usize⁆
+                    match left_expr.kind {
+                        case Name { path }:
+                            name = path
+                        else:
+                            ()
+                    }
+                    match right_expr.kind {
+                        case IntegerLiteral { value }:
+                            literal = value
+                        else:
+                            ()
+                    }
+                    if name.length() == 0 || literal.length() == 0 {
+                        match left_expr.kind {
+                            case IntegerLiteral { value }:
+                                literal = value
+                            else:
+                                ()
+                        }
+                        match right_expr.kind {
+                            case Name { path }:
+                                name = path
+                            else:
+                                ()
+                        }
+                    }
+                    if name.length() > 0 && literal.length() > 0 && valkyrie_lint_single_bit_mask(literal) {
+                        if !valkyrie_lint_contains_pair(names, literals, name, literal) {
+                            names = valkan_push(names, name)
+                            literals = valkan_push(literals, literal)
+                            spans = valkan_push(spans, expr.span)
+                        }
+                        let count: usize = valkyrie_lint_count_literals(names, literals, name)
+                        if count >= 3 && !valkyrie_lint_contains_text(reported, name) {
+                            reported = valkan_push(reported, name)
+                            let span: ValkyrieSpan = valkyrie_lint_span_for_name(module, names, spans, name)
+                            let position: TextPosition = valkyrie_position_at(source, span.start)
+                            findings = valkan_push(findings, ValkyrieLintFinding {
+                                rule: "valkyrie.raw-flags",
+                                path: path,
+                                message: "绑定 " ++ name ++ " 对 " ++ "{count}" ++ " 个单比特掩码做裸位测试，建议改用同域 flags 类型",
+                                line: position.line,
+                                column: position.column,
+                                span: span
+                            })
+                        }
+                    }
+                }
+            else:
+                ()
+        }
+        expr_index = expr_index + 1
+    }
+    return findings
+}
+
 micro valkyrie_lint_module(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
     let mut findings: [ValkyrieLintFinding] = []
     let mut function_index: usize = 0
@@ -206,6 +286,12 @@ micro valkyrie_lint_module(module: ValkyrieModule, path: utf8, source: utf8) -> 
             findings = valkyrie_lint_block(module, function_decl.body_block, path, source, findings)
         }
         function_index = function_index + 1
+    }
+    let flag_findings: [ValkyrieLintFinding] = valkyrie_lint_raw_flags_findings(module, path, source)
+    let mut flag_index: usize = 0
+    while flag_index < flag_findings.length() {
+        findings = valkan_push(findings, flag_findings⁅flag_index⁆)
+        flag_index = flag_index + 1
     }
     return findings
 }
