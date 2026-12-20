@@ -49,6 +49,66 @@ micro locale_normalize_key(text: utf8) -> utf8 {
     return key
 }
 
+# 位置槽索引：只接受纯十进制数字；非法或具名占位符返回 -1。
+micro locale_parse_slot_index(text: utf8) -> i32 {
+    if text.length() == 0 {
+        return -1
+    }
+    let bytes: [u8] = text.bytes()
+    let mut value: i32 = 0
+    let mut index: usize = 0
+    while index < bytes.length() {
+        let code: i32 = bytes⁅index⁆ as i32
+        if code < 48 || code > 57 {
+            return -1
+        }
+        value = value * 10 + (code - 48)
+        index = index + 1
+    }
+    return value
+}
+
+# 校验位置槽模板：允许未使用调用端参数、重复槽位与任意顺序；
+# 非法具名槽或索引越界才是参数错误。
+micro locale_template_argument_error(template: utf8, argument_count: usize) -> utf8 {
+    let length: usize = template.length()
+    let mut index: usize = 0
+    while index < length {
+        let ch: utf8 = template.slice(index, 1)
+        if ch == "\{" {
+            let mut cursor: usize = index + 1
+            let mut slot_text: utf8 = ""
+            let mut closed: bool = false
+            while cursor < length {
+                let inner: utf8 = template.slice(cursor, 1)
+                if inner == "\}" {
+                    closed = true
+                    cursor = cursor + 1
+                    break
+                }
+                if inner == "\{" {
+                    break
+                }
+                slot_text = slot_text ++ inner
+                cursor = cursor + 1
+            }
+            if closed && slot_text.length() > 0 {
+                let slot: i32 = locale_parse_slot_index(slot_text)
+                if slot < 0 {
+                    return "非法的具名占位符 {" ++ slot_text ++ "}；首版只接受位置槽 {0}/{1}/..."
+                }
+                if slot as usize >= argument_count {
+                    return "位置槽 {" ++ slot_text ++ "} 越界；调用端只提供 " ++ "{argument_count}" ++ " 个参数"
+                }
+                index = cursor
+                continue
+            }
+        }
+        index = index + 1
+    }
+    return ""
+}
+
 # 返回模板中 `{name}` 占位符的首次出现顺序（去重）。
 micro locale_template_placeholders(template: utf8) -> [utf8] {
     let mut names: [utf8] = []
@@ -193,11 +253,9 @@ micro locale_validate(
             }
         }
         else {
-            let placeholders: [utf8] = locale_template_placeholders(template)
-            if placeholders.length() != reference.argument_count {
-                argument_errors = valkan_push(argument_errors,
-                    reference.path ++ ": " ++ key ++ " 期望 " ++ "{placeholders.length()}"
-                    ++ " 个参数，实际 " ++ "{reference.argument_count}")
+            let template_error: utf8 = locale_template_argument_error(template, reference.argument_count)
+            if template_error.length() > 0 {
+                argument_errors = valkan_push(argument_errors, reference.path ++ ": " ++ key ++ ": " ++ template_error)
             }
         }
         index = index + 1

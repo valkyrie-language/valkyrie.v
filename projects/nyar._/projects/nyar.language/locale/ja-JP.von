@@ -1,0 +1,4 @@
+{
+    "valkyrie.typecheck.assignment_mismatch":
+        "型 {0} の変数に型 {1} の値を代入できません。"
+}

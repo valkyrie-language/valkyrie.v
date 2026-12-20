@@ -199,6 +199,30 @@ micro format_compile_error_localized(
         ++ suffix
 }
 
+# Valkyrie 编译器内置诊断资源（首版覆盖已结构化迁移的错误；资源文件见 locale/*.von）。
+micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
+    return [
+        DiagnosticMessageEntry {
+            owner: "nyar.language.valkyrie",
+            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
+            language: "zh-CN",
+            template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}"
+        },
+        DiagnosticMessageEntry {
+            owner: "nyar.language.valkyrie",
+            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
+            language: "en-US",
+            template: "Cannot assign \{1\} to a value of type \{0\}."
+        },
+        DiagnosticMessageEntry {
+            owner: "nyar.language.valkyrie",
+            code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
+            language: "ja-JP",
+            template: "型 \{0\} の変数に型 \{1\} の値を代入できません。"
+        }
+    ]
+}
+
 # ── 通用文本/类型辅助 ──────────────────────────────────────────
 
 micro valkyrie_trim_type_text(text: utf8) -> utf8 {

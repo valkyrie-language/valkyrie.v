@@ -299,7 +299,7 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
     }
     let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
     if !result.success {
-        std.io.error(format_compile_error(result.error))
+        std.io.error(format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN"))
         return false
     }
     if lint.enabled && lint.semantic_enabled {

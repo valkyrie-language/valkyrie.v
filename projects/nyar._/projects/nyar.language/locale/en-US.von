@@ -1,0 +1,4 @@
+{
+    "valkyrie.typecheck.assignment_mismatch":
+        "Cannot assign {1} to a value of type {0}."
+}

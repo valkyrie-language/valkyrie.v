@@ -654,6 +654,40 @@ imply ValkyrieAnalyzer {
         self._failed = true
     }
 
+    # 结构化诊断：message 留空，由诊断呈现层按 owner/code 与参数渲染本地化文案。
+    micro fail_at_with_arguments(
+        mut self,
+        stage: CompilationStage,
+        code: utf8,
+        message: utf8,
+        arguments: [DiagnosticArgument],
+        module_index: usize,
+        span: ValkyrieSpan
+    ) -> unit {
+        if self._failed {
+            return
+        }
+        if module_index >= self._units.length() {
+            self._error = compile_error_with_owner(stage, "nyar.language.valkyrie", code, message, arguments, "", span, 1, 1)
+            self._failed = true
+            return
+        }
+        let unit: ValkyrieSourceUnit = self._units⁅module_index⁆
+        let position: TextPosition = valkyrie_position_at(unit.source, span.start)
+        self._error = compile_error_with_owner(
+            stage,
+            "nyar.language.valkyrie",
+            code,
+            message,
+            arguments,
+            unit.path,
+            span,
+            position.line,
+            position.column
+        )
+        self._failed = true
+    }
+
     micro analyze(mut self) -> bool {
         self.collect_symbols()
         if self._failed {

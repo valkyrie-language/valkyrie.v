@@ -71,9 +71,17 @@ imply ValkyrieAnalyzer {
                 }
                 if valkyrie_assign_operator_is_plain(op) {
                     if !self.types_compatible(target_type, value_type, value) {
-                        self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
-                            "赋值类型不匹配：期望 " ++ target_type ++ "，实际 " ++ value_type,
-                            self._current_module, stmt.span)
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
+                            "",
+                            [
+                                DiagnosticArgument { name: "expected", value: target_type },
+                                DiagnosticArgument { name: "actual", value: value_type }
+                            ],
+                            self._current_module,
+                            stmt.span
+                        )
                         return
                     }
                     if valkyrie_is_numeric_type(target_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {

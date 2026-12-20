@@ -141,16 +141,65 @@ micro find_diagnostic_template(entries: [DiagnosticMessageEntry], owner: utf8, c
     return ""
 }
 
-# 模板参数只替换具名占位符 `{name}`；参数值原样插入，不再二次解析。
-micro apply_diagnostic_template(template: utf8, arguments: [DiagnosticArgument]) -> utf8 {
-    let mut text: utf8 = template
+micro diagnostic_parse_slot_index(text: utf8) -> i32 {
+    if text.length() == 0 {
+        return -1
+    }
+    let bytes: [u8] = text.bytes()
+    let mut value: i32 = 0
     let mut index: usize = 0
-    while index < arguments.length() {
-        let argument: DiagnosticArgument = arguments⁅index⁆
-        text = text.replace("\{" ++ argument.name ++ "\}", argument.value)
+    while index < bytes.length() {
+        let code: i32 = bytes⁅index⁆ as i32
+        if code < 48 || code > 57 {
+            return -1
+        }
+        value = value * 10 + (code - 48)
         index = index + 1
     }
-    return text
+    return value
+}
+
+# 位置槽模板：单遍扫描，参数值原样插入，不把实参中的 `{1}` 再展开。
+# 未使用调用端参数、重复槽位与任意顺序均合法。
+micro apply_diagnostic_template(template: utf8, arguments: [DiagnosticArgument]) -> utf8 {
+    let mut out: utf8 = ""
+    let length: usize = template.length()
+    let mut index: usize = 0
+    while index < length {
+        let ch: utf8 = template.slice(index, 1)
+        if ch == "\{" {
+            let mut cursor: usize = index + 1
+            let mut slot_text: utf8 = ""
+            let mut closed: bool = false
+            while cursor < length {
+                let inner: utf8 = template.slice(cursor, 1)
+                if inner == "\}" {
+                    closed = true
+                    cursor = cursor + 1
+                    break
+                }
+                if inner == "\{" {
+                    break
+                }
+                slot_text = slot_text ++ inner
+                cursor = cursor + 1
+            }
+            if closed && slot_text.length() > 0 {
+                let slot: i32 = diagnostic_parse_slot_index(slot_text)
+                if slot >= 0 {
+                    let slot_index: usize = slot as usize
+                    if slot_index < arguments.length() {
+                        out = out ++ arguments⁅slot_index⁆.value
+                        index = cursor
+                        continue
+                    }
+                }
+            }
+        }
+        out = out ++ ch
+        index = index + 1
+    }
+    return out
 }
 
 micro format_valkyrie_diagnostic_localized(

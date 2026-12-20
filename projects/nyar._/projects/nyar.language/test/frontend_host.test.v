@@ -54,7 +54,7 @@ micro `locale keys normalize and conflicts keep both sources`() {
             package_name: "a",
             language: "zh-CN",
             key: "§compiler.type_mismatch",
-            template: "期望 \{expected\}，实际 \{actual\}",
+            template: "期望 \{0\}，实际 \{1\}",
             path: "a/locale/zh-CN/compiler.ftl"
         },
         LocaleResource {
@@ -295,7 +295,7 @@ micro `diagnostic localization keeps machine identity and falls back`() {
             owner: "std.data.text.valkyrie",
             code: "VAL_TYPECHECK_UNDEFINED",
             language: "en-US",
-            template: "undefined identifier: \{name\}"
+            template: "undefined identifier: \{0\}"
         }
     ]
     let arguments: [DiagnosticArgument] = [
@@ -321,6 +321,46 @@ micro `diagnostic localization keeps machine identity and falls back`() {
     let fallback: utf8 = format_compile_error_localized(error, entries, "zh-CN")
     if !fallback.contains("VAL_TYPECHECK_UNDEFINED") || !fallback.contains("missing") {
         panic("missing translation must keep code and arguments")
+    }
+    let nested: utf8 = apply_diagnostic_template("\{0\}，期望 \{1\}", [
+        DiagnosticArgument { name: "expected", value: "变量名包含 \{1\}" },
+        DiagnosticArgument { name: "actual", value: "i64" }
+    ])
+    if nested != "变量名包含 \{1\}，期望 i64" {
+        panic("positional template must substitute once without re-expanding argument values")
+    }
+    let unused: utf8 = apply_diagnostic_template("Hello \{1\}", [
+        DiagnosticArgument { name: "first", value: "unused" },
+        DiagnosticArgument { name: "second", value: "Bob" }
+    ])
+    if unused != "Hello Bob" {
+        panic("unused caller arguments and non-zero slots must be accepted")
+    }
+}
+
+[test]
+micro `assignment mismatch emits structured locale arguments`() {
+    let source: utf8 = "micro f() -> unit \{\n    let x: i32 = 1\n    x = \"a\"\n\}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
+    if result.success {
+        panic("assignment type mismatch must fail")
+    }
+    if result.error.code != "VAL_TYPECHECK_ASSIGNMENT_MISMATCH" {
+        panic("assignment mismatch must use its own stable code")
+    }
+    if result.error.message.length() != 0 || result.error.arguments.length() != 2 {
+        panic("assignment mismatch must carry structured arguments without pre-rendered message")
+    }
+    if result.error.arguments⁅0⁆.name != "expected" || result.error.arguments⁅1⁆.name != "actual" {
+        panic("assignment mismatch arguments must be named expected/actual")
+    }
+    let zh: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    let en: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    if !zh.contains("赋值类型不匹配：期望 i32，实际 utf8") {
+        panic("zh-CN assignment mismatch must render from positional slots")
+    }
+    if !en.contains("Cannot assign utf8 to a value of type i32.") {
+        panic("en-US assignment mismatch must render from positional slots")
     }
 }
 
