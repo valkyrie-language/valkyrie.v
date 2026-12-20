@@ -90,6 +90,7 @@ imply ValkyrieParser {
             }
             variants = val_push(variants, ValkyrieVariant {
                 name: v_name.text,
+                attributes: attrs,
                 fields: v_fields,
                 has_payload: has_payload,
                 span: ValkyrieSpan { start: v_name.span.start, stop: self.previous_stop() }

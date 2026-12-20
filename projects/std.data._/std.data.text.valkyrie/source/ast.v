@@ -47,6 +47,7 @@ structure ValkyrieField {
 
 structure ValkyrieVariant {
     name: utf8
+    attributes: [ValkyrieAttribute]
     fields: [ValkyrieField]
     has_payload: bool
     span: ValkyrieSpan

@@ -792,6 +792,31 @@ imply ValkyrieAnalyzer {
             }
             enum_index = enum_index + 1
         }
+        let mut unite_index: usize = 0
+        while unite_index < module.unites.length() {
+            let item: ValkyrieUnite = module.unites⁅unite_index⁆
+            let mut variant_index: usize = 0
+            while variant_index < item.variants.length() {
+                let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                let mut constructor_attr: i32 = -1
+                let mut attr_index: usize = 0
+                while attr_index < variant.attributes.length() {
+                    if variant.attributes⁅attr_index⁆.name == "constructor" {
+                        constructor_attr = attr_index as i32
+                    }
+                    attr_index = attr_index + 1
+                }
+                if constructor_attr >= 0 && (!variant.has_payload || variant.fields.length() == 0) {
+                    let attr_span: ValkyrieSpan = variant.attributes⁅constructor_attr as usize⁆.span
+                    self.fail_at("typecheck", "VAL_TYPECHECK_CONSTRUCTOR_ATTR",
+                        "[constructor] 只能标注具名字段变体：" ++ item.name.name ++ "." ++ variant.name,
+                        module_index, attr_span)
+                    return
+                }
+                variant_index = variant_index + 1
+            }
+            unite_index = unite_index + 1
+        }
     }
 
     micro enum_declaration_variants(self, type_name: utf8) -> [utf8] {

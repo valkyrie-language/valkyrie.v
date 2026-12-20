@@ -344,11 +344,29 @@ imply ValkyrieAnalyzer {
                 return hir_expr_cast(value, ty)
             case StructLiteral { type_name, field_names, field_values }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
-                    return hir_expr_variant_construct(
-                        annotation.variant_types⁅expr_id as usize⁆,
-                        annotation.variant_names⁅expr_id as usize⁆,
-                        field_names,
-                        field_values)
+                    let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
+                    let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
+                    let declared_fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
+                    let mut ordered_names: [utf8] = []
+                    let mut ordered_values: [i32] = []
+                    let mut declared_index: usize = 0
+                    while declared_index < declared_fields.length() {
+                        let declared_name: utf8 = declared_fields⁅declared_index⁆.name
+                        let mut found_value: i32 = -1
+                        let mut source_index: usize = 0
+                        while source_index < field_names.length() {
+                            if field_names⁅source_index⁆ == declared_name {
+                                found_value = field_values⁅source_index⁆
+                            }
+                            source_index = source_index + 1
+                        }
+                        if found_value >= 0 {
+                            ordered_names = valkan_push(ordered_names, declared_name)
+                            ordered_values = valkan_push(ordered_values, found_value)
+                        }
+                        declared_index = declared_index + 1
+                    }
+                    return hir_expr_variant_construct(variant_type, variant_name, ordered_names, ordered_values)
                 }
                 return hir_expr_struct_literal(type_name, field_names, field_values)
             case ArrayLiteral { elements }:
