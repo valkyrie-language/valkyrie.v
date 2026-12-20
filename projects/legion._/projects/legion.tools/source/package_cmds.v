@@ -403,6 +403,21 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.parse.pattern_unconsumed" { return "VAL_PARSE_PATTERN_UNCONSUMED" }
     if key == "valkyrie.parse.match_body_arm" { return "VAL_PARSE_MATCH_BODY" }
     if key == "valkyrie.parse.match_braced_arm" { return "VAL_PARSE_MATCH" }
+    if key == "valkyrie.parse.unite_name" { return "VAL_PARSE_UNITE_NAME" }
+    if key == "valkyrie.parse.unite_variant_name" { return "VAL_PARSE_UNITE_VARIANT_NAME" }
+    if key == "valkyrie.parse.unite_field_name" { return "VAL_PARSE_UNITE_FIELD_NAME" }
+    if key == "valkyrie.parse.enum_name" { return "VAL_PARSE_ENUM_NAME" }
+    if key == "valkyrie.parse.enum_variant" { return "VAL_PARSE_ENUM_VARIANT" }
+    if key == "valkyrie.parse.flags_name" { return "VAL_PARSE_FLAGS_NAME" }
+    if key == "valkyrie.parse.flags_member" { return "VAL_PARSE_FLAGS_MEMBER" }
+    if key == "valkyrie.parse.constant_name" { return "VAL_PARSE_CONSTANT_NAME" }
+    if key == "valkyrie.parse.trait_name" { return "VAL_PARSE_TRAIT_NAME" }
+    if key == "valkyrie.parse.trait_body" { return "VAL_PARSE_TRAIT_BODY" }
+    if key == "valkyrie.parse.imply_name" { return "VAL_PARSE_IMPLY_NAME" }
+    if key == "valkyrie.parse.imply_body" { return "VAL_PARSE_IMPLY_BODY" }
+    if key == "valkyrie.parse.type_alias_name" { return "VAL_PARSE_TYPE_ALIAS_NAME" }
+    if key == "valkyrie.parse.let_name" { return "VAL_PARSE_LET_NAME" }
+    if key == "valkyrie.parse.loop_name" { return "VAL_PARSE_LOOP_NAME" }
     return ""
 }
 

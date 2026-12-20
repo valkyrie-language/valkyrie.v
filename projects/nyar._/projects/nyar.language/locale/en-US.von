@@ -264,5 +264,35 @@
     "valkyrie.parse.match_body_arm":
         "A match body only allows case or else arms.",
     "valkyrie.parse.match_braced_arm":
-        "A match arm must not be wrapped in a bare statement block; write the arm body directly."
+        "A match arm must not be wrapped in a bare statement block; write the arm body directly.",
+    "valkyrie.parse.unite_name":
+        "A unite declaration requires a type name.",
+    "valkyrie.parse.unite_variant_name":
+        "A unite variant requires a name.",
+    "valkyrie.parse.unite_field_name":
+        "A unite variant field requires a name.",
+    "valkyrie.parse.enum_name":
+        "An enums declaration requires a type name.",
+    "valkyrie.parse.enum_variant":
+        "An enums variant requires an identifier.",
+    "valkyrie.parse.flags_name":
+        "A flags declaration requires a type name.",
+    "valkyrie.parse.flags_member":
+        "A flags member requires an identifier.",
+    "valkyrie.parse.constant_name":
+        "A constant declaration requires a name.",
+    "valkyrie.parse.trait_name":
+        "A trait declaration requires a name.",
+    "valkyrie.parse.trait_body":
+        "A trait body only supports method signatures.",
+    "valkyrie.parse.imply_name":
+        "An imply declaration requires a target type name.",
+    "valkyrie.parse.imply_body":
+        "An imply body only supports method declarations.",
+    "valkyrie.parse.type_alias_name":
+        "A type declaration requires a type name.",
+    "valkyrie.parse.let_name":
+        "A let binding requires a variable name.",
+    "valkyrie.parse.loop_name":
+        "A loop binding requires a variable name."
 }

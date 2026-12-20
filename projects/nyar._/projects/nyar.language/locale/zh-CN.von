@@ -264,5 +264,35 @@
     "valkyrie.parse.match_body_arm":
         "match 体只允许 case 或 else 分支",
     "valkyrie.parse.match_braced_arm":
-        "match 分支禁止用裸语句块包裹，直接写分支内容"
+        "match 分支禁止用裸语句块包裹，直接写分支内容",
+    "valkyrie.parse.unite_name":
+        "unite 声明需要类型名",
+    "valkyrie.parse.unite_variant_name":
+        "unite 变体需要名称",
+    "valkyrie.parse.unite_field_name":
+        "unite 变体字段需要名称",
+    "valkyrie.parse.enum_name":
+        "enums 声明需要类型名",
+    "valkyrie.parse.enum_variant":
+        "enums 变体需要标识符",
+    "valkyrie.parse.flags_name":
+        "flags 声明需要类型名",
+    "valkyrie.parse.flags_member":
+        "flags 成员需要标识符",
+    "valkyrie.parse.constant_name":
+        "常量声明需要名称",
+    "valkyrie.parse.trait_name":
+        "trait 声明需要名称",
+    "valkyrie.parse.trait_body":
+        "trait 体只支持方法签名",
+    "valkyrie.parse.imply_name":
+        "imply 声明需要目标类型名",
+    "valkyrie.parse.imply_body":
+        "imply 体只支持方法声明",
+    "valkyrie.parse.type_alias_name":
+        "type 声明需要类型名",
+    "valkyrie.parse.let_name":
+        "let 绑定需要变量名",
+    "valkyrie.parse.loop_name":
+        "loop 绑定需要变量名"
 }

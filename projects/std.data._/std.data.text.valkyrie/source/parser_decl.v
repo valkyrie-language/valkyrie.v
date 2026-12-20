@@ -9,7 +9,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_UNITE", "unite 声明需要类型名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_UNITE_NAME", [])
             return
         }
         self.advance()
@@ -36,7 +36,7 @@ imply ValkyrieParser {
             }
             let v_name: ValToken = self.current()
             if !val_token_is_identifier(v_name) {
-                self.fail(v_name, "VAL_PARSE_UNITE", "unite 变体需要名称")
+                self.fail_with_arguments(v_name, "VAL_PARSE_UNITE_VARIANT_NAME", [])
                 return
             }
             self.advance()
@@ -47,7 +47,7 @@ imply ValkyrieParser {
                 while !self._failed && !self.at_end() && !self.is_symbol("\}") {
                     let f_name: ValToken = self.current()
                     if !val_token_is_identifier(f_name) {
-                        self.fail(f_name, "VAL_PARSE_UNITE", "unite 变体字段需要名称")
+                        self.fail_with_arguments(f_name, "VAL_PARSE_UNITE_FIELD_NAME", [])
                         return
                     }
                     self.advance()
@@ -116,7 +116,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_ENUM", "enums 声明需要类型名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_ENUM_NAME", [])
             return
         }
         self.advance()
@@ -131,7 +131,7 @@ imply ValkyrieParser {
             }
             let tok: ValToken = self.current()
             if !val_token_is_identifier(tok) {
-                self.fail(tok, "VAL_PARSE_ENUM", "enums 变体需要标识符")
+                self.fail_with_arguments(tok, "VAL_PARSE_ENUM_VARIANT", [])
                 return
             }
             variants = val_push(variants, tok.text)
@@ -156,7 +156,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_FLAGS", "flags 声明需要类型名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_FLAGS_NAME", [])
             return
         }
         self.advance()
@@ -171,7 +171,7 @@ imply ValkyrieParser {
             }
             let member_tok: ValToken = self.current()
             if !val_token_is_identifier(member_tok) {
-                self.fail(member_tok, "VAL_PARSE_FLAGS", "flags 成员需要标识符")
+                self.fail_with_arguments(member_tok, "VAL_PARSE_FLAGS_MEMBER", [])
                 return
             }
             self.advance()
@@ -207,7 +207,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_CONSTANT", "常量声明需要名称")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_CONSTANT_NAME", [])
             return
         }
         self.advance()
@@ -248,7 +248,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_TRAIT", "trait 声明需要名称")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_TRAIT_NAME", [])
             return
         }
         self.advance()
@@ -335,7 +335,7 @@ imply ValkyrieParser {
                 continue
             }
             let bad: ValToken = self.current()
-            self.fail(bad, "VAL_PARSE_TRAIT", "trait 体只支持方法签名")
+            self.fail_with_arguments(bad, "VAL_PARSE_TRAIT_BODY", [])
             return
         }
         self._traits.push(ValkyrieTrait {
@@ -352,7 +352,7 @@ imply ValkyrieParser {
         self.advance()
         let target_tok: ValToken = self.current()
         if !val_token_is_identifier(target_tok) {
-            self.fail(target_tok, "VAL_PARSE_IMPLY", "imply 声明需要目标类型名")
+            self.fail_with_arguments(target_tok, "VAL_PARSE_IMPLY_NAME", [])
             return
         }
         let owner_start: usize = target_tok.span.start
@@ -476,7 +476,7 @@ imply ValkyrieParser {
                 continue
             }
             let bad: ValToken = self.current()
-            self.fail(bad, "VAL_PARSE_IMPLY", "imply 体只支持方法声明")
+            self.fail_with_arguments(bad, "VAL_PARSE_IMPLY_BODY", [])
             return
         }
         let mut trait_name_index: usize = 0
@@ -497,7 +497,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_TYPE_ALIAS", "type 声明需要类型名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_TYPE_ALIAS_NAME", [])
             return
         }
         self.advance()
@@ -692,7 +692,7 @@ imply ValkyrieParser {
         }
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_LET", "let 绑定需要变量名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_LET_NAME", [])
             return -1
         }
         self.advance()
@@ -801,7 +801,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail(name_tok, "VAL_PARSE_LOOP", "loop 绑定需要变量名")
+            self.fail_with_arguments(name_tok, "VAL_PARSE_LOOP_NAME", [])
             return -1
         }
         self.advance()

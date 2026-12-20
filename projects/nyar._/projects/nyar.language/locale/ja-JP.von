@@ -264,5 +264,35 @@
     "valkyrie.parse.match_body_arm":
         "match 本体には case または else 分岐のみ記述できます。",
     "valkyrie.parse.match_braced_arm":
-        "match 分岐を裸の文ブロックで囲むことは禁止です。分岐内容を直接記述してください。"
+        "match 分岐を裸の文ブロックで囲むことは禁止です。分岐内容を直接記述してください。",
+    "valkyrie.parse.unite_name":
+        "unite 宣言には型名が必要です。",
+    "valkyrie.parse.unite_variant_name":
+        "unite 変異体には名前が必要です。",
+    "valkyrie.parse.unite_field_name":
+        "unite 変異体フィールドには名前が必要です。",
+    "valkyrie.parse.enum_name":
+        "enums 宣言には型名が必要です。",
+    "valkyrie.parse.enum_variant":
+        "enums 変異体には識別子が必要です。",
+    "valkyrie.parse.flags_name":
+        "flags 宣言には型名が必要です。",
+    "valkyrie.parse.flags_member":
+        "flags メンバーには識別子が必要です。",
+    "valkyrie.parse.constant_name":
+        "定数宣言には名前が必要です。",
+    "valkyrie.parse.trait_name":
+        "trait 宣言には名前が必要です。",
+    "valkyrie.parse.trait_body":
+        "trait 本体はメソッドシグネチャのみサポートします。",
+    "valkyrie.parse.imply_name":
+        "imply 宣言には対象型名が必要です。",
+    "valkyrie.parse.imply_body":
+        "imply 本体はメソッド宣言のみサポートします。",
+    "valkyrie.parse.type_alias_name":
+        "type 宣言には型名が必要です。",
+    "valkyrie.parse.let_name":
+        "let バインディングには変数名が必要です。",
+    "valkyrie.parse.loop_name":
+        "loop バインディングには変数名が必要です。"
 }
