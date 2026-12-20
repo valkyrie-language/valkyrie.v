@@ -13,7 +13,7 @@ unite ValCstElement {
     [constructor]
     Trivia {
         text: utf8
-        span: TextSpan
+        span: ValkyrieSpan
     }
     [constructor]
     Statement {
@@ -26,7 +26,7 @@ unite ValCstElement {
     Error {
         message: utf8
         text: utf8
-        span: TextSpan
+        span: ValkyrieSpan
     }
 }
 

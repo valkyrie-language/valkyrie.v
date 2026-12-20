@@ -3,8 +3,13 @@
     version: "workspace",
     description: "Valkyrie 源码文本（语言名 Valkyrie，源文件后缀 .v）— AST/CST/词法/span",
     type: "library",
-    dependencies: {},
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.parser": { version: "workspace" }
+    },
     build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
         { target: "wasm-node" },
         { target: "ovm" },
         { target: "clr" }

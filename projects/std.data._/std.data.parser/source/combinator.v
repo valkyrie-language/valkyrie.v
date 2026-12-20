@@ -327,12 +327,12 @@ class ParserRuntime {
 }
 
 imply ParserRuntime {
-    micro new(grammar: Grammar, tokens: [ParseToken], memo: MemoTable, memo_enabled: bool) -> Self {
+    micro new(grammar: Grammar, tokens: [ParseToken], memo: MemoTable, memo_enabled: bool, start: usize) -> Self {
         return ParserRuntime {
             _grammar: grammar,
             _tokens: tokens,
-            _pos: 0,
-            _furthest: 0,
+            _pos: start,
+            _furthest: start,
             _committed: false,
             _builder: GreenBuilder::new(),
             _memo: memo,
@@ -743,17 +743,40 @@ imply ParserRuntime {
 
 # 全量解析入口：每次新建空缓存。
 micro run_parser(grammar: Grammar, tokens: [ParseToken], rule: utf8) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, MemoTable::new(), false)
+    return run_parser_with(grammar, tokens, rule, MemoTable::new(), false, 0)
+}
+
+# 从指定 token 下标开始的全量解析入口（供语言层在既有 token 流中调用局部规则）。
+micro run_parser_from(grammar: Grammar, tokens: [ParseToken], rule: utf8, start: usize) -> ParseRunResult {
+    return run_parser_with(grammar, tokens, rule, MemoTable::new(), false, start)
 }
 
 # 增量解析入口：与全量共用同一执行器，仅复用调用方持有的缓存表。
 # 调用方在文本编辑后必须先对缓存表执行 `invalidate_memo`。
 micro run_parser_incremental(grammar: Grammar, tokens: [ParseToken], rule: utf8, memo: MemoTable) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, memo, true)
+    return run_parser_with(grammar, tokens, rule, memo, true, 0)
 }
 
-micro run_parser_with(grammar: Grammar, tokens: [ParseToken], rule: utf8, memo: MemoTable, memo_enabled: bool) -> ParseRunResult {
-    let runtime: ParserRuntime = ParserRuntime::new(grammar, tokens, memo, memo_enabled)
+# 从指定 token 下标开始的增量解析入口。
+micro run_parser_incremental_from(
+    grammar: Grammar,
+    tokens: [ParseToken],
+    rule: utf8,
+    memo: MemoTable,
+    start: usize
+) -> ParseRunResult {
+    return run_parser_with(grammar, tokens, rule, memo, true, start)
+}
+
+micro run_parser_with(
+    grammar: Grammar,
+    tokens: [ParseToken],
+    rule: utf8,
+    memo: MemoTable,
+    memo_enabled: bool,
+    start: usize
+) -> ParseRunResult {
+    let runtime: ParserRuntime = ParserRuntime::new(grammar, tokens, memo, memo_enabled, start)
     let ok: bool = runtime.run_reference(rule)
     let tree: GreenTree = runtime.tree()
     let mut root: i32 = -1

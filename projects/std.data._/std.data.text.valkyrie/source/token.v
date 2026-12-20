@@ -1,40 +1,48 @@
 namespace std.data.text.valkyrie;
 
-# Generic lexical token shape for Valkyrie source (`.v`).
-# Format-specific token unites (VON/MSIL/WAT/WIT) live in their own packages.
+# Valkyrie `.v` 词法标记。关键字保留为 Identifier，由语法层按上下文识别，
+# 避免把可作字段/路径名的词锁死在词法层。
+# kind 取稳定小写标记串：identifier / integer / float / text / character / symbol / eof。
 
-unite TokenKind {
-    [constructor]
-    Identifier { value: utf8 }
-    [constructor]
-    Number { value: utf8 }
-    [constructor]
-    Text { value: utf8 }
-    [constructor]
-    Punctuation { value: utf8 }
-    [constructor]
-    Comment { value: utf8 }
-    [constructor]
-    Whitespace { value: utf8 }
-    EndOfFile
+structure ValToken {
+    kind: utf8
+    text: utf8
+    span: ValkyrieSpan
+    line: usize
+    column: usize
 }
 
-structure Token {
-    kind: TokenKind
-    span: TextSpan
-}
-
-micro new_token(kind: TokenKind, start: usize, stop: usize) -> Token {
-    return Token {
+micro new_val_token(
+    kind: utf8,
+    text: utf8,
+    start: usize,
+    stop: usize,
+    line: usize,
+    column: usize
+) -> ValToken {
+    return ValToken {
         kind: kind,
-        span: TextSpan { start: start, stop: stop }
+        text: text,
+        span: ValkyrieSpan { start: start, stop: stop },
+        line: line,
+        column: column
     }
 }
 
-micro token_span(token: Token) -> TextSpan {
-    return token.span
+micro eof_val_token(position: usize, line: usize, column: usize) -> ValToken {
+    return ValToken {
+        kind: "eof",
+        text: "",
+        span: ValkyrieSpan { start: position, stop: position },
+        line: line,
+        column: column
+    }
 }
 
-micro token_is(token: Token, kind: TokenKind) -> bool {
+micro val_token_is(token: ValToken, kind: utf8) -> bool {
     return token.kind == kind
+}
+
+micro val_token_text_is(token: ValToken, kind: utf8, text: utf8) -> bool {
+    return token.kind == kind && token.text == text
 }

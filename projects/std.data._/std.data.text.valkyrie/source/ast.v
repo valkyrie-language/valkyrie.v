@@ -1,117 +1,129 @@
 namespace std.data.text.valkyrie;
 
-# Isomorphic to Rust `std-data::text::valkyrie::ast` (core shell).
-# Full declaration/control-flow nodes land incrementally — not in nyar.language.
+# Valkyrie 语法树声明层。表达式/语句通过模块级索引数组承载，
+# 避免自举阶段递归联合类型的布局问题。
 
 structure IdentifierNode {
     name: utf8
-    span: TextSpan
+    span: ValkyrieSpan
 }
 
 micro new_identifier_node(name: utf8, start: usize, stop: usize) -> IdentifierNode {
     return IdentifierNode {
         name: name,
-        span: TextSpan { start: start, stop: stop }
+        span: ValkyrieSpan { start: start, stop: stop }
     }
 }
 
-structure NamespaceDeclaration {
-    path: utf8
-    span: TextSpan
+structure ValkyrieAttribute {
+    name: utf8
+    arguments: [utf8]
+    span: ValkyrieSpan
 }
 
-structure UsingStatement {
+structure ValkyrieImport {
     path: utf8
-    span: TextSpan
+    bindings: [utf8]
+    glob: bool
+    alias: utf8
+    span: ValkyrieSpan
 }
 
-structure FunctionDeclaration {
+structure ValkyrieParameter {
     name: IdentifierNode
-    parameters: [utf8]
+    ty: utf8
+    is_mutable: bool
+    is_self: bool
+    default_text: utf8
+    span: ValkyrieSpan
+}
+
+structure ValkyrieField {
+    name: utf8
+    ty: utf8
+    is_mutable: bool
+    span: ValkyrieSpan
+}
+
+structure ValkyrieVariant {
+    name: utf8
+    fields: [ValkyrieField]
+    has_payload: bool
+    span: ValkyrieSpan
+}
+
+structure ValkyrieFunction {
+    name: IdentifierNode
+    keyword: utf8
+    owner_type: utf8
+    namespace_path: utf8
+    type_parameters: [utf8]
+    parameters: [ValkyrieParameter]
     return_type: utf8
-    body_present: bool
-    body: DeclarationBody
-    span: TextSpan
+    has_body: bool
+    body_block: i32
+    attributes: [ValkyrieAttribute]
+    is_private: bool
+    span: ValkyrieSpan
 }
 
-structure ClassDeclaration {
+structure ValkyrieStructure {
     name: IdentifierNode
-    span: TextSpan
+    namespace_path: utf8
+    type_parameters: [utf8]
+    fields: [ValkyrieField]
+    is_class: bool
+    span: ValkyrieSpan
 }
 
-structure TraitDeclaration {
+structure ValkyrieUnite {
     name: IdentifierNode
-    span: TextSpan
+    namespace_path: utf8
+    type_parameters: [utf8]
+    variants: [ValkyrieVariant]
+    span: ValkyrieSpan
 }
 
-structure ImplyDeclaration {
+structure ValkyrieEnum {
     name: IdentifierNode
-    span: TextSpan
+    namespace_path: utf8
+    variants: [utf8]
+    span: ValkyrieSpan
 }
 
-structure UniteDeclaration {
-    name: IdentifierNode
-    span: TextSpan
-}
-
-structure AttributeDeclaration {
-    name: IdentifierNode
-    span: TextSpan
-}
-
-structure TypeAliasDeclaration {
-    name: IdentifierNode
-    target: utf8
-    span: TextSpan
-}
-
-structure FlagsDeclaration {
-    name: IdentifierNode
-    span: TextSpan
-}
-
-structure MacroAssignDeclaration {
-    name: IdentifierNode
-    span: TextSpan
-}
-
-structure TestsDeclaration {
-    span: TextSpan
-}
-
-unite RootStatement {
-    [constructor]
-    Namespace { decl: NamespaceDeclaration }
-    [constructor]
-    Using { stmt: UsingStatement }
-    [constructor]
-    Function { decl: FunctionDeclaration }
-    [constructor]
-    Class { decl: ClassDeclaration }
-    [constructor]
-    Trait { decl: TraitDeclaration }
-    [constructor]
-    Imply { decl: ImplyDeclaration }
-    [constructor]
-    Unite { decl: UniteDeclaration }
-    [constructor]
-    Attribute { decl: AttributeDeclaration }
-    [constructor]
-    TypeAlias { decl: TypeAliasDeclaration }
-    [constructor]
-    Flags { decl: FlagsDeclaration }
-    [constructor]
-    MacroAssign { decl: MacroAssignDeclaration }
-    [constructor]
-    Tests { decl: TestsDeclaration }
-}
-
+# 保留旧名作为模块别名，避免外部仅做导入时立即失效。
 structure ValkyrieRoot {
-    statements: [RootStatement]
+    statements: [i32]
 }
 
-micro empty_valkyrie_root() -> ValkyrieRoot {
-    return ValkyrieRoot {
-        statements: []
+structure ValkyrieModule {
+    path: utf8
+    namespace_path: utf8
+    imports: [ValkyrieImport]
+    functions: [ValkyrieFunction]
+    structures: [ValkyrieStructure]
+    unites: [ValkyrieUnite]
+    enum_declarations: [ValkyrieEnum]
+    expressions: [ValkyrieExpression]
+    statements: [ValkyrieStatement]
+    blocks: [ValkyrieBlock]
+    patterns: [ValkyriePattern]
+    match_arms: [ValkyrieMatchArm]
+}
+
+micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
+    return ValkyrieModule {
+        path: path,
+        namespace_path: "",
+        imports: [],
+        functions: [],
+        structures: [],
+        unites: [],
+        enum_declarations: [],
+        expressions: [],
+        statements: [],
+        blocks: [],
+        patterns: [],
+        match_arms: []
     }
 }
