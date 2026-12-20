@@ -394,6 +394,15 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.parse.function_parameter_name" { return "VAL_PARSE_FUNCTION_PARAM" }
     if key == "valkyrie.parse.structure_name" { return "VAL_PARSE_STRUCTURE_NAME" }
     if key == "valkyrie.parse.structure_member" { return "VAL_PARSE_STRUCTURE_MEMBER" }
+    if key == "valkyrie.parse.unsupported_operator" { return "VAL_PARSE_OPERATOR" }
+    if key == "valkyrie.parse.field_name_required" { return "VAL_PARSE_FIELD_NAME" }
+    if key == "valkyrie.parse.struct_literal_field_name" { return "VAL_PARSE_STRUCT_LITERAL_FIELD" }
+    if key == "valkyrie.parse.expression_expected" { return "VAL_PARSE_EXPRESSION_EXPECTED" }
+    if key == "valkyrie.parse.lambda_parameter_name" { return "VAL_PARSE_LAMBDA_PARAM" }
+    if key == "valkyrie.parse.pattern_required" { return "VAL_PARSE_PATTERN_START" }
+    if key == "valkyrie.parse.pattern_unconsumed" { return "VAL_PARSE_PATTERN_UNCONSUMED" }
+    if key == "valkyrie.parse.match_body_arm" { return "VAL_PARSE_MATCH_BODY" }
+    if key == "valkyrie.parse.match_braced_arm" { return "VAL_PARSE_MATCH" }
     return ""
 }
 

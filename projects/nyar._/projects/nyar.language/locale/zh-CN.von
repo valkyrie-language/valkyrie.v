@@ -246,5 +246,23 @@
     "valkyrie.parse.structure_name":
         "类型声明需要类型名",
     "valkyrie.parse.structure_member":
-        "类型成员需要字段或方法声明"
+        "类型成员需要字段或方法声明",
+    "valkyrie.parse.unsupported_operator":
+        "不支持的二元运算符：{0}",
+    "valkyrie.parse.field_name_required":
+        "成员访问需要成员名",
+    "valkyrie.parse.struct_literal_field_name":
+        "结构字面量需要字段名",
+    "valkyrie.parse.expression_expected":
+        "此处需要表达式",
+    "valkyrie.parse.lambda_parameter_name":
+        "lambda 参数需要参数名",
+    "valkyrie.parse.pattern_required":
+        "match 分支需要模式",
+    "valkyrie.parse.pattern_unconsumed":
+        "match 模式未消费 token",
+    "valkyrie.parse.match_body_arm":
+        "match 体只允许 case 或 else 分支",
+    "valkyrie.parse.match_braced_arm":
+        "match 分支禁止用裸语句块包裹，直接写分支内容"
 }

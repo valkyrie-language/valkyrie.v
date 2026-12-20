@@ -246,5 +246,23 @@
     "valkyrie.parse.structure_name":
         "型宣言には型名が必要です。",
     "valkyrie.parse.structure_member":
-        "型メンバーにはフィールドまたはメソッド宣言が必要です。"
+        "型メンバーにはフィールドまたはメソッド宣言が必要です。",
+    "valkyrie.parse.unsupported_operator":
+        "サポートされていない二項演算子：{0}",
+    "valkyrie.parse.field_name_required":
+        "メンバーアクセスにはメンバー名が必要です。",
+    "valkyrie.parse.struct_literal_field_name":
+        "構造体リテラルにはフィールド名が必要です。",
+    "valkyrie.parse.expression_expected":
+        "ここには式が必要です。",
+    "valkyrie.parse.lambda_parameter_name":
+        "lambda 引数には引数名が必要です。",
+    "valkyrie.parse.pattern_required":
+        "match 分岐にはパターンが必要です。",
+    "valkyrie.parse.pattern_unconsumed":
+        "match パターンがトークンを消費しきっていません。",
+    "valkyrie.parse.match_body_arm":
+        "match 本体には case または else 分岐のみ記述できます。",
+    "valkyrie.parse.match_braced_arm":
+        "match 分岐を裸の文ブロックで囲むことは禁止です。分岐内容を直接記述してください。"
 }

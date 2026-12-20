@@ -246,5 +246,23 @@
     "valkyrie.parse.structure_name":
         "A type declaration requires a type name.",
     "valkyrie.parse.structure_member":
-        "A type member must be a field or method declaration."
+        "A type member must be a field or method declaration.",
+    "valkyrie.parse.unsupported_operator":
+        "Unsupported binary operator: {0}.",
+    "valkyrie.parse.field_name_required":
+        "Member access requires a member name.",
+    "valkyrie.parse.struct_literal_field_name":
+        "Struct literal requires a field name.",
+    "valkyrie.parse.expression_expected":
+        "An expression is required here.",
+    "valkyrie.parse.lambda_parameter_name":
+        "A lambda parameter requires a parameter name.",
+    "valkyrie.parse.pattern_required":
+        "A match arm requires a pattern.",
+    "valkyrie.parse.pattern_unconsumed":
+        "Match pattern left tokens unconsumed.",
+    "valkyrie.parse.match_body_arm":
+        "A match body only allows case or else arms.",
+    "valkyrie.parse.match_braced_arm":
+        "A match arm must not be wrapped in a bare statement block; write the arm body directly."
 }

@@ -107,7 +107,9 @@ imply ValkyrieParser {
             if op_text == "/" { op_kind = Divide; op_valid = true }
             if op_text == "%" { op_kind = Remainder; op_valid = true }
             if !op_valid {
-                self.fail(op_tok, "VAL_PARSE_OPERATOR", "不支持的二元运算符：" ++ op_text)
+                self.fail_with_arguments(op_tok, "VAL_PARSE_OPERATOR", [
+                    DiagnosticArgument { name: "operator", value: op_text }
+                ])
                 return -1
             }
             let left_span: ValkyrieSpan = self.expression_span(left)
@@ -174,7 +176,7 @@ imply ValkyrieParser {
                 self.advance()
                 let field_tok: ValToken = self.current()
                 if !val_token_is_identifier(field_tok) && !val_token_is_integer(field_tok) {
-                    self.fail(field_tok, "VAL_PARSE_FIELD", "成员访问需要成员名")
+                    self.fail_with_arguments(field_tok, "VAL_PARSE_FIELD_NAME", [])
                     return -1
                 }
                 self.advance()
@@ -262,7 +264,7 @@ imply ValkyrieParser {
             }
             let name_tok: ValToken = self.current()
             if !val_token_is_identifier(name_tok) {
-                self.fail(name_tok, "VAL_PARSE_STRUCT_LITERAL", "结构字面量需要字段名")
+                self.fail_with_arguments(name_tok, "VAL_PARSE_STRUCT_LITERAL_FIELD", [])
                 return -1
             }
             self.advance()
@@ -488,7 +490,7 @@ imply ValkyrieParser {
                 return self.parse_struct_literal("", tok.span.start)
             }
         }
-        self.fail(tok, "VAL_PARSE_EXPRESSION", "此处需要表达式")
+        self.fail_with_arguments(tok, "VAL_PARSE_EXPRESSION_EXPECTED", [])
         return -1
     }
 
@@ -512,7 +514,7 @@ imply ValkyrieParser {
                 }
                 let p_name: ValToken = self.current()
                 if !val_token_is_identifier(p_name) {
-                    self.fail(p_name, "VAL_PARSE_LAMBDA", "lambda 参数需要参数名")
+                    self.fail_with_arguments(p_name, "VAL_PARSE_LAMBDA_PARAM", [])
                     return -1
                 }
                 let p_start: usize = p_name.span.start
@@ -629,11 +631,11 @@ imply ValkyrieParser {
         let start_tok: ValToken = self.current()
         let result: ParseRunResult = run_parser_from(self._pattern_grammar, self._parse_tokens, "pattern", self._cursor)
         if !result.ok {
-            self.fail(start_tok, "VAL_PARSE_PATTERN", "match 分支需要模式")
+            self.fail_with_arguments(start_tok, "VAL_PARSE_PATTERN_START", [])
             return -1
         }
         if result.next <= self._cursor {
-            self.fail(start_tok, "VAL_PARSE_PATTERN", "match 模式未消费 token")
+            self.fail_with_arguments(start_tok, "VAL_PARSE_PATTERN_UNCONSUMED", [])
             return -1
         }
         let stop: usize = self._parse_tokens⁅result.next - 1⁆.stop
@@ -720,7 +722,7 @@ imply ValkyrieParser {
             }
             else {
                 let tok: ValToken = self.current()
-                self.fail(tok, "VAL_PARSE_MATCH", "match 体只允许 case 或 else 分支")
+                self.fail_with_arguments(tok, "VAL_PARSE_MATCH_BODY", [])
                 return -1
             }
         }
@@ -738,7 +740,7 @@ imply ValkyrieParser {
     # 冒号后的 `{` 只有按对象文法解析才是合法表达式，其余形态是外包语句块，按语法错误拒绝。
     micro parse_match_arm_body(mut self, start: usize) -> i32 {
         if self.is_symbol("\{") && !self.is_object_literal_ahead() {
-            self.fail_current("VAL_PARSE_MATCH", "match 分支禁止用裸语句块包裹，直接写分支内容")
+            self.fail_with_arguments(self.current(), "VAL_PARSE_MATCH", [])
             return -1
         }
         let mut stmt_ids: [i32] = []
