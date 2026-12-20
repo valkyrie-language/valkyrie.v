@@ -476,5 +476,11 @@
     "valkyrie.mir.jump_target_missing":
         "MIR jump target block does not exist: {0}.",
     "valkyrie.mir.cond_branch_target_missing":
-        "MIR conditional branch target block does not exist: {0}."
+        "MIR conditional branch target block does not exist: {0}.",
+    "valkyrie.lint.prefer_match":
+        "Binding {0} is compared against {1} distinct values; consider using match.",
+    "valkyrie.lint.raw_flags":
+        "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type.",
+    "valkyrie.lint.raw_discriminant":
+        "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type."
 }

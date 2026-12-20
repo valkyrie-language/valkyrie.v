@@ -12,6 +12,7 @@ structure ValkyrieLintFinding {
     severity: utf8
     path: utf8
     message: utf8
+    arguments: [DiagnosticArgument]
     line: usize
     column: usize
     span: ValkyrieSpan
@@ -173,7 +174,11 @@ micro valkyrie_lint_block(
                             rule: "valkyrie.prefer-match",
                             severity: "warning",
                             path: path,
-                            message: "同一绑定 " ++ name ++ " 对 " ++ "{count}" ++ " 个不同值做互斥判断，建议改用 match",
+                            message: "",
+                            arguments: [
+                                DiagnosticArgument { name: "name", value: name },
+                                DiagnosticArgument { name: "count", value: "{count}" }
+                            ],
                             line: position.line,
                             column: position.column,
                             span: span
@@ -264,7 +269,11 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
                                 rule: "valkyrie.raw-flags",
                                 severity: "warning",
                                 path: path,
-                                message: "绑定 " ++ name ++ " 对 " ++ "{count}" ++ " 个单比特掩码做裸位测试，建议改用同域 flags 类型",
+                                message: "",
+                                arguments: [
+                                    DiagnosticArgument { name: "name", value: name },
+                                    DiagnosticArgument { name: "count", value: "{count}" }
+                                ],
                                 line: position.line,
                                 column: position.column,
                                 span: span
@@ -341,7 +350,11 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                                 rule: "valkyrie.raw-discriminant",
                                 severity: "warning",
                                 path: path,
-                                message: "绑定 " ++ name ++ " 与 " ++ "{count}" ++ " 个裸字面量判别，建议改用领域 enums 或 unite",
+                                message: "",
+                                arguments: [
+                                    DiagnosticArgument { name: "name", value: name },
+                                    DiagnosticArgument { name: "count", value: "{count}" }
+                                ],
                                 line: position.line,
                                 column: position.column,
                                 span: span

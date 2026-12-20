@@ -476,5 +476,11 @@
     "valkyrie.mir.jump_target_missing":
         "MIR 跳转目标块不存在：{0}",
     "valkyrie.mir.cond_branch_target_missing":
-        "MIR 条件分支目标块不存在：{0}"
+        "MIR 条件分支目标块不存在：{0}",
+    "valkyrie.lint.prefer_match":
+        "同一绑定 {0} 对 {1} 个不同值做互斥判断，建议改用 match",
+    "valkyrie.lint.raw_flags":
+        "绑定 {0} 对 {1} 个单比特掩码做裸位测试，建议改用同域 flags 类型",
+    "valkyrie.lint.raw_discriminant":
+        "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite"
 }

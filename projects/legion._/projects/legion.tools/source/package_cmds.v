@@ -509,6 +509,9 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.mir.missing_entry_block" { return "VAL_MIR_MISSING_ENTRY_BLOCK" }
     if key == "valkyrie.mir.jump_target_missing" { return "VAL_MIR_JUMP_TARGET_MISSING" }
     if key == "valkyrie.mir.cond_branch_target_missing" { return "VAL_MIR_COND_BRANCH_TARGET_MISSING" }
+    if key == "valkyrie.lint.prefer_match" { return "valkyrie.prefer-match" }
+    if key == "valkyrie.lint.raw_flags" { return "valkyrie.raw-flags" }
+    if key == "valkyrie.lint.raw_discriminant" { return "valkyrie.raw-discriminant" }
     return ""
 }
 
@@ -615,11 +618,19 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
     }
     if lint.enabled && lint.semantic_enabled {
         let findings: [ValkyrieLintFinding] = valkyrie_lint_units(units.to_array(), result.parsed_modules)
+        let lint_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
         let mut finding_index: usize = 0
         while finding_index < findings.length() {
             let finding: ValkyrieLintFinding = findings⁅finding_index⁆
+            let template: utf8 = find_diagnostic_template(lint_entries, "nyar.language.valkyrie", finding.rule, "zh-CN")
+            let message: utf8 = if template.length() > 0 {
+                apply_diagnostic_template(template, finding.arguments)
+            }
+            else {
+                finding.message
+            }
             std.io.print_line(finding.path ++ ":" ++ "{finding.line}" ++ ":" ++ "{finding.column}"
-                ++ ": " ++ finding.severity ++ ": " ++ finding.message ++ " [" ++ finding.rule ++ "]")
+                ++ ": " ++ finding.severity ++ ": " ++ message ++ " [" ++ finding.rule ++ "]")
             finding_index = finding_index + 1
         }
     }

@@ -897,7 +897,16 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_MIR_JUMP_TARGET_MISSING", "ja-JP", "MIR のジャンプ先ブロックが存在しません：{0}"),
         valkyrie_builtin_entry("VAL_MIR_COND_BRANCH_TARGET_MISSING", "zh-CN", "MIR 条件分支目标块不存在：{0}"),
         valkyrie_builtin_entry("VAL_MIR_COND_BRANCH_TARGET_MISSING", "en-US", "MIR conditional branch target block does not exist: {0}."),
-        valkyrie_builtin_entry("VAL_MIR_COND_BRANCH_TARGET_MISSING", "ja-JP", "MIR の条件分岐先ブロックが存在しません：{0}")
+        valkyrie_builtin_entry("VAL_MIR_COND_BRANCH_TARGET_MISSING", "ja-JP", "MIR の条件分岐先ブロックが存在しません：{0}"),
+        valkyrie_builtin_entry("valkyrie.prefer-match", "zh-CN", "同一绑定 {0} 对 {1} 个不同值做互斥判断，建议改用 match"),
+        valkyrie_builtin_entry("valkyrie.prefer-match", "en-US", "Binding {0} is compared against {1} distinct values; consider using match."),
+        valkyrie_builtin_entry("valkyrie.prefer-match", "ja-JP", "同じバインディング {0} が {1} 個の異なる値と比較されています。match の使用を検討してください。"),
+        valkyrie_builtin_entry("valkyrie.raw-flags", "zh-CN", "绑定 {0} 对 {1} 个单比特掩码做裸位测试，建议改用同域 flags 类型"),
+        valkyrie_builtin_entry("valkyrie.raw-flags", "en-US", "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type."),
+        valkyrie_builtin_entry("valkyrie.raw-flags", "ja-JP", "バインディング {0} が {1} 個の単一ビットマスクで生ビットテストを行っています。同ドメインの flags 型を検討してください。"),
+        valkyrie_builtin_entry("valkyrie.raw-discriminant", "zh-CN", "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite"),
+        valkyrie_builtin_entry("valkyrie.raw-discriminant", "en-US", "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type."),
+        valkyrie_builtin_entry("valkyrie.raw-discriminant", "ja-JP", "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。")
     ]
 }
 

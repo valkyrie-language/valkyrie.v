@@ -476,5 +476,11 @@
     "valkyrie.mir.jump_target_missing":
         "MIR のジャンプ先ブロックが存在しません：{0}",
     "valkyrie.mir.cond_branch_target_missing":
-        "MIR の条件分岐先ブロックが存在しません：{0}"
+        "MIR の条件分岐先ブロックが存在しません：{0}",
+    "valkyrie.lint.prefer_match":
+        "同じバインディング {0} が {1} 個の異なる値と比較されています。match の使用を検討してください。",
+    "valkyrie.lint.raw_flags":
+        "バインディング {0} が {1} 個の単一ビットマスクで生ビットテストを行っています。同ドメインの flags 型を検討してください。",
+    "valkyrie.lint.raw_discriminant":
+        "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。"
 }
