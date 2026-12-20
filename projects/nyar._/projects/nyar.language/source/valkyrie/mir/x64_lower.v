@@ -137,7 +137,7 @@ micro x64_lower_import_slot(state: X64LowerState, symbol: utf8) -> i32 {
 
 # 把 utf8 字面量写成 `.rdata` 描述符 `{ i32 字节相对偏移 = 8, u32 长度, UTF-8 字节 }`。
 micro x64_lower_intern_string(mut state: X64LowerState, value: utf8) -> utf8 {
-    let label: utf8 = "str:" ++ "{state.string_count}"
+    let label: utf8 = "str:{state.string_count}"
     state.string_count = state.string_count + 1
     let offset: u32 = state.rdata.length() as u32
     x64_set_label(state.rdata_labels, label, offset)
@@ -583,11 +583,11 @@ micro x64_lower_call(
 }
 
 micro x64_lower_function_label(symbol: utf8) -> utf8 {
-    return "fn:" ++ symbol
+    return "fn:{symbol}"
 }
 
 micro x64_lower_block_label(symbol: utf8, block_id: u32) -> utf8 {
-    return "fn:" ++ symbol ++ "#b" ++ "{block_id}"
+    return "fn:{symbol}#b{block_id}"
 }
 
 # 在当前模块的类型声明中定位结构布局；兼容限定名与裸名。
@@ -1256,7 +1256,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
-        if function.blocks.length() == 0 && mir_function_is_external(function) {
+        if function.blocks.length() == 0 {
             function_index = function_index + 1
             continue
         }

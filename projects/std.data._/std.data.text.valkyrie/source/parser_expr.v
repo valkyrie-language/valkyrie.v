@@ -305,7 +305,7 @@ imply ValkyrieParser {
         }
         if val_token_is_text(tok) {
             self.advance()
-            return self.push_expression(StringLiteral { value: tok.text }, tok.span)
+            return self.parse_text_expression(tok)
         }
         if val_token_is_character(tok) {
             self.advance()

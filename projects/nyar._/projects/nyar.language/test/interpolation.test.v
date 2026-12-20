@@ -1,0 +1,141 @@
+namespace nyar.language.valkyrie.test;
+
+using std.data.text.valkyrie::{
+    parse_valkyrie_source,
+    ValkyrieParseResult,
+    ValkyrieModule,
+    ValkyrieExpression,
+    ValkyrieExprKind
+};
+using nyar.language.valkyrie::{valkyrie_run_frontend, ValkyrieCompileResult, ValkyrieSourceUnit};
+using nyar.language.valkyrie.mir::{MirModule, MirFunction, MirBlock, MirInstruction};
+
+micro interpolation_test_unit(source: utf8) -> ValkyrieSourceUnit {
+    return ValkyrieSourceUnit {
+        package_name: "interp_probe",
+        path: "interp_probe.v",
+        source: source
+    }
+}
+
+[test]
+micro `using accepts dotted and colon selection imports`() {
+    let dotted: utf8 = "using util.\{adjust\};\nmicro f() -> i64 \{ return adjust(1) \}\n"
+    match parse_valkyrie_source(dotted) {
+        case Fine(module):
+            if module.imports.length() != 1 {
+                panic("dotted using must produce one import")
+            }
+            let item = module.imports⁅0⁆
+            if item.path != "util" || item.bindings.length() != 1 || item.bindings⁅0⁆ != "adjust" {
+                panic("dotted using must bind adjust from util")
+            }
+        case Fail(diagnostic):
+            panic("dotted selection import must parse")
+    }
+    let scoped: utf8 = "using util::\{adjust\};\nmicro f() -> i64 \{ return adjust(1) \}\n"
+    match parse_valkyrie_source(scoped) {
+        case Fine(module):
+            if module.imports.length() != 1 || module.imports⁅0⁆.bindings⁅0⁆ != "adjust" {
+                panic("scoped selection import must keep parsing")
+            }
+        case Fail(diagnostic):
+            panic("scoped selection import must parse")
+    }
+}
+
+[test]
+micro `interpolation desugars to display and concat`() {
+    let source: utf8 = "micro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"
+    match parse_valkyrie_source(source) {
+        case Fine(module):
+            let mut saw_concat: bool = false
+            let mut saw_display: bool = false
+            let mut saw_call: bool = false
+            let mut index: usize = 0
+            while index < module.expressions.length() {
+                let expression: ValkyrieExpression = module.expressions⁅index⁆
+                match expression.kind {
+                    case Binary { op, left, right }:
+                        match op {
+                            case Concat:
+                                saw_concat = true
+                            else:
+                                ()
+                        }
+                    case Field { object, field }:
+                        if field == "display" {
+                            saw_display = true
+                        }
+                    case Call { callee, arguments }:
+                        saw_call = true
+                    else:
+                        ()
+                }
+                index = index + 1
+            }
+            if !saw_concat || !saw_display || !saw_call {
+                panic("interpolation must desugar to display call concatenated with text")
+            }
+        case Fail(diagnostic):
+            panic("interpolation source must parse")
+    }
+}
+
+[test]
+micro `plain text literal stays plain`() {
+    let source: utf8 = "micro f() -> utf8 \{ return \"plain\"; \}\n"
+    match parse_valkyrie_source(source) {
+        case Fine(module):
+            if module.expressions.length() == 0 {
+                panic("plain literal must produce an expression")
+            }
+        case Fail(diagnostic):
+            panic("plain literal must parse")
+    }
+}
+
+[test]
+micro `bootstrap interpolation regression reaches mir with display`() {
+    let source: utf8 = "structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro labels() -> utf8 \{ let mut state: State = State \{ string_count: 0 \}; let first: utf8 = \"str:\{state.string_count\}\"; state.string_count = state.string_count + 1; let second: utf8 = \"str:\{state.string_count\}\"; return first ++ second \}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+    let mut concat_count: usize = 0
+    let mut module_index: usize = 0
+    while module_index < result.mir_modules.length() {
+        let module: MirModule = result.mir_modules⁅module_index⁆
+        let mut function_index: usize = 0
+        while function_index < module.functions.length() {
+            let function: MirFunction = module.functions⁅function_index⁆
+            let mut block_index: usize = 0
+            while block_index < function.blocks.length() {
+                let block: MirBlock = function.blocks⁅block_index⁆
+                let mut instruction_index: usize = 0
+                while instruction_index < block.instructions.length() {
+                    let instruction: MirInstruction = block.instructions⁅instruction_index⁆
+                    match instruction.kind {
+                        case Binary { op, left, right }:
+                            match op {
+                                case Concat:
+                                    concat_count = concat_count + 1
+                                else:
+                                    ()
+                            }
+                        else:
+                            ()
+                    }
+                    instruction_index = instruction_index + 1
+                }
+                block_index = block_index + 1
+            }
+            function_index = function_index + 1
+        }
+        module_index = module_index + 1
+    }
+    if concat_count < 3 as usize {
+        panic("two interpolations plus final concatenation must lower to concat instructions")
+    }
+}

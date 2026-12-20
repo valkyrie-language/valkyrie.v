@@ -374,7 +374,7 @@ micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let f: MirFunction = module.functions⁅function_index⁆
-        if mir_function_is_external(f) {
+        if f.blocks.length() == 0 as usize {
             function_index = function_index + 1
             continue
         }

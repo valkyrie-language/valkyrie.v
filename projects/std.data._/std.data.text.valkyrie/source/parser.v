@@ -163,6 +163,11 @@ imply ValkyrieParser {
         return val_token_is_symbol(tok) && tok.text == text
     }
 
+    # 命名空间路径与选择导入共用同一分隔符规则：`.` 与 `::` 等价。
+    micro is_path_separator(self) -> bool {
+        return self.is_symbol(".") || self.is_symbol("::")
+    }
+
     micro is_word(self, text: utf8) -> bool {
         let tok: ValToken = self.current()
         return val_token_is_identifier(tok) && tok.text == text
@@ -443,7 +448,7 @@ imply ValkyrieParser {
         }
         self.advance()
         let mut text: utf8 = first.text
-        while !self._failed && (self.is_symbol(".") || self.is_symbol("::")) && val_token_is_identifier(self.peek_at(1)) {
+        while !self._failed && self.is_path_separator() && val_token_is_identifier(self.peek_at(1)) {
             self.advance()
             let seg: ValToken = self.current()
             self.advance()
@@ -514,7 +519,7 @@ imply ValkyrieParser {
         }
         let mut bindings: [utf8] = []
         let mut glob: bool = false
-        if self.is_symbol("::") && self.is_symbol_at(1, "\{") {
+        if self.is_path_separator() && self.is_symbol_at(1, "\{") {
             self.advance()
             self.advance()
             let before: usize = self._cursor
