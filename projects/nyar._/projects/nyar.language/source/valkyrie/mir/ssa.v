@@ -845,6 +845,20 @@ imply MirLowerer {
         }
     }
 
+    # 语句位置的块仍须求值尾部表达式以保留副作用（例如块尾调用返回 unit）。
+    micro lower_statement_block_tail(mut self, block_id: i32) -> unit {
+        if self._failed || self._terminated {
+            return
+        }
+        if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
+            return
+        }
+        let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
+        if block.has_tail && block.tail >= 0 {
+            let ignored: u32 = self.lower_expr(block.tail)
+        }
+    }
+
     micro lower_if_statement(mut self, condition: i32, then_block: i32, has_else: bool, else_block: i32, span: ValkyrieSpan) -> unit {
         let condition_value: u32 = self.lower_expr(condition)
         if self._failed {
@@ -857,6 +871,7 @@ imply MirLowerer {
 
         self.open_block(then_id, "then")
         self.lower_block_statements(then_block)
+        self.lower_statement_block_tail(then_block)
         let then_terminated: bool = self._terminated || self._failed
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: join_id }, span)
@@ -865,6 +880,7 @@ imply MirLowerer {
         self.open_block(else_id, "else")
         if has_else && else_block >= 0 {
             self.lower_block_statements(else_block)
+            self.lower_statement_block_tail(else_block)
         }
         let else_terminated: bool = self._terminated || self._failed
         if !self._failed && !self._terminated {
@@ -893,6 +909,7 @@ imply MirLowerer {
         self._loop_exits = mir_push_item(self._loop_exits, exit_id)
         self.open_block(body_id, "loop_body")
         self.lower_block_statements(body)
+        self.lower_statement_block_tail(body)
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: exit_id }, span)
         }
@@ -1003,6 +1020,7 @@ imply MirLowerer {
         self._loop_exits = mir_push_item(self._loop_exits, exit_id)
         self.open_block(body_id, "while_body")
         self.lower_block_statements(body)
+        self.lower_statement_block_tail(body)
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: header_id }, span)
         }
