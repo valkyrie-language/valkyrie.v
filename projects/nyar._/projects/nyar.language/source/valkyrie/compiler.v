@@ -107,6 +107,76 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
     }
 }
 
+micro valkyrie_collect_locale_references(
+    units: [ValkyrieSourceUnit],
+    modules: [ValkyrieModule]
+) -> [LocaleReference] {
+    let mut references: [LocaleReference] = []
+    let mut module_index: usize = 0
+    while module_index < modules.length() {
+        let module: ValkyrieModule = modules⁅module_index⁆
+        let path: utf8 = if module_index < units.length() { units⁅module_index⁆.path } else { module.path }
+        let mut expr_index: usize = 0
+        while expr_index < module.expressions.length() {
+            match module.expressions⁅expr_index⁆.kind {
+                case LocaleRef { key, arguments }:
+                    references = valkyrie_push_item(references, LocaleReference {
+                        key: key,
+                        argument_count: arguments.length(),
+                        dynamic: false,
+                        path: path
+                    })
+                else:
+                    ()
+            }
+            expr_index = expr_index + 1
+        }
+        module_index = module_index + 1
+    }
+    return references
+}
+
+# 带 Locale Space 校验的前端入口：资源键、参数数量与冲突按独立空间检查，
+# 不依赖 Name Space 或 Type Space 的绑定结果。
+micro valkyrie_run_frontend_with_locale(
+    units: [ValkyrieSourceUnit],
+    resources: [LocaleResource],
+    language: utf8
+) -> ValkyrieCompileResult {
+    let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
+    if !frontend.success {
+        return frontend
+    }
+    let references: [LocaleReference] = valkyrie_collect_locale_references(units, frontend.parsed_modules)
+    let validation: LocaleValidation = locale_validate(resources, language, references)
+    if !validation.ok {
+        let mut message: utf8 = "locale 资源校验失败"
+        if validation.conflicts.length() > 0 {
+            message = "locale 资源键冲突：" ++ validation.conflicts⁅0⁆.key
+        }
+        else if validation.missing_keys.length() > 0 {
+            message = "缺少 locale 资源：" ++ validation.missing_keys⁅0⁆
+        }
+        else if validation.argument_errors.length() > 0 {
+            message = validation.argument_errors⁅0⁆
+        }
+        let arguments: [DiagnosticArgument] = [
+            DiagnosticArgument { name: "language", value: language }
+        ]
+        return failed_compile_result(compile_error_with_owner(
+            "locale",
+            "nyar.language.valkyrie",
+            "VAL_LOCALE_INVALID",
+            message,
+            arguments,
+            "",
+            ValkyrieSpan { start: 0, stop: 0 },
+            1,
+            1))
+    }
+    return frontend
+}
+
 # 完整编译入口：前端通过后依次校验目标、进入机器发射与制品提交。
 # 当前仅完成到私有 MIR；机器发射未实现时以 emit 阶段失败闭合，绝不发布新代。
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {

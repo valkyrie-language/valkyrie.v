@@ -122,6 +122,33 @@ micro `locale pruning keeps transitive resource references`() {
 }
 
 [test]
+micro `frontend locale validation rejects missing key and accepts resolved key`() {
+    let units: [ValkyrieSourceUnit] = [
+        host_unit("micro f() -> utf8 \{ return §greeting \}\n")
+    ]
+    let missing: ValkyrieCompileResult = valkyrie_run_frontend_with_locale(units, [], "zh-CN")
+    if missing.success {
+        panic("missing locale key must fail frontend")
+    }
+    if missing.error.stage != "locale" {
+        panic("locale failure must be attributed to locale stage")
+    }
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "host_probe",
+            language: "zh-CN",
+            key: "§.greeting",
+            template: "你好",
+            path: "host_probe/locale/zh-CN/main.ftl"
+        }
+    ]
+    let resolved: ValkyrieCompileResult = valkyrie_run_frontend_with_locale(units, resources, "zh-CN")
+    if !resolved.success {
+        panic("resolved locale key must pass frontend")
+    }
+}
+
+[test]
 micro `diagnostic localization keeps machine identity and falls back`() {
     let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
         "host_probe.v", "VAL_TYPECHECK_UNDEFINED", "未定义的标识符：missing",
