@@ -14,6 +14,9 @@ imply ValkyrieAnalyzer {
         match stmt.kind {
             case Let { is_mutable, name, ty, has_type, has_init, init }:
                 let mut declared: utf8 = valkyrie_trim_type_text(ty)
+                if declared == "Self" && self._current_owner_type.length() > 0 {
+                    declared = self._current_owner_type
+                }
                 if has_type {
                     if !self.type_is_known(declared) {
                         self.fail_at("typecheck", "VAL_TYPECHECK_UNKNOWN_TYPE",
@@ -23,7 +26,11 @@ imply ValkyrieAnalyzer {
                 }
                 let mut init_type: utf8 = "unit"
                 if has_init && init >= 0 {
+                    if has_type {
+                        self._expected_type_hint = declared
+                    }
                     init_type = self.check_expr(init)
+                    self.clear_expected_type_hint()
                     if self._failed {
                         return
                     }
@@ -56,7 +63,9 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
+                self._expected_type_hint = target_type
                 let value_type: utf8 = self.check_expr(value)
+                self.clear_expected_type_hint()
                 if self._failed {
                     return
                 }
@@ -91,7 +100,9 @@ imply ValkyrieAnalyzer {
                 let ignored: utf8 = self.check_expr(expr)
             case Return { has_value, value }:
                 if has_value {
+                    self._expected_type_hint = self._current_return_type
                     let value_type: utf8 = self.check_expr(value)
+                    self.clear_expected_type_hint()
                     if self._failed {
                         return
                     }
@@ -157,6 +168,22 @@ imply ValkyrieAnalyzer {
                 self._current_loop_depth = self._current_loop_depth + 1
                 let ignored_body: utf8 = self.check_block(body)
                 self._current_loop_depth = self._current_loop_depth - 1
+            case LoopIn { name, iterable, body }:
+                let iterable_type: utf8 = self.check_expr(iterable)
+                if self._failed {
+                    return
+                }
+                let element_type: utf8 = self.iterable_element_type(iterable, iterable_type)
+                let saved_locals: [ValkyrieLocal] = self._current_locals
+                self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                    name: name,
+                    ty: element_type,
+                    is_mutable: false
+                })
+                self._current_loop_depth = self._current_loop_depth + 1
+                let ignored_loop_body: utf8 = self.check_block(body)
+                self._current_loop_depth = self._current_loop_depth - 1
+                self._current_locals = saved_locals
             case Break:
                 if self._current_loop_depth <= 0 {
                     self.fail_at("typecheck", "VAL_TYPECHECK_BREAK", "break 位于循环之外", self._current_module, stmt.span)
@@ -195,6 +222,36 @@ imply ValkyrieAnalyzer {
                 return local.ty
             case Field { object, field }:
                 return self.check_expr(target_id)
+            case Index { object, index, cardinal }:
+                let object_type: utf8 = self.check_expr(object)
+                if self._failed {
+                    return ""
+                }
+                let index_type: utf8 = self.check_expr(index)
+                if self._failed {
+                    return ""
+                }
+                let mut element_type: utf8 = self.index_result_type(object_type)
+                if element_type.length() > 0 {
+                    if !valkyrie_is_integer_type(index_type) {
+                        self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                            "索引必须是整数，实际 " ++ index_type, self._current_module, expr.span)
+                        return ""
+                    }
+                }
+                else {
+                    element_type = self.index_set_operator_type(object_type, cardinal, expr.span)
+                    if self._failed {
+                        return ""
+                    }
+                }
+                if element_type.length() == 0 {
+                    self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                        "类型不可索引：" ++ object_type, self._current_module, expr.span)
+                    return ""
+                }
+                self.set_expr_type(target_id, element_type)
+                return element_type
             else:
                 self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量或字段", self._current_module, expr.span)
                 return ""
@@ -202,8 +259,8 @@ imply ValkyrieAnalyzer {
     }
 
     micro types_compatible(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
-        let exp_norm: utf8 = valkyrie_trim_type_text(expected)
-        let act_norm: utf8 = valkyrie_trim_type_text(actual)
+        let exp_norm: utf8 = valkyrie_normalize_optional(expected)
+        let act_norm: utf8 = valkyrie_normalize_optional(actual)
         if exp_norm == act_norm {
             return true
         }
@@ -213,13 +270,175 @@ imply ValkyrieAnalyzer {
         if (exp_norm == "unit" && act_norm == "void") || (exp_norm == "void" && act_norm == "unit") {
             return true
         }
+        if act_norm == "null" && valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) == "Option" {
+            return true
+        }
+        if valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) == "Option"
+            && valkyrie_type_last_segment(valkyrie_type_base(act_norm)) != "Option" {
+            let exp_option_inner: utf8 = valkyrie_type_generic_first_arg(exp_norm)
+            if exp_option_inner.length() > 0 && self.types_compatible(exp_option_inner, act_norm, expr_id) {
+                return true
+            }
+        }
         if valkyrie_is_numeric_type(exp_norm) && act_norm == "i64" && self.ast_expr_is_unsuffixed_integer(expr_id) {
             return true
         }
         if exp_norm.starts_with("[") && exp_norm.ends_with("]") && act_norm == "[]" {
             return true
         }
+        if exp_norm.starts_with("[") && exp_norm.ends_with("]") && exp_norm.length() >= 3 && valkyrie_type_base(act_norm) == "Array" {
+            let exp_element: utf8 = exp_norm.slice(1, exp_norm.length() - 2)
+            let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
+            if self.types_compatible(exp_element, act_element, expr_id) {
+                return true
+            }
+        }
+        if act_norm.starts_with("[") && act_norm.ends_with("]") && act_norm.length() >= 3 && valkyrie_type_base(exp_norm) == "Array" {
+            let act_element: utf8 = act_norm.slice(1, act_norm.length() - 2)
+            let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
+            if self.types_compatible(exp_element, act_element, expr_id) {
+                return true
+            }
+        }
+        if exp_norm.starts_with("&") {
+            let exp_inner: utf8 = valkyrie_unwrap_reference(exp_norm)
+            if self.types_compatible(exp_inner, act_norm, expr_id) {
+                return true
+            }
+        }
+        if act_norm.starts_with("&") {
+            let act_inner: utf8 = valkyrie_unwrap_reference(act_norm)
+            if self.types_compatible(exp_norm, act_inner, expr_id) {
+                return true
+            }
+        }
+        let exp_is_fn: bool = exp_norm.starts_with("micro(") || exp_norm.starts_with("fn(")
+        let act_is_fn: bool = act_norm.starts_with("micro(") || act_norm.starts_with("fn(")
+        if exp_is_fn && act_is_fn {
+            let exp_arrow: i32 = valkyrie_type_arrow_index(exp_norm)
+            let act_arrow: i32 = valkyrie_type_arrow_index(act_norm)
+            if exp_arrow > 0 && act_arrow > 0 {
+                let exp_prefix: usize = if exp_norm.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let act_prefix: usize = if act_norm.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let exp_left: utf8 = exp_norm.slice(0, exp_arrow as usize).trim()
+                let act_left: utf8 = act_norm.slice(0, act_arrow as usize).trim()
+                if exp_left.length() >= exp_prefix + 1 && act_left.length() >= act_prefix + 1 {
+                    let exp_params: [utf8] = valkyrie_split_type_list(
+                        exp_left.slice(exp_prefix, exp_left.length() - exp_prefix - 1))
+                    let act_params: [utf8] = valkyrie_split_type_list(
+                        act_left.slice(act_prefix, act_left.length() - act_prefix - 1))
+                    let exp_ret: utf8 = exp_norm.slice(exp_arrow as usize + 2, exp_norm.length() - exp_arrow as usize - 2).trim()
+                    let act_ret: utf8 = act_norm.slice(act_arrow as usize + 2, act_norm.length() - act_arrow as usize - 2).trim()
+                    if exp_params.length() == act_params.length() && self.types_compatible(exp_ret, act_ret, expr_id) {
+                        let mut all_params_ok: bool = true
+                        let mut fn_param_index: usize = 0
+                        while fn_param_index < exp_params.length() {
+                            if !self.types_compatible(
+                                valkyrie_strip_mut_prefix(exp_params⁅fn_param_index⁆),
+                                valkyrie_strip_mut_prefix(act_params⁅fn_param_index⁆), -1) {
+                                all_params_ok = false
+                            }
+                            fn_param_index = fn_param_index + 1
+                        }
+                        if all_params_ok {
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        let mut exp_resolved: utf8 = exp_norm
+        let mut act_resolved: utf8 = act_norm
+        let mut guard: i32 = 0
+        while guard < 8 {
+            let exp_alias: utf8 = self.valkyrie_alias_target(exp_resolved)
+            if exp_alias.length() > 0 {
+                exp_resolved = exp_alias
+            }
+            let act_alias: utf8 = self.valkyrie_alias_target(act_resolved)
+            if act_alias.length() > 0 {
+                act_resolved = act_alias
+            }
+            if exp_alias.length() == 0 && act_alias.length() == 0 {
+                break
+            }
+            guard = guard + 1
+        }
+        if exp_resolved == act_resolved {
+            return true
+        }
+        let exp_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(exp_resolved))
+        let act_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(act_resolved))
+        if exp_base == act_base {
+            let exp_args: [utf8] = valkyrie_type_arguments(exp_resolved)
+            let act_args: [utf8] = valkyrie_type_arguments(act_resolved)
+            if exp_args.length() == 0 || act_args.length() == 0 {
+                return true
+            }
+            if exp_args.length() == act_args.length() {
+                let mut all_ok: bool = true
+                let mut arg_index: usize = 0
+                while arg_index < exp_args.length() {
+                    let exp_arg: utf8 = exp_args⁅arg_index⁆
+                    let act_arg: utf8 = act_args⁅arg_index⁆
+                    if exp_arg != act_arg {
+                        let inferred_literal: bool = valkyrie_is_integer_type(exp_arg) && act_arg == "i64"
+                            && self.expr_has_unsuffixed_integer_literal(expr_id)
+                        if !inferred_literal && !self.types_compatible(exp_arg, act_arg, -1) {
+                            all_ok = false
+                        }
+                    }
+                    arg_index = arg_index + 1
+                }
+                if all_ok {
+                    return true
+                }
+            }
+        }
         return false
+    }
+
+    micro expr_has_unsuffixed_integer_literal(self, expr_id: i32) -> bool {
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        let count: i32 = module.expressions.length() as i32
+        if expr_id < 0 || expr_id >= count {
+            return false
+        }
+        let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case Call { callee, arguments }:
+                let mut index: usize = 0
+                while index < arguments.length() {
+                    if self.ast_expr_is_unsuffixed_integer(arguments⁅index⁆) {
+                        return true
+                    }
+                    index = index + 1
+                }
+                return false
+            else:
+                return false
+        }
+    }
+
+    micro valkyrie_alias_target(self, ty: utf8) -> utf8 {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.structures.length() {
+                let item: ValkyrieStructure = module.structures⁅index⁆
+                if item.name.name == base && item.fields.length() == 1 && item.fields⁅0⁆.name == "target" {
+                    let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
+                    if target.length() > 0 && target != ty {
+                        return target
+                    }
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return ""
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
@@ -277,6 +496,10 @@ imply ValkyrieAnalyzer {
                 let ty: utf8 = "utf8"
                 self.set_expr_type(expr_id, ty)
                 return ty
+            case CharacterLiteral { value }:
+                let char_ty: utf8 = "char"
+                self.set_expr_type(expr_id, char_ty)
+                return char_ty
             case BoolLiteral { value }:
                 let ty: utf8 = "bool"
                 self.set_expr_type(expr_id, ty)
@@ -294,6 +517,36 @@ imply ValkyrieAnalyzer {
                     let ty: utf8 = self._current_locals⁅local_index as usize⁆.ty
                     self.set_expr_type(expr_id, ty)
                     return ty
+                }
+                let constant_type: utf8 = self.try_constant_type(path)
+                if constant_type.length() > 0 {
+                    self.set_expr_type(expr_id, constant_type)
+                    return constant_type
+                }
+                let bare_variant: utf8 = self.try_bare_variant(expr_id, path)
+                if bare_variant.length() > 0 {
+                    return bare_variant
+                }
+                let normalized_enum_path: utf8 = path.replace("::", ".")
+                let enum_sep: i32 = valkyrie_last_separator_index(normalized_enum_path)
+                if enum_sep > 0 {
+                    let enum_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)
+                    let variant_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
+                    if self.enum_type_exists(enum_path) {
+                        if !self.enum_has_variant(enum_path, variant_name) {
+                            self.fail_at("typecheck", "VAL_TYPECHECK_ENUM_VARIANT",
+                                "枚举 " ++ valkyrie_type_last_segment(valkyrie_type_base(enum_path)) ++ " 不存在变体 " ++ variant_name,
+                                self._current_module, expr.span)
+                            return ""
+                        }
+                        let enum_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(enum_path))
+                        self.set_expr_type(expr_id, enum_type)
+                        if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
+                            self._variant_types⁅expr_id as usize⁆ = enum_type
+                            self._variant_names⁅expr_id as usize⁆ = variant_name
+                        }
+                        return enum_type
+                    }
                 }
                 self.fail_at("typecheck", "VAL_TYPECHECK_UNDEFINED",
                     "未定义的标识符：" ++ path, self._current_module, expr.span)
@@ -366,9 +619,19 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
+                let trimmed_object: utf8 = valkyrie_trim_type_text(object_type)
+                let object_field_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed_object))
+                if field == "length" && ((trimmed_object.starts_with("[") && trimmed_object.ends_with("]"))
+                    || object_field_base == "ArrayList" || object_field_base == "List" || object_field_base == "Array") {
+                    self.set_expr_type(expr_id, "usize")
+                    return "usize"
+                }
                 let mut field_type: utf8 = self.struct_field_type(object_type, field)
                 if field_type.length() == 0 {
                     field_type = self.tuple_field_type(object_type, field)
+                }
+                if field_type.length() == 0 {
+                    field_type = self.zero_arg_property_type(object_type, field)
                 }
                 if field_type.length() == 0 {
                     self.fail_at("typecheck", "VAL_TYPECHECK_FIELD",
@@ -386,12 +649,20 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if !valkyrie_is_integer_type(index_type) {
-                    self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
-                        "索引必须是整数，实际 " ++ index_type, self._current_module, expr.span)
-                    return ""
+                let mut element_type: utf8 = self.index_result_type(object_type)
+                if element_type.length() > 0 {
+                    if !valkyrie_is_integer_type(index_type) {
+                        self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
+                            "索引必须是整数，实际 " ++ index_type, self._current_module, expr.span)
+                        return ""
+                    }
                 }
-                let element_type: utf8 = self.index_result_type(object_type)
+                else {
+                    element_type = self.try_index_operator(expr_id, object, object_type, index, expr.span)
+                    if self._failed {
+                        return ""
+                    }
+                }
                 if element_type.length() == 0 {
                     self.fail_at("typecheck", "VAL_TYPECHECK_INDEX",
                         "类型不可索引：" ++ object_type, self._current_module, expr.span)
@@ -410,7 +681,9 @@ imply ValkyrieAnalyzer {
                         "未知转换目标类型：" ++ target_type, self._current_module, expr.span)
                     return ""
                 }
-                if !valkyrie_is_numeric_type(value_type) && !valkyrie_is_numeric_type(target_type) {
+                let value_castable: bool = valkyrie_is_numeric_type(value_type) || value_type == "char"
+                let target_castable: bool = valkyrie_is_numeric_type(target_type) || target_type == "char"
+                if !value_castable || !target_castable {
                     self.fail_at("typecheck", "VAL_TYPECHECK_CAST",
                         "不支持的类型转换：" ++ value_type ++ " as " ++ target_type, self._current_module, expr.span)
                     return ""
@@ -421,6 +694,16 @@ imply ValkyrieAnalyzer {
                 return self.check_struct_literal(expr_id, type_name, field_names, field_values, expr.span)
             case ArrayLiteral { elements }:
                 return self.check_array_literal(expr_id, elements, expr.span)
+            case TupleLiteral { elements }:
+                return self.check_tuple_literal(expr_id, elements)
+            case Lambda { function_index }:
+                let lambda_type: utf8 = self.lambda_expression_type(function_index)
+                self.check_lambda_body(function_index)
+                if self._failed {
+                    return ""
+                }
+                self.set_expr_type(expr_id, lambda_type)
+                return lambda_type
             case BlockExpr { block }:
                 let block_type: utf8 = self.check_block(block)
                 if self._failed {
@@ -534,6 +817,12 @@ imply ValkyrieAnalyzer {
             if index == 0 {
                 result_type = body_type
             }
+            else if body_type == "void" || body_type == "unit" {
+                # 发散分支不约束 match 结果类型
+            }
+            else if result_type == "void" || result_type == "unit" {
+                result_type = body_type
+            }
             else {
                 let unified: utf8 = self.normalize_common_type(-1, result_type, -1, body_type)
                 if result_type != body_type && unified.length() == 0 {
@@ -572,6 +861,9 @@ imply ValkyrieAnalyzer {
                 }
                 unite_variant_index = unite_variant_index + 1
             }
+        }
+        if result_type == "i64" && valkyrie_is_integer_type(self._expected_type_hint) {
+            result_type = self._expected_type_hint
         }
         self.set_expr_type(expr_id, result_type)
         return result_type
@@ -637,13 +929,13 @@ imply ValkyrieAnalyzer {
                 "类型 " ++ scrutinee_type ++ " 不存在变体 " ++ pattern.text, self._current_module, span)
             return
         }
-        let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, base_type)
+        let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, scrutinee_type)
         if !layout.ok {
             self.fail_at("typecheck", "VAL_TYPECHECK_PATTERN", layout.message, self._current_module, span)
             return
         }
         if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {
-            self._pattern_types⁅pattern_id as usize⁆ = base_type
+            self._pattern_types⁅pattern_id as usize⁆ = scrutinee_type
         }
         let mut binding_index: usize = 0
         while binding_index < pattern.bindings.length() {

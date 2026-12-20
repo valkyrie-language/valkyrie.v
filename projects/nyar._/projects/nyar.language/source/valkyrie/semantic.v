@@ -51,6 +51,17 @@ structure ValkyrieCandidateMatch {
     expected_types: [utf8]
 }
 
+structure ValkyrieBindOutcome {
+    ok: bool
+    bindings: [utf8]
+    expected: utf8
+}
+
+structure ValkyrieBoundMap {
+    params: [utf8]
+    args: [utf8]
+}
+
 micro valkan_push<T>(items: [T], value: T) -> [T] {
     let mut list: ArrayList<T> = ArrayList::new(items.length() + 1)
     let mut index: usize = 0
@@ -104,6 +115,39 @@ micro valkan_filled_i32(count: usize, value: i32) -> [i32] {
     return result.to_array()
 }
 
+micro valkyrie_unwrap_reference(ty: utf8) -> utf8 {
+    let mut text: utf8 = valkyrie_trim_type_text(ty)
+    while text.starts_with("&") {
+        text = valkyrie_trim_type_text(text.slice(1, text.length() - 1))
+        if text.starts_with("mut ") {
+            text = valkyrie_trim_type_text(text.slice(4, text.length() - 4))
+        }
+    }
+    return text
+}
+
+micro valkyrie_normalize_optional(ty: utf8) -> utf8 {
+    let text: utf8 = valkyrie_trim_type_text(ty)
+    if text.ends_with("?") && text.length() >= 2 {
+        let inner: utf8 = valkyrie_trim_type_text(text.slice(0, text.length() - 1))
+        if inner.length() > 0 {
+            return "Option<" ++ inner ++ ">"
+        }
+    }
+    return text
+}
+
+micro valkyrie_strip_mut_prefix(ty: utf8) -> utf8 {
+    let text: utf8 = valkyrie_trim_type_text(ty)
+    if text.starts_with("mut") && text.length() > 3 {
+        let rest: utf8 = valkyrie_trim_type_text(text.slice(3, text.length() - 3))
+        if rest.length() > 0 {
+            return rest
+        }
+    }
+    return text
+}
+
 micro valkyrie_type_base(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
     let mut index: usize = 0
@@ -115,6 +159,17 @@ micro valkyrie_type_base(ty: utf8) -> utf8 {
         index = index + 1
     }
     return text
+}
+
+micro valkyrie_type_arrow_index(ty: utf8) -> i32 {
+    let mut index: usize = 0
+    while index + 1 < ty.length() {
+        if ty.slice(index, 2) == "->" {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 micro valkyrie_type_generic_first_arg(ty: utf8) -> utf8 {
@@ -267,26 +322,86 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
     if slot >= 0 && slot < args.length() as i32 {
         return args⁅slot as usize⁆
     }
+    if trimmed.starts_with("micro(") || trimmed.starts_with("fn(") {
+        let mut arrow: i32 = -1
+        let mut arrow_scan: usize = 0
+        while arrow_scan + 1 < trimmed.length() {
+            if trimmed.slice(arrow_scan, 2) == "->" {
+                arrow = arrow_scan as i32
+                break
+            }
+            arrow_scan = arrow_scan + 1
+        }
+        if arrow >= 0 {
+            let prefix_len: usize = if trimmed.starts_with("micro(") { 6 as usize } else { 3 as usize }
+            let left_text: utf8 = trimmed.slice(0, arrow as usize).trim()
+            if left_text.length() >= prefix_len + 1 {
+                let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
+                let param_parts: [utf8] = valkyrie_split_type_list(params_inner)
+                let mut result: utf8 = trimmed.slice(0, prefix_len)
+                let mut part_index: usize = 0
+                while part_index < param_parts.length() {
+                    if part_index > 0 {
+                        result = result ++ ","
+                    }
+                    result = result ++ valkyrie_substitute_type(valkyrie_strip_mut_prefix(param_parts⁅part_index⁆), params, args)
+                    part_index = part_index + 1
+                }
+                result = result ++ ")"
+                let return_text: utf8 = trimmed.slice(arrow as usize + 2, trimmed.length() - arrow as usize - 2).trim()
+                result = result ++ "->" ++ valkyrie_substitute_type(return_text, params, args)
+                return result
+            }
+        }
+    }
     if trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3 {
         let inner: utf8 = valkyrie_substitute_type(trimmed.slice(1, trimmed.length() - 2), params, args)
         return "[" ++ inner ++ "]"
     }
-    let base: utf8 = valkyrie_type_base(trimmed)
-    let generic_arg: utf8 = valkyrie_type_generic_first_arg(trimmed)
-    if generic_arg.length() > 0 {
-        let arg_slot: i32 = valkan_string_list_index(params, generic_arg)
-        if arg_slot >= 0 && arg_slot < args.length() as i32 {
-            return base ++ "<" ++ args⁅arg_slot as usize⁆ ++ ">"
+    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
+        let inner_text: utf8 = trimmed.slice(1, trimmed.length() - 2)
+        let parts: [utf8] = valkyrie_split_type_list(inner_text)
+        let mut result: utf8 = "("
+        let mut index: usize = 0
+        while index < parts.length() {
+            if index > 0 {
+                result = result ++ ","
+            }
+            result = result ++ valkyrie_substitute_type(parts⁅index⁆, params, args)
+            index = index + 1
         }
+        result = result ++ ")"
+        return result
+    }
+    let base: utf8 = valkyrie_type_base(trimmed)
+    let generic_args: [utf8] = valkyrie_type_arguments(trimmed)
+    if generic_args.length() > 0 {
+        let mut result: utf8 = base ++ "<"
+        let mut index: usize = 0
+        while index < generic_args.length() {
+            if index > 0 {
+                result = result ++ ","
+            }
+            result = result ++ valkyrie_substitute_type(generic_args⁅index⁆, params, args)
+            index = index + 1
+        }
+        result = result ++ ">"
+        return result
     }
     return trimmed
 }
 
 micro valkyrie_has_integer_suffix(text: utf8) -> bool {
+    let trimmed: utf8 = text.trim()
+    if trimmed.starts_with("0x") || trimmed.starts_with("0X")
+        || trimmed.starts_with("0b") || trimmed.starts_with("0B")
+        || trimmed.starts_with("0o") || trimmed.starts_with("0O") {
+        return false
+    }
+    let suffixes: [utf8] = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "f32", "f64"]
     let mut index: usize = 0
-    while index < text.length() {
-        let ch: utf8 = text.slice(index, 1)
-        if ch == "i" || ch == "u" || ch == "f" || ch == "x" || ch == "X" || ch == "b" || ch == "B" || ch == "o" || ch == "O" {
+    while index < suffixes.length() {
+        if trimmed.ends_with(suffixes⁅index⁆) {
             return true
         }
         index = index + 1
@@ -325,6 +440,7 @@ class ValkyrieAnalyzer {
     _current_module: usize
     _current_function: usize
     _current_return_type: utf8
+    _current_owner_type: utf8
     _current_type_parameters: [utf8]
     _current_locals: [ValkyrieLocal]
     _current_loop_depth: i32
@@ -335,6 +451,9 @@ class ValkyrieAnalyzer {
     _variant_names: [utf8]
     _pattern_types: [utf8]
     _method_receivers: [i32]
+    _constant_names: [utf8]
+    _constant_types: [utf8]
+    _expected_type_hint: utf8
 }
 
 imply ValkyrieAnalyzer {
@@ -349,6 +468,7 @@ imply ValkyrieAnalyzer {
             _current_module: 0,
             _current_function: 0,
             _current_return_type: "unit",
+            _current_owner_type: "",
             _current_type_parameters: [],
             _current_locals: [],
             _current_loop_depth: 0,
@@ -358,8 +478,16 @@ imply ValkyrieAnalyzer {
             _variant_types: [],
             _variant_names: [],
             _pattern_types: [],
-            _method_receivers: []
+            _method_receivers: [],
+            _constant_names: [],
+            _constant_types: [],
+            _expected_type_hint: ""
         }
+    }
+
+    micro clear_expected_type_hint(mut self) -> unit {
+        let empty_hint: utf8 = ""
+        self._expected_type_hint = empty_hint
     }
 
     micro failed(self) -> bool {
@@ -466,7 +594,7 @@ imply ValkyrieAnalyzer {
                     param_index = param_index + 1
                 }
                 let is_exported: bool = hir_function_is_exported(function_decl.attributes)
-                let existing: i32 = self.find_symbol_exact(symbol_name, param_types.length())
+                let existing: i32 = self.find_symbol_exact(symbol_name, param_types)
                 if existing >= 0 {
                     self.fail_at("bind", "VAL_BIND_DUPLICATE_FUNCTION",
                         "重复的函数声明：" ++ symbol_name, module_index, function_decl.span)
@@ -508,12 +636,22 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro find_symbol_exact(self, symbol: utf8, arity: usize) -> i32 {
+    micro find_symbol_exact(self, symbol: utf8, param_types: [utf8]) -> i32 {
         let mut index: usize = 0
         while index < self._symbols.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅index⁆
-            if candidate.symbol == symbol && candidate.param_types.length() == arity {
-                return index as i32
+            if candidate.symbol == symbol && candidate.param_types.length() == param_types.length() {
+                let mut same: bool = true
+                let mut param_index: usize = 0
+                while param_index < param_types.length() {
+                    if candidate.param_types⁅param_index⁆ != param_types⁅param_index⁆ {
+                        same = false
+                    }
+                    param_index = param_index + 1
+                }
+                if same {
+                    return index as i32
+                }
             }
             index = index + 1
         }
@@ -554,6 +692,8 @@ imply ValkyrieAnalyzer {
     # ── 类型检查阶段 ──────────────────────────────────────────
 
     micro typecheck_all(mut self) -> unit {
+        self._constant_names = []
+        self._constant_types = []
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -567,6 +707,36 @@ imply ValkyrieAnalyzer {
             self.check_type_declarations(module_index)
             if self._failed {
                 return
+            }
+            let mut constant_index: usize = 0
+            while constant_index < module.constants.length() && !self._failed {
+                let constant: ValkyrieConstant = module.constants⁅constant_index⁆
+                self._current_locals = []
+                self._current_type_parameters = []
+                let mut declared: utf8 = valkyrie_trim_type_text(constant.ty)
+                let mut init_type: utf8 = "unit"
+                if constant.has_init && constant.init >= 0 {
+                    init_type = self.check_expr(constant.init)
+                    if self._failed {
+                        return
+                    }
+                }
+                if !constant.has_type {
+                    declared = init_type
+                }
+                else if constant.has_init {
+                    if !self.types_compatible(declared, init_type, constant.init) {
+                        self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN",
+                            "常量初始化类型不匹配：期望 " ++ declared ++ "，实际 " ++ init_type,
+                            module_index, constant.span)
+                        return
+                    }
+                }
+                let ns: utf8 = self.module_namespace(module_index)
+                let full_name: utf8 = if ns.length() > 0 { ns ++ "." ++ constant.name.name } else { constant.name.name }
+                self._constant_names = valkan_push(self._constant_names, full_name)
+                self._constant_types = valkan_push(self._constant_types, declared)
+                constant_index = constant_index + 1
             }
             let mut function_index: usize = 0
             while function_index < module.functions.length() && !self._failed {
@@ -764,10 +934,16 @@ imply ValkyrieAnalyzer {
             let mut index: usize = 0
             while index < pattern.bindings.length() {
                 let binding_name: utf8 = pattern.bindings⁅index⁆
+                let field_name: utf8 = if index < pattern.binding_fields.length() && pattern.binding_fields⁅index⁆.length() > 0 {
+                    pattern.binding_fields⁅index⁆
+                }
+                else {
+                    binding_name
+                }
                 let mut found: i32 = -1
                 let mut field_index: usize = 0
                 while field_index < fields.length() {
-                    if fields⁅field_index⁆.name == binding_name {
+                    if fields⁅field_index⁆.name == field_name {
                         found = field_index as i32
                     }
                     field_index = field_index + 1
@@ -775,12 +951,12 @@ imply ValkyrieAnalyzer {
                 if found < 0 {
                     return ValkyriePatternLayout {
                         ok: false,
-                        message: "变体 " ++ pattern.text ++ " 不存在字段 " ++ binding_name,
+                        message: "变体 " ++ pattern.text ++ " 不存在字段 " ++ field_name,
                         field_names: [],
                         binding_types: []
                     }
                 }
-                names = valkan_push(names, binding_name)
+                names = valkan_push(names, field_name)
                 types = valkan_push(types, valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
                 index = index + 1
             }
@@ -794,8 +970,44 @@ imply ValkyrieAnalyzer {
         if ty.length() == 0 {
             return true
         }
+        if ty == "Self" {
+            return self._current_owner_type.length() > 0
+        }
+        if ty.ends_with("?") && ty.length() >= 2 {
+            return self.type_is_known(valkyrie_normalize_optional(ty))
+        }
         if valkyrie_is_builtin_type(ty) {
             return true
+        }
+        if ty.starts_with("micro(") || ty.starts_with("fn(") {
+            let mut arrow: i32 = -1
+            let mut arrow_scan: usize = 0
+            while arrow_scan + 1 < ty.length() {
+                if ty.slice(arrow_scan, 2) == "->" {
+                    arrow = arrow_scan as i32
+                    break
+                }
+                arrow_scan = arrow_scan + 1
+            }
+            if arrow < 0 {
+                return false
+            }
+            let prefix_len: usize = if ty.starts_with("micro(") { 6 as usize } else { 3 as usize }
+            let left_text: utf8 = ty.slice(0, arrow as usize).trim()
+            if left_text.length() < prefix_len + 1 {
+                return false
+            }
+            let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
+            let params_list: [utf8] = valkyrie_split_type_list(params_inner)
+            let mut param_index: usize = 0
+            while param_index < params_list.length() {
+                if !self.type_is_known(valkyrie_strip_mut_prefix(params_list⁅param_index⁆)) {
+                    return false
+                }
+                param_index = param_index + 1
+            }
+            let return_text: utf8 = ty.slice(arrow as usize + 2, ty.length() - arrow as usize - 2).trim()
+            return self.type_is_known(return_text)
         }
         let first_char: utf8 = ty.slice(0, 1)
         if first_char == "[" && ty.ends_with("]") && ty.length() >= 3 {
@@ -844,8 +1056,49 @@ imply ValkyrieAnalyzer {
         return self.user_type_exists(base)
     }
 
+    micro structure_like_type_exists(self, name: utf8) -> bool {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.structures.length() {
+                if module.structures⁅index⁆.name.name == base || module.structures⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
+            index = 0
+            while index < module.unites.length() {
+                if module.unites⁅index⁆.name.name == base || module.unites⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return false
+    }
+
+    micro trait_type_exists(self, name: utf8) -> bool {
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut index: usize = 0
+            while index < module.traits.length() {
+                if module.traits⁅index⁆.name.name == base || module.traits⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
+            module_index = module_index + 1
+        }
+        return false
+    }
+
     micro user_type_exists(self, name: utf8) -> bool {
-        let base: utf8 = valkyrie_type_last_segment(name)
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -870,6 +1123,13 @@ imply ValkyrieAnalyzer {
                 }
                 index = index + 1
             }
+            index = 0
+            while index < module.traits.length() {
+                if module.traits⁅index⁆.name.name == base || module.traits⁅index⁆.name.name == name {
+                    return true
+                }
+                index = index + 1
+            }
             module_index = module_index + 1
         }
         return false
@@ -877,8 +1137,22 @@ imply ValkyrieAnalyzer {
 
     micro check_function(mut self, module_index: usize, function_index: usize) -> unit {
         let function_decl: ValkyrieFunction = self._modules⁅module_index⁆.functions⁅function_index⁆
+        if !function_decl.has_body {
+            return
+        }
+        if function_decl.name.name.starts_with("$lambda_") {
+            return
+        }
+        let mut attr_index: usize = 0
+        while attr_index < function_decl.attributes.length() {
+            if function_decl.attributes⁅attr_index⁆.name == "host_contract" {
+                return
+            }
+            attr_index = attr_index + 1
+        }
         self._current_module = module_index
         self._current_function = function_index
+        self._current_owner_type = function_decl.owner_type
         self._current_return_type = valkyrie_trim_type_text(function_decl.return_type)
         if self._current_return_type.length() == 0 {
             let unit_type: utf8 = "unit"
@@ -900,6 +1174,42 @@ imply ValkyrieAnalyzer {
                 type_params = valkan_push(type_params, owner_params⁅owner_param_index⁆)
             }
             owner_param_index = owner_param_index + 1
+        }
+        let owner_base_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(function_decl.owner_type))
+        if owner_base_name.length() > 0 {
+            let mut scan_module: usize = 0
+            while scan_module < self._modules.length() {
+                let scan: ValkyrieModule = self._modules⁅scan_module⁆
+                let mut trait_index: usize = 0
+                while trait_index < scan.traits.length() {
+                    let trait_decl: ValkyrieTrait = scan.traits⁅trait_index⁆
+                    if trait_decl.name.name == owner_base_name {
+                        let mut ai: usize = 0
+                        while ai < trait_decl.assoc_names.length() {
+                            if valkan_string_list_index(type_params, trait_decl.assoc_names⁅ai⁆) < 0 {
+                                type_params = valkan_push(type_params, trait_decl.assoc_names⁅ai⁆)
+                            }
+                            ai = ai + 1
+                        }
+                    }
+                    trait_index = trait_index + 1
+                }
+                let mut impl_index: usize = 0
+                while impl_index < scan.trait_impls.length() {
+                    let impl_item: ValkyrieTraitImpl = scan.trait_impls⁅impl_index⁆
+                    if valkyrie_type_last_segment(valkyrie_type_base(impl_item.owner_type)) == owner_base_name {
+                        let mut ai: usize = 0
+                        while ai < impl_item.assoc_names.length() {
+                            if valkan_string_list_index(type_params, impl_item.assoc_names⁅ai⁆) < 0 {
+                                type_params = valkan_push(type_params, impl_item.assoc_names⁅ai⁆)
+                            }
+                            ai = ai + 1
+                        }
+                    }
+                    impl_index = impl_index + 1
+                }
+                scan_module = scan_module + 1
+            }
         }
         self._current_type_parameters = type_params
         let empty_locals: [ValkyrieLocal] = []
@@ -940,14 +1250,71 @@ imply ValkyrieAnalyzer {
             return
         }
 
-        self.check_block(function_decl.body_block)
+        let body_type: utf8 = self.check_block(function_decl.body_block)
         if self._failed {
             return
+        }
+        let returns_unit: bool = self._current_return_type == "unit" || self._current_return_type == "void"
+        if !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
+            if !self.types_compatible(self._current_return_type, body_type, -1) {
+                self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                    "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
+                    module_index, function_decl.span)
+                return
+            }
+            self._current_has_return = true
         }
         if self._current_return_type != "unit" && self._current_return_type != "void" && !self._current_has_return {
             self.fail_at("typecheck", "VAL_TYPECHECK_MISSING_RETURN",
                 "非 unit 函数缺少 return：" ++ function_decl.name.name, module_index, function_decl.span)
         }
+    }
+
+    micro check_lambda_body(mut self, function_index: i32) -> unit {
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        if function_index < 0 || function_index as usize >= module.functions.length() {
+            return
+        }
+        let fn_decl: ValkyrieFunction = module.functions⁅function_index as usize⁆
+        let saved_locals: [ValkyrieLocal] = self._current_locals
+        let saved_return_type: utf8 = self._current_return_type
+        let saved_loop_depth: i32 = self._current_loop_depth
+        let saved_has_return: bool = self._current_has_return
+        let lambda_return: utf8 = valkyrie_trim_type_text(fn_decl.return_type)
+        let unit_text: utf8 = "unit"
+        let mut resolved_return: utf8 = lambda_return
+        if resolved_return.length() == 0 {
+            resolved_return = unit_text
+        }
+        self._current_return_type = resolved_return
+        self._current_loop_depth = 0
+        self._current_has_return = false
+        let mut param_index: usize = 0
+        while param_index < fn_decl.parameters.length() {
+            let param: ValkyrieParameter = fn_decl.parameters⁅param_index⁆
+            let p_ty: utf8 = valkyrie_trim_type_text(param.ty)
+            if p_ty.length() > 0 {
+                self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                    name: param.name.name,
+                    ty: p_ty,
+                    is_mutable: param.is_mutable
+                })
+            }
+            param_index = param_index + 1
+        }
+        let body_type: utf8 = self.check_block(fn_decl.body_block)
+        let returns_unit: bool = self._current_return_type == "unit" || self._current_return_type == "void"
+        if !self._failed && !returns_unit && body_type != "unit" && body_type != "void" && body_type.length() > 0 {
+            if !self.types_compatible(self._current_return_type, body_type, -1) {
+                self.fail_at("typecheck", "VAL_TYPECHECK_RETURN",
+                    "返回值类型不匹配：期望 " ++ self._current_return_type ++ "，实际 " ++ body_type,
+                    self._current_module, fn_decl.span)
+            }
+        }
+        self._current_locals = saved_locals
+        self._current_return_type = saved_return_type
+        self._current_loop_depth = saved_loop_depth
+        self._current_has_return = saved_has_return
     }
 
     micro find_local(self, name: utf8) -> i32 {
@@ -983,6 +1350,33 @@ imply ValkyrieAnalyzer {
         match expr.kind {
             case IntegerLiteral { value }:
                 return !valkyrie_has_integer_suffix(value)
+            case Unary { op, operand }:
+                if op != "-" {
+                    return false
+                }
+                if operand < 0 || operand as usize >= self._modules⁅self._current_module⁆.expressions.length() {
+                    return false
+                }
+                let inner: ValkyrieExpression = self._modules⁅self._current_module⁆.expressions⁅operand as usize⁆
+                match inner.kind {
+                    case IntegerLiteral { value }:
+                        return !valkyrie_has_integer_suffix(value)
+                    else:
+                        return false
+                }
+            else:
+                return false
+        }
+    }
+
+    micro ast_expr_is_unsuffixed_float(self, expr_id: i32) -> bool {
+        if expr_id < 0 || expr_id as usize >= self._modules⁅self._current_module⁆.expressions.length() {
+            return false
+        }
+        let expr: ValkyrieExpression = self._modules⁅self._current_module⁆.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case FloatLiteral { value }:
+                return !value.ends_with("f32") && !value.ends_with("f64")
             else:
                 return false
         }
@@ -991,6 +1385,47 @@ imply ValkyrieAnalyzer {
     micro normalize_common_type(self, left_id: i32, left_ty: utf8, right_id: i32, right_ty: utf8) -> utf8 {
         if left_ty == right_ty {
             return left_ty
+        }
+        if left_ty == "[]" && right_ty.length() > 0 {
+            return right_ty
+        }
+        if right_ty == "[]" && left_ty.length() > 0 {
+            return left_ty
+        }
+        let optional_left: utf8 = valkyrie_normalize_optional(left_ty)
+        let optional_right: utf8 = valkyrie_normalize_optional(right_ty)
+        if optional_left == optional_right {
+            return optional_left
+        }
+        let mut resolved_left: utf8 = left_ty
+        let mut resolved_right: utf8 = right_ty
+        let mut alias_guard: i32 = 0
+        while alias_guard < 8 {
+            let left_alias: utf8 = self.valkyrie_alias_target(resolved_left)
+            if left_alias.length() > 0 {
+                resolved_left = left_alias
+            }
+            let right_alias: utf8 = self.valkyrie_alias_target(resolved_right)
+            if right_alias.length() > 0 {
+                resolved_right = right_alias
+            }
+            if left_alias.length() == 0 && right_alias.length() == 0 {
+                break
+            }
+            alias_guard = alias_guard + 1
+        }
+        if resolved_left == resolved_right {
+            return resolved_left
+        }
+        let left_base_norm: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_left))
+        let right_base_norm: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_right))
+        if left_base_norm.length() > 0 && left_base_norm == right_base_norm {
+            let left_generic_args: [utf8] = valkyrie_type_arguments(resolved_left)
+            let right_generic_args: [utf8] = valkyrie_type_arguments(resolved_right)
+            if left_generic_args.length() == 0 || right_generic_args.length() == 0
+                || left_generic_args.length() == right_generic_args.length() {
+                return resolved_left
+            }
         }
         if valkyrie_is_numeric_type(left_ty) && valkyrie_is_numeric_type(right_ty) {
             if left_ty == "i64" && self.ast_expr_is_unsuffixed_integer(left_id) {
@@ -1001,9 +1436,39 @@ imply ValkyrieAnalyzer {
                 self.set_expr_type(right_id, left_ty)
                 return left_ty
             }
+            if left_ty == "f32" && right_ty == "f64" && self.ast_expr_is_unsuffixed_float(right_id) {
+                self.set_expr_type(right_id, left_ty)
+                return left_ty
+            }
+            if right_ty == "f32" && left_ty == "f64" && self.ast_expr_is_unsuffixed_float(left_id) {
+                self.set_expr_type(left_id, right_ty)
+                return right_ty
+            }
         }
         if left_ty == "string" && right_ty == "utf8" || left_ty == "utf8" && right_ty == "string" {
             return "utf8"
+        }
+        return ""
+    }
+
+    micro try_constant_type(self, path: utf8) -> utf8 {
+        let normalized: utf8 = path.replace("::", ".")
+        let last: utf8 = valkyrie_last_segment_after_dot(normalized)
+        let mut matches: i32 = 0
+        let mut found_type: utf8 = ""
+        let mut index: usize = 0
+        while index < self._constant_names.length() {
+            let name: utf8 = self._constant_names⁅index⁆
+            let name_matches: bool = name == normalized
+                || (valkyrie_last_separator_index(normalized) < 0 && valkyrie_last_segment_after_dot(name) == last)
+            if name_matches {
+                matches = matches + 1
+                found_type = self._constant_types⁅index⁆
+            }
+            index = index + 1
+        }
+        if matches == 1 {
+            return found_type
         }
         return ""
     }
@@ -1014,17 +1479,25 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let block: ValkyrieBlock = self._modules⁅self._current_module⁆.blocks⁅block_id as usize⁆
+        let saved_locals: [ValkyrieLocal] = self._current_locals
         let mut index: usize = 0
         while index < block.statements.length() && !self._failed {
             self.check_statement(block.statements⁅index⁆)
             index = index + 1
         }
         if self._failed {
+            self._current_locals = saved_locals
             return ""
         }
         if block.has_tail && block.tail >= 0 {
-            return self.check_expr(block.tail)
+            let saved_hint: utf8 = self._expected_type_hint
+            self._expected_type_hint = self._current_return_type
+            let tail_type: utf8 = self.check_expr(block.tail)
+            self._expected_type_hint = saved_hint
+            self._current_locals = saved_locals
+            return tail_type
         }
+        self._current_locals = saved_locals
         return "unit"
     }
 }

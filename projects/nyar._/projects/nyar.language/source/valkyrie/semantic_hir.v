@@ -127,10 +127,16 @@ imply ValkyrieAnalyzer {
                     binding_fields = layout.field_names
                 }
             }
+            let pattern_type_name: utf8 = if pattern_type.length() > 0 {
+                valkyrie_type_last_segment(valkyrie_type_base(pattern_type))
+            }
+            else {
+                ""
+            }
             lowered.match_patterns = valkan_push(lowered.match_patterns, HirMatchPattern {
                 kind: pattern.kind,
                 text: pattern.text,
-                type_name: pattern_type,
+                type_name: pattern_type_name,
                 bindings: pattern.bindings,
                 binding_types: binding_types,
                 binding_fields: binding_fields
@@ -191,6 +197,22 @@ imply ValkyrieAnalyzer {
         let mut function_index: usize = 0
         while function_index < module.functions.length() {
             let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
+            if !function_decl.has_body {
+                function_index = function_index + 1
+                continue
+            }
+            let mut is_host_contract: bool = false
+            let mut attr_index: usize = 0
+            while attr_index < function_decl.attributes.length() {
+                if function_decl.attributes⁅attr_index⁆.name == "host_contract" {
+                    is_host_contract = true
+                }
+                attr_index = attr_index + 1
+            }
+            if is_host_contract {
+                function_index = function_index + 1
+                continue
+            }
             let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index)
             let mut symbol_name: utf8 = function_decl.name.name
             if symbol_entry >= 0 {
@@ -253,6 +275,8 @@ imply ValkyrieAnalyzer {
                 return hir_expr_float(value)
             case StringLiteral { value }:
                 return hir_expr_string(value)
+            case CharacterLiteral { value }:
+                return hir_expr_char(value)
             case BoolLiteral { value }:
                 return hir_expr_bool(value)
             case UnitLiteral:
@@ -260,6 +284,9 @@ imply ValkyrieAnalyzer {
             case NullLiteral:
                 return hir_expr_null()
             case Name { path }:
+                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
+                    return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
+                }
                 return hir_expr_name(path)
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
@@ -306,13 +333,34 @@ imply ValkyrieAnalyzer {
                 }
                 return hir_expr_field(object, field)
             case Index { object, index, cardinal }:
+                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                    let mut args: [i32] = []
+                    args = valkan_push(args, object)
+                    args = valkan_push(args, index)
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, "", args)
+                }
                 return hir_expr_index(object, index, cardinal)
             case Cast { value, ty }:
                 return hir_expr_cast(value, ty)
             case StructLiteral { type_name, field_names, field_values }:
+                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
+                    return hir_expr_variant_construct(
+                        annotation.variant_types⁅expr_id as usize⁆,
+                        annotation.variant_names⁅expr_id as usize⁆,
+                        field_names,
+                        field_values)
+                }
                 return hir_expr_struct_literal(type_name, field_names, field_values)
             case ArrayLiteral { elements }:
                 return hir_expr_array_literal(elements)
+            case TupleLiteral { elements }:
+                return hir_expr_tuple_literal(elements)
+            case Lambda { function_index }:
+                let function_count: i32 = module.functions.length() as i32
+                if function_index >= 0 && function_index < function_count {
+                    return hir_expr_lambda(module.functions⁅function_index as usize⁆.name.name)
+                }
+                return hir_expr_lambda("")
             case IfExpr { condition, then_block, has_else, else_block }:
                 return hir_expr_if(condition, then_block, has_else, else_block)
             case BlockExpr { block }:
@@ -344,6 +392,8 @@ imply ValkyrieAnalyzer {
                 return hir_stmt_if(condition, then_block, has_else, else_block)
             case While { condition, body }:
                 return hir_stmt_while(condition, body)
+            case LoopIn { name, iterable, body }:
+                return hir_stmt_loop_in(name, iterable, body)
             case Break:
                 return hir_stmt_break()
             case Continue:

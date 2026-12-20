@@ -46,6 +46,8 @@ unite MirInstructionKind {
     [constructor]
     ConstString { value: utf8 }
     [constructor]
+    ConstChar { value: utf8 }
+    [constructor]
     ConstBool { value: bool }
     ConstUnit
     ConstNull
@@ -62,9 +64,15 @@ unite MirInstructionKind {
     [constructor]
     ArrayGet { object: u32, index: u32, cardinal: bool }
     [constructor]
+    ArraySet { object: u32, index: u32, value: u32, cardinal: bool }
+    [constructor]
     StructNew { type_name: utf8, field_names: [utf8], field_values: [u32] }
     [constructor]
     ArrayLiteral { elements: [u32] }
+    [constructor]
+    TupleLiteral { elements: [u32] }
+    [constructor]
+    Closure { function_name: utf8 }
     [constructor]
     EnumVariant { type_name: utf8, variant: utf8 }
     [constructor]
@@ -198,6 +206,10 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) {
                         return "MIR 索引访问引用越界：" ++ function.symbol
                     }
+                case ArraySet { object, index, value, cardinal }:
+                    if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) || !mir_has_value_ref(value, function.value_count) {
+                        return "MIR 索引写入引用越界：" ++ function.symbol
+                    }
                 case StructNew { type_name, field_names, field_values }:
                     let mut field_index: usize = 0
                     while field_index < field_values.length() {
@@ -213,6 +225,14 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                             return "MIR 数组字面量引用越界：" ++ function.symbol
                         }
                         array_index = array_index + 1
+                    }
+                case TupleLiteral { elements }:
+                    let mut tuple_index: usize = 0
+                    while tuple_index < elements.length() {
+                        if !mir_has_value_ref(elements⁅tuple_index⁆, function.value_count) {
+                            return "MIR 元组字面量引用越界：" ++ function.symbol
+                        }
+                        tuple_index = tuple_index + 1
                     }
                 case VariantConstruct { type_name, variant, field_names, field_values }:
                     let mut variant_field_index: usize = 0
@@ -625,6 +645,29 @@ imply MirLowerer {
                             field: field,
                             value: rhs
                         }, target_expr.ty, stmt.span)
+                    case Index { object, index, cardinal }:
+                        let object_value: u32 = self.lower_expr(object)
+                        if self._failed {
+                            return
+                        }
+                        let index_value: u32 = self.lower_expr(index)
+                        if self._failed {
+                            return
+                        }
+                        let rhs: u32 = self.lower_expr(value)
+                        if self._failed {
+                            return
+                        }
+                        if op != "=" {
+                            self.fail("索引赋值不支持复合运算：" ++ op)
+                            return
+                        }
+                        let stored: u32 = self.emit(ArraySet {
+                            object: object_value,
+                            index: index_value,
+                            value: rhs,
+                            cardinal: cardinal
+                        }, target_expr.ty, stmt.span)
                     else:
                         self.fail("赋值目标必须是局部变量或字段")
                 }
@@ -644,6 +687,8 @@ imply MirLowerer {
                 self.lower_if_statement(condition, then_block, has_else, else_block, stmt.span)
             case While { condition, body }:
                 self.lower_while_statement(condition, body, stmt.span)
+            case LoopIn { name, iterable, body }:
+                self.lower_loop_in_statement(name, iterable, body, stmt.span)
             case Break:
                 if self._loop_exits.length() == 0 {
                     self.fail("break 出现在循环之外")
@@ -695,6 +740,115 @@ imply MirLowerer {
         }
     }
 
+    micro lower_loop_in_statement(mut self, name: utf8, iterable: i32, body: i32, span: ValkyrieSpan) -> unit {
+        let iterable_value: u32 = self.lower_expr(iterable)
+        if self._failed {
+            return
+        }
+        let stored: u32 = self.emit(StoreLocal { name: name, value: iterable_value, ty: "any" }, "any", span)
+        let header_id: u32 = self.alloc_block()
+        let body_id: u32 = self.alloc_block()
+        let exit_id: u32 = self.alloc_block()
+        self.close_block(Jump { target: header_id }, span)
+        self.open_block(header_id, "loop_header")
+        self.close_block(Jump { target: body_id }, span)
+        self._loop_headers = mir_push_item(self._loop_headers, header_id)
+        self._loop_exits = mir_push_item(self._loop_exits, exit_id)
+        self.open_block(body_id, "loop_body")
+        self.lower_block_statements(body)
+        if !self._failed && !self._terminated {
+            self.close_block(Jump { target: exit_id }, span)
+        }
+        self._loop_headers = mir_drop_last_u32(self._loop_headers)
+        self._loop_exits = mir_drop_last_u32(self._loop_exits)
+        self.open_block(exit_id, "loop_exit")
+    }
+
+    micro hir_block_has_break(self, block_id: i32) -> bool {
+        if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
+            return false
+        }
+        let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
+        let mut index: usize = 0
+        while index < block.statements.length() {
+            if self.hir_statement_has_break(block.statements⁅index⁆) {
+                return true
+            }
+            index = index + 1
+        }
+        if block.has_tail && block.tail >= 0 {
+            return self.hir_expr_has_break(block.tail)
+        }
+        return false
+    }
+
+    micro hir_statement_has_break(self, stmt_id: i32) -> bool {
+        if stmt_id < 0 || stmt_id as usize >= self._hir.statements.length() {
+            return false
+        }
+        let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
+        match stmt.kind {
+            case Break:
+                return true
+            case If { condition, then_block, has_else, else_block }:
+                if self.hir_block_has_break(then_block) {
+                    return true
+                }
+                if has_else && else_block >= 0 {
+                    return self.hir_block_has_break(else_block)
+                }
+                return false
+            case While { condition, body }:
+                return self.hir_block_has_break(body)
+            case LoopIn { name, iterable, body }:
+                return self.hir_block_has_break(body)
+            case Expr { expr }:
+                return self.hir_expr_has_break(expr)
+            case Return { has_value, value }:
+                if has_value && value >= 0 {
+                    return self.hir_expr_has_break(value)
+                }
+                return false
+            else:
+                return false
+        }
+    }
+
+    micro hir_expr_has_break(self, expr_id: i32) -> bool {
+        if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
+            return false
+        }
+        let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case Block { block }:
+                return self.hir_block_has_break(block)
+            case If { condition, then_block, has_else, else_block }:
+                if self.hir_block_has_break(then_block) {
+                    return true
+                }
+                if has_else && else_block >= 0 {
+                    return self.hir_block_has_break(else_block)
+                }
+                return false
+            case Match { scrutinee, arms }:
+                let arm_count: i32 = self._hir.match_arms.length() as i32
+                let mut arm_index: usize = 0
+                while arm_index < arms.length() {
+                    let arm_id: i32 = arms⁅arm_index⁆
+                    if arm_id >= 0 && arm_id < arm_count {
+                        let arm: HirMatchArm = self._hir.match_arms⁅arm_id as usize⁆
+                        if self.hir_expr_has_break(arm.body) {
+                            return true
+                        }
+                    }
+                    arm_index = arm_index + 1
+                }
+                return false
+            else:
+                return false
+        }
+    }
+
     micro lower_while_statement(mut self, condition: i32, body: i32, span: ValkyrieSpan) -> unit {
         let header_id: u32 = self.alloc_block()
         let body_id: u32 = self.alloc_block()
@@ -719,5 +873,20 @@ imply MirLowerer {
         self._loop_exits = mir_drop_last_u32(self._loop_exits)
 
         self.open_block(exit_id, "while_exit")
+        let mut condition_is_true: bool = false
+        if condition >= 0 && condition < self._hir.expressions.length() as i32 {
+            let cond_expr: HirExpr = self._hir.expressions⁅condition as usize⁆
+            match cond_expr.kind {
+                case BoolLiteral { value }:
+                    if value {
+                        condition_is_true = true
+                    }
+                else:
+                    ()
+            }
+        }
+        if condition_is_true && !self.hir_block_has_break(body) {
+            self.close_block(Unreachable, span)
+        }
     }
 }

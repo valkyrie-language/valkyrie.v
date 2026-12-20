@@ -69,6 +69,8 @@ unite HirExprKind {
     [constructor]
     StringLiteral { value: utf8 }
     [constructor]
+    CharLiteral { value: utf8 }
+    [constructor]
     BoolLiteral { value: bool }
     UnitLiteral
     NullLiteral
@@ -90,6 +92,10 @@ unite HirExprKind {
     StructLiteral { type_name: utf8, field_names: [utf8], field_values: [i32] }
     [constructor]
     ArrayLiteral { elements: [i32] }
+    [constructor]
+    TupleLiteral { elements: [i32] }
+    [constructor]
+    Lambda { function_name: utf8 }
     [constructor]
     Block { block: i32 }
     [constructor]
@@ -122,6 +128,8 @@ unite HirStmtKind {
     If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
     [constructor]
     While { condition: i32, body: i32 }
+    [constructor]
+    LoopIn { name: utf8, iterable: i32, body: i32 }
     Break
     Continue
     Nop
@@ -219,6 +227,10 @@ micro hir_expr_string(value: utf8) -> HirExprKind {
     return StringLiteral { value: value }
 }
 
+micro hir_expr_char(value: utf8) -> HirExprKind {
+    return CharLiteral { value: value }
+}
+
 micro hir_expr_bool(value: bool) -> HirExprKind {
     return BoolLiteral { value: value }
 }
@@ -275,6 +287,14 @@ micro hir_expr_array_literal(elements: [i32]) -> HirExprKind {
     return ArrayLiteral { elements: elements }
 }
 
+micro hir_expr_tuple_literal(elements: [i32]) -> HirExprKind {
+    return TupleLiteral { elements: elements }
+}
+
+micro hir_expr_lambda(function_name: utf8) -> HirExprKind {
+    return Lambda { function_name: function_name }
+}
+
 micro hir_expr_enum_variant(type_name: utf8, variant: utf8) -> HirExprKind {
     return EnumVariant { type_name: type_name, variant: variant }
 }
@@ -313,6 +333,10 @@ micro hir_stmt_if(condition: i32, then_block: i32, has_else: bool, else_block: i
 
 micro hir_stmt_while(condition: i32, body: i32) -> HirStmtKind {
     return While { condition: condition, body: body }
+}
+
+micro hir_stmt_loop_in(name: utf8, iterable: i32, body: i32) -> HirStmtKind {
+    return LoopIn { name: name, iterable: iterable, body: body }
 }
 
 micro hir_stmt_break() -> HirStmtKind {

@@ -19,6 +19,8 @@ imply MirLowerer {
                 return self.emit(ConstFloat { value: value }, expr_type, span)
             case StringLiteral { value }:
                 return self.emit(ConstString { value: value }, expr_type, span)
+            case CharLiteral { value }:
+                return self.emit(ConstChar { value: value }, expr_type, span)
             case BoolLiteral { value }:
                 return self.emit(ConstBool { value: value }, expr_type, span)
             case UnitLiteral:
@@ -109,6 +111,20 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(ArrayLiteral { elements: values }, expr_type, span)
+            case TupleLiteral { elements }:
+                let mut tuple_values: [u32] = []
+                let mut tuple_index: usize = 0
+                while tuple_index < elements.length() && !self._failed {
+                    let element_value: u32 = self.lower_expr(elements⁅tuple_index⁆)
+                    tuple_values = mir_push_item(tuple_values, element_value)
+                    tuple_index = tuple_index + 1
+                }
+                if self._failed {
+                    return 0
+                }
+                return self.emit(TupleLiteral { elements: tuple_values }, expr_type, span)
+            case Lambda { function_name }:
+                return self.emit(Closure { function_name: function_name }, expr_type, span)
             case EnumVariant { type_name, variant }:
                 return self.emit(EnumVariant { type_name: type_name, variant: variant }, expr_type, span)
             case VariantConstruct { type_name, variant, field_names, field_values }:
