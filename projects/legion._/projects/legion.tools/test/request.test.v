@@ -95,4 +95,16 @@ micro test_target_architecture_and_sdk_enums() {
         else:
             std::types::panic("empty sdk kind must decode to Absent")
     }
+    match legion_parse_publish_format("nuget") {
+        case Nuget:
+            ()
+        else:
+            std::types::panic("nuget publish format must decode")
+    }
+    match legion_parse_publish_format("unknown") {
+        case Unknown:
+            ()
+        else:
+            std::types::panic("unknown publish format must decode to Unknown")
+    }
 }

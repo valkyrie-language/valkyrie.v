@@ -41,9 +41,42 @@ structure LegionProjectManifest {
     sdk_targets: [utf8]
 }
 
+enums LegionPublishFormat {
+    Nuget
+    Npm
+    Jsr
+    Unknown
+}
+
+micro legion_parse_publish_format(text: utf8) -> LegionPublishFormat {
+    if text == "nuget" {
+        return Nuget
+    }
+    if text == "npm" {
+        return Npm
+    }
+    if text == "jsr" {
+        return Jsr
+    }
+    return Unknown
+}
+
+micro legion_publish_format_rank(format: LegionPublishFormat) -> i32 {
+    match format {
+        case Nuget:
+            return 0
+        case Npm:
+            return 1
+        case Jsr:
+            return 2
+        case Unknown:
+            return 3
+    }
+}
+
 structure LegionPublishTarget {
     target: utf8
-    format_type: utf8
+    format_type: LegionPublishFormat
     package_id: utf8
     version: utf8
 }
@@ -129,7 +162,7 @@ micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> 
         if target_name.length() > 0 && publish_type.length() > 0 {
             result.push(LegionPublishTarget {
                 target: target_name,
-                format_type: publish_type,
+                format_type: legion_parse_publish_format(publish_type),
                 package_id: package_id,
                 version: publish_version
             })

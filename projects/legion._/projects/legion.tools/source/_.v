@@ -51,7 +51,7 @@ micro version_text() -> utf8 {
 micro empty_publish_target() -> LegionPublishTarget {
     return LegionPublishTarget {
         target: "",
-        format_type: "",
+        format_type: Unknown,
         package_id: "",
         version: ""
     }
@@ -156,11 +156,11 @@ micro parse_build_request(args: [utf8]) -> BuildRequest {
     return request
 }
 
-micro select_publish_target(manifest: LegionProjectManifest, requested_target: utf8, publish_type: utf8) -> PublishSelection {
+micro select_publish_target(manifest: LegionProjectManifest, requested_target: utf8, publish_format: LegionPublishFormat) -> PublishSelection {
     let mut i: usize = 0
     while i < manifest.publish_targets.length() {
         let target: LegionPublishTarget = manifest.publish_targets⁅i⁆
-        if target.format_type == publish_type {
+        if legion_publish_format_rank(target.format_type) == legion_publish_format_rank(publish_format) {
             if requested_target.length() == 0 || target.target == requested_target {
                 return PublishSelection {
                     found: true,
@@ -232,7 +232,7 @@ micro execute_pack(request: BuildRequest) -> unit {
     match legion_read_project_manifest(project_manifest, auto_link.core, auto_link.std, auto_link.has_default) {
         case Fine(manifest):
             let requested_target: utf8 = if request.target.length() > 0 { request.target } else { "clr" }
-            let selected: PublishSelection = select_publish_target(manifest, requested_target, "nuget")
+            let selected: PublishSelection = select_publish_target(manifest, requested_target, Nuget)
             if !selected.found {
                 std.io.error("错误：未找到匹配的 nuget 发布目标，target = " ++ requested_target)
                 return
