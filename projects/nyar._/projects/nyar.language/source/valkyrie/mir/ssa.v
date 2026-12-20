@@ -57,6 +57,8 @@ unite MirInstructionKind {
     [constructor]
     FieldGet { object: u32, field: utf8 }
     [constructor]
+    FieldSet { object: u32, field: utf8, value: u32 }
+    [constructor]
     ArrayGet { object: u32, index: u32, cardinal: bool }
     [constructor]
     StructNew { type_name: utf8, field_names: [utf8], field_values: [u32] }
@@ -184,6 +186,10 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                 case FieldGet { object, field }:
                     if !mir_has_value_ref(object, function.value_count) {
                         return "MIR 字段访问引用越界：" ++ function.symbol
+                    }
+                case FieldSet { object, field, value }:
+                    if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
+                        return "MIR 字段写入引用越界：" ++ function.symbol
                     }
                 case ArrayGet { object, index, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) {
@@ -590,8 +596,26 @@ imply MirLowerer {
                             let combined: u32 = self.emit(Binary { op: operator, left: loaded, right: rhs }, target_expr.ty, stmt.span)
                             let stored: u32 = self.emit(StoreLocal { name: path, value: combined, ty: target_expr.ty }, target_expr.ty, stmt.span)
                         }
+                    case Field { object, field }:
+                        let object_value: u32 = self.lower_expr(object)
+                        if self._failed {
+                            return
+                        }
+                        let rhs: u32 = self.lower_expr(value)
+                        if self._failed {
+                            return
+                        }
+                        if op != "=" {
+                            self.fail("字段赋值不支持复合运算：" ++ op)
+                            return
+                        }
+                        let stored: u32 = self.emit(FieldSet {
+                            object: object_value,
+                            field: field,
+                            value: rhs
+                        }, target_expr.ty, stmt.span)
                     else:
-                        self.fail("赋值目标必须是局部变量")
+                        self.fail("赋值目标必须是局部变量或字段")
                 }
             case Expr { expr }:
                 let ignored: u32 = self.lower_expr(expr)

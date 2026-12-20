@@ -10,6 +10,7 @@ structure ValkyrieFunctionSymbol {
     symbol: utf8
     package_name: utf8
     namespace_name: utf8
+    owner_type: utf8
     name: utf8
     module_index: usize
     function_index: usize
@@ -34,6 +35,7 @@ structure ValkyrieModuleAnnotation {
     variant_types: [utf8]
     variant_names: [utf8]
     pattern_types: [utf8]
+    method_receivers: [i32]
 }
 
 structure ValkyriePatternLayout {
@@ -87,6 +89,16 @@ micro valkan_empty_strings(count: usize) -> [utf8] {
     let mut index: usize = 0
     while index < count {
         result.push("")
+        index = index + 1
+    }
+    return result.to_array()
+}
+
+micro valkan_filled_i32(count: usize, value: i32) -> [i32] {
+    let mut result: ArrayList<i32> = ArrayList::new(count)
+    let mut index: usize = 0
+    while index < count {
+        result.push(value)
         index = index + 1
     }
     return result.to_array()
@@ -259,6 +271,7 @@ class ValkyrieAnalyzer {
     _variant_types: [utf8]
     _variant_names: [utf8]
     _pattern_types: [utf8]
+    _method_receivers: [i32]
 }
 
 imply ValkyrieAnalyzer {
@@ -281,7 +294,8 @@ imply ValkyrieAnalyzer {
             _call_symbols: [],
             _variant_types: [],
             _variant_names: [],
-            _pattern_types: []
+            _pattern_types: [],
+            _method_receivers: []
         }
     }
 
@@ -361,7 +375,15 @@ imply ValkyrieAnalyzer {
             while function_index < module.functions.length() && !self._failed {
                 let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
                 let ns: utf8 = self.function_namespace(module_index, function_index)
-                let symbol_name: utf8 = if ns.length() > 0 { ns ++ "." ++ function_decl.name.name } else { function_decl.name.name }
+                let mut symbol_name: utf8 = if ns.length() > 0 { ns ++ "." ++ function_decl.name.name } else { function_decl.name.name }
+                if function_decl.owner_type.length() > 0 {
+                    symbol_name = if ns.length() > 0 {
+                        ns ++ "." ++ function_decl.owner_type ++ "." ++ function_decl.name.name
+                    }
+                    else {
+                        function_decl.owner_type ++ "." ++ function_decl.name.name
+                    }
+                }
                 let mut param_names: [utf8] = []
                 let mut param_types: [utf8] = []
                 let mut has_self: bool = false
@@ -396,6 +418,7 @@ imply ValkyrieAnalyzer {
                     symbol: symbol_name,
                     package_name: self._units⁅module_index⁆.package_name,
                     namespace_name: ns,
+                    owner_type: function_decl.owner_type,
                     name: function_decl.name.name,
                     module_index: module_index,
                     function_index: function_index,
@@ -468,6 +491,7 @@ imply ValkyrieAnalyzer {
             self._variant_types = valkan_empty_strings(module.expressions.length())
             self._variant_names = valkan_empty_strings(module.expressions.length())
             self._pattern_types = valkan_empty_strings(module.patterns.length())
+            self._method_receivers = valkan_filled_i32(module.expressions.length(), -1)
             self.check_type_declarations(module_index)
             if self._failed {
                 return
@@ -482,7 +506,8 @@ imply ValkyrieAnalyzer {
                 call_symbols: self._call_symbols,
                 variant_types: self._variant_types,
                 variant_names: self._variant_names,
-                pattern_types: self._pattern_types
+                pattern_types: self._pattern_types,
+                method_receivers: self._method_receivers
             })
             module_index = module_index + 1
         }
@@ -1081,8 +1106,10 @@ imply ValkyrieAnalyzer {
                 }
                 self.set_expr_type(target_id, local.ty)
                 return local.ty
+            case Field { object, field }:
+                return self.check_expr(target_id)
             else:
-                self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量", self._current_module, expr.span)
+                self.fail_at("typecheck", "VAL_TYPECHECK_ASSIGN", "赋值目标必须是局部变量或字段", self._current_module, expr.span)
                 return ""
         }
     }
@@ -1695,8 +1722,121 @@ imply ValkyrieAnalyzer {
         return false
     }
 
+    micro expr_is_value_receiver(self, module: ValkyrieModule, expr_id: i32) -> bool {
+        if expr_id < 0 || expr_id >= module.expressions.length() as i32 {
+            return false
+        }
+        let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case Name { path }:
+                return self.find_local(path) >= 0
+            else:
+                return true
+        }
+    }
+
+    micro check_method_call(
+        mut self,
+        call_expr_id: i32,
+        receiver_id: i32,
+        method_name: utf8,
+        argument_ids: [i32],
+        span: ValkyrieSpan
+    ) -> utf8 {
+        let receiver_type: utf8 = self.check_expr(receiver_id)
+        if self._failed {
+            return ""
+        }
+        let mut argument_types: [utf8] = []
+        let mut index: usize = 0
+        while index < argument_ids.length() && !self._failed {
+            let arg_type: utf8 = self.check_expr(argument_ids⁅index⁆)
+            argument_types = valkan_push(argument_types, arg_type)
+            index = index + 1
+        }
+        if self._failed {
+            return ""
+        }
+        let receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(receiver_type))
+        let mut candidate_indices: [i32] = []
+        let mut symbol_index: usize = 0
+        while symbol_index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+            if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
+                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                if owner_base.length() > 0 && owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
+                    candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
+                }
+            }
+            symbol_index = symbol_index + 1
+        }
+        if candidate_indices.length() == 0 {
+            self.fail_at("typecheck", "VAL_TYPECHECK_UNRESOLVED_CALL",
+                "未解析的方法调用：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+            return ""
+        }
+        let mut full_ids: [i32] = []
+        full_ids = valkan_push(full_ids, receiver_id)
+        let mut full_types: [utf8] = []
+        full_types = valkan_push(full_types, receiver_type)
+        index = 0
+        while index < argument_ids.length() {
+            full_ids = valkan_push(full_ids, argument_ids⁅index⁆)
+            full_types = valkan_push(full_types, argument_types⁅index⁆)
+            index = index + 1
+        }
+        let mut selected: i32 = -1
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let mut candidate_pos: usize = 0
+        while candidate_pos < candidate_indices.length() {
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, full_ids, full_types)
+            if outcome.ok {
+                if selected >= 0 {
+                    self.fail_at("typecheck", "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                        "方法调用存在歧义：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+                    return ""
+                }
+                selected = candidate_indices⁅candidate_pos⁆
+                selected_match = outcome
+            }
+            candidate_pos = candidate_pos + 1
+        }
+        if selected < 0 {
+            self.fail_at("typecheck", "VAL_TYPECHECK_CALL_ARGS",
+                "方法调用参数不匹配：" ++ receiver_type ++ "." ++ method_name, self._current_module, span)
+            return ""
+        }
+        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        self._call_symbols⁅call_expr_id as usize⁆ = chosen.symbol
+        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
+            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+        }
+        index = 0
+        while index < argument_ids.length() {
+            let expected: utf8 = selected_match.expected_types⁅index + 1⁆
+            if valkyrie_is_numeric_type(expected) && argument_types⁅index⁆ == "i64" && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+                self.set_expr_type(argument_ids⁅index⁆, expected)
+            }
+            index = index + 1
+        }
+        self.set_expr_type(call_expr_id, selected_match.return_type)
+        return selected_match.return_type
+    }
+
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        if callee_expr_id >= 0 && callee_expr_id < module.expressions.length() as i32 {
+            let callee_expr: ValkyrieExpression = module.expressions⁅callee_expr_id as usize⁆
+            match callee_expr.kind {
+                case Field { object, field }:
+                    if self.expr_is_value_receiver(module, object) {
+                        return self.check_method_call(call_expr_id, object, field, argument_ids, callee_expr.span)
+                    }
+                else:
+                    ()
+            }
+        }
         let callee_text: utf8 = valkyrie_expr_path_text(module, callee_expr_id)
         if callee_text.length() == 0 {
             self.fail_at("typecheck", "VAL_TYPECHECK_CALL",
@@ -2014,7 +2154,8 @@ imply ValkyrieAnalyzer {
                 call_symbols: [],
                 variant_types: [],
                 variant_names: [],
-                pattern_types: []
+                pattern_types: [],
+                method_receivers: []
             }
         }
         let mut lowered: HirModule = empty_hir_module(self._units⁅module_index⁆.package_name, module.path)
@@ -2269,7 +2410,21 @@ imply ValkyrieAnalyzer {
                         return hir_expr_variant_construct(variant_type, variant_name, field_names, arguments)
                     }
                 }
-                return hir_expr_call(symbol_text, callee_text, arguments)
+                let mut full_arguments: [i32] = arguments
+                if expr_id >= 0 && expr_id < annotation.method_receivers.length() as i32 {
+                    let receiver: i32 = annotation.method_receivers⁅expr_id as usize⁆
+                    if receiver >= 0 {
+                        let mut combined: [i32] = []
+                        combined = valkan_push(combined, receiver)
+                        let mut argument_index: usize = 0
+                        while argument_index < arguments.length() {
+                            combined = valkan_push(combined, arguments⁅argument_index⁆)
+                            argument_index = argument_index + 1
+                        }
+                        full_arguments = combined
+                    }
+                }
+                return hir_expr_call(symbol_text, callee_text, full_arguments)
             case Field { object, field }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
