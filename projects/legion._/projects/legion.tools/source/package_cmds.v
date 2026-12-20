@@ -512,6 +512,11 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.lint.prefer_match" { return "valkyrie.prefer-match" }
     if key == "valkyrie.lint.raw_flags" { return "valkyrie.raw-flags" }
     if key == "valkyrie.lint.raw_discriminant" { return "valkyrie.raw-discriminant" }
+    if key == "legion.lint.file_lines_error" { return "legion.lint.file_lines_error" }
+    if key == "legion.lint.file_lines_warning" { return "legion.lint.file_lines_warning" }
+    if key == "legion.check.read_file_failed" { return "legion.check.read_file_failed" }
+    if key == "legion.check.failed" { return "legion.check.failed" }
+    if key == "legion.check.passed" { return "legion.check.passed" }
     return ""
 }
 
@@ -579,9 +584,18 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
     return fallback.to_array()
 }
 
+micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
+    let template: utf8 = find_diagnostic_template(entries, "nyar.language.valkyrie", code, language)
+    if template.length() > 0 {
+        return apply_diagnostic_template(template, arguments)
+    }
+    return ""
+}
+
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
     let files: [utf8] = plan.source_closure.files
     let package_dirs: [utf8] = plan.source_closure.package_dirs
+    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(files.length())
     let mut lint_failed: bool = false
     let mut index: usize = 0
@@ -592,11 +606,17 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
                 if lint.enabled {
                     let line_count: usize = count_source_lines(source)
                     if line_count > lint.error_lines {
-                        std.io.error(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过上限（错误阈值 " ++ "{lint.error_lines}" ++ "） [VAL_LINT_FILE_LINES]")
+                        let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_error", [
+                            DiagnosticArgument { name: "threshold", value: "{lint.error_lines}" }
+                        ], "zh-CN")
+                        std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
                         lint_failed = true
                     }
                     else if line_count > lint.warn_lines {
-                        std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": 文件行数超过建议上限（警告阈值 " ++ "{lint.warn_lines}" ++ "） [VAL_LINT_FILE_LINES]")
+                        let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_warning", [
+                            DiagnosticArgument { name: "threshold", value: "{lint.warn_lines}" }
+                        ], "zh-CN")
+                        std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
                     }
                 }
                 units.push(ValkyrieSourceUnit {
@@ -605,24 +625,25 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
                     source: source
                 })
             case Fail(error):
-                std.io.error("错误：无法读取源文件 - " ++ file)
+                let message: utf8 = legion_localized_message(entries, "legion.check.read_file_failed", [
+                    DiagnosticArgument { name: "file", value: file }
+                ], "zh-CN")
+                std.io.error(message)
                 return false
         }
         index = index + 1
     }
     let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
     if !result.success {
-        let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
         std.io.error(format_compile_error_localized(result.error, entries, "zh-CN"))
         return false
     }
     if lint.enabled && lint.semantic_enabled {
         let findings: [ValkyrieLintFinding] = valkyrie_lint_units(units.to_array(), result.parsed_modules)
-        let lint_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
         let mut finding_index: usize = 0
         while finding_index < findings.length() {
             let finding: ValkyrieLintFinding = findings⁅finding_index⁆
-            let template: utf8 = find_diagnostic_template(lint_entries, "nyar.language.valkyrie", finding.rule, "zh-CN")
+            let template: utf8 = find_diagnostic_template(entries, "nyar.language.valkyrie", finding.rule, "zh-CN")
             let message: utf8 = if template.length() > 0 {
                 apply_diagnostic_template(template, finding.arguments)
             }
@@ -635,10 +656,14 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
         }
     }
     if lint_failed {
-        std.io.error("检查未通过：存在超出错误阈值的源文件")
+        std.io.error(legion_localized_message(entries, "legion.check.failed", [], "zh-CN"))
         return false
     }
-    std.io.print_line("检查通过：" ++ plan.project_name ++ "（" ++ "{files.length()}" ++ " 个源文件）")
+    let passed: utf8 = legion_localized_message(entries, "legion.check.passed", [
+        DiagnosticArgument { name: "project", value: plan.project_name },
+        DiagnosticArgument { name: "count", value: "{files.length()}" }
+    ], "zh-CN")
+    std.io.print_line(passed)
     return true
 }
 

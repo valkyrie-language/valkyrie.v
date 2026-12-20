@@ -906,7 +906,22 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("valkyrie.raw-flags", "ja-JP", "バインディング {0} が {1} 個の単一ビットマスクで生ビットテストを行っています。同ドメインの flags 型を検討してください。"),
         valkyrie_builtin_entry("valkyrie.raw-discriminant", "zh-CN", "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite"),
         valkyrie_builtin_entry("valkyrie.raw-discriminant", "en-US", "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type."),
-        valkyrie_builtin_entry("valkyrie.raw-discriminant", "ja-JP", "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。")
+        valkyrie_builtin_entry("valkyrie.raw-discriminant", "ja-JP", "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。"),
+        valkyrie_builtin_entry("legion.lint.file_lines_error", "zh-CN", "文件行数超过上限（错误阈值 {0}）"),
+        valkyrie_builtin_entry("legion.lint.file_lines_error", "en-US", "File line count exceeds the error limit ({0})."),
+        valkyrie_builtin_entry("legion.lint.file_lines_error", "ja-JP", "ファイル行数がエラー上限（{0}）を超えています。"),
+        valkyrie_builtin_entry("legion.lint.file_lines_warning", "zh-CN", "文件行数超过建议上限（警告阈值 {0}）"),
+        valkyrie_builtin_entry("legion.lint.file_lines_warning", "en-US", "File line count exceeds the recommended limit (warning threshold {0})."),
+        valkyrie_builtin_entry("legion.lint.file_lines_warning", "ja-JP", "ファイル行数が推奨上限（警告しきい値 {0}）を超えています。"),
+        valkyrie_builtin_entry("legion.check.read_file_failed", "zh-CN", "错误：无法读取源文件 - {0}"),
+        valkyrie_builtin_entry("legion.check.read_file_failed", "en-US", "Error: cannot read source file - {0}."),
+        valkyrie_builtin_entry("legion.check.read_file_failed", "ja-JP", "エラー：ソースファイルを読み込めません - {0}"),
+        valkyrie_builtin_entry("legion.check.failed", "zh-CN", "检查未通过：存在超出错误阈值的源文件"),
+        valkyrie_builtin_entry("legion.check.failed", "en-US", "Check failed: some source files exceed the error line limit."),
+        valkyrie_builtin_entry("legion.check.failed", "ja-JP", "チェック失敗：エラー上限を超えるソースファイルがあります。"),
+        valkyrie_builtin_entry("legion.check.passed", "zh-CN", "检查通过：{0}（{1} 个源文件）"),
+        valkyrie_builtin_entry("legion.check.passed", "en-US", "Check passed: {0} ({1} source files)."),
+        valkyrie_builtin_entry("legion.check.passed", "ja-JP", "チェック成功：{0}（{1} 個のソースファイル）")
     ]
 }
 

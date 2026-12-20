@@ -482,5 +482,15 @@
     "valkyrie.lint.raw_flags":
         "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type.",
     "valkyrie.lint.raw_discriminant":
-        "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type."
+        "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type.",
+    "legion.lint.file_lines_error":
+        "File line count exceeds the error limit ({0}).",
+    "legion.lint.file_lines_warning":
+        "File line count exceeds the recommended limit (warning threshold {0}).",
+    "legion.check.read_file_failed":
+        "Error: cannot read source file - {0}.",
+    "legion.check.failed":
+        "Check failed: some source files exceed the error line limit.",
+    "legion.check.passed":
+        "Check passed: {0} ({1} source files)."
 }

@@ -482,5 +482,15 @@
     "valkyrie.lint.raw_flags":
         "バインディング {0} が {1} 個の単一ビットマスクで生ビットテストを行っています。同ドメインの flags 型を検討してください。",
     "valkyrie.lint.raw_discriminant":
-        "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。"
+        "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。",
+    "legion.lint.file_lines_error":
+        "ファイル行数がエラー上限（{0}）を超えています。",
+    "legion.lint.file_lines_warning":
+        "ファイル行数が推奨上限（警告しきい値 {0}）を超えています。",
+    "legion.check.read_file_failed":
+        "エラー：ソースファイルを読み込めません - {0}",
+    "legion.check.failed":
+        "チェック失敗：エラー上限を超えるソースファイルがあります。",
+    "legion.check.passed":
+        "チェック成功：{0}（{1} 個のソースファイル）"
 }

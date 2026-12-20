@@ -482,5 +482,15 @@
     "valkyrie.lint.raw_flags":
         "绑定 {0} 对 {1} 个单比特掩码做裸位测试，建议改用同域 flags 类型",
     "valkyrie.lint.raw_discriminant":
-        "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite"
+        "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite",
+    "legion.lint.file_lines_error":
+        "文件行数超过上限（错误阈值 {0}）",
+    "legion.lint.file_lines_warning":
+        "文件行数超过建议上限（警告阈值 {0}）",
+    "legion.check.read_file_failed":
+        "错误：无法读取源文件 - {0}",
+    "legion.check.failed":
+        "检查未通过：存在超出错误阈值的源文件",
+    "legion.check.passed":
+        "检查通过：{0}（{1} 个源文件）"
 }
