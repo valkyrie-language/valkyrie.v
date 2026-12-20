@@ -130,6 +130,39 @@ imply X64NativeImageBuilder {
             exports,
             0 as u32)
     }
+
+    # 由已编码模块直接写出 DLL（供上层编译器接入自己的编码结果）。
+    micro build_encoded_dll(self, encoded: EncodedModule, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
+        return x64_native_build_image(
+            encoded,
+            self.rdata.to_array(),
+            self.rdata_labels.to_array(),
+            self.text_ptr_fixups.to_array(),
+            self.import_order.to_array(),
+            true,
+            module_name,
+            exports,
+            0 as u32)
+    }
+
+    # 由已编码模块直接写出可执行文件。
+    micro build_encoded_executable(self, encoded: EncodedModule, entry_label: utf8) -> Result<[u8], utf8> {
+        let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
+        if entry_offset < 0 {
+            return Fail("缺少入口标签：" ++ entry_label)
+        }
+        let empty_exports: [PeNativeExport] = []
+        return x64_native_build_image(
+            encoded,
+            self.rdata.to_array(),
+            self.rdata_labels.to_array(),
+            self.text_ptr_fixups.to_array(),
+            self.import_order.to_array(),
+            false,
+            "",
+            empty_exports,
+            entry_offset as u32)
+    }
 }
 
 micro x64_native_find_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> i32 {

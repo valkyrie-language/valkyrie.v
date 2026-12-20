@@ -1,0 +1,121 @@
+namespace nyar.language.valkyrie.mir;
+
+using std.data.text.valkyrie::{ValkyrieSpan};
+using nyar.language.valkyrie::{valkyrie_emit_x64_dll, valkyrie_emit_x64_executable, ValkyrieEmittedImage};
+
+# V 侧编译发射合同：MIR → x86-64 → PE32+ 制品字节的端到端接线。
+
+micro compiler_emit_test_span() -> ValkyrieSpan {
+    return ValkyrieSpan { start: 0, stop: 0 }
+}
+
+micro compiler_emit_test_u16(bytes: [u8], offset: usize) -> u16 {
+    let b0: u16 = bytes⁅offset⁆ as u16
+    let b1: u16 = bytes⁅offset + 1⁆ as u16
+    return b0 | (b1 << 8)
+}
+
+micro compiler_emit_test_contains(haystack: [u8], needle: utf8) -> bool {
+    let pattern: [u8] = needle.bytes()
+    if pattern.length() == 0 || pattern.length() > haystack.length() {
+        return false
+    }
+    let mut start: usize = 0
+    while start + pattern.length() <= haystack.length() {
+        let mut matched: bool = true
+        let mut index: usize = 0
+        while index < pattern.length() {
+            if haystack⁅start + index⁆ != pattern⁅index⁆ {
+                matched = false
+                break
+            }
+            index = index + 1
+        }
+        if matched {
+            return true
+        }
+        start = start + 1
+    }
+    return false
+}
+
+micro compiler_emit_test_module(exported: bool) -> MirModule {
+    let span: ValkyrieSpan = compiler_emit_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "answer",
+        name: "answer",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: ConstInt { value: "42" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: exported,
+        attributes: []
+    }
+    return MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+}
+
+[test]
+micro test_compiler_emit_x64_dll_exports_symbol() -> unit {
+    let module: MirModule = compiler_emit_test_module(true)
+    match valkyrie_emit_x64_dll(module, Win64, "probe.dll") {
+        case Fine(image):
+            if image.exports.length() != 1 || image.exports⁅0⁆ != "answer" {
+                panic("导出符号清单不符")
+            }
+            if image.bytes⁅0⁆ != 77 || image.bytes⁅1⁆ != 90 {
+                panic("PE DOS 魔数不符")
+            }
+            if compiler_emit_test_u16(image.bytes, 0x40 + 6) != 2 {
+                panic("应写出 .text 与 .edata 两节")
+            }
+            if !compiler_emit_test_contains(image.bytes, "probe.dll") {
+                panic("PE 中缺少模块名")
+            }
+            if !compiler_emit_test_contains(image.bytes, "answer") {
+                panic("PE 中缺少导出名")
+            }
+        case Fail(error):
+            panic("MIR 发射 DLL 不应失败")
+    }
+}
+
+[test]
+micro test_compiler_emit_x64_executable_entry() -> unit {
+    let module: MirModule = compiler_emit_test_module(false)
+    match valkyrie_emit_x64_executable(module, Win64, "answer") {
+        case Fine(image):
+            if compiler_emit_test_u16(image.bytes, 0x40 + 22) != 0x0023 {
+                panic("可执行文件 COFF 标志不符")
+            }
+            if compiler_emit_test_u16(image.bytes, 0x40 + 6) != 1 {
+                panic("无导出时仅应有一个 .text 节")
+            }
+        case Fail(error):
+            panic("MIR 发射可执行文件不应失败")
+    }
+}
