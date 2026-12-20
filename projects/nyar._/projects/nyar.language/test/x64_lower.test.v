@@ -187,6 +187,80 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
 }
 
 [test]
+micro test_x64_lower_string_constant_interns_rdata() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "greeting",
+        name: "greeting",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "utf8",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "utf8",
+                        kind: ConstString { value: "hi" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+    match mir_lower_module_x64_full(module, Win64) {
+        case Fine(lowered):
+            if lowered.rdata.length() != 10 {
+                panic("字符串描述符长度应为 8 + 2 字节")
+            }
+            if lowered.rdata⁅0⁆ != 8 || lowered.rdata⁅4⁆ != 2 {
+                panic("描述符头应为相对偏移 8 与长度 2")
+            }
+            if lowered.rdata⁅8⁆ != 104 || lowered.rdata⁅9⁆ != 105 {
+                panic("描述符字节区应为 UTF-8 原文")
+            }
+            if lowered.rdata_labels.length() != 1 || lowered.rdata_labels⁅0⁆.name != "str:0" {
+                panic("应登记字符串标签 str:0")
+            }
+            if lowered.encoded.fixups.length() != 1 {
+                panic("字符串地址应记录一个 RIP 相对 fixup")
+            }
+            match x64_apply_fixups(
+                lowered.encoded,
+                0x1000 as u32,
+                lowered.rdata_labels,
+                0x2000 as u32,
+                []) {
+                case Fine(text):
+                    if text.length() == 0 {
+                        panic("回填后的 text 不得为空")
+                    }
+                case Fail(error):
+                    panic("字符串 RIP 相对回填不应失败")
+            }
+        case Fail(error):
+            panic("字符串常量降低不应失败")
+    }
+}
+
+[test]
 micro test_x64_lower_bitwise_binary_succeeds() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {

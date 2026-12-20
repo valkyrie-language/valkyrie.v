@@ -4,7 +4,8 @@ using std.collection::{ArrayList};
 using std.types::{Result};
 using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
-using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg};
+using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
+using std.data.binary.x64::{X64Label, x64_set_label};
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
 using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
@@ -20,6 +21,52 @@ using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Gre
 enums ValkyrieX64Abi {
     Win64
     SysV
+}
+
+structure ValkyrieX64LoweredModule {
+    encoded: EncodedModule
+    rdata: [u8]
+    rdata_labels: [X64Label]
+}
+
+class X64LowerState {
+    encoder: X64Encoder
+    rdata: ArrayList<u8>
+    rdata_labels: ArrayList<X64Label>
+    string_count: usize
+}
+
+micro x64_lower_state() -> X64LowerState {
+    return X64LowerState {
+        encoder: x64_encoder(),
+        rdata: ArrayList::new(0),
+        rdata_labels: ArrayList::new(0),
+        string_count: 0
+    }
+}
+
+# 把 utf8 字面量写成 `.rdata` 描述符 `{ i32 字节相对偏移 = 8, u32 长度, UTF-8 字节 }`。
+micro x64_lower_intern_string(mut state: X64LowerState, value: utf8) -> utf8 {
+    let label: utf8 = "str:" ++ "{state.string_count}"
+    state.string_count = state.string_count + 1
+    let offset: u32 = state.rdata.length() as u32
+    x64_set_label(state.rdata_labels, label, offset)
+    state.rdata.push(8 as u8)
+    state.rdata.push(0 as u8)
+    state.rdata.push(0 as u8)
+    state.rdata.push(0 as u8)
+    let raw: [u8] = value.bytes()
+    let length: u32 = raw.length() as u32
+    state.rdata.push((length & 255 as u32) as u8)
+    state.rdata.push(((length >> 8) & 255 as u32) as u8)
+    state.rdata.push(((length >> 16) & 255 as u32) as u8)
+    state.rdata.push(((length >> 24) & 255 as u32) as u8)
+    let mut index: usize = 0
+    while index < raw.length() {
+        state.rdata.push(raw⁅index⁆)
+        index = index + 1
+    }
+    return label
 }
 
 micro x64_lower_push_text(items: [utf8], value: utf8) -> [utf8] {
@@ -311,6 +358,7 @@ micro x64_lower_block_label(symbol: utf8, block_id: u32) -> utf8 {
 }
 
 micro x64_lower_instruction(
+    state: X64LowerState,
     instruction: MirInstruction,
     locals: [utf8],
     base: u32,
@@ -334,6 +382,12 @@ micro x64_lower_instruction(
             let immediate: u64 = if value { 1 as u64 } else { 0 as u64 }
             return Fine([
                 MovRegImm64 { reg: Rax, imm: immediate },
+                MovRspOffsetReg32 { offset: result_offset, src: Rax }
+            ])
+        case ConstString { value }:
+            let label: utf8 = x64_lower_intern_string(state, value)
+            return Fine([
+                LeaRipRelative { dst: Rax, label: label },
                 MovRspOffsetReg32 { offset: result_offset, src: Rax }
             ])
         case ConstNull:
@@ -428,7 +482,7 @@ micro x64_lower_terminator(
 }
 
 micro x64_lower_function(
-    mut encoder: X64Encoder,
+    state: X64LowerState,
     function: MirFunction,
     abi: ValkyrieX64Abi
 ) -> Result<bool, utf8> {
@@ -438,9 +492,9 @@ micro x64_lower_function(
     let slot_count: usize = local_count + function.value_count as usize
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
 
-    encoder.push(Label { name: x64_lower_function_label(function.symbol) })
+    state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
     if frame_size > 0 {
-        encoder.push(SubRsp { imm: frame_size })
+        state.encoder.push(SubRsp { imm: frame_size })
     }
     if function.params.length() > x64_lower_arg_count(abi) {
         return Fail("函数参数超出寄存器调用约定：" ++ function.symbol)
@@ -452,7 +506,7 @@ micro x64_lower_function(
         if offset < 0 {
             return Fail("参数未分配槽位：" ++ param.name)
         }
-        encoder.push(MovRspOffsetReg32 {
+        state.encoder.push(MovRspOffsetReg32 {
             offset: offset,
             src: x64_lower_arg_register(abi, param_index)
         })
@@ -462,10 +516,11 @@ micro x64_lower_function(
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
         let block: MirBlock = function.blocks⁅block_index⁆
-        encoder.push(Label { name: x64_lower_block_label(function.symbol, block.id) })
+        state.encoder.push(Label { name: x64_lower_block_label(function.symbol, block.id) })
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
             let lowered: [X64Instruction] = match x64_lower_instruction(
+                state,
                 block.instructions⁅instruction_index⁆,
                 locals,
                 base,
@@ -477,7 +532,7 @@ micro x64_lower_function(
             }
             let mut item_index: usize = 0
             while item_index < lowered.length() {
-                encoder.push(lowered⁅item_index⁆)
+                state.encoder.push(lowered⁅item_index⁆)
                 item_index = item_index + 1
             }
             instruction_index = instruction_index + 1
@@ -496,7 +551,7 @@ micro x64_lower_function(
         }
         let mut terminator_index: usize = 0
         while terminator_index < terminator_instructions.length() {
-            encoder.push(terminator_instructions⁅terminator_index⁆)
+            state.encoder.push(terminator_instructions⁅terminator_index⁆)
             terminator_index = terminator_index + 1
         }
         block_index = block_index + 1
@@ -504,12 +559,12 @@ micro x64_lower_function(
     return Fine(true)
 }
 
-# 降低整个 MIR 模块为单个 `.text` 编码结果；每个函数以 `fn:<symbol>` 为标签。
-micro mir_lower_module_x64(module: MirModule, abi: ValkyrieX64Abi) -> Result<EncodedModule, utf8> {
-    let mut encoder: X64Encoder = x64_encoder()
+# 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
+micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Result<ValkyrieX64LoweredModule, utf8> {
+    let state: X64LowerState = x64_lower_state()
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
-        match x64_lower_function(encoder, module.functions⁅function_index⁆, abi) {
+        match x64_lower_function(state, module.functions⁅function_index⁆, abi) {
             case Fine(unit_value):
                 ()
             case Fail(error):
@@ -517,5 +572,19 @@ micro mir_lower_module_x64(module: MirModule, abi: ValkyrieX64Abi) -> Result<Enc
         }
         function_index = function_index + 1
     }
-    return Fine(encoder.finish())
+    return Fine(ValkyrieX64LoweredModule {
+        encoded: state.encoder.finish(),
+        rdata: state.rdata.to_array(),
+        rdata_labels: state.rdata_labels.to_array()
+    })
+}
+
+# 兼容入口：仅返回编码结果（不含 `.rdata`）。
+micro mir_lower_module_x64(module: MirModule, abi: ValkyrieX64Abi) -> Result<EncodedModule, utf8> {
+    match mir_lower_module_x64_full(module, abi) {
+        case Fine(lowered):
+            return Fine(lowered.encoded)
+        case Fail(error):
+            return Fail(error)
+    }
 }

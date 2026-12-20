@@ -122,11 +122,27 @@ micro test_compile_project_windows_target_emits_artifact() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_string_constant() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[export] micro greeting() -> utf8 \{ return \"hi\" \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("字符串常量应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "hi") {
+        panic("制品应包含字符串字面量字节")
+    }
+}
+
+[test]
 micro test_compile_project_reports_lowering_failure() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[export] micro bad() -> utf8 \{ return \"hi\" \}\n"
+        source: "[export] micro bad() -> utf8 \{ return \"a\" ++ \"b\" \}\n"
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
     if result.success {

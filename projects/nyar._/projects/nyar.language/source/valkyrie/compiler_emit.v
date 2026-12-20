@@ -3,8 +3,8 @@ namespace nyar.language.valkyrie;
 using std.collection::{ArrayList};
 using std.types::{Result};
 using nyar.language.valkyrie.mir;
-using std.data.binary.x64::{EncodedModule, X64NativeImageBuilder, x64_label_offset};
-using std.data.binary.pe::{PeNativeExport};
+using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset, x64_native_build_image};
+using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
 
 # V 侧编译器发射入口：把已验证的 MIR 降低为 x86-64，再封装为 PE32+ 制品字节。
 # 当前仅覆盖 lowering 支持的 MIR 子集；未覆盖的形状由 lowering 以结构化失败返回。
@@ -19,12 +19,13 @@ micro valkyrie_emit_x64_dll(
     abi: ValkyrieX64Abi,
     module_name: utf8
 ) -> Result<ValkyrieEmittedImage, utf8> {
-    let encoded: EncodedModule = match mir_lower_module_x64(module, abi) {
+    let lowered: ValkyrieX64LoweredModule = match mir_lower_module_x64_full(module, abi) {
         case Fine(value):
             value
         case Fail(error):
             return Fail(error)
     }
+    let encoded: EncodedModule = lowered.encoded
     let mut exports: ArrayList<PeNativeExport> = ArrayList::new(0)
     let mut export_names: ArrayList<utf8> = ArrayList::new(0)
     let mut function_index: usize = 0
@@ -43,8 +44,18 @@ micro valkyrie_emit_x64_dll(
         }
         function_index = function_index + 1
     }
-    let mut builder: X64NativeImageBuilder = X64NativeImageBuilder::new()
-    let image_bytes: [u8] = match builder.build_encoded_dll(encoded, module_name, exports.to_array()) {
+    let empty_fixups: [X64TextPtrFixup] = []
+    let empty_imports: [PeNativeImportRequest] = []
+    let image_bytes: [u8] = match x64_native_build_image(
+        encoded,
+        lowered.rdata,
+        lowered.rdata_labels,
+        empty_fixups,
+        empty_imports,
+        true,
+        module_name,
+        exports.to_array(),
+        0 as u32) {
         case Fine(bytes):
             bytes
         case Fail(error):
@@ -61,14 +72,30 @@ micro valkyrie_emit_x64_executable(
     abi: ValkyrieX64Abi,
     entry_symbol: utf8
 ) -> Result<ValkyrieEmittedImage, utf8> {
-    let encoded: EncodedModule = match mir_lower_module_x64(module, abi) {
+    let lowered: ValkyrieX64LoweredModule = match mir_lower_module_x64_full(module, abi) {
         case Fine(value):
             value
         case Fail(error):
             return Fail(error)
     }
-    let mut builder: X64NativeImageBuilder = X64NativeImageBuilder::new()
-    let image_bytes: [u8] = match builder.build_encoded_executable(encoded, "fn:" ++ entry_symbol) {
+    let encoded: EncodedModule = lowered.encoded
+    let entry_offset: i32 = x64_label_offset(encoded.labels, "fn:" ++ entry_symbol)
+    if entry_offset < 0 {
+        return Fail("缺少入口标签：" ++ entry_symbol)
+    }
+    let empty_fixups: [X64TextPtrFixup] = []
+    let empty_imports: [PeNativeImportRequest] = []
+    let empty_exports: [PeNativeExport] = []
+    let image_bytes: [u8] = match x64_native_build_image(
+        encoded,
+        lowered.rdata,
+        lowered.rdata_labels,
+        empty_fixups,
+        empty_imports,
+        false,
+        "",
+        empty_exports,
+        entry_offset as u32) {
         case Fine(bytes):
             bytes
         case Fail(error):
