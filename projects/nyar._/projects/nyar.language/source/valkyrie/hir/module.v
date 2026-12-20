@@ -44,6 +44,17 @@ structure HirEnum {
     variants: [utf8]
 }
 
+structure HirFlagMember {
+    name: utf8
+    value: utf8
+}
+
+structure HirFlags {
+    name: utf8
+    namespace_name: utf8
+    members: [HirFlagMember]
+}
+
 # 模式绑定布局：type_name 为已解析的枚举/联合类型基名，
 # binding_fields 与 bindings 平行，给出每个绑定对应的源字段名。
 structure HirMatchPattern {
@@ -188,6 +199,7 @@ structure HirModule {
     structures: [HirStruct]
     unites: [HirUnite]
     enum_declarations: [HirEnum]
+    flags: [HirFlags]
     expressions: [HirExpr]
     statements: [HirStatement]
     blocks: [HirBlock]
@@ -205,6 +217,7 @@ micro empty_hir_module(package_name: utf8, name: utf8) -> HirModule {
         structures: [],
         unites: [],
         enum_declarations: [],
+        flags: [],
         expressions: [],
         statements: [],
         blocks: [],

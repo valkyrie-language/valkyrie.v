@@ -188,13 +188,11 @@ micro format_compile_error_localized(
     else {
         format_diagnostic_arguments(error.arguments)
     }
-    let suffix: utf8 = " (" ++ error.owner ++ "/" ++ error.code ++ ")"
-        ++ if error.arguments.length() > 0 && template.length() == 0 {
-            " [" ++ format_diagnostic_arguments(error.arguments) ++ "]"
-        }
-        else {
-            ""
-        }
+    let mut detail: utf8 = ""
+    if error.arguments.length() > 0 && template.length() == 0 {
+        detail = " [" ++ format_diagnostic_arguments(error.arguments) ++ "]"
+    }
+    let suffix: utf8 = " (" ++ error.owner ++ "/" ++ error.code ++ ")" ++ detail
     return "[" ++ compilation_stage_text(error.stage) ++ "] "
         ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
         ++ ": " ++ rendered

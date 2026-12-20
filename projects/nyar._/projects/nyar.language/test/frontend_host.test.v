@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie;
 using nyar.language.valkyrie;
+using nyar.language.valkyrie.mir;
 
 # 独立宿主验收：显式内存输入直接驱动 Nyar 的 Valkyrie 前端，
 # 不安装 Legion、不读取 legion.von，也不依赖任何工程对象。
@@ -169,10 +170,27 @@ micro `enum match exhaustiveness rejects added variant unless else present`() {
 
 [test]
 micro `flags members combine and reject cross type`() {
-    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\n"
+    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n    All = Read | Write\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\n"
     let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
     if !accepted.success {
         panic("flags member combination must compile")
+    }
+    let mut found_flags: bool = false
+    let mut flag_values: [utf8] = []
+    let mut type_index: usize = 0
+    while type_index < accepted.mir_modules⁅0⁆.types.length() {
+        let decl: MirTypeDecl = accepted.mir_modules⁅0⁆.types⁅type_index⁆
+        match decl.kind {
+            case Flags:
+                found_flags = true
+                flag_values = decl.member_values
+            else:
+                ()
+        }
+        type_index = type_index + 1
+    }
+    if !found_flags || flag_values.length() != 3 || flag_values⁅2⁆ != "3" {
+        panic("MIR must carry resolved flags member bit values")
     }
     let cross: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad() -> Permission \{ return Permission::Read | Other::One \}\n"
     let rejected: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross)])
@@ -183,6 +201,16 @@ micro `flags members combine and reject cross type`() {
     let missing_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing_member)])
     if missing_result.success {
         panic("unknown flags member must fail")
+    }
+    let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
+    let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
+    if invalid_result.success || invalid_result.error.code != "VAL_TYPECHECK_FLAGS_VALUE" {
+        panic("unknown flags value expression must fail with stable code")
+    }
+    let duplicate_member: utf8 = "flags Permission \{\n    Read = 1\n    Read = 2\n\}\n"
+    let duplicate_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(duplicate_member)])
+    if duplicate_result.success || duplicate_result.error.code != "VAL_TYPECHECK_FLAGS_DUPLICATE" {
+        panic("duplicate flags member must fail with stable code")
     }
 }
 
@@ -203,7 +231,7 @@ micro `diagnostic localization keeps machine identity and falls back`() {
         DiagnosticArgument { name: "name", value: "missing" }
     ]
     let error: ValkyrieCompileError = compile_error_with_owner(
-        "typecheck",
+        Typecheck,
         "std.data.text.valkyrie",
         "VAL_TYPECHECK_UNDEFINED",
         "",

@@ -430,6 +430,126 @@ micro valkyrie_integer_literal_type(text: utf8) -> utf8 {
     return "i64"
 }
 
+micro valkyrie_flags_digit(ch: utf8, radix: i64) -> i64 {
+    if ch == "0" { return 0 }
+    if ch == "1" { return 1 }
+    if ch == "2" { return 2 }
+    if ch == "3" { return 3 }
+    if ch == "4" { return 4 }
+    if ch == "5" { return 5 }
+    if ch == "6" { return 6 }
+    if ch == "7" { return 7 }
+    if ch == "8" { return 8 }
+    if ch == "9" { return 9 }
+    if radix == 16 {
+        if ch == "a" || ch == "A" { return 10 }
+        if ch == "b" || ch == "B" { return 11 }
+        if ch == "c" || ch == "C" { return 12 }
+        if ch == "d" || ch == "D" { return 13 }
+        if ch == "e" || ch == "E" { return 14 }
+        if ch == "f" || ch == "F" { return 15 }
+    }
+    return -1
+}
+
+micro valkyrie_flags_parse_int(text: utf8) -> i64 {
+    let trimmed: utf8 = text.trim()
+    if trimmed.length() == 0 {
+        return -1
+    }
+    let mut start: usize = 0
+    let mut radix: i64 = 10
+    if trimmed.length() >= 2 {
+        let prefix: utf8 = trimmed.slice(0, 2)
+        if prefix == "0x" || prefix == "0X" {
+            radix = 16
+            start = 2
+        }
+        else if prefix == "0b" || prefix == "0B" {
+            radix = 2
+            start = 2
+        }
+        else if prefix == "0o" || prefix == "0O" {
+            radix = 8
+            start = 2
+        }
+    }
+    if start >= trimmed.length() {
+        return -1
+    }
+    let max_value: i64 = ((1 as i64) << 62) - (1 as i64) + ((1 as i64) << 62)
+    let mut value: i64 = 0
+    let mut index: usize = start
+    while index < trimmed.length() {
+        let digit: i64 = valkyrie_flags_digit(trimmed.slice(index, 1), radix)
+        if digit < 0 || digit >= radix {
+            return -1
+        }
+        if value > (max_value - digit) / radix {
+            return -1
+        }
+        value = value * radix + digit
+        index = index + 1
+    }
+    return value
+}
+
+micro valkyrie_flags_eval(module: ValkyrieModule, flags_decl: ValkyrieFlags, expr_id: i32, depth: i32) -> i64 {
+    if expr_id < 0 || expr_id as usize >= module.expressions.length() || depth > 16 {
+        return -1
+    }
+    let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
+    match expr.kind {
+        case IntegerLiteral { value }:
+            return valkyrie_flags_parse_int(value)
+        case Unary { op, operand }:
+            let operand_value: i64 = valkyrie_flags_eval(module, flags_decl, operand, depth + 1)
+            if operand_value < 0 {
+                return -1
+            }
+            if op == "-" {
+                return -operand_value
+            }
+            return -1
+        case Binary { op, left, right }:
+            let left_value: i64 = valkyrie_flags_eval(module, flags_decl, left, depth + 1)
+            let right_value: i64 = valkyrie_flags_eval(module, flags_decl, right, depth + 1)
+            if left_value < 0 || right_value < 0 {
+                return -1
+            }
+            if op == "|" { return left_value | right_value }
+            if op == "&" { return left_value & right_value }
+            if op == "^" { return left_value ^ right_value }
+            if op == "<<" { return left_value << right_value }
+            if op == ">>" { return left_value >> right_value }
+            return -1
+        case Name { path }:
+            let normalized: utf8 = path.replace("::", ".")
+            let sep: i32 = valkyrie_last_separator_index(normalized)
+            if sep >= 0 {
+                let prefix: utf8 = normalized.slice(0, sep as usize)
+                if valkyrie_type_last_segment(prefix) != flags_decl.name.name {
+                    return -1
+                }
+            }
+            let member_name: utf8 = valkyrie_type_last_segment(normalized)
+            let mut index: usize = 0
+            while index < flags_decl.members.length() {
+                let member: ValkyrieFlagMember = flags_decl.members⁅index⁆
+                if member.name == member_name {
+                    if member.value_expr < 0 {
+                        return -1
+                    }
+                    return valkyrie_flags_eval(module, flags_decl, member.value_expr, depth + 1)
+                }
+                index = index + 1
+            }
+            return -1
+        else:
+            return -1
+    }
+}
+
 class ValkyrieAnalyzer {
     _units: [ValkyrieSourceUnit]
     _modules: [ValkyrieModule]
@@ -817,6 +937,60 @@ imply ValkyrieAnalyzer {
             }
             unite_index = unite_index + 1
         }
+        let mut flag_index: usize = 0
+        while flag_index < module.flag_declarations.length() {
+            let item: ValkyrieFlags = module.flag_declarations⁅flag_index⁆
+            let mut member_index: usize = 0
+            while member_index < item.members.length() {
+                let member: ValkyrieFlagMember = item.members⁅member_index⁆
+                let mut previous: usize = 0
+                while previous < member_index {
+                    if item.members⁅previous⁆.name == member.name {
+                        self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_DUPLICATE",
+                            "flags " ++ item.name.name ++ " 存在重复成员：" ++ member.name,
+                            module_index, item.span)
+                        return
+                    }
+                    previous = previous + 1
+                }
+                if member.value_expr < 0 {
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_VALUE",
+                        "flags 成员需要显式位值：" ++ item.name.name ++ "." ++ member.name,
+                        module_index, member.span)
+                    return
+                }
+                let value: i64 = valkyrie_flags_eval(module, item, member.value_expr, 0)
+                if value < 0 {
+                    self.fail_at(Typecheck, "VAL_TYPECHECK_FLAGS_VALUE",
+                        "flags 位值无效：" ++ item.name.name ++ "." ++ member.name,
+                        module_index, member.span)
+                    return
+                }
+                member_index = member_index + 1
+            }
+            flag_index = flag_index + 1
+        }
+    }
+
+    micro flags_hir_members(self, module: ValkyrieModule, flags_decl: ValkyrieFlags) -> [HirFlagMember] {
+        let mut members: [HirFlagMember] = []
+        let mut index: usize = 0
+        while index < flags_decl.members.length() {
+            let member: ValkyrieFlagMember = flags_decl.members⁅index⁆
+            let mut value: i64 = 0
+            if member.value_expr >= 0 {
+                let evaluated: i64 = valkyrie_flags_eval(module, flags_decl, member.value_expr, 0)
+                if evaluated >= 0 {
+                    value = evaluated
+                }
+            }
+            members = valkan_push(members, HirFlagMember {
+                name: member.name,
+                value: "{value}"
+            })
+            index = index + 1
+        }
+        return members
     }
 
     micro enum_declaration_variants(self, type_name: utf8) -> [utf8] {

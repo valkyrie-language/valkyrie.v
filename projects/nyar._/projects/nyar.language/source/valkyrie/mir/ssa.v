@@ -16,6 +16,7 @@ enums MirTypeDeclKind {
     Structure
     Unite
     Enum
+    Flags
 }
 
 structure MirTypeDecl {
@@ -24,6 +25,7 @@ structure MirTypeDecl {
     kind: MirTypeDeclKind
     fields: [MirField]
     variants: [utf8]
+    member_values: [utf8]
 }
 
 structure MirParam {
@@ -455,7 +457,8 @@ imply MirLowerer {
                 namespace_name: item.namespace_name,
                 kind: Structure,
                 fields: fields,
-                variants: []
+                variants: [],
+                member_values: []
             })
             struct_index = struct_index + 1
         }
@@ -473,7 +476,8 @@ imply MirLowerer {
                 namespace_name: item.namespace_name,
                 kind: Unite,
                 fields: [],
-                variants: variant_names
+                variants: variant_names,
+                member_values: []
             })
             unite_index = unite_index + 1
         }
@@ -485,9 +489,32 @@ imply MirLowerer {
                 namespace_name: item.namespace_name,
                 kind: Enum,
                 fields: [],
-                variants: item.variants
+                variants: item.variants,
+                member_values: []
             })
             enum_index = enum_index + 1
+        }
+        let mut flag_index: usize = 0
+        while flag_index < self._hir.flags.length() {
+            let item: HirFlags = self._hir.flags⁅flag_index⁆
+            let mut member_names: [utf8] = []
+            let mut member_values: [utf8] = []
+            let mut member_index: usize = 0
+            while member_index < item.members.length() {
+                let member: HirFlagMember = item.members⁅member_index⁆
+                member_names = mir_push_item(member_names, member.name)
+                member_values = mir_push_item(member_values, member.value)
+                member_index = member_index + 1
+            }
+            module.types = mir_push_item(module.types, MirTypeDecl {
+                name: item.name,
+                namespace_name: item.namespace_name,
+                kind: Flags,
+                fields: [],
+                variants: member_names,
+                member_values: member_values
+            })
+            flag_index = flag_index + 1
         }
         let mut function_index: usize = 0
         while function_index < self._hir.functions.length() {

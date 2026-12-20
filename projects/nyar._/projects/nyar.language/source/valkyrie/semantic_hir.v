@@ -111,6 +111,17 @@ imply ValkyrieAnalyzer {
             enum_index = enum_index + 1
         }
 
+        let mut flag_index: usize = 0
+        while flag_index < module.flag_declarations.length() {
+            let item: ValkyrieFlags = module.flag_declarations⁅flag_index⁆
+            lowered.flags = valkan_push(lowered.flags, HirFlags {
+                name: item.name.name,
+                namespace_name: item.namespace_path,
+                members: self.flags_hir_members(module, item)
+            })
+            flag_index = flag_index + 1
+        }
+
         let mut pattern_index: usize = 0
         while pattern_index < module.patterns.length() {
             let pattern: ValkyriePattern = module.patterns⁅pattern_index⁆
