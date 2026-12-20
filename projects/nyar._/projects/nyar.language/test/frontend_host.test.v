@@ -248,6 +248,43 @@ micro `custom binary operator resolves through owner symbol`() {
     }
 }
 
+micro lint_has_rule(findings: [ValkyrieLintFinding], rule: utf8) -> bool {
+    let mut index: usize = 0
+    while index < findings.length() {
+        if findings⁅index⁆.rule == rule {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+[test]
+micro `semantic lint reports candidates and keeps small guards quiet`() {
+    let candidate_source: utf8 = "micro classify(kind: i64, mask: i64) -> i32 \{\n    if kind == 1 \{ return 1 \}\n    if kind == 2 \{ return 2 \}\n    if kind == 3 \{ return 3 \}\n    if mask & 1 != 0 \{ return 4 \}\n    if mask & 2 != 0 \{ return 5 \}\n    if mask & 4 != 0 \{ return 6 \}\n    return 0\n\}\n"
+    let candidate_unit: ValkyrieSourceUnit = host_unit(candidate_source)
+    let candidate_result: ValkyrieCompileResult = valkyrie_run_frontend([candidate_unit])
+    if !candidate_result.success {
+        panic("lint candidate source must compile")
+    }
+    let findings: [ValkyrieLintFinding] = valkyrie_lint_units([candidate_unit], candidate_result.parsed_modules)
+    if !lint_has_rule(findings, "valkyrie.prefer-match")
+        || !lint_has_rule(findings, "valkyrie.raw-discriminant")
+        || !lint_has_rule(findings, "valkyrie.raw-flags") {
+        panic("semantic lint must report all three candidate rules")
+    }
+    let quiet_source: utf8 = "micro guard(kind: i64, mask: i64) -> i32 \{\n    if mask & 1 != 0 \{ return 1 \}\n    if kind == 1 \{ return 2 \}\n    if kind == 2 \{ return 3 \}\n    return 0\n\}\n"
+    let quiet_unit: ValkyrieSourceUnit = host_unit(quiet_source)
+    let quiet_result: ValkyrieCompileResult = valkyrie_run_frontend([quiet_unit])
+    if !quiet_result.success {
+        panic("lint quiet source must compile")
+    }
+    let quiet_findings: [ValkyrieLintFinding] = valkyrie_lint_units([quiet_unit], quiet_result.parsed_modules)
+    if quiet_findings.length() != 0 {
+        panic("single mask and two-way comparisons must not trigger lint candidates")
+    }
+}
+
 [test]
 micro `diagnostic localization keeps machine identity and falls back`() {
     let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
