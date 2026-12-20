@@ -7,7 +7,7 @@ using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, CallLabel, CallImport, Ret, XorReg};
-using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, AddRegReg};
+using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
 
@@ -35,6 +35,8 @@ structure ValkyrieNodeImportSlots {
     get_element: usize
     create_array: usize
     set_element: usize
+    get_string_utf8: usize
+    create_string_utf8: usize
     heap_get_process: usize
     heap_alloc: usize
     throw_type_error: usize
@@ -54,7 +56,7 @@ micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
 }
 
 micro valkyrie_node_export_param_supported(param_ty: utf8) -> bool {
-    if param_ty == "bool" || param_ty == "[i64]" {
+    if param_ty == "bool" || param_ty == "[i64]" || param_ty == "utf8" {
         return true
     }
     return valkyrie_node_export_is_integer(param_ty)
@@ -68,7 +70,7 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
         }
         param_index = param_index + 1
     }
-    if function.return_type == "bool" || function.return_type == "[i64]" {
+    if function.return_type == "bool" || function.return_type == "[i64]" || function.return_type == "utf8" {
         return true
     }
     return valkyrie_node_export_is_integer(function.return_type)
@@ -100,6 +102,8 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         get_element: valkyrie_node_import_slot(state, "napi_get_element"),
         create_array: valkyrie_node_import_slot(state, "napi_create_array_with_length"),
         set_element: valkyrie_node_import_slot(state, "napi_set_element"),
+        get_string_utf8: valkyrie_node_import_slot(state, "napi_get_value_string_utf8"),
+        create_string_utf8: valkyrie_node_import_slot(state, "napi_create_string_utf8"),
         heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
         heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
@@ -260,6 +264,96 @@ micro valkyrie_node_emit_array_return(
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
+# 把 JS 字符串实参复制为 guest utf8 描述符 `{i32 rel = 8, u32 长度, UTF-8 字节}`。
+micro valkyrie_node_emit_string_param(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    env_offset: i32,
+    argv_offset: i32,
+    value_offset: i32,
+    scratch_array: i32,
+    scratch_count: i32,
+    scratch_element: i32,
+    scratch_value: i32,
+    scratch_heap: i32,
+    error_label: utf8
+) -> unit {
+    # 先读取字符串字节数：buf = NULL, bufsize = 0。
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+    state.encoder.push(XorReg { dst: R8, src: R8 })
+    state.encoder.push(XorReg { dst: R9, src: R9 })
+    state.encoder.push(LeaRspOffset { dst: Rax, offset: scratch_count })
+    state.encoder.push(MovRspOffsetReg32 { offset: 32, src: Rax })
+    state.encoder.push(CallImport { slot: slots.get_string_utf8 })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    # 分配 8 字节描述符头 + 字节数 + 1 字节 NUL。
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 9 as u32 })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_value })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Je { label: error_label })
+    # 头 8 字节：低 32 位相对偏移 8，高 32 位字节长度。
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
+    state.encoder.push(ShiftLeftCl { dst: Rax })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 8 as u32 })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_array })
+    state.encoder.push(MovMemRegReg { base: Rcx, offset: 0, src: Rax })
+    # 复制字符串到描述符字节区。
+    state.encoder.push(XorReg { dst: Rax, src: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: argv_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(LeaRegMem { dst: R8, base: Rax, offset: 8 })
+    state.encoder.push(MovRegRspOffset { dst: R9, offset: scratch_count })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    state.encoder.push(AddRegReg { dst: R9, src: Rax })
+    state.encoder.push(LeaRspOffset { dst: Rax, offset: scratch_element })
+    state.encoder.push(MovRspOffsetReg32 { offset: 32, src: Rax })
+    state.encoder.push(CallImport { slot: slots.get_string_utf8 })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: error_label })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
+    state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+}
+
+# 把 guest utf8 描述符复制为 JS 字符串回调结果。
+micro valkyrie_node_emit_string_return(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    env_offset: i32,
+    result_offset: i32,
+    out_offset: i32,
+    scratch_count: i32
+) -> unit {
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: result_offset })
+    state.encoder.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
+    state.encoder.push(ShiftRightLogicalCl { dst: Rax })
+    state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: result_offset })
+    state.encoder.push(LeaRegMem { dst: Rdx, base: Rdx, offset: 8 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
+    state.encoder.push(LeaRspOffset { dst: R9, offset: out_offset })
+    state.encoder.push(CallImport { slot: slots.create_string_utf8 })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
+}
+
 micro valkyrie_node_emit_export_wrapper(
     state: X64LowerState,
     export_item: ValkyrieNodeExport,
@@ -334,6 +428,20 @@ micro valkyrie_node_emit_export_wrapper(
                 scratch_heap,
                 error_label)
         }
+        else if param_ty == "utf8" {
+            valkyrie_node_emit_string_param(
+                state,
+                slots,
+                env_offset,
+                argv_offset,
+                value_offset,
+                scratch_array,
+                scratch_count,
+                scratch_element,
+                scratch_value,
+                scratch_heap,
+                error_label)
+        }
         else {
             state.encoder.push(XorReg { dst: Rax, src: Rax })
             state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
@@ -389,6 +497,15 @@ micro valkyrie_node_emit_export_wrapper(
             scratch_index,
             scratch_element,
             scratch_value)
+    }
+    else if function.return_type == "utf8" {
+        valkyrie_node_emit_string_return(
+            state,
+            slots,
+            env_offset,
+            result_offset,
+            out_offset,
+            scratch_count)
     }
     else {
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })

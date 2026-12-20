@@ -410,6 +410,25 @@ micro test_compile_project_emits_node_addon_array_return() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_addon_utf8_boundary() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro echo(text: utf8) -> utf8 \{ return text \}\n[export]\nmicro greeting() -> utf8 \{ return \"hi\" \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("utf8 参数与返回值应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_get_value_string_utf8") {
+        panic("utf8 参数应从 JS 字符串复制")
+    }
+    if !compiler_emit_test_contains(result.artifact, "napi_create_string_utf8") {
+        panic("utf8 返回值应创建 JS 字符串")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
