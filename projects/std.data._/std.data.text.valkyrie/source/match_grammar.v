@@ -22,7 +22,10 @@ micro build_valkyrie_pattern_grammar() -> Grammar {
     let rparen: i32 = g.symbol(")")
     let lbrace: i32 = g.symbol("\{")
     let rbrace: i32 = g.symbol("\}")
-    let binding: i32 = g.named("binding", ident)
+    let colon: i32 = g.symbol(":")
+    let binding_plain: i32 = g.named("binding_plain", ident)
+    let binding_rename: i32 = g.named("binding_rename", g.sequence([ident, colon, ident]))
+    let binding: i32 = g.named("binding", g.choose([binding_rename, binding_plain]))
     let positional_bindings: i32 = g.delimited_by(g.separated_by(binding, comma, false), lparen, rparen)
     let record_bindings: i32 = g.delimited_by(g.separated_by(binding, comma, true), lbrace, rbrace)
     let name_node: i32 = g.named("name", ident)
@@ -93,13 +96,43 @@ micro val_tree_find_kind(tree: GreenTree, node_index: i32, kind: utf8) -> i32 {
     return -1
 }
 
-micro val_tree_collect_bindings(tree: GreenTree, node_index: i32, tokens: [ParseToken], out: ArrayList<utf8>) -> unit {
+micro val_tree_last_leaf(tree: GreenTree, node_index: i32, tokens: [ParseToken]) -> utf8 {
+    if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
+        return ""
+    }
+    let node: GreenNode = tree.nodes⁅node_index as usize⁆
+    if node.token_index >= 0 {
+        if (node.token_index as usize) < tokens.length() {
+            return tokens⁅node.token_index as usize⁆.text
+        }
+        return ""
+    }
+    let mut index: i32 = node.children.length() as i32 - 1
+    while index >= 0 {
+        let text: utf8 = val_tree_last_leaf(tree, node.children⁅index as usize⁆, tokens)
+        if text.length() > 0 {
+            return text
+        }
+        index = index - 1
+    }
+    return ""
+}
+
+micro val_tree_collect_bindings(tree: GreenTree, node_index: i32, tokens: [ParseToken], names: ArrayList<utf8>, fields: ArrayList<utf8>) -> unit {
     if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
         return
     }
     let node: GreenNode = tree.nodes⁅node_index as usize⁆
     if node.kind == "binding" {
-        out.push(val_tree_first_leaf(tree, node_index, tokens))
+        let field_text: utf8 = val_tree_first_leaf(tree, node_index, tokens)
+        fields.push(field_text)
+        let rename_index: i32 = val_tree_find_kind(tree, node_index, "binding_rename")
+        if rename_index >= 0 {
+            names.push(val_tree_last_leaf(tree, rename_index, tokens))
+        }
+        else {
+            names.push(field_text)
+        }
         return
     }
     if node.token_index >= 0 {
@@ -107,7 +140,7 @@ micro val_tree_collect_bindings(tree: GreenTree, node_index: i32, tokens: [Parse
     }
     let mut index: usize = 0
     while index < node.children.length() {
-        val_tree_collect_bindings(tree, node.children⁅index⁆, tokens, out)
+        val_tree_collect_bindings(tree, node.children⁅index⁆, tokens, names, fields)
         index = index + 1
     }
 }
@@ -120,7 +153,8 @@ micro val_pattern_from_tree(
     stop: usize
 ) -> ValkyriePattern {
     let mut bindings: ArrayList<utf8> = ArrayList::new(4)
-    val_tree_collect_bindings(tree, root, tokens, bindings)
+    let mut binding_fields: ArrayList<utf8> = ArrayList::new(4)
+    val_tree_collect_bindings(tree, root, tokens, bindings, binding_fields)
     let span: ValkyrieSpan = ValkyrieSpan { start: start, stop: stop }
     let literal_index: i32 = val_tree_find_kind(tree, root, "literal")
     if literal_index >= 0 {
@@ -128,6 +162,7 @@ micro val_pattern_from_tree(
             kind: "literal",
             text: val_tree_first_leaf(tree, literal_index, tokens),
             bindings: bindings.to_array(),
+            binding_fields: binding_fields.to_array(),
             span: span
         }
     }
@@ -138,6 +173,7 @@ micro val_pattern_from_tree(
             kind: "variant_positional",
             text: variant_text,
             bindings: bindings.to_array(),
+            binding_fields: binding_fields.to_array(),
             span: span
         }
     }
@@ -146,6 +182,7 @@ micro val_pattern_from_tree(
             kind: "variant_record",
             text: variant_text,
             bindings: bindings.to_array(),
+            binding_fields: binding_fields.to_array(),
             span: span
         }
     }
@@ -153,6 +190,7 @@ micro val_pattern_from_tree(
         kind: "variant_name",
         text: variant_text,
         bindings: bindings.to_array(),
+        binding_fields: binding_fields.to_array(),
         span: span
     }
 }

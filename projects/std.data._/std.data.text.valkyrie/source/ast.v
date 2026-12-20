@@ -52,6 +52,11 @@ structure ValkyrieVariant {
     span: ValkyrieSpan
 }
 
+structure ValkyrieTypeBound {
+    parameter: utf8
+    trait_name: utf8
+}
+
 structure ValkyrieFunction {
     name: IdentifierNode
     keyword: utf8
@@ -60,6 +65,7 @@ structure ValkyrieFunction {
     type_parameters: [utf8]
     parameters: [ValkyrieParameter]
     return_type: utf8
+    bounds: [ValkyrieTypeBound]
     has_body: bool
     body_block: i32
     attributes: [ValkyrieAttribute]
@@ -91,7 +97,33 @@ structure ValkyrieEnum {
     span: ValkyrieSpan
 }
 
+structure ValkyrieTrait {
+    name: IdentifierNode
+    namespace_path: utf8
+    type_parameters: [utf8]
+    assoc_names: [utf8]
+    span: ValkyrieSpan
+}
+
+structure ValkyrieTraitImpl {
+    owner_type: utf8
+    trait_name: utf8
+    namespace_path: utf8
+    assoc_names: [utf8]
+    assoc_types: [utf8]
+}
+
 # 保留旧名作为模块别名，避免外部仅做导入时立即失效。
+structure ValkyrieConstant {
+    name: IdentifierNode
+    namespace_path: utf8
+    ty: utf8
+    has_type: bool
+    has_init: bool
+    init: i32
+    span: ValkyrieSpan
+}
+
 structure ValkyrieRoot {
     statements: [i32]
 }
@@ -104,6 +136,9 @@ structure ValkyrieModule {
     structures: [ValkyrieStructure]
     unites: [ValkyrieUnite]
     enum_declarations: [ValkyrieEnum]
+    traits: [ValkyrieTrait]
+    trait_impls: [ValkyrieTraitImpl]
+    constants: [ValkyrieConstant]
     expressions: [ValkyrieExpression]
     statements: [ValkyrieStatement]
     blocks: [ValkyrieBlock]
@@ -120,6 +155,9 @@ micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
         structures: [],
         unites: [],
         enum_declarations: [],
+        traits: [],
+        trait_impls: [],
+        constants: [],
         expressions: [],
         statements: [],
         blocks: [],

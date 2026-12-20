@@ -150,6 +150,151 @@ imply ValkyrieParser {
         })
     }
 
+    micro parse_constant_declaration(mut self) -> unit {
+        let kw: ValToken = self.current()
+        self.advance()
+        let name_tok: ValToken = self.current()
+        if name_tok.kind != "identifier" {
+            self.fail(name_tok, "VAL_PARSE_CONSTANT", "常量声明需要名称")
+            return
+        }
+        self.advance()
+        let mut ty: utf8 = ""
+        let mut has_type: bool = false
+        if self.consume_symbol(":") {
+            has_type = true
+            ty = self.collect_type_text(true)
+        }
+        let mut has_init: bool = false
+        let mut init: i32 = -1
+        if self.consume_symbol("=") {
+            has_init = true
+            init = self.parse_expression(0)
+            if self._failed {
+                return
+            }
+        }
+        if !has_type && !has_init {
+            self.fail_current("VAL_PARSE_CONSTANT", "常量声明需要类型标注或初始化表达式")
+            return
+        }
+        self.consume_symbol(";")
+        let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
+        self._constants = val_push(self._constants, ValkyrieConstant {
+            name: IdentifierNode { name: name_tok.text, span: name_tok.span },
+            namespace_path: self._namespace,
+            ty: ty,
+            has_type: has_type,
+            has_init: has_init,
+            init: init,
+            span: span
+        })
+    }
+
+    micro parse_trait_declaration(mut self, attrs: [ValkyrieAttribute]) -> unit {
+        let kw: ValToken = self.current()
+        self.advance()
+        let name_tok: ValToken = self.current()
+        if name_tok.kind != "identifier" {
+            self.fail(name_tok, "VAL_PARSE_TRAIT", "trait 声明需要名称")
+            return
+        }
+        self.advance()
+        let type_params: [utf8] = self.parse_type_parameters()
+        if self._failed {
+            return
+        }
+        if self.consume_symbol(":") {
+            let mut bound_depth: i32 = 0
+            while !self._failed && !self.at_end() {
+                if bound_depth == 0 && self.is_symbol("\{") {
+                    break
+                }
+                if self.is_symbol("<") || self.is_symbol("⟨") || self.is_symbol("(") || self.is_symbol("[") {
+                    bound_depth = bound_depth + 1
+                }
+                else if self.is_symbol(">") || self.is_symbol("⟩") || self.is_symbol(")") || self.is_symbol("]") {
+                    if bound_depth > 0 {
+                        bound_depth = bound_depth - 1
+                    }
+                }
+                self.advance()
+            }
+        }
+        if !self.expect_symbol("\{", "trait 声明缺少左大括号") {
+            return
+        }
+        let mut owner_text: utf8 = name_tok.text
+        if type_params.length() > 0 {
+            let mut params_text: utf8 = ""
+            let mut tp_index: usize = 0
+            while tp_index < type_params.length() {
+                if tp_index > 0 {
+                    params_text = params_text ++ ","
+                }
+                params_text = params_text ++ type_params⁅tp_index⁆
+                tp_index = tp_index + 1
+            }
+            owner_text = owner_text ++ "<" ++ params_text ++ ">"
+        }
+        let mut assoc_names: [utf8] = []
+        while !self._failed && !self.at_end() {
+            if self.is_symbol("\}") {
+                self.advance()
+                break
+            }
+            let member_attrs: [ValkyrieAttribute] = self.parse_attributes()
+            if self._failed {
+                return
+            }
+            let mut member_private: bool = false
+            while !self._failed && (self.is_word("private") || self.is_word("public") || self.is_word("internal")) {
+                if self.is_word("private") {
+                    member_private = true
+                }
+                self.advance()
+            }
+            if self.is_word("type") {
+                let type_line: usize = self.current().line
+                self.advance()
+                let assoc_tok: ValToken = self.current()
+                if assoc_tok.kind == "identifier" {
+                    assoc_names = val_push(assoc_names, assoc_tok.text)
+                }
+                while !self._failed && !self.at_end() {
+                    if self.is_symbol(";") {
+                        self.advance()
+                        break
+                    }
+                    if self.current().line > type_line || self.is_symbol("\}") {
+                        break
+                    }
+                    self.advance()
+                }
+                continue
+            }
+            if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
+                || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
+                self.parse_function_declaration(member_attrs, member_private, owner_text, true)
+                continue
+            }
+            if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+                self.parse_function_declaration(member_attrs, member_private, owner_text, true)
+                continue
+            }
+            let bad: ValToken = self.current()
+            self.fail(bad, "VAL_PARSE_TRAIT", "trait 体只支持方法签名")
+            return
+        }
+        self._traits = val_push(self._traits, ValkyrieTrait {
+            name: IdentifierNode { name: name_tok.text, span: name_tok.span },
+            namespace_path: self._namespace,
+            type_parameters: type_params,
+            assoc_names: assoc_names,
+            span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
+        })
+    }
+
     micro parse_imply_declaration(mut self) -> unit {
         let kw: ValToken = self.current()
         self.advance()
@@ -180,6 +325,52 @@ imply ValkyrieParser {
             self.advance()
         }
         let owner_type: utf8 = self._source.slice(owner_start, owner_stop - owner_start).trim()
+        # 收集 trait 约束列表 `: TraitA + TraitB<T>`，直到 impl 体左大括号。
+        let mut trait_text: utf8 = ""
+        if self.consume_symbol(":") {
+            let mut trait_depth: i32 = 0
+            while !self._failed && !self.at_end() {
+                if trait_depth == 0 && self.is_symbol("\{") {
+                    break
+                }
+                if self.is_symbol("<") || self.is_symbol("⟨") || self.is_symbol("(") || self.is_symbol("[") {
+                    trait_depth = trait_depth + 1
+                }
+                else if self.is_symbol(">") || self.is_symbol("⟩") || self.is_symbol(")") || self.is_symbol("]") {
+                    if trait_depth > 0 {
+                        trait_depth = trait_depth - 1
+                    }
+                }
+                trait_text = trait_text ++ self.current().text
+                self.advance()
+            }
+        }
+        let mut trait_names: [utf8] = []
+        let mut trait_start: usize = 0
+        let mut trait_split_depth: i32 = 0
+        let mut trait_scan: usize = 0
+        while trait_scan <= trait_text.length() {
+            let at_end: bool = trait_scan == trait_text.length()
+            let ch: utf8 = if at_end { "" } else { trait_text.slice(trait_scan, 1) }
+            if !at_end && (ch == "<" || ch == "⟨") {
+                trait_split_depth = trait_split_depth + 1
+            }
+            else if !at_end && (ch == ">" || ch == "⟩") {
+                if trait_split_depth > 0 {
+                    trait_split_depth = trait_split_depth - 1
+                }
+            }
+            if at_end || ((ch == "+" || ch == "&") && trait_split_depth == 0) {
+                let segment: utf8 = trait_text.slice(trait_start, trait_scan - trait_start).trim()
+                if segment.length() > 0 {
+                    trait_names = val_push(trait_names, segment)
+                }
+                trait_start = trait_scan + 1
+            }
+            trait_scan = trait_scan + 1
+        }
+        let mut assoc_names: [utf8] = []
+        let mut assoc_types: [utf8] = []
         if !self.expect_symbol("\{", "imply 声明缺少左大括号") {
             return
         }
@@ -199,13 +390,53 @@ imply ValkyrieParser {
                 }
                 self.advance()
             }
-            if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro") {
-                self.parse_function_declaration(member_attrs, member_private, owner_type)
+            if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
+                || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
+                self.parse_function_declaration(member_attrs, member_private, owner_type, val_has_attribute(member_attrs, "host_contract"))
+                continue
+            }
+            if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+                self.parse_function_declaration(member_attrs, member_private, owner_type, false)
+                continue
+            }
+            if self.is_word("type") {
+                let type_line: usize = self.current().line
+                self.advance()
+                let assoc_tok: ValToken = self.current()
+                if assoc_tok.kind == "identifier" {
+                    self.advance()
+                    let mut target_text: utf8 = ""
+                    if self.consume_symbol("=") {
+                        while !self._failed && !self.at_end() && !self.is_symbol(";") && !self.is_symbol("\}") {
+                            if self.current().line > type_line {
+                                break
+                            }
+                            target_text = target_text ++ self.current().text
+                            self.advance()
+                        }
+                    }
+                    if target_text.length() > 0 {
+                        assoc_names = val_push(assoc_names, assoc_tok.text)
+                        assoc_types = val_push(assoc_types, target_text.trim())
+                    }
+                }
+                self.consume_symbol(";")
                 continue
             }
             let bad: ValToken = self.current()
             self.fail(bad, "VAL_PARSE_IMPLY", "imply 体只支持方法声明")
             return
+        }
+        let mut trait_name_index: usize = 0
+        while trait_name_index < trait_names.length() {
+            self._trait_impls = val_push(self._trait_impls, ValkyrieTraitImpl {
+                owner_type: owner_type,
+                trait_name: trait_names⁅trait_name_index⁆,
+                namespace_path: self._namespace,
+                assoc_names: assoc_names,
+                assoc_types: assoc_types
+            })
+            trait_name_index = trait_name_index + 1
         }
     }
 
@@ -308,6 +539,13 @@ imply ValkyrieParser {
                 }
                 continue
             }
+            if self.is_word("loop") {
+                let stmt_id: i32 = self.parse_loop_in_statement()
+                if stmt_id >= 0 {
+                    stmt_ids = val_push(stmt_ids, stmt_id)
+                }
+                continue
+            }
             if self.is_word("break") {
                 let tok: ValToken = self.current()
                 self.advance()
@@ -321,6 +559,23 @@ imply ValkyrieParser {
                 self.advance()
                 self.consume_symbol(";")
                 let sid: i32 = self.push_statement(Continue, tok.span)
+                stmt_ids = val_push(stmt_ids, sid)
+                continue
+            }
+            if self.is_word("raise") {
+                let tok: ValToken = self.current()
+                self.advance()
+                let value_expr: i32 = self.parse_expression(0)
+                if self._failed {
+                    return -1
+                }
+                let callee_id: i32 = self.push_expression(Name { path: "raise" }, tok.span)
+                let mut raise_args: [i32] = []
+                raise_args = val_push(raise_args, value_expr)
+                let raise_span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
+                let call_id: i32 = self.push_expression(Call { callee: callee_id, arguments: raise_args }, raise_span)
+                self.consume_symbol(";")
+                let sid: i32 = self.push_statement(Expr { expr: call_id }, raise_span)
                 stmt_ids = val_push(stmt_ids, sid)
                 continue
             }
@@ -487,6 +742,32 @@ imply ValkyrieParser {
             has_else: has_else,
             else_block: else_block
         }, span)
+    }
+
+    micro parse_loop_in_statement(mut self) -> i32 {
+        let kw: ValToken = self.current()
+        self.advance()
+        let name_tok: ValToken = self.current()
+        if name_tok.kind != "identifier" {
+            self.fail(name_tok, "VAL_PARSE_LOOP", "loop 绑定需要变量名")
+            return -1
+        }
+        self.advance()
+        if !self.is_word("in") {
+            self.fail_current("VAL_PARSE_LOOP", "loop 绑定后缺少 in")
+            return -1
+        }
+        self.advance()
+        let iterable: i32 = self.parse_expression(0)
+        if self._failed {
+            return -1
+        }
+        let body: i32 = self.parse_block()
+        if self._failed {
+            return -1
+        }
+        let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
+        return self.push_statement(LoopIn { name: name_tok.text, iterable: iterable, body: body }, span)
     }
 
     micro parse_while_statement(mut self) -> i32 {

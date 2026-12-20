@@ -214,6 +214,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             cursor.advance()
             continue
         }
+        let ch_code: u32 = ch as u32
+        if ch_code == 0xFEFF {
+            cursor.advance()
+            continue
+        }
 
         # 行注释：# 与 ⍝ 到行尾
         if ch == '#' || ch == '⍝' {
@@ -246,6 +251,23 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             }
             if depth > 0 {
                 return Fail(val_lex_error("VAL_LEX_BLOCK_COMMENT", "块注释缺少结束标记 #>", start, cursor.position, start_line, start_col))
+            }
+            continue
+        }
+
+        if ch == '<' && cursor.peek_after().is_some() && cursor.peek_after().unwrap() == '%' {
+            cursor.advance()
+            cursor.advance()
+            let mut closed: bool = false
+            while !cursor.at_end() && !closed {
+                if cursor.peek_is('%') && cursor.peek_after().is_some() && cursor.peek_after().unwrap() == '>' {
+                    cursor.advance()
+                    cursor.advance()
+                    closed = true
+                }
+                else {
+                    cursor.advance()
+                }
             }
             continue
         }
@@ -332,8 +354,37 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
+        if ch == '`' {
+            cursor.advance()
+            let mut builder: Utf8Builder = Utf8Builder::new(4)
+            let mut closed: bool = false
+            while !cursor.at_end() && !closed {
+                let c: char = cursor.advance()
+                if c == '`' {
+                    closed = true
+                }
+                else {
+                    builder.append(c)
+                }
+            }
+            if !closed {
+                return Fail(val_lex_error("VAL_LEX_BACKTICK", "反引号标识符缺少结束反引号", start, cursor.position, start_line, start_col))
+            }
+            tokens.push(new_val_token("identifier", builder.build(), start, cursor.position, start_line, start_col))
+            continue
+        }
+
         if is_val_identifier_start(ch) {
             cursor.advance()
+            if ch == 'b' && cursor.peek_is('\'') {
+                match cursor.lex_character(start, start_line, start_col) {
+                    case Fine(text):
+                        tokens.push(new_val_token("byte", text, start, cursor.position, start_line, start_col))
+                        continue
+                    case Fail(diagnostic):
+                        return Fail(diagnostic)
+                }
+            }
             if ch == 'r' && cursor.peek_is('"') {
                 cursor.advance()
                 let mut builder: Utf8Builder = Utf8Builder::new(16)
@@ -571,7 +622,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
         }
 
         if ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '[' || ch == ']'
-            || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~'
+            || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~' || ch == '^'
             || ch == '⁅' || ch == '⁆' || ch == '⟨' || ch == '⟩' || ch == '※'
             || ch == '◇' || ch == '◆' || ch == '′' {
             let symbol_text: utf8 = val_chars_text(cursor.chars, start, start + 1)

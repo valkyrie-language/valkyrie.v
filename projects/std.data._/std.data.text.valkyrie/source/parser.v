@@ -11,6 +11,17 @@ micro val_push<T>(items: [T], value: T) -> [T] {
     return items ++ [value]
 }
 
+micro val_has_attribute(attrs: [ValkyrieAttribute], name: utf8) -> bool {
+    let mut index: usize = 0
+    while index < attrs.length() {
+        if attrs⁅index⁆.name == name {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
 micro val_drop_last_text(items: [utf8]) -> [utf8] {
     if items.length() == 0 {
         return []
@@ -40,6 +51,9 @@ class ValkyrieParser {
     _structures: [ValkyrieStructure]
     _unites: [ValkyrieUnite]
     _enums: [ValkyrieEnum]
+    _traits: [ValkyrieTrait]
+    _trait_impls: [ValkyrieTraitImpl]
+    _constants: [ValkyrieConstant]
     _expressions: [ValkyrieExpression]
     _statements: [ValkyrieStatement]
     _blocks: [ValkyrieBlock]
@@ -47,6 +61,8 @@ class ValkyrieParser {
     _match_arms: [ValkyrieMatchArm]
     _parse_tokens: [ParseToken]
     _pattern_grammar: Grammar
+    _lambda_owner_type: utf8
+    _lambda_type_parameters: [utf8]
 }
 
 imply ValkyrieParser {
@@ -67,13 +83,18 @@ imply ValkyrieParser {
             _structures: [],
             _unites: [],
             _enums: [],
+            _traits: [],
+            _trait_impls: [],
+            _constants: [],
             _expressions: [],
             _statements: [],
             _blocks: [],
             _patterns: [],
             _match_arms: [],
             _parse_tokens: val_parse_tokens(tokens),
-            _pattern_grammar: build_valkyrie_pattern_grammar()
+            _pattern_grammar: build_valkyrie_pattern_grammar(),
+            _lambda_owner_type: "",
+            _lambda_type_parameters: []
         }
     }
 
@@ -263,7 +284,7 @@ imply ValkyrieParser {
                 continue
             }
             if word == "micro" || word == "mezzo" || word == "macro" {
-                self.parse_function_declaration(attrs, is_private, "")
+                self.parse_function_declaration(attrs, is_private, "", val_has_attribute(attrs, "host_contract"))
                 continue
             }
             if word == "structure" {
@@ -290,6 +311,25 @@ imply ValkyrieParser {
                 self.parse_imply_declaration()
                 continue
             }
+            if word == "trait" {
+                self.parse_trait_declaration(attrs)
+                continue
+            }
+            if word == "let" {
+                self.parse_constant_declaration()
+                continue
+            }
+            if word == "attribute" {
+                self.advance()
+                let attr_name: ValToken = self.current()
+                if attr_name.kind != "identifier" {
+                    self.fail(attr_name, "VAL_PARSE_ATTRIBUTE_DECL", "attribute 声明需要名称")
+                    break
+                }
+                self.advance()
+                self.consume_symbol(";")
+                continue
+            }
 
             self.fail(tok, "VAL_UNSUPPORTED_DECL", "暂不支持的声明形式：" ++ word)
             break
@@ -307,6 +347,9 @@ imply ValkyrieParser {
             structures: self._structures,
             unites: self._unites,
             enum_declarations: self._enums,
+            traits: self._traits,
+            trait_impls: self._trait_impls,
+            constants: self._constants,
             expressions: self._expressions,
             statements: self._statements,
             blocks: self._blocks,
@@ -406,6 +449,7 @@ imply ValkyrieParser {
 
     micro parse_namespace_declaration(mut self) -> unit {
         self.advance()
+        self.consume_symbol("!")
         let path: utf8 = self.parse_path_text()
         if self._failed {
             return
@@ -617,6 +661,13 @@ imply ValkyrieParser {
             if stop_on_newline && depth == 0 && consumed_any && tok.line > last_line {
                 break
             }
+            if tok.kind == "symbol" && !consumed_any && (tok.text == "&" || tok.text == "*") {
+                collected = collected ++ tok.text
+                last_line = tok.line
+                consumed_any = true
+                self.advance()
+                continue
+            }
             if tok.kind == "symbol" {
                 let symbol_text: utf8 = tok.text
                 if symbol_text == "(" || symbol_text == "[" || symbol_text == "<" || symbol_text == "⟨" {
@@ -631,7 +682,12 @@ imply ValkyrieParser {
                     }
                 }
                 else if depth == 0 && val_type_text_delimiter(symbol_text) {
-                    break
+                    let is_function_type_arrow: bool = symbol_text == "->"
+                        && (collected.starts_with("micro(") || collected.starts_with("mezzo(")
+                            || collected.starts_with("macro(") || collected.starts_with("fn("))
+                    if !is_function_type_arrow {
+                        break
+                    }
                 }
             }
             if tok.kind == "identifier" && depth == 0 && consumed_any {
@@ -651,11 +707,45 @@ imply ValkyrieParser {
         return collected.trim()
     }
 
-    micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8) -> unit {
+    # 收集平衡尖括号内的泛型实参原文（含首尾括号），用于表达式中的 turbofish。
+    micro collect_generic_arguments(mut self) -> utf8 {
+        if !self.is_symbol("<") && !self.is_symbol("⟨") {
+            return ""
+        }
+        let mut depth: i32 = 0
+        let mut collected: utf8 = ""
+        while !self._failed && !self.at_end() {
+            let tok: ValToken = self.current()
+            if tok.kind == "symbol" {
+                if tok.text == "<" || tok.text == "⟨" {
+                    depth = depth + 1
+                }
+                else if tok.text == ">" || tok.text == "⟩" {
+                    depth = depth - 1
+                }
+            }
+            collected = collected ++ tok.text
+            self.advance()
+            if depth <= 0 {
+                break
+            }
+        }
+        return collected
+    }
+
+
+    micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8, allow_bodyless: bool) -> unit {
         let kw: ValToken = self.current()
-        let keyword: utf8 = kw.text
-        self.advance()
-        let name_tok: ValToken = self.current()
+        let mut keyword: utf8 = kw.text
+        let mut name_tok: ValToken = kw
+        let bare_method: bool = kw.kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "("
+        if bare_method {
+            keyword = "micro"
+        }
+        else {
+            self.advance()
+            name_tok = self.current()
+        }
         if name_tok.kind != "identifier" {
             self.fail(name_tok, "VAL_PARSE_FUNCTION", "函数声明需要函数名")
             return
@@ -746,19 +836,69 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        # 跳过简单 where 子句原始 token，直到函数体左大括号
+        let mut bounds: [ValkyrieTypeBound] = []
         if self.is_word("where") {
             self.advance()
-            while !self._failed && !self.at_end() && !self.is_symbol("\{") && self.current().line == self.previous_line() {
+            while !self._failed && !self.at_end() && !self.is_symbol("\{") {
+                let param_tok: ValToken = self.current()
+                if param_tok.kind != "identifier" {
+                    break
+                }
                 self.advance()
+                if !self.consume_symbol(":") {
+                    break
+                }
+                let mut trait_text: utf8 = ""
+                let mut bound_depth: i32 = 0
+                while !self._failed && !self.at_end() && !self.is_symbol("\{") {
+                    if bound_depth == 0 && self.is_symbol(",") {
+                        break
+                    }
+                    let tok: ValToken = self.current()
+                    if tok.kind == "symbol" {
+                        if tok.text == "<" || tok.text == "⟨" {
+                            bound_depth = bound_depth + 1
+                        }
+                        else if tok.text == ">" || tok.text == "⟩" {
+                            if bound_depth > 0 {
+                                bound_depth = bound_depth - 1
+                            }
+                        }
+                    }
+                    trait_text = trait_text ++ tok.text
+                    self.advance()
+                }
+                if trait_text.length() > 0 {
+                    bounds = val_push(bounds, ValkyrieTypeBound {
+                        parameter: param_tok.text,
+                        trait_name: trait_text
+                    })
+                }
+                if !self.consume_symbol(",") {
+                    break
+                }
             }
         }
-        if !self.expect_symbol("\{", "函数声明缺少函数体左大括号") {
-            return
+        let mut has_body: bool = true
+        let mut body_block: i32 = -1
+        if allow_bodyless && !self.is_symbol("\{") {
+            has_body = false
+            self.consume_symbol(";")
         }
-        let body_block: i32 = self.parse_block_after_open()
-        if self._failed {
-            return
+        else {
+            if !self.expect_symbol("\{", "函数声明缺少函数体左大括号") {
+                return
+            }
+            let saved_owner_type: utf8 = self._lambda_owner_type
+            let saved_type_parameters: [utf8] = self._lambda_type_parameters
+            self._lambda_owner_type = owner_type
+            self._lambda_type_parameters = type_params
+            body_block = self.parse_block_after_open()
+            self._lambda_owner_type = saved_owner_type
+            self._lambda_type_parameters = saved_type_parameters
+            if self._failed {
+                return
+            }
         }
         self._functions = val_push(self._functions, ValkyrieFunction {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
@@ -768,7 +908,8 @@ imply ValkyrieParser {
             type_parameters: type_params,
             parameters: params,
             return_type: return_type,
-            has_body: true,
+            bounds: bounds,
+            has_body: has_body,
             body_block: body_block,
             attributes: attrs,
             is_private: is_private,
@@ -831,21 +972,26 @@ imply ValkyrieParser {
                         self.advance()
                     }
                 }
-                if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro") {
-                    let mut owner_text: utf8 = name_tok.text
-                    if type_params.length() > 0 {
-                        let mut params_text: utf8 = ""
-                        let mut tp_index: usize = 0
-                        while tp_index < type_params.length() {
-                            if tp_index > 0 {
-                                params_text = params_text ++ ","
-                            }
-                            params_text = params_text ++ type_params⁅tp_index⁆
-                            tp_index = tp_index + 1
+                let mut owner_text: utf8 = name_tok.text
+                if type_params.length() > 0 {
+                    let mut params_text: utf8 = ""
+                    let mut tp_index: usize = 0
+                    while tp_index < type_params.length() {
+                        if tp_index > 0 {
+                            params_text = params_text ++ ","
                         }
-                        owner_text = owner_text ++ "<" ++ params_text ++ ">"
+                        params_text = params_text ++ type_params⁅tp_index⁆
+                        tp_index = tp_index + 1
                     }
-                    self.parse_function_declaration(member_attrs, false, owner_text)
+                    owner_text = owner_text ++ "<" ++ params_text ++ ">"
+                }
+                if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
+                    || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
+                    self.parse_function_declaration(member_attrs, false, owner_text, val_has_attribute(member_attrs, "host_contract"))
+                    continue
+                }
+                if self.current().kind == "identifier" && self.peek_at(1).kind == "symbol" && self.peek_at(1).text == "(" {
+                    self.parse_function_declaration(member_attrs, false, owner_text, false)
                     continue
                 }
                 let f_name: ValToken = self.current()
@@ -873,7 +1019,7 @@ imply ValkyrieParser {
                     span: ValkyrieSpan { start: f_name.span.start, stop: self.previous_stop() }
                 })
             }
-            if !self._failed && !self.is_symbol("\}") && self.at_end() {
+            if !self._failed && running {
                 self.fail_current("VAL_PARSE_STRUCTURE", "类型声明缺少右大括号")
                 return
             }

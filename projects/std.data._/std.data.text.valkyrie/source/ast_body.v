@@ -10,6 +10,8 @@ unite ValkyrieExprKind {
     [constructor]
     StringLiteral { value: utf8 }
     [constructor]
+    CharacterLiteral { value: utf8 }
+    [constructor]
     BoolLiteral { value: bool }
     UnitLiteral
     NullLiteral
@@ -31,6 +33,10 @@ unite ValkyrieExprKind {
     StructLiteral { type_name: utf8, field_names: [utf8], field_values: [i32] }
     [constructor]
     ArrayLiteral { elements: [i32] }
+    [constructor]
+    TupleLiteral { elements: [i32] }
+    [constructor]
+    Lambda { function_index: i32 }
     [constructor]
     IfExpr { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
     [constructor]
@@ -65,6 +71,8 @@ unite ValkyrieStmtKind {
     If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
     [constructor]
     While { condition: i32, body: i32 }
+    [constructor]
+    LoopIn { name: utf8, iterable: i32, body: i32 }
     Break
     Continue
     [constructor]
@@ -87,6 +95,7 @@ structure ValkyriePattern {
     kind: utf8
     text: utf8
     bindings: [utf8]
+    binding_fields: [utf8]
     span: ValkyrieSpan
 }
 
