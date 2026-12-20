@@ -1,0 +1,363 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie.hir;
+
+imply ValkyrieAnalyzer {
+    # ── HIR 构造 ──────────────────────────────────────────────
+
+    micro build_hir_modules(self) -> [HirModule] {
+        let mut result: [HirModule] = []
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            result = valkan_push(result, self.build_hir_module(module_index))
+            module_index = module_index + 1
+        }
+        return result
+    }
+
+    micro build_hir_module(self, module_index: usize) -> HirModule {
+        let module: ValkyrieModule = self._modules⁅module_index⁆
+        let annotation: ValkyrieModuleAnnotation = if module_index < self._annotations.length() {
+            self._annotations⁅module_index⁆
+        }
+        else {
+            ValkyrieModuleAnnotation {
+                expr_types: [],
+                call_symbols: [],
+                variant_types: [],
+                variant_names: [],
+                pattern_types: [],
+                method_receivers: []
+            }
+        }
+        let mut lowered: HirModule = empty_hir_module(self._units⁅module_index⁆.package_name, module.path)
+        lowered.namespace_name = self.module_namespace(module_index)
+
+        let mut import_index: usize = 0
+        while import_index < module.imports.length() {
+            let item: ValkyrieImport = module.imports⁅import_index⁆
+            lowered.imports = valkan_push(lowered.imports, HirImport {
+                path: item.path,
+                bindings: item.bindings,
+                glob: item.glob,
+                alias: item.alias
+            })
+            import_index = import_index + 1
+        }
+
+        let mut structure_index: usize = 0
+        while structure_index < module.structures.length() {
+            let item: ValkyrieStructure = module.structures⁅structure_index⁆
+            let mut fields: [HirField] = []
+            let mut field_index: usize = 0
+            while field_index < item.fields.length() {
+                let field: ValkyrieField = item.fields⁅field_index⁆
+                fields = valkan_push(fields, HirField {
+                    name: field.name,
+                    ty: valkyrie_trim_type_text(field.ty),
+                    is_mutable: field.is_mutable
+                })
+                field_index = field_index + 1
+            }
+            lowered.structures = valkan_push(lowered.structures, HirStruct {
+                name: item.name.name,
+                namespace_name: item.namespace_path,
+                type_parameters: item.type_parameters,
+                fields: fields,
+                is_class: item.is_class
+            })
+            structure_index = structure_index + 1
+        }
+
+        let mut unite_index: usize = 0
+        while unite_index < module.unites.length() {
+            let item: ValkyrieUnite = module.unites⁅unite_index⁆
+            let mut variants: [HirVariant] = []
+            let mut variant_index: usize = 0
+            while variant_index < item.variants.length() {
+                let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                let mut fields: [HirField] = []
+                let mut field_index: usize = 0
+                while field_index < variant.fields.length() {
+                    let field: ValkyrieField = variant.fields⁅field_index⁆
+                    fields = valkan_push(fields, HirField {
+                        name: field.name,
+                        ty: valkyrie_trim_type_text(field.ty),
+                        is_mutable: field.is_mutable
+                    })
+                    field_index = field_index + 1
+                }
+                variants = valkan_push(variants, HirVariant { name: variant.name, fields: fields })
+                variant_index = variant_index + 1
+            }
+            lowered.unites = valkan_push(lowered.unites, HirUnite {
+                name: item.name.name,
+                namespace_name: item.namespace_path,
+                type_parameters: item.type_parameters,
+                variants: variants
+            })
+            unite_index = unite_index + 1
+        }
+
+        let mut enum_index: usize = 0
+        while enum_index < module.enum_declarations.length() {
+            let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
+            lowered.enum_declarations = valkan_push(lowered.enum_declarations, HirEnum {
+                name: item.name.name,
+                namespace_name: item.namespace_path,
+                variants: item.variants
+            })
+            enum_index = enum_index + 1
+        }
+
+        let mut pattern_index: usize = 0
+        while pattern_index < module.patterns.length() {
+            let pattern: ValkyriePattern = module.patterns⁅pattern_index⁆
+            let mut pattern_type: utf8 = ""
+            if pattern_index < annotation.pattern_types.length() {
+                pattern_type = annotation.pattern_types⁅pattern_index⁆
+            }
+            let mut binding_types: [utf8] = []
+            let mut binding_fields: [utf8] = []
+            if pattern.kind == "variant_positional" || pattern.kind == "variant_record" {
+                let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, pattern_type)
+                if layout.ok {
+                    binding_types = layout.binding_types
+                    binding_fields = layout.field_names
+                }
+            }
+            lowered.match_patterns = valkan_push(lowered.match_patterns, HirMatchPattern {
+                kind: pattern.kind,
+                text: pattern.text,
+                type_name: pattern_type,
+                bindings: pattern.bindings,
+                binding_types: binding_types,
+                binding_fields: binding_fields
+            })
+            pattern_index = pattern_index + 1
+        }
+
+        let mut match_arm_index: usize = 0
+        while match_arm_index < module.match_arms.length() {
+            let arm: ValkyrieMatchArm = module.match_arms⁅match_arm_index⁆
+            lowered.match_arms = valkan_push(lowered.match_arms, HirMatchArm {
+                pattern: arm.pattern,
+                guard: arm.guard,
+                body: arm.body
+            })
+            match_arm_index = match_arm_index + 1
+        }
+
+        # 表达式按 AST 索引同序逐项转换，保持操作数索引一致。
+        let mut expr_index: usize = 0
+        while expr_index < module.expressions.length() {
+            let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
+            let ty: utf8 = if expr_index < annotation.expr_types.length() && annotation.expr_types⁅expr_index⁆.length() > 0 {
+                annotation.expr_types⁅expr_index⁆
+            }
+            else {
+                "unit"
+            }
+            let kind: HirExprKind = self.lower_hir_expr_kind(module, expr_index as i32, expr, annotation)
+            lowered.expressions = valkan_push(lowered.expressions, HirExpr {
+                kind: kind,
+                ty: ty,
+                span: expr.span
+            })
+            expr_index = expr_index + 1
+        }
+
+        let mut stmt_index: usize = 0
+        while stmt_index < module.statements.length() {
+            let stmt: ValkyrieStatement = module.statements⁅stmt_index⁆
+            let kind: HirStmtKind = self.lower_hir_stmt_kind(module, stmt, annotation)
+            lowered.statements = valkan_push(lowered.statements, HirStatement { kind: kind, span: stmt.span })
+            stmt_index = stmt_index + 1
+        }
+
+        let mut block_index: usize = 0
+        while block_index < module.blocks.length() {
+            let block: ValkyrieBlock = module.blocks⁅block_index⁆
+            lowered.blocks = valkan_push(lowered.blocks, HirBlock {
+                statements: block.statements,
+                has_tail: block.has_tail,
+                tail: block.tail,
+                span: block.span
+            })
+            block_index = block_index + 1
+        }
+
+        let mut function_index: usize = 0
+        while function_index < module.functions.length() {
+            let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
+            let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index)
+            let mut symbol_name: utf8 = function_decl.name.name
+            if symbol_entry >= 0 {
+                symbol_name = self._symbols⁅symbol_entry as usize⁆.symbol
+            }
+            let mut params: [HirParam] = []
+            let mut param_index: usize = 0
+            while param_index < function_decl.parameters.length() {
+                let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
+                let mut p_ty: utf8 = valkyrie_trim_type_text(param.ty)
+                if param.is_self && p_ty.length() == 0 {
+                    p_ty = function_decl.owner_type
+                }
+                params = valkan_push(params, HirParam {
+                    name: param.name.name,
+                    ty: p_ty,
+                    is_mutable: param.is_mutable,
+                    is_self: param.is_self
+                })
+                param_index = param_index + 1
+            }
+            let return_type: utf8 = valkyrie_trim_type_text(function_decl.return_type)
+            lowered.functions = valkan_push(lowered.functions, HirFunction {
+                symbol: symbol_name,
+                name: function_decl.name.name,
+                package_name: self._units⁅module_index⁆.package_name,
+                namespace_name: self.function_namespace(module_index, function_index),
+                owner_type: function_decl.owner_type,
+                type_parameters: function_decl.type_parameters,
+                params: params,
+                return_type: return_type,
+                body_block: function_decl.body_block,
+                attributes: function_decl.attributes,
+                is_private: function_decl.is_private,
+                is_exported: hir_function_is_exported(function_decl.attributes),
+                span: function_decl.span
+            })
+            function_index = function_index + 1
+        }
+        return lowered
+    }
+
+    micro find_symbol_by_origin(self, module_index: usize, function_index: usize) -> i32 {
+        let mut index: usize = 0
+        while index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅index⁆
+            if symbol.module_index == module_index && symbol.function_index == function_index {
+                return index as i32
+            }
+            index = index + 1
+        }
+        return -1
+    }
+
+    micro lower_hir_expr_kind(self, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {
+        match expr.kind {
+            case IntegerLiteral { value }:
+                return hir_expr_integer(value)
+            case FloatLiteral { value }:
+                return hir_expr_float(value)
+            case StringLiteral { value }:
+                return hir_expr_string(value)
+            case BoolLiteral { value }:
+                return hir_expr_bool(value)
+            case UnitLiteral:
+                return hir_expr_null()
+            case NullLiteral:
+                return hir_expr_null()
+            case Name { path }:
+                return hir_expr_name(path)
+            case Unary { op, operand }:
+                return hir_expr_unary(op, operand)
+            case Binary { op, left, right }:
+                return hir_expr_binary(op, left, right)
+            case Call { callee, arguments }:
+                let mut symbol_text: utf8 = ""
+                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 {
+                    symbol_text = annotation.call_symbols⁅expr_id as usize⁆
+                }
+                let callee_text: utf8 = valkyrie_expr_path_text(module, callee)
+                if symbol_text.length() == 0 && expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 {
+                    let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
+                    if variant_type.length() > 0 {
+                        let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
+                        let fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
+                        let mut field_names: [utf8] = []
+                        let mut field_index: usize = 0
+                        while field_index < fields.length() {
+                            field_names = valkan_push(field_names, fields⁅field_index⁆.name)
+                            field_index = field_index + 1
+                        }
+                        return hir_expr_variant_construct(variant_type, variant_name, field_names, arguments)
+                    }
+                }
+                let mut full_arguments: [i32] = arguments
+                if expr_id >= 0 && expr_id < annotation.method_receivers.length() as i32 {
+                    let receiver: i32 = annotation.method_receivers⁅expr_id as usize⁆
+                    if receiver >= 0 {
+                        let mut combined: [i32] = []
+                        combined = valkan_push(combined, receiver)
+                        let mut argument_index: usize = 0
+                        while argument_index < arguments.length() {
+                            combined = valkan_push(combined, arguments⁅argument_index⁆)
+                            argument_index = argument_index + 1
+                        }
+                        full_arguments = combined
+                    }
+                }
+                return hir_expr_call(symbol_text, callee_text, full_arguments)
+            case Field { object, field }:
+                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
+                    return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
+                }
+                return hir_expr_field(object, field)
+            case Index { object, index, cardinal }:
+                return hir_expr_index(object, index, cardinal)
+            case Cast { value, ty }:
+                return hir_expr_cast(value, ty)
+            case StructLiteral { type_name, field_names, field_values }:
+                return hir_expr_struct_literal(type_name, field_names, field_values)
+            case ArrayLiteral { elements }:
+                return hir_expr_array_literal(elements)
+            case IfExpr { condition, then_block, has_else, else_block }:
+                return hir_expr_if(condition, then_block, has_else, else_block)
+            case BlockExpr { block }:
+                return hir_expr_block(block)
+            case MatchExpr { scrutinee, arms }:
+                return hir_expr_match(scrutinee, arms)
+            case Missing:
+                return hir_expr_missing()
+        }
+    }
+
+    micro lower_hir_stmt_kind(self, module: ValkyrieModule, stmt: ValkyrieStatement, annotation: ValkyrieModuleAnnotation) -> HirStmtKind {
+        match stmt.kind {
+            case Let { is_mutable, name, ty, has_type, has_init, init }:
+                let mut resolved_ty: utf8 = valkyrie_trim_type_text(ty)
+                if !has_type {
+                    if has_init && init >= 0 && init < annotation.expr_types.length() as i32 {
+                        resolved_ty = annotation.expr_types⁅init as usize⁆
+                    }
+                }
+                return hir_stmt_let(is_mutable, name, resolved_ty, has_init, init)
+            case Assign { target, op, value }:
+                return hir_stmt_assign(target, op, value)
+            case Expr { expr }:
+                return hir_stmt_expr(expr)
+            case Return { has_value, value }:
+                return hir_stmt_return(has_value, value)
+            case If { condition, then_block, has_else, else_block }:
+                return hir_stmt_if(condition, then_block, has_else, else_block)
+            case While { condition, body }:
+                return hir_stmt_while(condition, body)
+            case Break:
+                return hir_stmt_break()
+            case Continue:
+                return hir_stmt_continue()
+            case NestedFunction { function_index }:
+                return hir_stmt_nop()
+        }
+    }
+}
+
+micro valkyrie_last_segment_after_dot(text: utf8) -> utf8 {
+    let index: i32 = valkyrie_last_separator_index(text)
+    if index < 0 {
+        return text
+    }
+    return text.slice(index as usize + 1, text.length() - index as usize - 1)
+}
