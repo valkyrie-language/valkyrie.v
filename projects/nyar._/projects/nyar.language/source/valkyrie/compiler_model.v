@@ -141,20 +141,6 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
     }
 }
 
-micro format_compile_error(error: ValkyrieCompileError) -> utf8 {
-    let path_text: utf8 = if error.path.length() > 0 { error.path } else { "<project>" }
-    let message_text: utf8 = if error.message.length() > 0 {
-        error.message
-    }
-    else {
-        format_diagnostic_arguments(error.arguments)
-    }
-    return "[" ++ compilation_stage_text(error.stage) ++ "] "
-        ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
-        ++ ": " ++ message_text
-        ++ " (" ++ error.owner ++ "/" ++ error.code ++ ")"
-}
-
 # 诊断展示语言与机器字段分离：同一错误在不同展示语言下身份、位置和参数一致。
 micro format_compile_error_localized(
     error: ValkyrieCompileError,
