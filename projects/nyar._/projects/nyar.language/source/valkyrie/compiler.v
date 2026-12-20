@@ -98,8 +98,17 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
         if !outcome.ok {
             let source: utf8 = if hir_index < units.length() { units⁅hir_index⁆.source } else { "" }
             let path: utf8 = if hir_index < units.length() { units⁅hir_index⁆.path } else { "" }
-            let error: ValkyrieCompileError = compile_error_at_source(
-                source, Mir, "VAL_MIR_INVALID", outcome.error, path, outcome.error_span)
+            let position: TextPosition = valkyrie_position_at(source, outcome.error_span.start)
+            let error: ValkyrieCompileError = compile_error_with_owner(
+                Mir,
+                "nyar.language.valkyrie",
+                outcome.error_code,
+                "",
+                outcome.error_arguments,
+                path,
+                outcome.error_span,
+                position.line,
+                position.column)
             return failed_compile_result(error)
         }
         mir_modules = valkyrie_push_item(mir_modules, outcome.module)

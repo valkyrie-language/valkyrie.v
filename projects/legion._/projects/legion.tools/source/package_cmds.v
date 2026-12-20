@@ -476,6 +476,39 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.parse.match_else_colon" { return "VAL_PARSE_MATCH_ELSE_COLON" }
     if key == "valkyrie.parse.match_case_colon" { return "VAL_PARSE_MATCH_CASE_COLON" }
     if key == "valkyrie.parse.match_close" { return "VAL_PARSE_MATCH_CLOSE" }
+    if key == "valkyrie.mir.unknown_expression" { return "VAL_MIR_UNKNOWN_EXPR" }
+    if key == "valkyrie.mir.missing_expression" { return "VAL_MIR_MISSING_EXPR" }
+    if key == "valkyrie.mir.unknown_match_arm" { return "VAL_MIR_UNKNOWN_MATCH_ARM" }
+    if key == "valkyrie.mir.missing_return" { return "VAL_MIR_MISSING_RETURN" }
+    if key == "valkyrie.mir.unknown_block" { return "VAL_MIR_UNKNOWN_BLOCK" }
+    if key == "valkyrie.mir.unknown_statement" { return "VAL_MIR_UNKNOWN_STATEMENT" }
+    if key == "valkyrie.mir.compound_field_assign" { return "VAL_MIR_COMPOUND_FIELD_ASSIGN" }
+    if key == "valkyrie.mir.compound_index_assign" { return "VAL_MIR_COMPOUND_INDEX_ASSIGN" }
+    if key == "valkyrie.mir.invalid_assign_target" { return "VAL_MIR_INVALID_ASSIGN_TARGET" }
+    if key == "valkyrie.mir.break_outside_loop" { return "VAL_MIR_BREAK_OUTSIDE_LOOP" }
+    if key == "valkyrie.mir.continue_outside_loop" { return "VAL_MIR_CONTINUE_OUTSIDE_LOOP" }
+    if key == "valkyrie.mir.result_out_of_range" { return "VAL_MIR_RESULT_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.unary_operand_out_of_range" { return "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.binary_operand_out_of_range" { return "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.call_missing_symbol" { return "VAL_MIR_CALL_MISSING_SYMBOL" }
+    if key == "valkyrie.mir.call_argument_out_of_range" { return "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.field_get_out_of_range" { return "VAL_MIR_FIELD_GET_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.field_set_out_of_range" { return "VAL_MIR_FIELD_SET_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.index_get_out_of_range" { return "VAL_MIR_INDEX_GET_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.index_set_out_of_range" { return "VAL_MIR_INDEX_SET_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.struct_new_out_of_range" { return "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.array_literal_out_of_range" { return "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.tuple_literal_out_of_range" { return "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.variant_construct_out_of_range" { return "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.variant_test_out_of_range" { return "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.variant_field_out_of_range" { return "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.cast_out_of_range" { return "VAL_MIR_CAST_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.store_local_out_of_range" { return "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.return_out_of_range" { return "VAL_MIR_RETURN_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.condition_out_of_range" { return "VAL_MIR_CONDITION_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.missing_entry_block" { return "VAL_MIR_MISSING_ENTRY_BLOCK" }
+    if key == "valkyrie.mir.jump_target_missing" { return "VAL_MIR_JUMP_TARGET_MISSING" }
+    if key == "valkyrie.mir.cond_branch_target_missing" { return "VAL_MIR_COND_BRANCH_TARGET_MISSING" }
     return ""
 }
 

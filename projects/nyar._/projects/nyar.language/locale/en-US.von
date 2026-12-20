@@ -410,5 +410,71 @@
     "valkyrie.parse.match_case_colon":
         "Match arm is missing a colon.",
     "valkyrie.parse.match_close":
-        "Match expression is missing the closing brace."
+        "Match expression is missing the closing brace.",
+    "valkyrie.mir.unknown_expression":
+        "MIR encountered an unknown expression.",
+    "valkyrie.mir.missing_expression":
+        "MIR encountered a missing expression.",
+    "valkyrie.mir.unknown_match_arm":
+        "MIR encountered an unknown match arm.",
+    "valkyrie.mir.missing_return":
+        "Non-unit function is missing a return value: {0}.",
+    "valkyrie.mir.unknown_block":
+        "MIR encountered an unknown block.",
+    "valkyrie.mir.unknown_statement":
+        "MIR encountered an unknown statement.",
+    "valkyrie.mir.compound_field_assign":
+        "Field assignment does not support compound operators: {0}.",
+    "valkyrie.mir.compound_index_assign":
+        "Index assignment does not support compound operators: {0}.",
+    "valkyrie.mir.invalid_assign_target":
+        "Assignment target must be a local variable or field.",
+    "valkyrie.mir.break_outside_loop":
+        "break appears outside a loop.",
+    "valkyrie.mir.continue_outside_loop":
+        "continue appears outside a loop.",
+    "valkyrie.mir.result_out_of_range":
+        "MIR instruction result value is out of range: {0}.",
+    "valkyrie.mir.unary_operand_out_of_range":
+        "MIR unary operand reference is out of range: {0}.",
+    "valkyrie.mir.binary_operand_out_of_range":
+        "MIR binary operand reference is out of range: {0}.",
+    "valkyrie.mir.call_missing_symbol":
+        "MIR call is missing its target symbol: {0}.",
+    "valkyrie.mir.call_argument_out_of_range":
+        "MIR call argument reference is out of range: {0}.",
+    "valkyrie.mir.field_get_out_of_range":
+        "MIR field access reference is out of range: {0}.",
+    "valkyrie.mir.field_set_out_of_range":
+        "MIR field write reference is out of range: {0}.",
+    "valkyrie.mir.index_get_out_of_range":
+        "MIR index access reference is out of range: {0}.",
+    "valkyrie.mir.index_set_out_of_range":
+        "MIR index write reference is out of range: {0}.",
+    "valkyrie.mir.struct_new_out_of_range":
+        "MIR struct construction reference is out of range: {0}.",
+    "valkyrie.mir.array_literal_out_of_range":
+        "MIR array literal reference is out of range: {0}.",
+    "valkyrie.mir.tuple_literal_out_of_range":
+        "MIR tuple literal reference is out of range: {0}.",
+    "valkyrie.mir.variant_construct_out_of_range":
+        "MIR variant construction reference is out of range: {0}.",
+    "valkyrie.mir.variant_test_out_of_range":
+        "MIR variant test reference is out of range: {0}.",
+    "valkyrie.mir.variant_field_out_of_range":
+        "MIR variant field reference is out of range: {0}.",
+    "valkyrie.mir.cast_out_of_range":
+        "MIR cast reference is out of range: {0}.",
+    "valkyrie.mir.store_local_out_of_range":
+        "MIR local store reference is out of range: {0}.",
+    "valkyrie.mir.return_out_of_range":
+        "MIR return value reference is out of range: {0}.",
+    "valkyrie.mir.condition_out_of_range":
+        "MIR condition reference is out of range: {0}.",
+    "valkyrie.mir.missing_entry_block":
+        "MIR is missing the entry block: {0}.",
+    "valkyrie.mir.jump_target_missing":
+        "MIR jump target block does not exist: {0}.",
+    "valkyrie.mir.cond_branch_target_missing":
+        "MIR conditional branch target block does not exist: {0}."
 }

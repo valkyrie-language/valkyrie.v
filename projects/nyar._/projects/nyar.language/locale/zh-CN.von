@@ -410,5 +410,71 @@
     "valkyrie.parse.match_case_colon":
         "match 分支缺少冒号",
     "valkyrie.parse.match_close":
-        "match 表达式缺少右大括号"
+        "match 表达式缺少右大括号",
+    "valkyrie.mir.unknown_expression":
+        "MIR 遇到未知表达式",
+    "valkyrie.mir.missing_expression":
+        "MIR 遇到缺失表达式",
+    "valkyrie.mir.unknown_match_arm":
+        "MIR 遇到未知 match 分支",
+    "valkyrie.mir.missing_return":
+        "非 unit 函数缺少返回值：{0}",
+    "valkyrie.mir.unknown_block":
+        "MIR 遇到未知代码块",
+    "valkyrie.mir.unknown_statement":
+        "MIR 遇到未知语句",
+    "valkyrie.mir.compound_field_assign":
+        "字段赋值不支持复合运算：{0}",
+    "valkyrie.mir.compound_index_assign":
+        "索引赋值不支持复合运算：{0}",
+    "valkyrie.mir.invalid_assign_target":
+        "赋值目标必须是局部变量或字段",
+    "valkyrie.mir.break_outside_loop":
+        "break 出现在循环之外",
+    "valkyrie.mir.continue_outside_loop":
+        "continue 出现在循环之外",
+    "valkyrie.mir.result_out_of_range":
+        "MIR 指令结果值越界：{0}",
+    "valkyrie.mir.unary_operand_out_of_range":
+        "MIR 一元运算引用越界：{0}",
+    "valkyrie.mir.binary_operand_out_of_range":
+        "MIR 二元运算引用越界：{0}",
+    "valkyrie.mir.call_missing_symbol":
+        "MIR 调用缺少目标符号：{0}",
+    "valkyrie.mir.call_argument_out_of_range":
+        "MIR 调用参数引用越界：{0}",
+    "valkyrie.mir.field_get_out_of_range":
+        "MIR 字段访问引用越界：{0}",
+    "valkyrie.mir.field_set_out_of_range":
+        "MIR 字段写入引用越界：{0}",
+    "valkyrie.mir.index_get_out_of_range":
+        "MIR 索引访问引用越界：{0}",
+    "valkyrie.mir.index_set_out_of_range":
+        "MIR 索引写入引用越界：{0}",
+    "valkyrie.mir.struct_new_out_of_range":
+        "MIR 结构构造引用越界：{0}",
+    "valkyrie.mir.array_literal_out_of_range":
+        "MIR 数组字面量引用越界：{0}",
+    "valkyrie.mir.tuple_literal_out_of_range":
+        "MIR 元组字面量引用越界：{0}",
+    "valkyrie.mir.variant_construct_out_of_range":
+        "MIR 变体构造引用越界：{0}",
+    "valkyrie.mir.variant_test_out_of_range":
+        "MIR 变体判定引用越界：{0}",
+    "valkyrie.mir.variant_field_out_of_range":
+        "MIR 变体字段引用越界：{0}",
+    "valkyrie.mir.cast_out_of_range":
+        "MIR 转换引用越界：{0}",
+    "valkyrie.mir.store_local_out_of_range":
+        "MIR 局部写入引用越界：{0}",
+    "valkyrie.mir.return_out_of_range":
+        "MIR 返回值引用越界：{0}",
+    "valkyrie.mir.condition_out_of_range":
+        "MIR 条件引用越界：{0}",
+    "valkyrie.mir.missing_entry_block":
+        "MIR 缺少入口块：{0}",
+    "valkyrie.mir.jump_target_missing":
+        "MIR 跳转目标块不存在：{0}",
+    "valkyrie.mir.cond_branch_target_missing":
+        "MIR 条件分支目标块不存在：{0}"
 }

@@ -6,7 +6,7 @@ using nyar.language.valkyrie.hir;
 imply MirLowerer {
     micro lower_expr(mut self, expr_id: i32) -> u32 {
         if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
-            self.fail("MIR 遇到未知表达式")
+            self.fail_code("VAL_MIR_UNKNOWN_EXPR", [])
             return 0
         }
         let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
@@ -147,7 +147,7 @@ imply MirLowerer {
             case Match { scrutinee, arms }:
                 return self.lower_match_expression(expr_id, scrutinee, arms, expr_type, span)
             case Missing:
-                self.fail("MIR 遇到缺失表达式")
+                self.fail_code("VAL_MIR_MISSING_EXPR", [])
                 return 0
         }
     }
@@ -199,7 +199,7 @@ imply MirLowerer {
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
             if arm_id < 0 || arm_id as usize >= self._hir.match_arms.length() {
-                self.fail("MIR 遇到未知 match 分支")
+                self.fail_code("VAL_MIR_UNKNOWN_MATCH_ARM", [])
                 return 0
             }
             let arm: HirMatchArm = self._hir.match_arms⁅arm_id as usize⁆
@@ -348,11 +348,12 @@ micro mir_drop_last_u32(items: [u32]) -> [u32] {
     return result.to_array()
 }
 
-# HIR 模块 → 私有 MIR 模块。返回结果同时给出首个 lowering 错误文本。
+# HIR 模块 → 私有 MIR 模块。返回结果同时给出首个 lowering 失败的稳定错误码与结构化参数。
 structure MirLowerOutcome {
     module: MirModule
     ok: bool
-    error: utf8
+    error_code: utf8
+    error_arguments: [DiagnosticArgument]
     error_span: ValkyrieSpan
 }
 
@@ -364,7 +365,8 @@ micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
         return MirLowerOutcome {
             module: module,
             ok: false,
-            error: lowerer.error_message(),
+            error_code: lowerer.error_code(),
+            error_arguments: lowerer.error_arguments(),
             error_span: span
         }
     }
@@ -372,21 +374,23 @@ micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let f: MirFunction = module.functions⁅function_index⁆
-        let value_error: utf8 = mir_verify_function(f)
-        if value_error.length() > 0 {
+        let value_failure: MirVerifyFailure = mir_verify_function(f)
+        if value_failure.code.length() > 0 {
             return MirLowerOutcome {
                 module: module,
                 ok: false,
-                error: value_error,
+                error_code: value_failure.code,
+                error_arguments: value_failure.arguments,
                 error_span: ValkyrieSpan { start: 0, stop: 0 }
             }
         }
-        let target_error: utf8 = mir_verify_targets(f)
-        if target_error.length() > 0 {
+        let target_failure: MirVerifyFailure = mir_verify_targets(f)
+        if target_failure.code.length() > 0 {
             return MirLowerOutcome {
                 module: module,
                 ok: false,
-                error: target_error,
+                error_code: target_failure.code,
+                error_arguments: target_failure.arguments,
                 error_span: ValkyrieSpan { start: 0, stop: 0 }
             }
         }
@@ -395,7 +399,8 @@ micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
     return MirLowerOutcome {
         module: module,
         ok: true,
-        error: "",
+        error_code: "",
+        error_arguments: [],
         error_span: ValkyrieSpan { start: 0, stop: 0 }
     }
 }

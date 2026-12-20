@@ -410,5 +410,71 @@
     "valkyrie.parse.match_case_colon":
         "match 分岐にコロンがありません。",
     "valkyrie.parse.match_close":
-        "match 式に右波括弧がありません。"
+        "match 式に右波括弧がありません。",
+    "valkyrie.mir.unknown_expression":
+        "MIR で未知の式に遭遇しました。",
+    "valkyrie.mir.missing_expression":
+        "MIR で欠落した式に遭遇しました。",
+    "valkyrie.mir.unknown_match_arm":
+        "MIR で未知の match 分岐に遭遇しました。",
+    "valkyrie.mir.missing_return":
+        "unit 以外の関数に戻り値がありません：{0}",
+    "valkyrie.mir.unknown_block":
+        "MIR で未知のブロックに遭遇しました。",
+    "valkyrie.mir.unknown_statement":
+        "MIR で未知の文に遭遇しました。",
+    "valkyrie.mir.compound_field_assign":
+        "フィールド代入は複合演算をサポートしません：{0}",
+    "valkyrie.mir.compound_index_assign":
+        "インデックス代入は複合演算をサポートしません：{0}",
+    "valkyrie.mir.invalid_assign_target":
+        "代入先はローカル変数またはフィールドでなければなりません。",
+    "valkyrie.mir.break_outside_loop":
+        "break がループの外にあります。",
+    "valkyrie.mir.continue_outside_loop":
+        "continue がループの外にあります。",
+    "valkyrie.mir.result_out_of_range":
+        "MIR 命令の結果値が範囲外です：{0}",
+    "valkyrie.mir.unary_operand_out_of_range":
+        "MIR 単項演算の参照が範囲外です：{0}",
+    "valkyrie.mir.binary_operand_out_of_range":
+        "MIR 二項演算の参照が範囲外です：{0}",
+    "valkyrie.mir.call_missing_symbol":
+        "MIR 呼び出しにターゲットシンボルがありません：{0}",
+    "valkyrie.mir.call_argument_out_of_range":
+        "MIR 呼び出し引数の参照が範囲外です：{0}",
+    "valkyrie.mir.field_get_out_of_range":
+        "MIR フィールド参照の参照が範囲外です：{0}",
+    "valkyrie.mir.field_set_out_of_range":
+        "MIR フィールド書き込みの参照が範囲外です：{0}",
+    "valkyrie.mir.index_get_out_of_range":
+        "MIR インデックス参照の参照が範囲外です：{0}",
+    "valkyrie.mir.index_set_out_of_range":
+        "MIR インデックス書き込みの参照が範囲外です：{0}",
+    "valkyrie.mir.struct_new_out_of_range":
+        "MIR 構造体構築の参照が範囲外です：{0}",
+    "valkyrie.mir.array_literal_out_of_range":
+        "MIR 配列リテラルの参照が範囲外です：{0}",
+    "valkyrie.mir.tuple_literal_out_of_range":
+        "MIR タプルリテラルの参照が範囲外です：{0}",
+    "valkyrie.mir.variant_construct_out_of_range":
+        "MIR 変異体構築の参照が範囲外です：{0}",
+    "valkyrie.mir.variant_test_out_of_range":
+        "MIR 変異体判定の参照が範囲外です：{0}",
+    "valkyrie.mir.variant_field_out_of_range":
+        "MIR 変異体フィールドの参照が範囲外です：{0}",
+    "valkyrie.mir.cast_out_of_range":
+        "MIR 変換の参照が範囲外です：{0}",
+    "valkyrie.mir.store_local_out_of_range":
+        "MIR ローカル書き込みの参照が範囲外です：{0}",
+    "valkyrie.mir.return_out_of_range":
+        "MIR 戻り値の参照が範囲外です：{0}",
+    "valkyrie.mir.condition_out_of_range":
+        "MIR 条件の参照が範囲外です：{0}",
+    "valkyrie.mir.missing_entry_block":
+        "MIR に入口ブロックがありません：{0}",
+    "valkyrie.mir.jump_target_missing":
+        "MIR のジャンプ先ブロックが存在しません：{0}",
+    "valkyrie.mir.cond_branch_target_missing":
+        "MIR の条件分岐先ブロックが存在しません：{0}"
 }

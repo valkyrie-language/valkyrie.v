@@ -166,9 +166,29 @@ micro mir_has_value_ref(value: u32, value_count: u32) -> bool {
     return value < value_count
 }
 
+structure MirVerifyFailure {
+    code: utf8
+    arguments: [DiagnosticArgument]
+}
+
+micro mir_verify_failure(code: utf8, arguments: [DiagnosticArgument]) -> MirVerifyFailure {
+    return MirVerifyFailure { code: code, arguments: arguments }
+}
+
+micro mir_verify_ok() -> MirVerifyFailure {
+    return MirVerifyFailure { code: "", arguments: [] }
+}
+
+micro mir_verify_function_failure(code: utf8, symbol: utf8) -> MirVerifyFailure {
+    return MirVerifyFailure {
+        code: code,
+        arguments: [DiagnosticArgument { name: "function", value: symbol }]
+    }
+}
+
 # 验证单函数 MIR 的结构闭合：入口存在、分支目标存在、值引用在范围内。
-# 返回空串表示通过；否则为首个失败描述。
-micro mir_verify_function(function: MirFunction) -> utf8 {
+# code 为空表示通过；否则为首个失败的结构化诊断。
+micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
     let mut entry_found: bool = false
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
@@ -180,49 +200,51 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
         while instruction_index < block.instructions.length() {
             let instruction: MirInstruction = block.instructions⁅instruction_index⁆
             if instruction.result >= function.value_count {
-                return "MIR 指令结果值越界：" ++ "{instruction.result}"
+                return mir_verify_failure("VAL_MIR_RESULT_OUT_OF_RANGE", [
+                    DiagnosticArgument { name: "result", value: "{instruction.result}" }
+                ])
             }
             match instruction.kind {
                 case Unary { op, operand }:
                     if !mir_has_value_ref(operand, function.value_count) {
-                        return "MIR 一元运算引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE", function.symbol)
                     }
                 case Binary { op, left, right }:
                     if !mir_has_value_ref(left, function.value_count) || !mir_has_value_ref(right, function.value_count) {
-                        return "MIR 二元运算引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE", function.symbol)
                     }
                 case Call { symbol, arguments, return_type }:
                     if symbol.length() == 0 {
-                        return "MIR 调用缺少目标符号：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_CALL_MISSING_SYMBOL", function.symbol)
                     }
                     let mut arg_index: usize = 0
                     while arg_index < arguments.length() {
                         if !mir_has_value_ref(arguments⁅arg_index⁆, function.value_count) {
-                            return "MIR 调用参数引用越界：" ++ function.symbol
+                            return mir_verify_function_failure("VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE", function.symbol)
                         }
                         arg_index = arg_index + 1
                     }
                 case FieldGet { object, field }:
                     if !mir_has_value_ref(object, function.value_count) {
-                        return "MIR 字段访问引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_FIELD_GET_OUT_OF_RANGE", function.symbol)
                     }
                 case FieldSet { object, field, value }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 字段写入引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_FIELD_SET_OUT_OF_RANGE", function.symbol)
                     }
                 case ArrayGet { object, index, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) {
-                        return "MIR 索引访问引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_INDEX_GET_OUT_OF_RANGE", function.symbol)
                     }
                 case ArraySet { object, index, value, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) || !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 索引写入引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_INDEX_SET_OUT_OF_RANGE", function.symbol)
                     }
                 case StructNew { type_name, field_names, field_values }:
                     let mut field_index: usize = 0
                     while field_index < field_values.length() {
                         if !mir_has_value_ref(field_values⁅field_index⁆, function.value_count) {
-                            return "MIR 结构构造引用越界：" ++ function.symbol
+                            return mir_verify_function_failure("VAL_MIR_STRUCT_NEW_OUT_OF_RANGE", function.symbol)
                         }
                         field_index = field_index + 1
                     }
@@ -230,7 +252,7 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                     let mut array_index: usize = 0
                     while array_index < elements.length() {
                         if !mir_has_value_ref(elements⁅array_index⁆, function.value_count) {
-                            return "MIR 数组字面量引用越界：" ++ function.symbol
+                            return mir_verify_function_failure("VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE", function.symbol)
                         }
                         array_index = array_index + 1
                     }
@@ -238,7 +260,7 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                     let mut tuple_index: usize = 0
                     while tuple_index < elements.length() {
                         if !mir_has_value_ref(elements⁅tuple_index⁆, function.value_count) {
-                            return "MIR 元组字面量引用越界：" ++ function.symbol
+                            return mir_verify_function_failure("VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE", function.symbol)
                         }
                         tuple_index = tuple_index + 1
                     }
@@ -246,25 +268,25 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
                     let mut variant_field_index: usize = 0
                     while variant_field_index < field_values.length() {
                         if !mir_has_value_ref(field_values⁅variant_field_index⁆, function.value_count) {
-                            return "MIR 变体构造引用越界：" ++ function.symbol
+                            return mir_verify_function_failure("VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE", function.symbol)
                         }
                         variant_field_index = variant_field_index + 1
                     }
                 case VariantTest { value, type_name, variant }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 变体判定引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_VARIANT_TEST_OUT_OF_RANGE", function.symbol)
                     }
                 case VariantField { value, type_name, variant, field }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 变体字段引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE", function.symbol)
                     }
                 case Cast { value, ty }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 转换引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_CAST_OUT_OF_RANGE", function.symbol)
                     }
                 case StoreLocal { name, value, ty }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return "MIR 局部写入引用越界：" ++ function.symbol
+                        return mir_verify_function_failure("VAL_MIR_STORE_LOCAL_OUT_OF_RANGE", function.symbol)
                     }
                 else:
                     ()
@@ -274,13 +296,13 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
         match block.terminator {
             case Return { value }:
                 if !mir_has_value_ref(value, function.value_count) {
-                    return "MIR 返回值引用越界：" ++ function.symbol
+                    return mir_verify_function_failure("VAL_MIR_RETURN_OUT_OF_RANGE", function.symbol)
                 }
             case Jump { target }:
                 ()
             case CondBranch { condition, then_target, else_target }:
                 if !mir_has_value_ref(condition, function.value_count) {
-                    return "MIR 条件引用越界：" ++ function.symbol
+                    return mir_verify_function_failure("VAL_MIR_CONDITION_OUT_OF_RANGE", function.symbol)
                 }
             else:
                 ()
@@ -288,31 +310,31 @@ micro mir_verify_function(function: MirFunction) -> utf8 {
         block_index = block_index + 1
     }
     if !entry_found {
-        return "MIR 缺少入口块：" ++ function.symbol
+        return mir_verify_function_failure("VAL_MIR_MISSING_ENTRY_BLOCK", function.symbol)
     }
-    return ""
+    return mir_verify_ok()
 }
 
 # 验证分支目标确实落在当前函数块集合中。
-micro mir_verify_targets(function: MirFunction) -> utf8 {
+micro mir_verify_targets(function: MirFunction) -> MirVerifyFailure {
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
         let block: MirBlock = function.blocks⁅block_index⁆
         match block.terminator {
             case Jump { target }:
                 if !mir_function_has_block(function, target) {
-                    return "MIR 跳转目标块不存在：" ++ function.symbol
+                    return mir_verify_function_failure("VAL_MIR_JUMP_TARGET_MISSING", function.symbol)
                 }
             case CondBranch { condition, then_target, else_target }:
                 if !mir_function_has_block(function, then_target) || !mir_function_has_block(function, else_target) {
-                    return "MIR 条件分支目标块不存在：" ++ function.symbol
+                    return mir_verify_function_failure("VAL_MIR_COND_BRANCH_TARGET_MISSING", function.symbol)
                 }
             else:
                 ()
         }
         block_index = block_index + 1
     }
-    return ""
+    return mir_verify_ok()
 }
 
 micro mir_function_has_block(function: MirFunction, block_id: u32) -> bool {
@@ -336,7 +358,8 @@ class MirLowerer {
     _next_value: u32
     _terminated: bool
     _failed: bool
-    _error_message: utf8
+    _error_code: utf8
+    _error_arguments: [DiagnosticArgument]
     _loop_headers: [u32]
     _loop_exits: [u32]
 }
@@ -353,7 +376,8 @@ imply MirLowerer {
             _next_value: 0,
             _terminated: false,
             _failed: false,
-            _error_message: "",
+            _error_code: "",
+            _error_arguments: [],
             _loop_headers: [],
             _loop_exits: []
         }
@@ -363,16 +387,21 @@ imply MirLowerer {
         return self._failed
     }
 
-    micro error_message(self) -> utf8 {
-        return self._error_message
+    micro error_code(self) -> utf8 {
+        return self._error_code
     }
 
-    micro fail(mut self, message: utf8) -> unit {
+    micro error_arguments(self) -> [DiagnosticArgument] {
+        return self._error_arguments
+    }
+
+    micro fail_code(mut self, code: utf8, arguments: [DiagnosticArgument]) -> unit {
         if self._failed {
             return
         }
         self._failed = true
-        self._error_message = message
+        self._error_code = code
+        self._error_arguments = arguments
     }
 
     micro alloc_value(mut self) -> u32 {
@@ -555,7 +584,9 @@ imply MirLowerer {
                 self.close_block(ReturnVoid, span)
             }
             else {
-                self.fail("非 unit 函数缺少返回值：" ++ function.symbol)
+                self.fail_code("VAL_MIR_MISSING_RETURN", [
+                    DiagnosticArgument { name: "function", value: function.symbol }
+                ])
                 self.close_block(Unreachable, span)
             }
         }
@@ -592,7 +623,7 @@ imply MirLowerer {
 
     micro lower_block_statements(mut self, block_id: i32) -> unit {
         if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
-            self.fail("MIR 遇到未知代码块")
+            self.fail_code("VAL_MIR_UNKNOWN_BLOCK", [])
             return
         }
         let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
@@ -623,7 +654,7 @@ imply MirLowerer {
 
     micro lower_statement(mut self, stmt_id: i32) -> unit {
         if stmt_id < 0 || stmt_id as usize >= self._hir.statements.length() {
-            self.fail("MIR 遇到未知语句")
+            self.fail_code("VAL_MIR_UNKNOWN_STATEMENT", [])
             return
         }
         let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
@@ -666,7 +697,9 @@ imply MirLowerer {
                             return
                         }
                         if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail("字段赋值不支持复合运算：" ++ valkyrie_assign_operator_text(op))
+                            self.fail_code("VAL_MIR_COMPOUND_FIELD_ASSIGN", [
+                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
+                            ])
                             return
                         }
                         let stored: u32 = self.emit(FieldSet {
@@ -688,7 +721,9 @@ imply MirLowerer {
                             return
                         }
                         if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail("索引赋值不支持复合运算：" ++ valkyrie_assign_operator_text(op))
+                            self.fail_code("VAL_MIR_COMPOUND_INDEX_ASSIGN", [
+                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
+                            ])
                             return
                         }
                         let stored: u32 = self.emit(ArraySet {
@@ -698,7 +733,7 @@ imply MirLowerer {
                             cardinal: cardinal
                         }, target_expr.ty, stmt.span)
                     else:
-                        self.fail("赋值目标必须是局部变量或字段")
+                        self.fail_code("VAL_MIR_INVALID_ASSIGN_TARGET", [])
                 }
             case Expr { expr }:
                 let ignored: u32 = self.lower_expr(expr)
@@ -720,14 +755,14 @@ imply MirLowerer {
                 self.lower_loop_in_statement(name, iterable, body, stmt.span)
             case Break:
                 if self._loop_exits.length() == 0 {
-                    self.fail("break 出现在循环之外")
+                    self.fail_code("VAL_MIR_BREAK_OUTSIDE_LOOP", [])
                     return
                 }
                 let exit_id: u32 = self._loop_exits⁅self._loop_exits.length() - 1⁆
                 self.close_block(Jump { target: exit_id }, stmt.span)
             case Continue:
                 if self._loop_headers.length() == 0 {
-                    self.fail("continue 出现在循环之外")
+                    self.fail_code("VAL_MIR_CONTINUE_OUTSIDE_LOOP", [])
                     return
                 }
                 let header_id: u32 = self._loop_headers⁅self._loop_headers.length() - 1⁆
