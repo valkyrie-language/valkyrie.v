@@ -191,6 +191,60 @@ micro valkyrie_binary_operator_is_bitwise(op: ValkyrieBinaryOperator) -> bool {
     }
 }
 
+enums ValkyrieAssignOperator {
+    Assign
+    AddAssign
+    SubtractAssign
+    MultiplyAssign
+    DivideAssign
+    RemainderAssign
+}
+
+micro parse_valkyrie_assign_operator(text: utf8) -> ValkyrieAssignOperator {
+    if text == "+=" {
+        return AddAssign
+    }
+    if text == "-=" {
+        return SubtractAssign
+    }
+    if text == "*=" {
+        return MultiplyAssign
+    }
+    if text == "/=" {
+        return DivideAssign
+    }
+    if text == "%=" {
+        return RemainderAssign
+    }
+    return Assign
+}
+
+micro valkyrie_assign_operator_text(op: ValkyrieAssignOperator) -> utf8 {
+    match op {
+        case Assign:
+            return "="
+        case AddAssign:
+            return "+="
+        case SubtractAssign:
+            return "-="
+        case MultiplyAssign:
+            return "*="
+        case DivideAssign:
+            return "/="
+        case RemainderAssign:
+            return "%="
+    }
+}
+
+micro valkyrie_assign_operator_is_plain(op: ValkyrieAssignOperator) -> bool {
+    match op {
+        case Assign:
+            return true
+        else:
+            return false
+    }
+}
+
 unite ValkyrieExprKind {
     [constructor]
     IntegerLiteral { value: utf8 }
@@ -253,7 +307,7 @@ unite ValkyrieStmtKind {
         init: i32
     }
     [constructor]
-    Assign { target: i32, op: utf8, value: i32 }
+    Assign { target: i32, op: ValkyrieAssignOperator, value: i32 }
     [constructor]
     Expr { expr: i32 }
     [constructor]

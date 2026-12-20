@@ -823,7 +823,7 @@ imply ValkyrieParser {
                     start: stmt_start_tok.span.start,
                     stop: self.previous_stop()
                 }
-                let sid: i32 = self.push_statement(Assign { target: lhs, op: op_tok.text, value: rhs }, span)
+                let sid: i32 = self.push_statement(Assign { target: lhs, op: parse_valkyrie_assign_operator(op_tok.text), value: rhs }, span)
                 stmt_ids = val_push(stmt_ids, sid)
                 self.consume_symbol(";")
                 continue

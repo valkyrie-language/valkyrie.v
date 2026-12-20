@@ -420,7 +420,7 @@ imply ValkyrieAnalyzer {
                 }
                 return hir_stmt_let(is_mutable, name, resolved_ty, has_init, init)
             case Assign { target, op, value }:
-                return hir_stmt_assign(target, op, value)
+                return hir_stmt_assign(target, valkyrie_assign_operator_text(op), value)
             case Expr { expr }:
                 return hir_stmt_expr(expr)
             case Return { has_value, value }:

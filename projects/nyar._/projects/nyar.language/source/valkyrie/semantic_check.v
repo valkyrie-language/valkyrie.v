@@ -69,7 +69,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                if op == "=" {
+                if valkyrie_assign_operator_is_plain(op) {
                     if !self.types_compatible(target_type, value_type, value) {
                         self.fail_at(Typecheck, "VAL_TYPECHECK_ASSIGN",
                             "赋值类型不匹配：期望 " ++ target_type ++ "，实际 " ++ value_type,
