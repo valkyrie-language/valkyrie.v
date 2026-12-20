@@ -38,5 +38,25 @@
     "valkyrie.typecheck.break_outside_loop":
         "break is only allowed inside a loop.",
     "valkyrie.typecheck.continue_outside_loop":
-        "continue is only allowed inside a loop."
+        "continue is only allowed inside a loop.",
+    "valkyrie.typecheck.unknown_statement":
+        "Unknown statement.",
+    "valkyrie.typecheck.unknown_expression":
+        "Unknown expression.",
+    "valkyrie.typecheck.index_not_integer":
+        "Index must be an integer, found {0}.",
+    "valkyrie.typecheck.index_not_indexable":
+        "Type is not indexable: {0}.",
+    "valkyrie.typecheck.flags_member_missing":
+        "Flags type {0} has no member {1}.",
+    "valkyrie.typecheck.enum_variant_missing":
+        "Enum {0} has no variant {1}.",
+    "valkyrie.typecheck.unary_negate":
+        "Negation requires a numeric operand, found {0}.",
+    "valkyrie.typecheck.unary_logical_not":
+        "Logical not requires bool, found {0}.",
+    "valkyrie.typecheck.field_missing":
+        "Type {0} has no field {1}.",
+    "valkyrie.typecheck.missing_expression":
+        "Missing expression."
 }

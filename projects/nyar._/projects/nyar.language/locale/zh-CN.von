@@ -38,5 +38,25 @@
     "valkyrie.typecheck.break_outside_loop":
         "break 位于循环之外",
     "valkyrie.typecheck.continue_outside_loop":
-        "continue 位于循环之外"
+        "continue 位于循环之外",
+    "valkyrie.typecheck.unknown_statement":
+        "未知语句",
+    "valkyrie.typecheck.unknown_expression":
+        "未知表达式",
+    "valkyrie.typecheck.index_not_integer":
+        "索引必须是整数，实际 {0}",
+    "valkyrie.typecheck.index_not_indexable":
+        "类型不可索引：{0}",
+    "valkyrie.typecheck.flags_member_missing":
+        "flags 类型 {0} 不存在成员 {1}",
+    "valkyrie.typecheck.enum_variant_missing":
+        "枚举 {0} 不存在变体 {1}",
+    "valkyrie.typecheck.unary_negate":
+        "负号需要数值操作数，实际 {0}",
+    "valkyrie.typecheck.unary_logical_not":
+        "逻辑非需要 bool，实际 {0}",
+    "valkyrie.typecheck.field_missing":
+        "类型 {0} 上不存在字段 {1}",
+    "valkyrie.typecheck.missing_expression":
+        "缺少表达式"
 }

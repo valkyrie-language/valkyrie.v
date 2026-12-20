@@ -38,5 +38,25 @@
     "valkyrie.typecheck.break_outside_loop":
         "break はループ内でのみ使用できます。",
     "valkyrie.typecheck.continue_outside_loop":
-        "continue はループ内でのみ使用できます。"
+        "continue はループ内でのみ使用できます。",
+    "valkyrie.typecheck.unknown_statement":
+        "未知の文です。",
+    "valkyrie.typecheck.unknown_expression":
+        "未知の式です。",
+    "valkyrie.typecheck.index_not_integer":
+        "インデックスは整数である必要があります：{0}",
+    "valkyrie.typecheck.index_not_indexable":
+        "型はインデックス可能ではありません：{0}",
+    "valkyrie.typecheck.flags_member_missing":
+        "flags 型 {0} にメンバー {1} はありません",
+    "valkyrie.typecheck.enum_variant_missing":
+        "列挙型 {0} に変異体 {1} はありません",
+    "valkyrie.typecheck.unary_negate":
+        "符号反転には数値オペランドが必要です：{0}",
+    "valkyrie.typecheck.unary_logical_not":
+        "論理否定には bool が必要です：{0}",
+    "valkyrie.typecheck.field_missing":
+        "型 {0} にフィールド {1} はありません",
+    "valkyrie.typecheck.missing_expression":
+        "式がありません。"
 }

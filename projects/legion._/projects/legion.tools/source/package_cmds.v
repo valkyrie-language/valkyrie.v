@@ -290,6 +290,16 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.immutable_binding" { return "VAL_TYPECHECK_IMMUTABLE" }
     if key == "valkyrie.typecheck.break_outside_loop" { return "VAL_TYPECHECK_BREAK" }
     if key == "valkyrie.typecheck.continue_outside_loop" { return "VAL_TYPECHECK_CONTINUE" }
+    if key == "valkyrie.typecheck.unknown_statement" { return "VAL_TYPECHECK_STATEMENT" }
+    if key == "valkyrie.typecheck.unknown_expression" { return "VAL_TYPECHECK_EXPR" }
+    if key == "valkyrie.typecheck.index_not_integer" { return "VAL_TYPECHECK_INDEX_NOT_INTEGER" }
+    if key == "valkyrie.typecheck.index_not_indexable" { return "VAL_TYPECHECK_INDEX_NOT_INDEXABLE" }
+    if key == "valkyrie.typecheck.flags_member_missing" { return "VAL_TYPECHECK_FLAGS_MEMBER" }
+    if key == "valkyrie.typecheck.enum_variant_missing" { return "VAL_TYPECHECK_ENUM_VARIANT" }
+    if key == "valkyrie.typecheck.unary_negate" { return "VAL_TYPECHECK_UNARY_NEGATE" }
+    if key == "valkyrie.typecheck.unary_logical_not" { return "VAL_TYPECHECK_UNARY_LOGICAL_NOT" }
+    if key == "valkyrie.typecheck.field_missing" { return "VAL_TYPECHECK_FIELD_MISSING" }
+    if key == "valkyrie.typecheck.missing_expression" { return "VAL_TYPECHECK_MISSING" }
     return ""
 }
 
