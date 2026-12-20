@@ -354,7 +354,7 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
             }
         }
     }
-    if trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3 {
+    if valkyrie_type_is_array_sugar(trimmed) {
         let inner: utf8 = valkyrie_substitute_type(trimmed.slice(1, trimmed.length() - 2), params, args)
         return "[" ++ inner ++ "]"
     }

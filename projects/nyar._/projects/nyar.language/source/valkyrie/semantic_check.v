@@ -270,11 +270,10 @@ imply ValkyrieAnalyzer {
         if (exp_norm == "unit" && act_norm == "void") || (exp_norm == "void" && act_norm == "unit") {
             return true
         }
-        if act_norm == "null" && valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) == "Option" {
+        if act_norm == "null" && valkyrie_type_is_option(exp_norm) {
             return true
         }
-        if valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) == "Option"
-            && valkyrie_type_last_segment(valkyrie_type_base(act_norm)) != "Option" {
+        if valkyrie_type_is_option(exp_norm) && !valkyrie_type_is_option(act_norm) {
             let exp_option_inner: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if exp_option_inner.length() > 0 && self.types_compatible(exp_option_inner, act_norm, expr_id) {
                 return true
@@ -286,14 +285,14 @@ imply ValkyrieAnalyzer {
         if exp_norm.starts_with("[") && exp_norm.ends_with("]") && act_norm == "[]" {
             return true
         }
-        if exp_norm.starts_with("[") && exp_norm.ends_with("]") && exp_norm.length() >= 3 && valkyrie_type_base(act_norm) == "Array" {
+        if valkyrie_type_is_array_sugar(exp_norm) && valkyrie_type_base(act_norm) == "Array" {
             let exp_element: utf8 = exp_norm.slice(1, exp_norm.length() - 2)
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {
                 return true
             }
         }
-        if act_norm.starts_with("[") && act_norm.ends_with("]") && act_norm.length() >= 3 && valkyrie_type_base(exp_norm) == "Array" {
+        if valkyrie_type_is_array_sugar(act_norm) && valkyrie_type_base(exp_norm) == "Array" {
             let act_element: utf8 = act_norm.slice(1, act_norm.length() - 2)
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {

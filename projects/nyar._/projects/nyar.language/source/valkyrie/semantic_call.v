@@ -294,7 +294,7 @@ imply ValkyrieAnalyzer {
             }
         }
         let ty: utf8 = valkyrie_trim_type_text(iterable_type)
-        if ty.starts_with("[") && ty.ends_with("]") && ty.length() >= 3 {
+        if valkyrie_type_is_array_sugar(ty) {
             return ty.slice(1, ty.length() - 2)
         }
         let base: utf8 = valkyrie_type_base(ty)
@@ -1192,7 +1192,7 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "bool")
             return "bool"
         }
-        if trimmed_receiver.starts_with("[") && trimmed_receiver.ends_with("]") && trimmed_receiver.length() >= 3 {
+        if valkyrie_type_is_array_sugar(trimmed_receiver) {
             let array_element_type: utf8 = valkyrie_trim_type_text(trimmed_receiver.slice(1, trimmed_receiver.length() - 2))
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types⁅0⁆, argument_ids⁅0⁆) {
@@ -1260,7 +1260,7 @@ imply ValkyrieAnalyzer {
         }
         let mut receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_receiver))
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
-        if resolved_receiver.starts_with("[") && resolved_receiver.ends_with("]") && resolved_receiver.length() >= 3 {
+        if valkyrie_type_is_array_sugar(resolved_receiver) {
             receiver_base = "Array"
             let mut array_receiver_args: [utf8] = []
             array_receiver_args = valkan_push(

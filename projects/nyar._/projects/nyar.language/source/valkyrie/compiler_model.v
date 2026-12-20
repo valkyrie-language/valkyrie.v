@@ -226,6 +226,15 @@ micro valkyrie_type_is_bool(ty: utf8) -> bool {
     return ty == "bool"
 }
 
+micro valkyrie_type_is_option(ty: utf8) -> bool {
+    return valkyrie_type_last_segment(valkyrie_type_base(ty)) == "Option"
+}
+
+micro valkyrie_type_is_array_sugar(ty: utf8) -> bool {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    return trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3
+}
+
 micro valkyrie_is_integer_type(ty: utf8) -> bool {
     return ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64"
         || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64"
