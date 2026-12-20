@@ -101,7 +101,7 @@ imply BTreeSet<T> {
             let mut cursor: usize = 0
             while cursor < node.keys.length() {
                 if node.keys.get((cursor + 1) as isize).unwrap() == value {
-                    node.keys.remove((cursor + 1) as isize)
+                    node.keys.remove(cursor + 1)
                     return true
                 }
 
@@ -163,33 +163,33 @@ imply BTreeSet<T> {
     micro borrow_from_left(mut self, parent: BTreeSetNode<T>, child_index: usize, left: BTreeSetNode<T>, child: BTreeSetNode<T>): unit {
         if child.leaf {
             let last: usize = left.keys.length()
-            let moved_key: T = left.keys.remove(last as isize).unwrap()
-            child.keys.insert(1 as isize, moved_key)
+            let moved_key: T = left.keys.remove(last).unwrap()
+            child.keys.insert(1, moved_key)
             parent.keys.set(child_index as isize, moved_key)
             return
         }
 
         let separator: T = parent.keys.get(child_index as isize).unwrap()
-        let moved_child: BTreeSetNode<T> = left.children.remove(left.children.length() as isize).unwrap()
-        child.children.insert(1 as isize, moved_child)
-        child.keys.insert(1 as isize, separator)
+        let moved_child: BTreeSetNode<T> = left.children.remove(left.children.length()).unwrap()
+        child.children.insert(1, moved_child)
+        child.keys.insert(1, separator)
         parent.keys.set(child_index as isize, self.first_key(moved_child))
     }
 
     # 私有：从右兄弟借第一格（镜像方向）。
     micro borrow_from_right(mut self, parent: BTreeSetNode<T>, child_index: usize, right: BTreeSetNode<T>, child: BTreeSetNode<T>): unit {
         if child.leaf {
-            let moved_key: T = right.keys.remove(1 as isize).unwrap()
+            let moved_key: T = right.keys.remove(1).unwrap()
             child.keys.push(moved_key)
             parent.keys.set((child_index + 1) as isize, self.first_key(right))
             return
         }
 
         let separator: T = parent.keys.get((child_index + 1) as isize).unwrap()
-        let moved_child: BTreeSetNode<T> = right.children.remove(1 as isize).unwrap()
+        let moved_child: BTreeSetNode<T> = right.children.remove(1).unwrap()
         child.children.push(moved_child)
         child.keys.push(separator)
-        right.keys.remove(1 as isize)
+        right.keys.remove(1)
         parent.keys.set((child_index + 1) as isize, self.first_key(right))
     }
 
@@ -206,15 +206,15 @@ imply BTreeSet<T> {
             left.children.push(only)
         }
 
-        parent.keys.remove(child_index as isize)
-        parent.children.remove((child_index + 1) as isize)
+        parent.keys.remove(child_index)
+        parent.children.remove(child_index + 1)
     }
 
     # 私有：无左兄弟时，右兄弟整体并入掏空的孩子（吸收其全部键与叶链）。
     micro merge_into_child(mut self, parent: BTreeSetNode<T>, child_index: usize, right: BTreeSetNode<T>, child: BTreeSetNode<T>): unit {
         if child.leaf {
             while right.keys.length() > 0 {
-                child.keys.push(right.keys.remove(1 as isize).unwrap())
+                child.keys.push(right.keys.remove(1).unwrap())
             }
 
             child.next = right.next
@@ -223,16 +223,16 @@ imply BTreeSet<T> {
             let separator: T = parent.keys.get((child_index + 1) as isize).unwrap()
             child.keys.push(separator)
             while right.keys.length() > 0 {
-                child.keys.push(right.keys.remove(1 as isize).unwrap())
+                child.keys.push(right.keys.remove(1).unwrap())
             }
 
             while right.children.length() > 0 {
-                child.children.push(right.children.remove(1 as isize).unwrap())
+                child.children.push(right.children.remove(1).unwrap())
             }
         }
 
-        parent.keys.remove((child_index + 1) as isize)
-        parent.children.remove((child_index + 2) as isize)
+        parent.keys.remove(child_index + 1)
+        parent.children.remove(child_index + 2)
     }
 
     # 私有：子树首键——路由副本刷新的唯一事实来源。

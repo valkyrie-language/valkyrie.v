@@ -127,8 +127,8 @@ imply BTreeMap<K, V> {
             let mut cursor: usize = 0
             while cursor < node.keys.length() {
                 if node.keys.get((cursor + 1) as isize).unwrap() == key {
-                    node.keys.remove((cursor + 1) as isize)
-                    node.values.remove((cursor + 1) as isize)
+                    node.keys.remove(cursor + 1)
+                    node.values.remove(cursor + 1)
                     node.size = node.size - 1
                     return true
                 }
@@ -193,10 +193,10 @@ imply BTreeMap<K, V> {
     micro borrow_from_left(mut self, parent: BTreeNode<K, V>, child_index: usize, left: BTreeNode<K, V>, child: BTreeNode<K, V>): unit {
         if child.leaf {
             let last: usize = left.keys.length()
-            let moved_key: K = left.keys.remove(last as isize).unwrap()
-            let moved_value: V = left.values.remove(last as isize).unwrap()
-            child.keys.insert(1 as isize, moved_key)
-            child.values.insert(1 as isize, moved_value)
+            let moved_key: K = left.keys.remove(last).unwrap()
+            let moved_value: V = left.values.remove(last).unwrap()
+            child.keys.insert(1, moved_key)
+            child.values.insert(1, moved_value)
             left.size = left.size - 1
             child.size = child.size + 1
             parent.keys.set(child_index as isize, moved_key)
@@ -204,9 +204,9 @@ imply BTreeMap<K, V> {
         }
 
         let separator: K = parent.keys.get(child_index as isize).unwrap()
-        let moved_child: BTreeNode<K, V> = left.children.remove(left.children.length() as isize).unwrap()
-        child.children.insert(1 as isize, moved_child)
-        child.keys.insert(1 as isize, separator)
+        let moved_child: BTreeNode<K, V> = left.children.remove(left.children.length()).unwrap()
+        child.children.insert(1, moved_child)
+        child.keys.insert(1, separator)
         left.size = left.size - moved_child.size
         child.size = child.size + moved_child.size
         parent.keys.set(child_index as isize, self.first_key(moved_child))
@@ -215,8 +215,8 @@ imply BTreeMap<K, V> {
     # 私有：从右兄弟借第一格（镜像方向）。
     micro borrow_from_right(mut self, parent: BTreeNode<K, V>, child_index: usize, right: BTreeNode<K, V>, child: BTreeNode<K, V>): unit {
         if child.leaf {
-            let moved_key: K = right.keys.remove(1 as isize).unwrap()
-            let moved_value: V = right.values.remove(1 as isize).unwrap()
+            let moved_key: K = right.keys.remove(1).unwrap()
+            let moved_value: V = right.values.remove(1).unwrap()
             child.keys.push(moved_key)
             child.values.push(moved_value)
             right.size = right.size - 1
@@ -226,10 +226,10 @@ imply BTreeMap<K, V> {
         }
 
         let separator: K = parent.keys.get((child_index + 1) as isize).unwrap()
-        let moved_child: BTreeNode<K, V> = right.children.remove(1 as isize).unwrap()
+        let moved_child: BTreeNode<K, V> = right.children.remove(1).unwrap()
         child.children.push(moved_child)
         child.keys.push(separator)
-        right.keys.remove(1 as isize)
+        right.keys.remove(1)
         right.size = right.size - moved_child.size
         child.size = child.size + moved_child.size
         parent.keys.set((child_index + 1) as isize, self.first_key(right))
@@ -249,16 +249,16 @@ imply BTreeMap<K, V> {
             left.size = left.size + child.size
         }
 
-        parent.keys.remove(child_index as isize)
-        parent.children.remove((child_index + 1) as isize)
+        parent.keys.remove(child_index)
+        parent.children.remove(child_index + 1)
     }
 
     # 私有：无左兄弟时，右兄弟整体并入掏空的孩子（吸收其全部键值/子树与叶链）。
     micro merge_into_child(mut self, parent: BTreeNode<K, V>, child_index: usize, right: BTreeNode<K, V>, child: BTreeNode<K, V>): unit {
         if child.leaf {
             while right.keys.length() > 0 {
-                child.keys.push(right.keys.remove(1 as isize).unwrap())
-                child.values.push(right.values.remove(1 as isize).unwrap())
+                child.keys.push(right.keys.remove(1).unwrap())
+                child.values.push(right.values.remove(1).unwrap())
             }
 
             child.next = right.next
@@ -267,17 +267,17 @@ imply BTreeMap<K, V> {
             let separator: K = parent.keys.get((child_index + 1) as isize).unwrap()
             child.keys.push(separator)
             while right.keys.length() > 0 {
-                child.keys.push(right.keys.remove(1 as isize).unwrap())
+                child.keys.push(right.keys.remove(1).unwrap())
             }
 
             while right.children.length() > 0 {
-                child.children.push(right.children.remove(1 as isize).unwrap())
+                child.children.push(right.children.remove(1).unwrap())
             }
         }
 
         child.size = child.size + right.size
-        parent.keys.remove((child_index + 1) as isize)
-        parent.children.remove((child_index + 2) as isize)
+        parent.keys.remove(child_index + 1)
+        parent.children.remove(child_index + 2)
     }
 
     # 私有：子树首键——路由副本刷新的唯一事实来源。
