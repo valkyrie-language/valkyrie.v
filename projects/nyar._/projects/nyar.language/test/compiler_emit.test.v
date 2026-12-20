@@ -138,18 +138,18 @@ micro test_compile_project_emits_string_constant() -> unit {
 }
 
 [test]
-micro test_compile_project_reports_lowering_failure() -> unit {
+micro test_compile_project_emits_string_concat() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[export] micro bad() -> utf8 \{ return \"a\" ++ \"b\" \}\n"
+        source: "[export] micro greeting() -> utf8 \{ return \"a\" ++ \"b\" \}\n"
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
-    if result.success {
-        panic("未覆盖的 MIR 形状必须发射失败")
+    if !result.success {
+        panic("字符串拼接应完成发射")
     }
-    if result.error.code != "VAL_EMIT_LOWERING" {
-        panic("发射失败应携带 VAL_EMIT_LOWERING")
+    if !compiler_emit_test_contains(result.artifact, "RtlMoveMemory") {
+        panic("字符串拼接应通过 RtlMoveMemory 复制字节")
     }
 }
 

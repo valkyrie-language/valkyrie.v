@@ -7,7 +7,7 @@ using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instructi
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
 using std.data.binary.x64::{X64Label, x64_set_label};
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
-using std.data.binary.x64::{MovMemRegReg, MovRegMemReg};
+using std.data.binary.x64::{MovMemRegReg, MovRegMemReg, LeaRegMem};
 using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
 using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
 using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, Ret};
@@ -429,6 +429,94 @@ micro x64_lower_type_is_unsigned(ty: utf8) -> bool {
         return true
     }
     return false
+}
+
+micro x64_lower_is_concat(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Concat:
+            return true
+        else:
+            return false
+    }
+}
+
+# utf8 描述符拼接：分配新描述符并复制左右字节区，布局与字符串常量一致。
+micro x64_lower_concat(
+    state: X64LowerState,
+    left: u32,
+    right: u32,
+    result: u32,
+    local_count: usize,
+    base: u32,
+    value_count: u32
+) -> Result<[X64Instruction], utf8> {
+    let left_offset: i32 = x64_lower_value_offset(left, local_count, base)
+    let right_offset: i32 = x64_lower_value_offset(right, local_count, base)
+    let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
+    let temp_left: i32 = x64_lower_value_offset(value_count, local_count, base)
+    let temp_right: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
+    let temp_left_len: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let temp_right_len: i32 = x64_lower_value_offset(value_count + 3, local_count, base)
+    let temp_total: i32 = x64_lower_value_offset(value_count + 4, local_count, base)
+    let temp_size: i32 = x64_lower_value_offset(value_count + 5, local_count, base)
+    let temp_heap: i32 = x64_lower_value_offset(value_count + 6, local_count, base)
+    let temp_out: i32 = x64_lower_value_offset(value_count + 7, local_count, base)
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let move_slot: usize = x64_lower_ensure_import(state, "@win32:RtlMoveMemory", "kernel32.dll", "RtlMoveMemory")
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    out.push(MovRegRspOffset { dst: Rax, offset: left_offset })
+    out.push(MovRspOffsetReg32 { offset: temp_left, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: right_offset })
+    out.push(MovRspOffsetReg32 { offset: temp_right, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_left })
+    out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
+    out.push(ShiftRightLogicalCl { dst: Rax })
+    out.push(MovRspOffsetReg32 { offset: temp_left_len, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_right })
+    out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
+    out.push(ShiftRightLogicalCl { dst: Rax })
+    out.push(MovRspOffsetReg32 { offset: temp_right_len, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_left_len })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_right_len })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(MovRspOffsetReg32 { offset: temp_total, src: Rax })
+    out.push(MovRegImm32 { reg: Rcx, imm: 9 as u32 })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_size })
+    out.push(CallImport { slot: alloc_slot })
+    out.push(MovRspOffsetReg32 { offset: temp_out, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_total })
+    out.push(MovRegImm32 { reg: Rcx, imm: 32 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(MovRegImm32 { reg: Rcx, imm: 8 as u32 })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_out })
+    out.push(MovMemRegReg { base: Rcx, offset: 0, src: Rax })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_out })
+    out.push(LeaRegMem { dst: Rcx, base: Rcx, offset: 8 })
+    out.push(MovRegRspOffset { dst: Rdx, offset: temp_left })
+    out.push(LeaRegMem { dst: Rdx, base: Rdx, offset: 8 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_left_len })
+    out.push(CallImport { slot: move_slot })
+    out.push(MovRegRspOffset { dst: Rcx, offset: temp_out })
+    out.push(MovRegRspOffset { dst: Rdx, offset: temp_left_len })
+    out.push(AddRegReg { dst: Rcx, src: Rdx })
+    out.push(LeaRegMem { dst: Rcx, base: Rcx, offset: 8 })
+    out.push(MovRegRspOffset { dst: Rdx, offset: temp_right })
+    out.push(LeaRegMem { dst: Rdx, base: Rdx, offset: 8 })
+    out.push(MovRegRspOffset { dst: R8, offset: temp_right_len })
+    out.push(CallImport { slot: move_slot })
+    out.push(MovRegRspOffset { dst: Rax, offset: temp_out })
+    out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    return Fine(out.to_array())
 }
 
 micro x64_lower_binary(
@@ -882,6 +970,16 @@ micro x64_lower_instruction(
         case Unary { op, operand }:
             return x64_lower_unary(op, operand, instruction.result, local_count, base, instruction.ty)
         case Binary { op, left, right }:
+            if x64_lower_is_concat(op) {
+                return x64_lower_concat(
+                    state,
+                    left,
+                    right,
+                    instruction.result,
+                    local_count,
+                    base,
+                    value_count)
+            }
             let operand_ty: utf8 = if (left as usize) < value_types.length() {
                 value_types⁅left as usize⁆
             }
@@ -1156,7 +1254,7 @@ micro x64_lower_function(
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = x64_lower_base_offset(abi, max_call_args)
-    let slot_count: usize = local_count + function.value_count as usize + 4
+    let slot_count: usize = local_count + function.value_count as usize + 8
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
