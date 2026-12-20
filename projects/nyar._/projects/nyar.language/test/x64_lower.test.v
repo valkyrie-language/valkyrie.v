@@ -1,0 +1,234 @@
+namespace nyar.language.valkyrie.mir;
+
+using std.data.text.valkyrie::{ValkyrieSpan};
+using std.data.binary.x64::{EncodedModule, x64_apply_fixups};
+
+# V 侧 MIR → x86-64 首个可运行子集合同：常量返回、栈槽、内部调用与错误闭合。
+
+micro x64_lower_test_span() -> ValkyrieSpan {
+    return ValkyrieSpan { start: 0, stop: 0 }
+}
+
+micro x64_lower_test_expect(actual: [u8], expected: [u8]) -> unit {
+    if actual.length() != expected.length() {
+        panic("x86-64 降低字节长度不符")
+    }
+    let mut index: usize = 0
+    while index < actual.length() {
+        if actual⁅index⁆ != expected⁅index⁆ {
+            panic("x86-64 降低字节不符")
+        }
+        index = index + 1
+    }
+}
+
+micro x64_lower_test_has_label(encoded: EncodedModule, name: utf8) -> bool {
+    let mut index: usize = 0
+    while index < encoded.labels.length() {
+        if encoded.labels⁅index⁆.name == name {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+[test]
+micro test_x64_lower_constant_return() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "f",
+        name: "f",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: ConstInt { value: "42" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            x64_lower_test_expect(encoded.text, [
+                0x48, 0x83, 0xEC, 0x28,
+                0x48, 0xB8, 0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x48, 0x89, 0x84, 0x24, 0x20, 0x00, 0x00, 0x00,
+                0x48, 0x8B, 0x84, 0x24, 0x20, 0x00, 0x00, 0x00,
+                0x48, 0x83, 0xC4, 0x28,
+                0xC3
+            ])
+            if !x64_lower_test_has_label(encoded, "fn:f") {
+                panic("缺少函数标签 fn:f")
+            }
+        case Fail(error):
+            panic("常量返回降低不应失败")
+    }
+}
+
+[test]
+micro test_x64_lower_internal_call_records_fixup() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let helper: MirFunction = MirFunction {
+        symbol: "helper",
+        name: "helper",
+        package_name: "test",
+        namespace_name: "",
+        params: [
+            MirParam { name: "a", ty: "i64", is_mutable: false, is_self: false }
+        ],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: LoadLocal { name: "a", ty: "i64" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let main_function: MirFunction = MirFunction {
+        symbol: "main",
+        name: "main",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: ConstInt { value: "42" },
+                        span: span
+                    },
+                    MirInstruction {
+                        result: 1,
+                        ty: "i64",
+                        kind: Call { symbol: "helper", arguments: [0], return_type: "i64" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 1 },
+                span: span
+            }
+        ],
+        value_count: 2,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [helper, main_function],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            if !x64_lower_test_has_label(encoded, "fn:helper") || !x64_lower_test_has_label(encoded, "fn:main") {
+                panic("缺少函数标签")
+            }
+            if encoded.fixups.length() != 1 {
+                panic("内部调用应记录一个 rel32 fixup")
+            }
+            match x64_apply_fixups(encoded, 0x1000 as u32, [], 0 as u32, []) {
+                case Fine(text):
+                    if text.length() == 0 {
+                        panic("回填后的 text 不得为空")
+                    }
+                case Fail(error):
+                    panic("内部调用 rel32 回填不应失败")
+            }
+        case Fail(error):
+            panic("内部调用降低不应失败")
+    }
+}
+
+[test]
+micro test_x64_lower_rejects_unsupported_instruction() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "unsupported",
+        name: "unsupported",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "entry",
+                instructions: [
+                    MirInstruction {
+                        result: 0,
+                        ty: "i64",
+                        kind: FieldGet { object: 0, field: "x" },
+                        span: span
+                    }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            }
+        ],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            panic("未覆盖的 MIR 指令必须失败")
+        case Fail(error):
+            ()
+    }
+}
