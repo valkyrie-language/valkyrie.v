@@ -523,6 +523,47 @@ micro test_compile_project_emits_tuple_literal() -> unit {
 }
 
 [test]
+micro test_compile_project_emits_node_export_camel_case_projection() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro move_zeroes(x: i64) -> i64 \{ return x + 1 \}\n[export(case: \"snake_case\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a + b \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !result.success {
+        panic("Node-API 导出命名投影应完成发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "moveZeroes") {
+        panic("无注解导出应投影为 camelCase 公开名")
+    }
+    if !compiler_emit_test_contains(result.artifact, "two_sum") {
+        panic("显式 snake_case 注解应保留源码拼写")
+    }
+}
+
+[test]
+micro test_compile_project_rejects_node_export_name_collision() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "node_probe",
+        path: "node_probe.v",
+        source: "[export]\nmicro foo_bar(x: i64) -> i64 \{ return x \}\n[export]\nmicro fooBar(x: i64) -> i64 \{ return x \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if result.success {
+        panic("Node 导出投影冲突必须在写出前拒绝")
+    }
+    if result.error.code != "VAL_EMIT_LOWERING" {
+        panic("导出命名冲突应携带 VAL_EMIT_LOWERING")
+    }
+    if result.error.arguments.length() == 0 {
+        panic("导出命名冲突应携带冲突明细")
+    }
+    if !result.error.arguments⁅0⁆.value.contains("fooBar") {
+        panic("冲突明细应包含公开名")
+    }
+}
+
+[test]
 micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",

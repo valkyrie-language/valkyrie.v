@@ -210,6 +210,26 @@ micro `attribute arguments accept qualified paths and strings`() {
 }
 
 [test]
+micro `attribute named arguments keep the value`() {
+    let source: utf8 = "[export(case: \"camelCase\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a \}\n"
+    match parse_valkyrie_source(source) {
+        case Fine(module):
+            if module.functions.length() != 1 {
+                panic("one attributed function expected")
+            }
+            let attrs = module.functions⁅0⁆.attributes
+            if attrs.length() != 1 || attrs⁅0⁆.name != "export" || attrs⁅0⁆.arguments.length() != 1 {
+                panic("named attribute argument must be preserved as value")
+            }
+            if attrs⁅0⁆.arguments⁅0⁆ != "camelCase" {
+                panic("named attribute argument value mismatch")
+            }
+        case Fail(diagnostic):
+            panic("named attribute argument must parse")
+    }
+}
+
+[test]
 micro `generic variant construction propagates tuple and self hints`() {
     let source: utf8 = "unite Result<T, E> \{ [constructor] Fine \{ value: T \}, [constructor] Fail \{ error: E \} \}\nstructure Wrap \{ value: i64 \}\nimply Wrap \{ micro build() -> Result<Self, i64> \{ return Fine \{ value: (3 as char, 1) \} \} \}\nmicro helper() -> Result<(char, usize), i64> \{ return Fine \{ value: (65 as char, 1) \} \}\n"
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])

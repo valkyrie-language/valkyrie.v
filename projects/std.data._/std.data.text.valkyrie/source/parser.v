@@ -401,7 +401,27 @@ imply ValkyrieParser {
                             if self._failed {
                                 return attrs
                             }
-                            args = val_push(args, path_arg)
+                            if self.consume_symbol(":") {
+                                let value_tok: ValToken = self.current()
+                                if val_token_is_identifier(value_tok) {
+                                    let value_text: utf8 = self.parse_path_text()
+                                    if self._failed {
+                                        return attrs
+                                    }
+                                    args = val_push(args, value_text)
+                                }
+                                else if val_token_is_symbol(value_tok) && value_tok.text != "-" {
+                                    self.fail_with_arguments(value_tok, "VAL_PARSE_ATTRIBUTE_ARG", [])
+                                    return attrs
+                                }
+                                else {
+                                    args = val_push(args, value_tok.text)
+                                    self.advance()
+                                }
+                            }
+                            else {
+                                args = val_push(args, path_arg)
+                            }
                         }
                         else if val_token_is_symbol(arg_tok) && arg_tok.text != "-" {
                             self.fail_with_arguments(arg_tok, "VAL_PARSE_ATTRIBUTE_ARG", [])

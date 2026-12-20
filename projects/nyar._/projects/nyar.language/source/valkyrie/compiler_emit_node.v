@@ -80,6 +80,93 @@ micro valkyrie_node_text_bytes(text: utf8) -> u32 {
     return text.bytes().length() as u32
 }
 
+# ASCII 首字母大写：与 compiler.types 的 camelCase 投影保持同一分段规则。
+micro valkyrie_node_ascii_upper(text: utf8) -> utf8 {
+    if text == "a" { return "A" }
+    if text == "b" { return "B" }
+    if text == "c" { return "C" }
+    if text == "d" { return "D" }
+    if text == "e" { return "E" }
+    if text == "f" { return "F" }
+    if text == "g" { return "G" }
+    if text == "h" { return "H" }
+    if text == "i" { return "I" }
+    if text == "j" { return "J" }
+    if text == "k" { return "K" }
+    if text == "l" { return "L" }
+    if text == "m" { return "M" }
+    if text == "n" { return "N" }
+    if text == "o" { return "O" }
+    if text == "p" { return "P" }
+    if text == "q" { return "Q" }
+    if text == "r" { return "R" }
+    if text == "s" { return "S" }
+    if text == "t" { return "T" }
+    if text == "u" { return "U" }
+    if text == "v" { return "V" }
+    if text == "w" { return "W" }
+    if text == "x" { return "X" }
+    if text == "y" { return "Y" }
+    if text == "z" { return "Z" }
+    return text
+}
+
+# `two_sum` → `twoSum`；连续单字母段合并为一个词首，与目标侧命名投影一致。
+micro valkyrie_node_export_camel_case(name: utf8) -> utf8 {
+    let parts: [utf8] = name.split("_")
+    let mut out: utf8 = ""
+    let mut first_seen: bool = false
+    let mut previous_single: bool = false
+    let mut index: usize = 0
+    while index < parts.length() {
+        let segment: utf8 = parts⁅index⁆
+        if segment.length() == 0 {
+            previous_single = false
+            index = index + 1
+            continue
+        }
+        if !first_seen {
+            out = out ++ segment
+            first_seen = true
+            previous_single = false
+            index = index + 1
+            continue
+        }
+        let first: utf8 = segment.slice(0, 1)
+        let rest: utf8 = segment.slice(1, segment.length() - 1)
+        if previous_single && segment.length() == 1 {
+            out = out ++ first
+        }
+        else {
+            out = out ++ valkyrie_node_ascii_upper(first) ++ rest
+        }
+        previous_single = segment.length() == 1
+        index = index + 1
+    }
+    return out
+}
+
+micro valkyrie_node_export_case(function: MirFunction) -> utf8 {
+    let mut attribute_index: usize = 0
+    while attribute_index < function.attributes.length() {
+        let attribute = function.attributes⁅attribute_index⁆
+        if attribute.name == "export" && attribute.arguments.length() > 0 {
+            return attribute.arguments⁅attribute.arguments.length() - 1⁆
+        }
+        attribute_index = attribute_index + 1
+    }
+    return ""
+}
+
+# Node-API 公开名：无注解除以 camelCase 投影；`case: "snake_case"` 保留源码名。
+micro valkyrie_node_export_public_name(function: MirFunction) -> utf8 {
+    let case_text: utf8 = valkyrie_node_export_case(function)
+    if case_text == "snake_case" {
+        return function.name
+    }
+    return valkyrie_node_export_camel_case(function.name)
+}
+
 micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
     return base as i32 + (index * 8 as u32) as i32
 }
@@ -693,6 +780,8 @@ micro valkyrie_emit_x64_node_addon(
             return Fail(error)
     }
     let mut exports: [ValkyrieNodeExport] = []
+    let mut public_names: [utf8] = []
+    let mut source_names: [utf8] = []
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
@@ -700,10 +789,21 @@ micro valkyrie_emit_x64_node_addon(
             if !valkyrie_node_export_supported(function) {
                 return Fail("Node-API 导出暂不支持该函数签名：" ++ function.symbol)
             }
+            let public_name: utf8 = valkyrie_node_export_public_name(function)
+            let mut prior_index: usize = 0
+            while prior_index < public_names.length() {
+                if public_names⁅prior_index⁆ == public_name {
+                    return Fail("Node-API 导出公开名冲突：" ++ public_name
+                        ++ "（" ++ source_names⁅prior_index⁆ ++ " 与 " ++ function.name ++ "）")
+                }
+                prior_index = prior_index + 1
+            }
+            public_names = x64_lower_push_text(public_names, public_name)
+            source_names = x64_lower_push_text(source_names, function.name)
             let wrapper_label: utf8 = "node:wrap:" ++ function.symbol
             let name_label: utf8 = "node:name:" ++ function.symbol
             let pointer_label: utf8 = "node:ptr:" ++ function.symbol
-            x64_lower_add_cstring(state, name_label, function.name)
+            x64_lower_add_cstring(state, name_label, public_name)
             exports = valkyrie_node_push_export(exports, ValkyrieNodeExport {
                 function: function,
                 wrapper_label: wrapper_label,
