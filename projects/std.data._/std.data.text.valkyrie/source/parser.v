@@ -737,7 +737,7 @@ imply ValkyrieParser {
         }
 
         let mut return_type: utf8 = "unit"
-        if self.consume_symbol("->") {
+        if self.consume_symbol("->") || self.consume_symbol(":") {
             return_type = self.collect_type_text(true)
             if return_type.length() == 0 && !self._failed {
                 self.fail_current("VAL_PARSE_FUNCTION", "返回类型缺失")
