@@ -203,6 +203,10 @@
         "不支持的构建目标：{0}",
     "valkyrie.emit.unimplemented":
         "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：{0}",
+    "valkyrie.emit.lowering_failed":
+        "Valkyrie 编译器无法降低该模块的 MIR：{0}",
+    "valkyrie.emit.missing_entry":
+        "目标 {0} 没有可发射的导出入口函数",
     "valkyrie.lex.string_escape":
         "字符串转义缺少后续字符",
     "valkyrie.lex.string_terminator":

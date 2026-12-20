@@ -125,7 +125,8 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
         hir_modules: hir_modules,
         mir_modules: mir_modules,
         entry_symbol: entry_symbol,
-        exported_symbols: exported
+        exported_symbols: exported,
+        artifact: []
     }
 }
 
@@ -202,8 +203,23 @@ micro valkyrie_run_frontend_with_locale(
     return frontend
 }
 
+micro valkyrie_merge_mir_functions(modules: [MirModule]) -> [MirFunction] {
+    let mut functions: [MirFunction] = []
+    let mut module_index: usize = 0
+    while module_index < modules.length() {
+        let module: MirModule = modules⁅module_index⁆
+        let mut function_index: usize = 0
+        while function_index < module.functions.length() {
+            functions = valkyrie_push_item(functions, module.functions⁅function_index⁆)
+            function_index = function_index + 1
+        }
+        module_index = module_index + 1
+    }
+    return functions
+}
+
 # 完整编译入口：前端通过后依次校验目标、进入机器发射与制品提交。
-# 当前仅完成到私有 MIR；机器发射未实现时以 emit 阶段失败闭合，绝不发布新代。
+# Windows x86-64 目标走 V 侧 MIR → x86-64 → PE32+ DLL 发射；其余目标保持明确未实现失败。
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
     if !frontend.success {
@@ -227,7 +243,8 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
             hir_modules: frontend.hir_modules,
             mir_modules: frontend.mir_modules,
             entry_symbol: frontend.entry_symbol,
-            exported_symbols: frontend.exported_symbols
+            exported_symbols: frontend.exported_symbols,
+            artifact: []
         }
     }
     if !valkyrie_target_is_supported(target) {
@@ -248,7 +265,63 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
             hir_modules: frontend.hir_modules,
             mir_modules: frontend.mir_modules,
             entry_symbol: frontend.entry_symbol,
-            exported_symbols: frontend.exported_symbols
+            exported_symbols: frontend.exported_symbols,
+            artifact: []
+        }
+    }
+    if target == "x86_64-pc-windows-msvc" {
+        if frontend.exported_symbols.length() == 0 {
+            return failed_compile_result(compile_error_with_owner(
+                Emit,
+                "nyar.language.valkyrie",
+                "VAL_EMIT_NO_ENTRY",
+                "",
+                [DiagnosticArgument { name: "target", value: target }],
+                "",
+                ValkyrieSpan { start: 0, stop: 0 },
+                1,
+                1))
+        }
+        let functions: [MirFunction] = valkyrie_merge_mir_functions(frontend.mir_modules)
+        let package_name: utf8 = if frontend.mir_modules.length() > 0 {
+            frontend.mir_modules⁅0⁆.package_name
+        }
+        else {
+            "module"
+        }
+        let module_name: utf8 = if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
+        let merged: MirModule = MirModule {
+            package_name: package_name,
+            name: package_name,
+            namespace_name: "",
+            imports: [],
+            functions: functions,
+            types: []
+        }
+        match valkyrie_emit_x64_dll(merged, Win64, module_name) {
+            case Fine(image):
+                return ValkyrieCompileResult {
+                    success: true,
+                    stage: Complete,
+                    error: empty_compile_error(),
+                    parsed_modules: frontend.parsed_modules,
+                    hir_modules: frontend.hir_modules,
+                    mir_modules: frontend.mir_modules,
+                    entry_symbol: frontend.entry_symbol,
+                    exported_symbols: frontend.exported_symbols,
+                    artifact: image.bytes
+                }
+            case Fail(detail):
+                return failed_compile_result(compile_error_with_owner(
+                    Emit,
+                    "nyar.language.valkyrie",
+                    "VAL_EMIT_LOWERING",
+                    "",
+                    [DiagnosticArgument { name: "detail", value: detail }],
+                    "",
+                    ValkyrieSpan { start: 0, stop: 0 },
+                    1,
+                    1))
         }
     }
     return ValkyrieCompileResult {
@@ -268,6 +341,7 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
         hir_modules: frontend.hir_modules,
         mir_modules: frontend.mir_modules,
         entry_symbol: frontend.entry_symbol,
-        exported_symbols: frontend.exported_symbols
+        exported_symbols: frontend.exported_symbols,
+        artifact: []
     }
 }

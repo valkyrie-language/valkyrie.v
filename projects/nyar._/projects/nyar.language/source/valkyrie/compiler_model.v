@@ -73,6 +73,7 @@ structure ValkyrieCompileResult {
     mir_modules: [MirModule]
     entry_symbol: utf8
     exported_symbols: [utf8]
+    artifact: [u8]
 }
 
 micro empty_compile_error() -> ValkyrieCompileError {
@@ -137,7 +138,8 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
         hir_modules: [],
         mir_modules: [],
         entry_symbol: "",
-        exported_symbols: []
+        exported_symbols: [],
+        artifact: []
     }
 }
 
@@ -487,6 +489,14 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "zh-CN", "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：\{0\}"),
         valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "en-US", "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: \{0\}."),
         valkyrie_builtin_entry("VAL_EMIT_UNIMPLEMENTED", "ja-JP", "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_LOWERING", "zh-CN", "Valkyrie 编译器无法降低该模块的 MIR：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_LOWERING", "en-US", "The Valkyrie compiler cannot lower this module's MIR: \{0\}."),
+        valkyrie_builtin_entry("VAL_EMIT_LOWERING", "zh-CN", "Valkyrie 编译器无法降低该模块的 MIR：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_LOWERING", "en-US", "The Valkyrie compiler cannot lower this module's MIR: \{0\}."),
+        valkyrie_builtin_entry("VAL_EMIT_LOWERING", "ja-JP", "Valkyrie コンパイラはこのモジュールの MIR を低下できません：\{0\}"),
+        valkyrie_builtin_entry("VAL_EMIT_NO_ENTRY", "zh-CN", "目标 \{0\} 没有可发射的导出入口函数"),
+        valkyrie_builtin_entry("VAL_EMIT_NO_ENTRY", "en-US", "Target \{0\} has no exported entry function to emit."),
+        valkyrie_builtin_entry("VAL_EMIT_NO_ENTRY", "ja-JP", "ターゲット \{0\} に出力可能なエクスポート入口関数がありません。"),
         valkyrie_builtin_entry("VAL_LEX_STRING_ESCAPE", "zh-CN", "字符串转义缺少后续字符"),
         valkyrie_builtin_entry("VAL_LEX_STRING_ESCAPE", "en-US", "String escape is missing a following character."),
         valkyrie_builtin_entry("VAL_LEX_STRING_ESCAPE", "ja-JP", "文字列エスケープに後続文字がありません。"),

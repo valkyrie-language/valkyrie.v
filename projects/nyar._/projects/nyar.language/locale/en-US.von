@@ -203,6 +203,10 @@
         "Unsupported build target: {0}.",
     "valkyrie.emit.unimplemented":
         "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}.",
+    "valkyrie.emit.lowering_failed":
+        "The Valkyrie compiler cannot lower this module's MIR: {0}.",
+    "valkyrie.emit.missing_entry":
+        "Target {0} has no exported entry function to emit.",
     "valkyrie.lex.string_escape":
         "String escape is missing a following character.",
     "valkyrie.lex.string_terminator":

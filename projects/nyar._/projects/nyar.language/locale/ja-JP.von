@@ -203,6 +203,10 @@
         "サポートされていないビルドターゲット：{0}",
     "valkyrie.emit.unimplemented":
         "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：{0}",
+    "valkyrie.emit.lowering_failed":
+        "Valkyrie コンパイラはこのモジュールの MIR を低下できません：{0}",
+    "valkyrie.emit.missing_entry":
+        "ターゲット {0} に出力可能なエクスポート入口関数がありません。",
     "valkyrie.lex.string_escape":
         "文字列エスケープに後続文字がありません。",
     "valkyrie.lex.string_terminator":

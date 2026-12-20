@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie::{ValkyrieSpan};
 using nyar.language.valkyrie::{valkyrie_emit_x64_dll, valkyrie_emit_x64_executable, ValkyrieEmittedImage};
+using nyar.language.valkyrie::{compile_valkyrie_project, ValkyrieCompileResult, ValkyrieSourceUnit};
 
 # V 侧编译发射合同：MIR → x86-64 → PE32+ 制品字节的端到端接线。
 
@@ -101,6 +102,54 @@ micro test_compiler_emit_x64_dll_exports_symbol() -> unit {
             }
         case Fail(error):
             panic("MIR 发射 DLL 不应失败")
+    }
+}
+
+[test]
+micro test_compile_project_windows_target_emits_artifact() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[export] micro answer() -> i64 \{ return 42 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if !result.success {
+        panic("Windows x86-64 目标应完成发射")
+    }
+    if result.artifact.length() == 0 || result.artifact⁅0⁆ != 77 || result.artifact⁅1⁆ != 90 {
+        panic("发射制品应为 PE 字节")
+    }
+}
+
+[test]
+micro test_compile_project_reports_lowering_failure() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "[export] micro bad() -> utf8 \{ return \"hi\" \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if result.success {
+        panic("未覆盖的 MIR 形状必须发射失败")
+    }
+    if result.error.code != "VAL_EMIT_LOWERING" {
+        panic("发射失败应携带 VAL_EMIT_LOWERING")
+    }
+}
+
+[test]
+micro test_compile_project_reports_missing_entry() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "emit_probe",
+        path: "emit_probe.v",
+        source: "micro hidden() -> i64 \{ return 1 \}\n"
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    if result.success {
+        panic("没有导出入口时发射必须失败")
+    }
+    if result.error.code != "VAL_EMIT_NO_ENTRY" {
+        panic("缺少导出入口应携带 VAL_EMIT_NO_ENTRY")
     }
 }
 
