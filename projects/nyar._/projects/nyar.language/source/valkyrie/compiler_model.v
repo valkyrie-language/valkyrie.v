@@ -128,18 +128,6 @@ micro compile_error_with_owner(
     return error
 }
 
-micro compile_error_at_source(
-    source: utf8,
-    stage: CompilationStage,
-    code: utf8,
-    message: utf8,
-    path: utf8,
-    span: ValkyrieSpan
-) -> ValkyrieCompileError {
-    let position: TextPosition = valkyrie_position_at(source, span.start)
-    return compile_error(stage, code, message, path, span, position.line, position.column)
-}
-
 micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResult {
     return ValkyrieCompileResult {
         success: false,
@@ -151,10 +139,6 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
         entry_symbol: "",
         exported_symbols: []
     }
-}
-
-micro failed_stage_result(stage: CompilationStage, code: utf8, message: utf8) -> ValkyrieCompileResult {
-    return failed_compile_result(compile_error(stage, code, message, "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
 }
 
 micro format_compile_error(error: ValkyrieCompileError) -> utf8 {

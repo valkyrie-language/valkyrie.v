@@ -640,20 +640,6 @@ imply ValkyrieAnalyzer {
         return self._annotations
     }
 
-    micro fail_at(mut self, stage: CompilationStage, code: utf8, message: utf8, module_index: usize, span: ValkyrieSpan) -> unit {
-        if self._failed {
-            return
-        }
-        if module_index >= self._units.length() {
-            self._error = compile_error(stage, code, message, "", span, 1, 1)
-            self._failed = true
-            return
-        }
-        let unit: ValkyrieSourceUnit = self._units⁅module_index⁆
-        self._error = compile_error_at_source(unit.source, stage, code, message, unit.path, span)
-        self._failed = true
-    }
-
     # 结构化诊断：message 留空，由诊断呈现层按 owner/code 与参数渲染本地化文案。
     micro fail_at_with_arguments(
         mut self,
