@@ -917,21 +917,21 @@ micro template_binary_apply(operator: TemplateBinaryOperator, left: TemplateValu
         case OpAdd:
             return template_add_apply(left, right)
         case OpSubtract:
-            return template_numeric_apply(left, right, 2)
+            return template_numeric_apply(left, right, operator)
         case OpMultiply:
-            return template_numeric_apply(left, right, 3)
+            return template_numeric_apply(left, right, operator)
         case OpDivide:
-            return template_numeric_apply(left, right, 4)
+            return template_numeric_apply(left, right, operator)
         case OpRemainder:
-            return template_numeric_apply(left, right, 5)
+            return template_numeric_apply(left, right, operator)
         case OpLess:
-            return template_compare_apply(left, right, 1)
+            return template_compare_apply(left, right, operator)
         case OpLessEqual:
-            return template_compare_apply(left, right, 2)
+            return template_compare_apply(left, right, operator)
         case OpGreater:
-            return template_compare_apply(left, right, 3)
+            return template_compare_apply(left, right, operator)
         case OpGreaterEqual:
-            return template_compare_apply(left, right, 4)
+            return template_compare_apply(left, right, operator)
     }
 }
 
@@ -955,43 +955,45 @@ micro template_add_apply(left: TemplateValue, right: TemplateValue) -> TemplateV
     }
 }
 
-# `- * / %`：仅两侧都是数字，否则 null；结果非有限 -> null。kind: 2=减 3=乘 4=除 5=余。
-micro template_numeric_apply(left: TemplateValue, right: TemplateValue, kind: usize) -> TemplateValue {
+# `- * / %`：仅两侧都是数字，否则 null；结果非有限 -> null。
+micro template_numeric_apply(left: TemplateValue, right: TemplateValue, operator: TemplateBinaryOperator) -> TemplateValue {
     match left {
         case NumberValue(first):
             match right {
                 case NumberValue(second):
-                    if kind == 2 {
-                        let result: f64 = first - second
-                        return template_finite_number(result)
-                    }
-                    if kind == 3 {
-                        let result: f64 = first * second
-                        return template_finite_number(result)
-                    }
-                    if kind == 4 {
-                        if second == 0.0 {
+                    match operator {
+                        case OpSubtract:
+                            let result: f64 = first - second
+                            return template_finite_number(result)
+                        case OpMultiply:
+                            let result: f64 = first * second
+                            return template_finite_number(result)
+                        case OpDivide:
+                            if second == 0.0 {
+                                return NullValue
+                            }
+                            let result: f64 = first / second
+                            return template_finite_number(result)
+                        case OpRemainder:
+                            # 余数：截断式（商向零取整）；除数为零或商溢出 i64 范围 -> null。
+                            if second == 0.0 {
+                                return NullValue
+                            }
+                            let quotient: f64 = first / second
+                            let quotient_check: f64 = quotient - quotient
+                            if quotient_check != 0.0 {
+                                return NullValue
+                            }
+                            let bound: f64 = template_i64_safe_bound()
+                            if quotient >= bound || quotient <= 0.0 - bound {
+                                return NullValue
+                            }
+                            let truncated: i64 = quotient as i64
+                            let remainder: f64 = first - second * (truncated as f64)
+                            return template_finite_number(remainder)
+                        else:
                             return NullValue
-                        }
-                        let result: f64 = first / second
-                        return template_finite_number(result)
                     }
-                    # 余数：截断式（商向零取整）；除数为零或商溢出 i64 范围 -> null。
-                    if second == 0.0 {
-                        return NullValue
-                    }
-                    let quotient: f64 = first / second
-                    let quotient_check: f64 = quotient - quotient
-                    if quotient_check != 0.0 {
-                        return NullValue
-                    }
-                    let bound: f64 = template_i64_safe_bound()
-                    if quotient >= bound || quotient <= 0.0 - bound {
-                        return NullValue
-                    }
-                    let truncated: i64 = quotient as i64
-                    let remainder: f64 = first - second * (truncated as f64)
-                    return template_finite_number(remainder)
                 else:
                     return NullValue
             }
@@ -1008,22 +1010,24 @@ micro template_finite_number(value: f64) -> TemplateValue {
     return NumberValue { value: value }
 }
 
-# 比较：仅两侧都是数字时比较，否则 false。kind: 1=< 2=<= 3=> 4=>=。
-micro template_compare_apply(left: TemplateValue, right: TemplateValue, kind: usize) -> TemplateValue {
+# 比较：仅两侧都是数字时比较，否则 false。
+micro template_compare_apply(left: TemplateValue, right: TemplateValue, operator: TemplateBinaryOperator) -> TemplateValue {
     match left {
         case NumberValue(first):
             match right {
                 case NumberValue(second):
-                    if kind == 1 {
-                        return BooleanValue { value: first < second }
+                    match operator {
+                        case OpLess:
+                            return BooleanValue { value: first < second }
+                        case OpLessEqual:
+                            return BooleanValue { value: first <= second }
+                        case OpGreater:
+                            return BooleanValue { value: first > second }
+                        case OpGreaterEqual:
+                            return BooleanValue { value: first >= second }
+                        else:
+                            return BooleanValue { value: false }
                     }
-                    if kind == 2 {
-                        return BooleanValue { value: first <= second }
-                    }
-                    if kind == 3 {
-                        return BooleanValue { value: first > second }
-                    }
-                    return BooleanValue { value: first >= second }
                 else:
                     return BooleanValue { value: false }
             }
