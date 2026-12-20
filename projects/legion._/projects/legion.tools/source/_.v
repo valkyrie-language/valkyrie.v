@@ -320,8 +320,8 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             std.io.print_line("  清单：" ++ context.manifest_path)
                             std.io.print_line("  包名：" ++ context.project_name)
                             std.io.print_line("  输出：" ++ context.output_dir)
-                            std.io.print_line("  后端家族：" ++ context.backend_family)
-                            std.io.print_line("  宿主标签：" ++ context.arch_tag)
+                            std.io.print_line("  后端家族：" ++ legion_backend_family_text(context.backend_family))
+                            std.io.print_line("  宿主标签：" ++ legion_architecture_tag(context.arch_tag))
                             std.io.print_line("  ABI：" ++ context.abi)
                             std.io.print_line("  测试源码：" ++ if context.include_test_sources { "启用" } else { "关闭" })
                             if context.preferred_logical_entry.length() > 0 {

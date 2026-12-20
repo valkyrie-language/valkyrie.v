@@ -2,6 +2,27 @@ namespace legion;
 
 using nyar;
 using std.collection;
+using std.types::{Result};
+
+enums LegionArchitecture {
+    X86_64
+    Aarch64
+    Wasm
+    Clr
+    Jvm
+    Ovm
+    Unknown
+}
+
+enums LegionBackendFamily {
+    X86_64
+    Aarch64
+    Wasm
+    Clr
+    Jvm
+    Ovm
+    Unknown
+}
 
 structure LegionBuildContext {
     project_dir: utf8
@@ -11,9 +32,9 @@ structure LegionBuildContext {
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
-    arch_tag: utf8
+    arch_tag: LegionArchitecture
     abi: utf8
-    backend_family: utf8
+    backend_family: LegionBackendFamily
     verbose: bool
     preferred_logical_entry: utf8
     include_test_sources: bool
@@ -81,16 +102,16 @@ micro legion_requested_targets(value: utf8) -> [utf8] {
     }
 
     let pieces: [utf8] = value.split(",")
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(pieces.length())
     let mut i: usize = 0
     while i < pieces.length() {
         let target: utf8 = pieces⁅i⁆.trim()
         if target.length() > 0 {
-            result = push(result, target)
+            result.push(target)
         }
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 micro legion_manifest_targets(manifest: LegionProjectManifest, requested_target: utf8) -> [utf8] {
@@ -99,13 +120,13 @@ micro legion_manifest_targets(manifest: LegionProjectManifest, requested_target:
         return explicit_targets
     }
 
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(manifest.build_targets.length())
     let mut i: usize = 0
     while i < manifest.build_targets.length() {
-        result = push(result, manifest.build_targets⁅i⁆.name)
+        result.push(manifest.build_targets⁅i⁆.name)
         i = i + 1
     }
-    return result
+    return result.to_array()
 }
 
 micro legion_last_path_segment(path: utf8) -> utf8 {
@@ -129,40 +150,93 @@ micro legion_project_name(project_dir: utf8, manifest: LegionProjectManifest) ->
     return legion_last_path_segment(project_dir)
 }
 
-micro legion_output_root(project_dir: utf8, output: utf8) -> utf8 {
+micro legion_output_root(project_dir: utf8, output: utf8) -> Result<utf8, utf8> {
     if output.trim().length() == 0 {
-        return path_join(project_dir, "dist")
+        return Fine(path_join(project_dir, "dist"))
     }
     return resolve_project_dir(output)
 }
 
-# target → arch 标签只映射 nyar.CanonicalTarget.architecture，不再对 canonical 字符串
+# target → arch 只映射 nyar.CanonicalTarget.architecture，不再对 canonical 字符串
 # 做 prefix/suffix/contains 反推；ABI 直接读 CanonicalTarget.abi，不再按后缀猜。
-micro legion_target_arch_tag(architecture: utf8) -> utf8 {
+micro legion_parse_architecture(architecture: utf8) -> LegionArchitecture {
+    if architecture == "x86_64" {
+        return X86_64
+    }
+    if architecture == "aarch64" {
+        return Aarch64
+    }
     if architecture == "wasm32" || architecture == "wasm64" {
-        return "wasm"
+        return Wasm
     }
     if architecture == "clr" {
-        return "clr"
+        return Clr
     }
     if architecture == "jvm" {
-        return "jvm"
+        return Jvm
     }
     if architecture == "ovm" {
-        return "ovm"
+        return Ovm
     }
-    if architecture == "x86_64" || architecture == "aarch64" {
-        return architecture
-    }
-    return ""
+    return Unknown
 }
 
-# backend family 只由 arch 标签派生，唯一所有者，不再维护第二套别名表。
-micro legion_target_backend_family(arch_tag: utf8) -> utf8 {
-    if arch_tag == "ovm" {
-        return "ovm"
+micro legion_architecture_tag(arch: LegionArchitecture) -> utf8 {
+    match arch {
+        case X86_64:
+            return "x86_64"
+        case Aarch64:
+            return "aarch64"
+        case Wasm:
+            return "wasm"
+        case Clr:
+            return "clr"
+        case Jvm:
+            return "jvm"
+        case Ovm:
+            return "ovm"
+        case Unknown:
+            return ""
     }
-    return arch_tag
+}
+
+# backend family 只由已解析架构派生，唯一所有者，不再维护第二套别名表。
+micro legion_backend_family(arch: LegionArchitecture) -> LegionBackendFamily {
+    match arch {
+        case X86_64:
+            return X86_64
+        case Aarch64:
+            return Aarch64
+        case Wasm:
+            return Wasm
+        case Clr:
+            return Clr
+        case Jvm:
+            return Jvm
+        case Ovm:
+            return Ovm
+        case Unknown:
+            return Unknown
+    }
+}
+
+micro legion_backend_family_text(family: LegionBackendFamily) -> utf8 {
+    match family {
+        case X86_64:
+            return "x86_64"
+        case Aarch64:
+            return "aarch64"
+        case Wasm:
+            return "wasm"
+        case Clr:
+            return "clr"
+        case Jvm:
+            return "jvm"
+        case Ovm:
+            return "ovm"
+        case Unknown:
+            return ""
+    }
 }
 
 # 已删除 `legion_find_build_target` 的「未声明即合成空 options」回落：
@@ -197,22 +271,22 @@ micro legion_build_dependency_graph(manifest: LegionProjectManifest, project_nam
 
 # 获取项目的依赖包名称列表（不含自身）
 micro legion_dependency_names(manifest: LegionProjectManifest, project_name: utf8) -> [utf8] {
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(manifest.dependencies.length() + 2)
 
     if manifest.auto_link_core {
-        result = push(result, "core")
+        result.push("core")
     }
     if manifest.auto_link_std {
-        result = push(result, "std")
+        result.push("std")
     }
 
     let mut di: usize = 0
     while di < manifest.dependencies.length() {
-        result = push(result, manifest.dependencies⁅di⁆.name)
+        result.push(manifest.dependencies⁅di⁆.name)
         di = di + 1
     }
 
-    return result
+    return result.to_array()
 }
 
 micro legion_build_contexts(
@@ -226,8 +300,13 @@ micro legion_build_contexts(
         return Fail(new_von_diagnostic("未指定构建目标，且 legion.von 中无 build 列表", 0, 0))
     }
 
-    let mut contexts: [LegionBuildContext] = []
-    let output_root: utf8 = legion_output_root(project_dir, request.output)
+    let mut contexts: ArrayList<LegionBuildContext> = ArrayList::new(targets.length())
+    let output_root: utf8 = match legion_output_root(project_dir, request.output) {
+        case Fine(path):
+            path
+        case Fail(error):
+            return Fail(new_von_diagnostic(error, 0, 0))
+    }
     let project_name: utf8 = legion_project_name(project_dir, manifest)
 
     # 构建依赖图
@@ -239,9 +318,9 @@ micro legion_build_contexts(
     }
 
     # 拓扑排序确定编译顺序（`dependency_order` 字段口径为数组，在此转换）
-    let mut build_order: [utf8] = []
+    let mut build_order: ArrayList<utf8> = ArrayList::new(manifest.dependencies.length() + 3)
     loop node in dep_graph.topological_sort() {
-        build_order = push(build_order, node)
+        build_order.push(node)
     }
     let dep_names: [utf8] = legion_dependency_names(manifest, project_name)
 
@@ -274,19 +353,19 @@ micro legion_build_contexts(
         if !declared {
             return Fail(new_von_diagnostic("manifest 未声明请求的构建目标", 0, 0))
         }
-        let arch_tag: utf8 = legion_target_arch_tag(parsed.architecture)
+        let arch: LegionArchitecture = legion_parse_architecture(parsed.architecture)
 
-        push(contexts, LegionBuildContext {
+        contexts.push(LegionBuildContext {
             project_dir: project_dir,
             manifest_path: manifest_path,
             project_name: project_name,
             canonical_target: canonical,
             output_dir: path_join(output_root, canonical),
             dependency_names: dep_names,
-            dependency_order: build_order,
-            arch_tag: arch_tag,
+            dependency_order: build_order.to_array(),
+            arch_tag: arch,
             abi: parsed.abi,
-            backend_family: legion_target_backend_family(arch_tag),
+            backend_family: legion_backend_family(arch),
             verbose: request.verbose,
             preferred_logical_entry: "",
             include_test_sources: false,
@@ -295,5 +374,5 @@ micro legion_build_contexts(
         i = i + 1
     }
 
-    return Fine(contexts)
+    return Fine(contexts.to_array())
 }

@@ -25,9 +25,9 @@ structure LegionCompilePlan {
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
-    arch_tag: utf8
+    arch_tag: LegionArchitecture
     abi: utf8
-    backend_family: utf8
+    backend_family: LegionBackendFamily
     preferred_logical_entry: utf8
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
@@ -53,9 +53,9 @@ structure LegionBackendExecutionRequest {
     output_dir: utf8
     dependency_names: [utf8]
     dependency_order: [utf8]
-    arch_tag: utf8
+    arch_tag: LegionArchitecture
     abi: utf8
-    backend_family: utf8
+    backend_family: LegionBackendFamily
     preferred_logical_entry: utf8
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
@@ -500,9 +500,9 @@ micro write_compile_plan_snapshot(plan: LegionCompilePlan) -> Result<usize, IoEr
     content = append_line(content, "project_name: " ++ plan.project_name)
     content = append_line(content, "canonical_target: " ++ plan.canonical_target)
     content = append_line(content, "output_dir: " ++ plan.output_dir)
-    content = append_line(content, "arch_tag: " ++ plan.arch_tag)
+    content = append_line(content, "arch_tag: " ++ legion_architecture_tag(plan.arch_tag))
     content = append_line(content, "abi: " ++ plan.abi)
-    content = append_line(content, "backend_family: " ++ plan.backend_family)
+    content = append_line(content, "backend_family: " ++ legion_backend_family_text(plan.backend_family))
     content = append_line(content, "preferred_logical_entry: " ++ plan.preferred_logical_entry)
     content = append_line(content, "include_test_sources: " ++ if plan.include_test_sources { "true" } else { "false" })
     content = append_line(content, "build_options.source_map: " ++ if plan.build_options.source_map { "true" } else { "false" })
@@ -546,9 +546,9 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     content = append_line(content, "project_name: " ++ request.project_name)
     content = append_line(content, "canonical_target: " ++ request.canonical_target)
     content = append_line(content, "output_dir: " ++ request.output_dir)
-    content = append_line(content, "arch_tag: " ++ request.arch_tag)
+    content = append_line(content, "arch_tag: " ++ legion_architecture_tag(request.arch_tag))
     content = append_line(content, "abi: " ++ request.abi)
-    content = append_line(content, "backend_family: " ++ request.backend_family)
+    content = append_line(content, "backend_family: " ++ legion_backend_family_text(request.backend_family))
     content = append_line(content, "preferred_logical_entry: " ++ request.preferred_logical_entry)
     content = append_line(content, "include_test_sources: " ++ if request.include_test_sources { "true" } else { "false" })
     content = append_line(content, "build_options.source_map: " ++ if request.build_options.source_map { "true" } else { "false" })
