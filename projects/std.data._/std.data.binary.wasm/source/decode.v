@@ -60,7 +60,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                 let section_size: usize = size_result.value as usize
                                 offset = offset + size_result.consumed
 
-                                if section_id == 0 {
+                                if section_id == wasm_section_id_byte(CustomSection) {
                                     match decode_wasm_custom_section(data, offset, section_size) {
                                         case Fine(cs_result):
                                             custom_sections.push(cs_result.value)
@@ -68,7 +68,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             offset = offset + section_size
                                     }
-                                } else if section_id == 1 {
+                                } else if section_id == wasm_section_id_byte(TypeSection) {
                                     match decode_wasm_type_section(data, offset) {
                                         case Fine(t_result):
                                             types = t_result.value
@@ -76,7 +76,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 2 {
+                                } else if section_id == wasm_section_id_byte(ImportSection) {
                                     match decode_wasm_import_section(data, offset) {
                                         case Fine(imp_result):
                                             imports = imp_result.value
@@ -84,7 +84,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 3 {
+                                } else if section_id == wasm_section_id_byte(FunctionSection) {
                                     match decode_wasm_function_section(data, offset) {
                                         case Fine(f_result):
                                             function_type_indices = f_result.value
@@ -92,7 +92,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 4 {
+                                } else if section_id == wasm_section_id_byte(TableSection) {
                                     match decode_wasm_table_section(data, offset) {
                                         case Fine(tbl_result):
                                             tables = tbl_result.value
@@ -100,7 +100,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 5 {
+                                } else if section_id == wasm_section_id_byte(MemorySection) {
                                     match decode_wasm_memory_section(data, offset) {
                                         case Fine(m_result):
                                             memories = m_result.value
@@ -108,7 +108,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 6 {
+                                } else if section_id == wasm_section_id_byte(GlobalSection) {
                                     match decode_wasm_global_section(data, offset) {
                                         case Fine(g_result):
                                             globals = g_result.value
@@ -116,7 +116,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 7 {
+                                } else if section_id == wasm_section_id_byte(ExportSection) {
                                     match decode_wasm_export_section(data, offset) {
                                         case Fine(e_result):
                                             exports = e_result.value
@@ -124,7 +124,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 8 {
+                                } else if section_id == wasm_section_id_byte(StartSection) {
                                     match leb128_decode_u32(data, offset) {
                                         case Fine(start_result):
                                             start_function_index = start_result.value as i32
@@ -132,7 +132,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 9 {
+                                } else if section_id == wasm_section_id_byte(ElementSection) {
                                     match decode_wasm_element_section(data, offset) {
                                         case Fine(el_result):
                                             elements = el_result.value
@@ -140,7 +140,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 10 {
+                                } else if section_id == wasm_section_id_byte(CodeSection) {
                                     match decode_wasm_code_section(data, offset) {
                                         case Fine(c_result):
                                             codes = c_result.value
@@ -148,7 +148,7 @@ micro decode_wasm(data: [i32]) -> WasmBinaryResult<WasmBinaryModule> {
                                         case Fail(error):
                                             return Fail(error)
                                     }
-                                } else if section_id == 11 {
+                                } else if section_id == wasm_section_id_byte(DataSection) {
                                     match decode_wasm_data_section(data, offset) {
                                         case Fine(d_result):
                                             data_segments = d_result.value
@@ -394,7 +394,7 @@ micro decode_wasm_import(data: [i32], offset: usize) -> WasmBinaryResult<WasmDec
                             let mut memory_type: WasmBinaryLimits = WasmBinaryLimits { minimum: 0, maximum: 0, has_max: false }
                             let mut global_type: WasmBinaryGlobalType = WasmBinaryGlobalType { value_type: "i32", mutable: false }
 
-                            if kind == 0 {
+                            if kind == wasm_external_kind_byte(Function) {
                                 match leb128_decode_u32(data, pos) {
                                     case Fine(idx_result):
                                         func_type_index = idx_result.value
@@ -402,7 +402,7 @@ micro decode_wasm_import(data: [i32], offset: usize) -> WasmBinaryResult<WasmDec
                                     case Fail(error):
                                         return Fail(error)
                                 }
-                            } else if kind == 1 {
+                            } else if kind == wasm_external_kind_byte(Table) {
                                 match decode_wasm_table_type(data, pos) {
                                     case Fine(tt_result):
                                         table_type = tt_result.value
@@ -410,7 +410,7 @@ micro decode_wasm_import(data: [i32], offset: usize) -> WasmBinaryResult<WasmDec
                                     case Fail(error):
                                         return Fail(error)
                                 }
-                            } else if kind == 2 {
+                            } else if kind == wasm_external_kind_byte(Memory) {
                                 match decode_wasm_limits(data, pos) {
                                     case Fine(lim_result):
                                         memory_type = lim_result.value
@@ -418,7 +418,7 @@ micro decode_wasm_import(data: [i32], offset: usize) -> WasmBinaryResult<WasmDec
                                     case Fail(error):
                                         return Fail(error)
                                 }
-                            } else if kind == 3 {
+                            } else if kind == wasm_external_kind_byte(Global) {
                                 match decode_wasm_global_type(data, pos) {
                                     case Fine(gt_result):
                                         global_type = gt_result.value
@@ -600,29 +600,29 @@ micro decode_wasm_init_expr(data: [i32], offset: usize) -> WasmBinaryResult<Wasm
                 result.push(opcode)
                 pos = pos + 1
 
-                if opcode == 11 {
+                if opcode == wasm_opcode_byte(End) {
                     return Fine(wasm_decoded(result.to_array(), pos))
                 }
 
-                if opcode == 65 {
+                if opcode == wasm_opcode_byte(I32Const) {
                     match leb128_decode_i32(data, pos) {
                         case Fine(leb_result):
                             pos = pos + leb_result.consumed
                         case Fail(error):
                             return Fail(error)
                     }
-                } else if opcode == 66 {
+                } else if opcode == wasm_opcode_byte(I64Const) {
                     match leb128_decode_u32(data, pos) {
                         case Fine(leb_result):
                             pos = pos + leb_result.consumed
                         case Fail(error):
                             return Fail(error)
                     }
-                } else if opcode == 67 {
+                } else if opcode == wasm_opcode_byte(F32Const) {
                     pos = pos + 4
-                } else if opcode == 68 {
+                } else if opcode == wasm_opcode_byte(F64Const) {
                     pos = pos + 8
-                } else if opcode == 35 {
+                } else if opcode == wasm_opcode_byte(GlobalGet) {
                     match leb128_decode_u32(data, pos) {
                         case Fine(leb_result):
                             pos = pos + leb_result.consumed

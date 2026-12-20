@@ -26,6 +26,8 @@ enums WasmOpcode {
     GlobalSet
     I32Const
     I64Const
+    F32Const
+    F64Const
     I32Eqz
     I32Eq
     I32Ne
@@ -103,6 +105,8 @@ micro wasm_opcode_byte(op: WasmOpcode) -> i32 {
         case GlobalSet: return 36
         case I32Const: return 65
         case I64Const: return 66
+        case F32Const: return 67
+        case F64Const: return 68
         case I32Eqz: return 69
         case I32Eq: return 70
         case I32Ne: return 71

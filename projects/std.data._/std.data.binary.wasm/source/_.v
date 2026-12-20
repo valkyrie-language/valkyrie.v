@@ -215,29 +215,29 @@ micro wasm_check_magic(data: [i32], offset: usize) -> bool {
 }
 
 micro wasm_value_type_name(code: i32) -> utf8 {
-    if code == 127 {
+    if code == wasm_value_type_byte(I32) {
         return "i32"
     }
-    if code == 126 {
+    if code == wasm_value_type_byte(I64) {
         return "i64"
     }
-    if code == 125 {
+    if code == wasm_value_type_byte(F32) {
         return "f32"
     }
-    if code == 124 {
+    if code == wasm_value_type_byte(F64) {
         return "f64"
     }
-    if code == 112 {
+    if code == wasm_value_type_byte(Funcref) {
         return "funcref"
     }
-    if code == 111 {
+    if code == wasm_value_type_byte(Externref) {
         return "externref"
     }
     return "unknown"
 }
 
 micro wasm_func_type_form() -> i32 {
-    return 96
+    return wasm_type_form_func_byte()
 }
 
 micro wasm_global_mutable() -> i32 {
