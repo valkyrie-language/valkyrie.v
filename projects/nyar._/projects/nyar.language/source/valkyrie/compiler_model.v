@@ -408,7 +408,31 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_TYPECHECK_AMBIGUOUS_OPERATOR", "ja-JP", "カスタム演算子が曖昧です：\{0\} on \{1\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "zh-CN", "数组元素类型不一致：\{0\} 与 \{1\}"),
         valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "en-US", "Array element type mismatch: \{0\} and \{1\}."),
-        valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "ja-JP", "配列要素の型が一致しません：\{0\} と \{1\}")
+        valkyrie_builtin_entry("VAL_TYPECHECK_ARRAY_LITERAL", "ja-JP", "配列要素の型が一致しません：\{0\} と \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_COUNT", "zh-CN", "变体构造字段数量不匹配：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_COUNT", "en-US", "Variant construction field count mismatch: \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_COUNT", "ja-JP", "変異体構築のフィールド数が一致しません：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_MISSING_FIELD", "zh-CN", "变体 \{0\} 缺少字段 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_MISSING_FIELD", "en-US", "Variant \{0\} is missing field \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_MISSING_FIELD", "ja-JP", "変異体 \{0\} にフィールド \{1\} がありません"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD", "zh-CN", "变体 \{0\} 不存在字段 \{1\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD", "en-US", "Variant \{0\} has no field \{1\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD", "ja-JP", "変異体 \{0\} にフィールド \{1\} はありません"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_TYPE", "zh-CN", "变体字段类型不匹配：\{0\} 期望 \{1\}，实际 \{2\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_TYPE", "en-US", "Variant field type mismatch: \{0\} expected \{1\}, found \{2\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_FIELD_TYPE", "ja-JP", "変異体フィールドの型が一致しません：\{0\} は \{1\} を期待、実際は \{2\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT", "zh-CN", "变体构造泛型参数与期望类型冲突：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT", "en-US", "Variant generic arguments conflict with expected type: \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT", "ja-JP", "変異体構築のジェネリック引数が期待型と競合します：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_INFER", "zh-CN", "无法推断变体构造的泛型参数：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_INFER", "en-US", "Cannot infer generic arguments for variant construction: \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_VARIANT_GENERIC_INFER", "ja-JP", "変異体構築のジェネリック引数を推論できません：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE", "zh-CN", "未知结构类型：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE", "en-US", "Unknown struct type: \{0\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE", "ja-JP", "未知の構造体型：\{0\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_STRUCT_FIELD_TYPE", "zh-CN", "结构字段类型不匹配：\{0\} 期望 \{1\}，实际 \{2\}"),
+        valkyrie_builtin_entry("VAL_TYPECHECK_STRUCT_FIELD_TYPE", "en-US", "Struct field type mismatch: \{0\} expected \{1\}, found \{2\}."),
+        valkyrie_builtin_entry("VAL_TYPECHECK_STRUCT_FIELD_TYPE", "ja-JP", "構造体フィールドの型が一致しません：\{0\} は \{1\} を期待、実際は \{2\}")
     ]
 }
 

@@ -336,6 +336,14 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.binary_operands_mismatch" { return "VAL_TYPECHECK_BINARY_OPERANDS" }
     if key == "valkyrie.typecheck.ambiguous_custom_operator" { return "VAL_TYPECHECK_AMBIGUOUS_OPERATOR" }
     if key == "valkyrie.typecheck.array_literal_mismatch" { return "VAL_TYPECHECK_ARRAY_LITERAL" }
+    if key == "valkyrie.typecheck.variant_field_count" { return "VAL_TYPECHECK_VARIANT_FIELD_COUNT" }
+    if key == "valkyrie.typecheck.variant_missing_field" { return "VAL_TYPECHECK_VARIANT_MISSING_FIELD" }
+    if key == "valkyrie.typecheck.variant_unknown_field" { return "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD" }
+    if key == "valkyrie.typecheck.variant_field_type" { return "VAL_TYPECHECK_VARIANT_FIELD_TYPE" }
+    if key == "valkyrie.typecheck.variant_generic_conflict" { return "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT" }
+    if key == "valkyrie.typecheck.variant_generic_inference" { return "VAL_TYPECHECK_VARIANT_GENERIC_INFER" }
+    if key == "valkyrie.typecheck.unknown_structure_type" { return "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE" }
+    if key == "valkyrie.typecheck.struct_field_type" { return "VAL_TYPECHECK_STRUCT_FIELD_TYPE" }
     return ""
 }
 

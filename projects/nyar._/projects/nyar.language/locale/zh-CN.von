@@ -130,5 +130,21 @@
     "valkyrie.typecheck.ambiguous_custom_operator":
         "自定义运算符存在歧义：{0} on {1}",
     "valkyrie.typecheck.array_literal_mismatch":
-        "数组元素类型不一致：{0} 与 {1}"
+        "数组元素类型不一致：{0} 与 {1}",
+    "valkyrie.typecheck.variant_field_count":
+        "变体构造字段数量不匹配：{0}",
+    "valkyrie.typecheck.variant_missing_field":
+        "变体 {0} 缺少字段 {1}",
+    "valkyrie.typecheck.variant_unknown_field":
+        "变体 {0} 不存在字段 {1}",
+    "valkyrie.typecheck.variant_field_type":
+        "变体字段类型不匹配：{0} 期望 {1}，实际 {2}",
+    "valkyrie.typecheck.variant_generic_conflict":
+        "变体构造泛型参数与期望类型冲突：{0}",
+    "valkyrie.typecheck.variant_generic_inference":
+        "无法推断变体构造的泛型参数：{0}",
+    "valkyrie.typecheck.unknown_structure_type":
+        "未知结构类型：{0}",
+    "valkyrie.typecheck.struct_field_type":
+        "结构字段类型不匹配：{0} 期望 {1}，实际 {2}"
 }

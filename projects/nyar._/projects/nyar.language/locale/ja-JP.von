@@ -130,5 +130,21 @@
     "valkyrie.typecheck.ambiguous_custom_operator":
         "カスタム演算子が曖昧です：{0} on {1}",
     "valkyrie.typecheck.array_literal_mismatch":
-        "配列要素の型が一致しません：{0} と {1}"
+        "配列要素の型が一致しません：{0} と {1}",
+    "valkyrie.typecheck.variant_field_count":
+        "変異体構築のフィールド数が一致しません：{0}",
+    "valkyrie.typecheck.variant_missing_field":
+        "変異体 {0} にフィールド {1} がありません",
+    "valkyrie.typecheck.variant_unknown_field":
+        "変異体 {0} にフィールド {1} はありません",
+    "valkyrie.typecheck.variant_field_type":
+        "変異体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}",
+    "valkyrie.typecheck.variant_generic_conflict":
+        "変異体構築のジェネリック引数が期待型と競合します：{0}",
+    "valkyrie.typecheck.variant_generic_inference":
+        "変異体構築のジェネリック引数を推論できません：{0}",
+    "valkyrie.typecheck.unknown_structure_type":
+        "未知の構造体型：{0}",
+    "valkyrie.typecheck.struct_field_type":
+        "構造体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}"
 }

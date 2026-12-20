@@ -498,9 +498,14 @@ imply ValkyrieAnalyzer {
             return ""
         }
         if field_names.length() != found_fields.length() {
-            self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                "变体构造字段数量不匹配：" ++ found_type ++ "." ++ variant_name,
-                self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_VARIANT_FIELD_COUNT",
+                "",
+                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
+                self._current_module,
+                span
+            )
             return ""
         }
         let mut declared_index: usize = 0
@@ -515,9 +520,17 @@ imply ValkyrieAnalyzer {
                 source_index = source_index + 1
             }
             if !present {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                    "变体 " ++ found_type ++ "." ++ variant_name ++ " 缺少字段 " ++ declared_name,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_MISSING_FIELD",
+                    "",
+                    [
+                        DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name },
+                        DiagnosticArgument { name: "field", value: declared_name }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             declared_index = declared_index + 1
@@ -536,9 +549,17 @@ imply ValkyrieAnalyzer {
                 field_index = field_index + 1
             }
             if declared.length() == 0 {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_FIELD",
-                    "变体 " ++ found_type ++ "." ++ variant_name ++ " 不存在字段 " ++ field_name,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD",
+                    "",
+                    [
+                        DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name },
+                        DiagnosticArgument { name: "field", value: field_name }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             let declared_trimmed: utf8 = valkyrie_trim_type_text(declared)
@@ -554,9 +575,18 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
                 declared_trimmed, value_type, field_values⁅index⁆, found_params, bindings)
             if !outcome.ok {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                    "变体字段类型不匹配：" ++ field_name ++ " 期望 " ++ declared ++ "，实际 " ++ value_type,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_FIELD_TYPE",
+                    "",
+                    [
+                        DiagnosticArgument { name: "field", value: field_name },
+                        DiagnosticArgument { name: "expected", value: declared },
+                        DiagnosticArgument { name: "actual", value: value_type }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             let mut slot_index: usize = 0
@@ -582,9 +612,14 @@ imply ValkyrieAnalyzer {
                             bindings⁅param_index⁆ = expected
                         }
                         else if !self.types_compatible(expected, bound, binding_args⁅param_index⁆) {
-                            self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                                "变体构造泛型参数与期望类型冲突：" ++ found_type ++ "." ++ variant_name,
-                                self._current_module, span)
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
+                                "",
+                                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
+                                self._current_module,
+                                span
+                            )
                             return ""
                         }
                         else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
@@ -601,9 +636,14 @@ imply ValkyrieAnalyzer {
             let mut missing_index: usize = 0
             while missing_index < bindings.length() {
                 if bindings⁅missing_index⁆.length() == 0 {
-                    self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                        "无法推断变体构造的泛型参数：" ++ found_type ++ "." ++ variant_name,
-                        self._current_module, span)
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_VARIANT_GENERIC_INFER",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
+                        self._current_module,
+                        span
+                    )
                     return ""
                 }
                 missing_index = missing_index + 1
@@ -623,9 +663,18 @@ imply ValkyrieAnalyzer {
             let declared_resolved: utf8 = valkyrie_substitute_type(declared, found_params, bindings)
             let value_type: utf8 = self.expr_type(field_values⁅index⁆)
             if !self.types_compatible(declared_resolved, value_type, field_values⁅index⁆) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                    "变体字段类型不匹配：" ++ field_name ++ " 期望 " ++ declared_resolved ++ "，实际 " ++ value_type,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_FIELD_TYPE",
+                    "",
+                    [
+                        DiagnosticArgument { name: "field", value: field_name },
+                        DiagnosticArgument { name: "expected", value: declared_resolved },
+                        DiagnosticArgument { name: "actual", value: value_type }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             if valkyrie_is_numeric_type(declared_resolved) && valkyrie_type_is_default_integer(value_type)
@@ -688,8 +737,14 @@ imply ValkyrieAnalyzer {
             if variant_type.length() > 0 {
                 return variant_type
             }
-            self.fail_at(Typecheck, "VAL_TYPECHECK_UNKNOWN_TYPE",
-                "未知结构类型：" ++ resolved_type, self._current_module, span)
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE",
+                "",
+                [DiagnosticArgument { name: "type", value: resolved_type }],
+                self._current_module,
+                span
+            )
             return ""
         }
         let mut index: usize = 0
@@ -699,8 +754,17 @@ imply ValkyrieAnalyzer {
                 declared = self._current_owner_type
             }
             if declared.length() == 0 {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_FIELD",
-                    "类型 " ++ resolved_type ++ " 上不存在字段 " ++ field_names⁅index⁆, self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_FIELD_MISSING",
+                    "",
+                    [
+                        DiagnosticArgument { name: "type", value: resolved_type },
+                        DiagnosticArgument { name: "field", value: field_names⁅index⁆ }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             self._expected_type_hint = declared
@@ -710,9 +774,18 @@ imply ValkyrieAnalyzer {
                 return ""
             }
             if !self.types_compatible(declared, value_type, field_values⁅index⁆) {
-                self.fail_at(Typecheck, "VAL_TYPECHECK_STRUCT_LITERAL",
-                    "结构字段类型不匹配：" ++ field_names⁅index⁆ ++ " 期望 " ++ declared ++ "，实际 " ++ value_type,
-                    self._current_module, span)
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_STRUCT_FIELD_TYPE",
+                    "",
+                    [
+                        DiagnosticArgument { name: "field", value: field_names⁅index⁆ },
+                        DiagnosticArgument { name: "expected", value: declared },
+                        DiagnosticArgument { name: "actual", value: value_type }
+                    ],
+                    self._current_module,
+                    span
+                )
                 return ""
             }
             index = index + 1

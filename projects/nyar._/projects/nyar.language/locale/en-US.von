@@ -130,5 +130,21 @@
     "valkyrie.typecheck.ambiguous_custom_operator":
         "Ambiguous custom operator: {0} on {1}.",
     "valkyrie.typecheck.array_literal_mismatch":
-        "Array element type mismatch: {0} and {1}."
+        "Array element type mismatch: {0} and {1}.",
+    "valkyrie.typecheck.variant_field_count":
+        "Variant construction field count mismatch: {0}.",
+    "valkyrie.typecheck.variant_missing_field":
+        "Variant {0} is missing field {1}.",
+    "valkyrie.typecheck.variant_unknown_field":
+        "Variant {0} has no field {1}.",
+    "valkyrie.typecheck.variant_field_type":
+        "Variant field type mismatch: {0} expected {1}, found {2}.",
+    "valkyrie.typecheck.variant_generic_conflict":
+        "Variant generic arguments conflict with expected type: {0}.",
+    "valkyrie.typecheck.variant_generic_inference":
+        "Cannot infer generic arguments for variant construction: {0}.",
+    "valkyrie.typecheck.unknown_structure_type":
+        "Unknown struct type: {0}.",
+    "valkyrie.typecheck.struct_field_type":
+        "Struct field type mismatch: {0} expected {1}, found {2}."
 }
