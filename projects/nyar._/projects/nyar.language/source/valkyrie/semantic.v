@@ -1278,6 +1278,10 @@ imply ValkyrieAnalyzer {
                 let ty: utf8 = "bool"
                 self.set_expr_type(expr_id, ty)
                 return ty
+            case UnitLiteral:
+                let unit_ty: utf8 = "unit"
+                self.set_expr_type(expr_id, unit_ty)
+                return unit_ty
             case NullLiteral:
                 self.set_expr_type(expr_id, "null")
                 return "null"
@@ -2636,6 +2640,8 @@ imply ValkyrieAnalyzer {
                 return hir_expr_string(value)
             case BoolLiteral { value }:
                 return hir_expr_bool(value)
+            case UnitLiteral:
+                return hir_expr_null()
             case NullLiteral:
                 return hir_expr_null()
             case Name { path }:

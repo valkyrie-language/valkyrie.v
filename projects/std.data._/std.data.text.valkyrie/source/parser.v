@@ -8,14 +8,7 @@ using std.data.parser::{Grammar, MemoTable, ParseRunResult, ParseToken, run_pars
 # 不产生“带错误但看起来成功”的树。
 
 micro val_push<T>(items: [T], value: T) -> [T] {
-    let mut list: ArrayList<T> = ArrayList::new(items.length() + 1)
-    let mut index: usize = 0
-    while index < items.length() {
-        list.push(items⁅index⁆)
-        index = index + 1
-    }
-    list.push(value)
-    return list.to_array()
+    return items ++ [value]
 }
 
 micro val_drop_last_text(items: [utf8]) -> [utf8] {
@@ -154,6 +147,14 @@ imply ValkyrieParser {
     micro is_word(self, text: utf8) -> bool {
         let tok: ValToken = self.current()
         return tok.kind == "identifier" && tok.text == text
+    }
+
+    micro peek_is_block_or_if(self) -> bool {
+        let next: ValToken = self.peek_at(1)
+        if next.kind == "symbol" && next.text == "\{" {
+            return true
+        }
+        return next.kind == "identifier" && next.text == "if"
     }
 
     micro is_symbol_at(self, offset: usize, text: utf8) -> bool {
@@ -1343,7 +1344,7 @@ imply ValkyrieParser {
         }
         let mut has_else: bool = false
         let mut else_block: i32 = -1
-        if self.is_word("else") {
+        if self.is_word("else") && self.peek_is_block_or_if() {
             self.advance()
             has_else = true
             if self.is_word("if") {
@@ -1664,6 +1665,11 @@ imply ValkyrieParser {
         if tok.kind == "symbol" {
             if tok.text == "(" {
                 self.advance()
+                if self.is_symbol(")") {
+                    self.advance()
+                    let span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
+                    return self.push_expression(UnitLiteral, span)
+                }
                 let inner: i32 = self.parse_expression(0)
                 if self._failed {
                     return -1
@@ -1717,7 +1723,7 @@ imply ValkyrieParser {
         }
         let mut has_else: bool = false
         let mut else_block: i32 = -1
-        if self.is_word("else") {
+        if self.is_word("else") && self.peek_is_block_or_if() {
             self.advance()
             has_else = true
             if self.is_word("if") {

@@ -11,6 +11,7 @@ unite ValkyrieExprKind {
     StringLiteral { value: utf8 }
     [constructor]
     BoolLiteral { value: bool }
+    UnitLiteral
     NullLiteral
     [constructor]
     Name { path: utf8 }
