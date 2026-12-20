@@ -10,6 +10,7 @@
         "std.data.binary.jar",
         "std.data.binary.wasm",
         "std.data.binary.pe",
+        "std.data.binary.x64",
         "projects/std.data.text",
         "projects/std.data.text.dejavu",
         "std.data.text.markdown",

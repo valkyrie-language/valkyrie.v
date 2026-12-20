@@ -1,0 +1,152 @@
+namespace std.data.binary.x64;
+
+# x86-64 两遍编码与 fixup 回填合同：指令字节、标签偏移、跨节相对寻址与错误闭合。
+
+micro x64_expect_bytes(actual: [u8], expected: [u8]) -> unit {
+    if actual.length() != expected.length() {
+        panic("x86-64 编码长度不符")
+    }
+    let mut index: usize = 0
+    while index < actual.length() {
+        if actual⁅index⁆ != expected⁅index⁆ {
+            panic("x86-64 编码字节不符")
+        }
+        index = index + 1
+    }
+}
+
+[test]
+micro test_x64_return_zero_stub() -> unit {
+    let module: EncodedModule = x64_encode([
+        XorReg { dst: Rax, src: Rax },
+        Ret
+    ])
+    x64_expect_bytes(module.text, [0x31, 0xC0, 0xC3])
+}
+
+[test]
+micro test_x64_records_label_offsets() -> unit {
+    let module: EncodedModule = x64_encode([
+        Label { name: "entry" },
+        Ret
+    ])
+    if x64_label_offset(module.labels, "entry") != 0 {
+        panic("入口标签偏移应为 0")
+    }
+}
+
+[test]
+micro test_x64_stack_and_immediate_forms() -> unit {
+    let module: EncodedModule = x64_encode([
+        SubRsp { imm: 0x20 },
+        MovRegImm32 { reg: Rax, imm: 42 },
+        MovRegImm64 { reg: R8, imm: 0x1122334455667788 },
+        AddRsp { imm: 0x80 }
+    ])
+    x64_expect_bytes(module.text, [
+        0x48, 0x83, 0xEC, 0x20,
+        0xB8, 0x2A, 0x00, 0x00, 0x00,
+        0x49, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,
+        0x48, 0x81, 0xC4, 0x80, 0x00, 0x00, 0x00
+    ])
+}
+
+[test]
+micro test_x64_register_forms_and_rex() -> unit {
+    let module: EncodedModule = x64_encode([
+        MovRegReg { dst: Rax, src: Rcx },
+        MovRegReg { dst: R8, src: R9 },
+        CmpRegReg { dst: Rax, src: Rcx },
+        TestRegReg { dst: Rax, src: Rax },
+        NegReg { dst: Rax },
+        CallReg { reg: Rax }
+    ])
+    x64_expect_bytes(module.text, [
+        0x48, 0x89, 0xC8,
+        0x4D, 0x89, 0xC8,
+        0x48, 0x39, 0xC8,
+        0x85, 0xC0,
+        0x48, 0xF7, 0xD8,
+        0xFF, 0xD0
+    ])
+}
+
+[test]
+micro test_x64_setcc_and_division() -> unit {
+    let module: EncodedModule = x64_encode([
+        SetccRax { cc: Equal },
+        IdivReg { divisor: Rcx },
+        Syscall
+    ])
+    x64_expect_bytes(module.text, [
+        0x0F, 0x94, 0xC0, 0x48, 0x0F, 0xB6, 0xC0,
+        0x48, 0x99, 0x48, 0xF7, 0xF9,
+        0x0F, 0x05
+    ])
+}
+
+[test]
+micro test_x64_text_relative_fixups() -> unit {
+    let module: EncodedModule = x64_encode([
+        Je { label: "done" },
+        Ret,
+        Label { name: "done" },
+        Ret
+    ])
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, []) {
+        case Fine(text):
+            x64_expect_bytes(text, [
+                0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
+                0xC3,
+                0xC3
+            ])
+        case Fail(error):
+            panic("text 相对 fixup 不应失败")
+    }
+}
+
+[test]
+micro test_x64_import_slot_fixup() -> unit {
+    let module: EncodedModule = x64_encode([
+        CallImport { slot: 0 },
+        Ret
+    ])
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [0x2000 as u32]) {
+        case Fine(text):
+            x64_expect_bytes(text, [
+                0xFF, 0x15, 0xFA, 0x0F, 0x00, 0x00,
+                0xC3
+            ])
+        case Fail(error):
+            panic("导入槽 fixup 不应失败")
+    }
+}
+
+[test]
+micro test_x64_rdata_fixup_and_missing_label() -> unit {
+    let module: EncodedModule = x64_encode([
+        LeaRipRelative { dst: Rax, label: "msg" },
+        Ret
+    ])
+    match x64_apply_fixups(
+        module,
+        0x1000 as u32,
+        [X64Label { name: "msg", offset: 0 as u32 }],
+        0x3000 as u32,
+        []
+    ) {
+        case Fine(text):
+            x64_expect_bytes(text, [
+                0x48, 0x8D, 0x05, 0xF9, 0x1F, 0x00, 0x00,
+                0xC3
+            ])
+        case Fail(error):
+            panic("rdata fixup 不应失败")
+    }
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0x3000 as u32, []) {
+        case Fine(text):
+            panic("缺少 rdata 标签必须失败")
+        case Fail(error):
+            ()
+    }
+}
