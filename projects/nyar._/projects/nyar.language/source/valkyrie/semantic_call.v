@@ -2267,13 +2267,15 @@ imply ValkyrieAnalyzer {
         }
 
         # 构造器变体先于同名包装函数解析，避免 `Some(x)` 命中同名辅助函数形成自递归。
-        let variant_first: utf8 = self.try_variant_construct(
-            call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
-        if self._failed {
-            return ""
-        }
-        if variant_first.length() > 0 {
-            return variant_first
+        if valkan_string_list_index(self._constructor_variants, call_name) >= 0 {
+            let variant_first: utf8 = self.try_variant_construct(
+                call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
+            if self._failed {
+                return ""
+            }
+            if variant_first.length() > 0 {
+                return variant_first
+            }
         }
 
         let mut candidate_indices: [i32] = []

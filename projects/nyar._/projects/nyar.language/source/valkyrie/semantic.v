@@ -583,6 +583,7 @@ class ValkyrieAnalyzer {
     _method_receivers: [i32]
     _constant_names: [utf8]
     _constant_types: [utf8]
+    _constructor_variants: [utf8]
     _expected_type_hint: utf8
 }
 
@@ -611,6 +612,7 @@ imply ValkyrieAnalyzer {
             _method_receivers: [],
             _constant_names: [],
             _constant_types: [],
+            _constructor_variants: [],
             _expected_type_hint: ""
         }
     }
@@ -674,7 +676,31 @@ imply ValkyrieAnalyzer {
         self._failed = true
     }
 
+    micro collect_constructor_variant_names(mut self) -> unit {
+        let mut names: [utf8] = []
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut unite_index: usize = 0
+            while unite_index < module.unites.length() {
+                let item: ValkyrieUnite = module.unites⁅unite_index⁆
+                let mut variant_index: usize = 0
+                while variant_index < item.variants.length() {
+                    let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                    if self.variant_has_constructor(variant) && valkan_string_list_index(names, variant.name) < 0 {
+                        names = valkan_push(names, variant.name)
+                    }
+                    variant_index = variant_index + 1
+                }
+                unite_index = unite_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._constructor_variants = names
+    }
+
     micro analyze(mut self) -> bool {
+        self.collect_constructor_variant_names()
         self.collect_symbols()
         if self._failed {
             return false
