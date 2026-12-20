@@ -170,7 +170,7 @@ micro `enum match exhaustiveness rejects added variant unless else present`() {
 
 [test]
 micro `flags members combine and reject cross type`() {
-    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n    All = Read | Write\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\n"
+    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n    All = Read | Write\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\nmicro ops(p: Permission, q: Permission) -> i32 \{\n    let mut value: Permission = p.insert(q)\n    if !value.contains(Permission::Read) \{ return 1 \}\n    if value.intersects(Permission::Write) \{ return 2 \}\n    value = value.remove(Permission::Write)\n    if value.is_empty() \{ return 3 \}\n    if value.bits() == 0 \{ return 4 \}\n    let parsed: Permission? = Permission.from_bits(3)\n    if parsed.is_none() \{ return 5 \}\n    return 0\n\}\n"
     let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
     if !accepted.success {
         panic("flags member combination must compile")
@@ -201,6 +201,16 @@ micro `flags members combine and reject cross type`() {
     let missing_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing_member)])
     if missing_result.success {
         panic("unknown flags member must fail")
+    }
+    let cross_domain: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad(p: Permission) -> bool \{ return p.contains(Other::One) \}\n"
+    let domain_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross_domain)])
+    if domain_result.success || domain_result.error.code != "VAL_TYPECHECK_FLAGS_DOMAIN" {
+        panic("cross-domain flags member test must fail with stable code")
+    }
+    let ordered: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission, q: Permission) -> bool \{ return p < q \}\n"
+    let ordered_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ordered)])
+    if ordered_result.success || ordered_result.error.code != "VAL_TYPECHECK_BINARY" {
+        panic("flags ordering comparison must fail with stable code")
     }
     let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
     let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
