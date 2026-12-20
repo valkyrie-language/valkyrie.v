@@ -285,6 +285,10 @@ imply ValkyrieParser {
                 self.parse_type_alias_declaration()
                 continue
             }
+            if word == "imply" {
+                self.parse_imply_declaration()
+                continue
+            }
 
             self.fail(tok, "VAL_UNSUPPORTED_DECL", "暂不支持的声明形式：" ++ word)
             break
@@ -1020,6 +1024,61 @@ imply ValkyrieParser {
             variants: variants,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
+    }
+
+    micro parse_imply_declaration(mut self) -> unit {
+        let kw: ValToken = self.current()
+        self.advance()
+        let target_tok: ValToken = self.current()
+        if target_tok.kind != "identifier" {
+            self.fail(target_tok, "VAL_PARSE_IMPLY", "imply 声明需要目标类型名")
+            return
+        }
+        let owner_type: utf8 = target_tok.text
+        self.advance()
+        # 跳过泛型实参与 trait 约束，直到 impl 体左大括号。
+        let mut depth: i32 = 0
+        while !self._failed && !self.at_end() {
+            if self.is_symbol("\{") && depth == 0 {
+                break
+            }
+            if self.is_symbol("<") || self.is_symbol("⟨") || self.is_symbol("(") || self.is_symbol("[") {
+                depth = depth + 1
+            }
+            else if self.is_symbol(">") || self.is_symbol("⟩") || self.is_symbol(")") || self.is_symbol("]") {
+                if depth > 0 {
+                    depth = depth - 1
+                }
+            }
+            self.advance()
+        }
+        if !self.expect_symbol("\{", "imply 声明缺少左大括号") {
+            return
+        }
+        while !self._failed && !self.at_end() {
+            if self.is_symbol("\}") {
+                self.advance()
+                break
+            }
+            let member_attrs: [ValkyrieAttribute] = self.parse_attributes()
+            if self._failed {
+                return
+            }
+            let mut member_private: bool = false
+            while !self._failed && (self.is_word("private") || self.is_word("public") || self.is_word("internal")) {
+                if self.is_word("private") {
+                    member_private = true
+                }
+                self.advance()
+            }
+            if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro") {
+                self.parse_function_declaration(member_attrs, member_private, owner_type)
+                continue
+            }
+            let bad: ValToken = self.current()
+            self.fail(bad, "VAL_PARSE_IMPLY", "imply 体只支持方法声明")
+            return
+        }
     }
 
     micro parse_type_alias_declaration(mut self) -> unit {
