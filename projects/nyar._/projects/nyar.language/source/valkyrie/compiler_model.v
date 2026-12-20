@@ -1,0 +1,181 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.mir;
+
+# Valkyrie 编译器阶段合同数据。阶段名固定为：
+# parse / bind / typecheck / hir / mir / target / emit / complete
+# 任一阶段失败都携带首个错误的阶段、源码路径与一基行列位置。
+
+structure ValkyrieSourceUnit {
+    package_name: utf8
+    path: utf8
+    source: utf8
+}
+
+structure ValkyrieCompileError {
+    stage: utf8
+    code: utf8
+    message: utf8
+    path: utf8
+    span: ValkyrieSpan
+    line: usize
+    column: usize
+}
+
+structure ValkyrieCompileResult {
+    success: bool
+    stage: utf8
+    error: ValkyrieCompileError
+    parsed_modules: [ValkyrieModule]
+    hir_modules: [HirModule]
+    mir_modules: [MirModule]
+    entry_symbol: utf8
+    exported_symbols: [utf8]
+}
+
+micro empty_compile_error() -> ValkyrieCompileError {
+    return ValkyrieCompileError {
+        stage: "",
+        code: "",
+        message: "",
+        path: "",
+        span: ValkyrieSpan { start: 0, stop: 0 },
+        line: 1,
+        column: 1
+    }
+}
+
+micro compile_error(
+    stage: utf8,
+    code: utf8,
+    message: utf8,
+    path: utf8,
+    span: ValkyrieSpan,
+    line: usize,
+    column: usize
+) -> ValkyrieCompileError {
+    return ValkyrieCompileError {
+        stage: stage,
+        code: code,
+        message: message,
+        path: path,
+        span: span,
+        line: line,
+        column: column
+    }
+}
+
+micro compile_error_at_source(
+    source: utf8,
+    stage: utf8,
+    code: utf8,
+    message: utf8,
+    path: utf8,
+    span: ValkyrieSpan
+) -> ValkyrieCompileError {
+    let position: TextPosition = valkyrie_position_at(source, span.start)
+    return compile_error(stage, code, message, path, span, position.line, position.column)
+}
+
+micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResult {
+    return ValkyrieCompileResult {
+        success: false,
+        stage: error.stage,
+        error: error,
+        parsed_modules: [],
+        hir_modules: [],
+        mir_modules: [],
+        entry_symbol: "",
+        exported_symbols: []
+    }
+}
+
+micro failed_stage_result(stage: utf8, code: utf8, message: utf8) -> ValkyrieCompileResult {
+    return failed_compile_result(compile_error(stage, code, message, "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+}
+
+micro format_compile_error(error: ValkyrieCompileError) -> utf8 {
+    let path_text: utf8 = if error.path.length() > 0 { error.path } else { "<project>" }
+    return "[" ++ error.stage ++ "] "
+        ++ path_text ++ ":" ++ "{error.line}" ++ ":" ++ "{error.column}"
+        ++ ": " ++ error.message
+        ++ " (" ++ error.code ++ ")"
+}
+
+# ── 通用文本/类型辅助 ──────────────────────────────────────────
+
+micro valkyrie_trim_type_text(text: utf8) -> utf8 {
+    let trimmed: utf8 = text.trim()
+    if trimmed.length() == 0 {
+        return trimmed
+    }
+    let mut cleaned: utf8 = ""
+    let mut index: usize = 0
+    while index < trimmed.length() {
+        let part: utf8 = trimmed.slice(index, 1)
+        if part != " " && part != "\t" && part != "\n" && part != "\r" {
+            cleaned = cleaned ++ part
+        }
+        index = index + 1
+    }
+    return cleaned
+}
+
+micro valkyrie_is_integer_type(ty: utf8) -> bool {
+    return ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64"
+        || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64"
+        || ty == "isize" || ty == "usize"
+}
+
+micro valkyrie_is_float_type(ty: utf8) -> bool {
+    return ty == "f32" || ty == "f64"
+}
+
+micro valkyrie_is_numeric_type(ty: utf8) -> bool {
+    return valkyrie_is_integer_type(ty) || valkyrie_is_float_type(ty)
+}
+
+micro valkyrie_is_builtin_type(ty: utf8) -> bool {
+    return valkyrie_is_numeric_type(ty)
+        || ty == "bool" || ty == "char" || ty == "utf8" || ty == "string"
+        || ty == "unit" || ty == "void" || ty == "any" || ty == "object"
+}
+
+micro valkyrie_entity_name(name: utf8) -> utf8 {
+    if name.length() == 0 {
+        return ""
+    }
+    let parts: [utf8] = name.split("::")
+    let mut last: utf8 = name
+    let mut index: usize = 0
+    while index < parts.length() {
+        let part: utf8 = parts⁅index⁆
+        if part.length() > 0 {
+            last = part
+        }
+        index = index + 1
+    }
+    return last
+}
+
+# 展开 `Field(Name)` / `Name` 链为点分路径；供调用绑定使用。
+micro valkyrie_expr_path_text(module: ValkyrieModule, expr_id: i32) -> utf8 {
+    if expr_id < 0 || expr_id as usize >= module.expressions.length() {
+        return ""
+    }
+    let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
+    match expr.kind {
+        case Name { path }:
+            return path
+        case Field { object, field }:
+            let prefix: utf8 = valkyrie_expr_path_text(module, object)
+            if prefix.length() == 0 {
+                return field
+            }
+            return prefix ++ "." ++ field
+        else:
+            return ""
+    }
+}

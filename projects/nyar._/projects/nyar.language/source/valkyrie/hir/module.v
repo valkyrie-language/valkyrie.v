@@ -2,371 +2,316 @@ namespace nyar.language.valkyrie.hir;
 
 using std.data.text.valkyrie;
 
-# Isomorphic shell of Rust `nyar-language::valkyrie::types::hir`.
-
-structure HirDocumentation {
-    text: utf8
-}
-
-structure HirImportBinding {
-    name: utf8
-    alias: utf8
-}
-
-structure HirImport {
-    path: utf8
-    alias: utf8
-    bindings: [HirImportBinding]
-    glob: bool
-}
+# Valkyrie HIR：绑定与类型检查后的语言私有中间表示。
+# 表达式/语句/块同样以模块级索引承载；Call 已解析出目标符号，表达式已带类型。
 
 structure HirParam {
     name: utf8
     ty: utf8
+    is_mutable: bool
+    is_self: bool
+}
+
+structure HirField {
+    name: utf8
+    ty: utf8
+    is_mutable: bool
+}
+
+structure HirVariant {
+    name: utf8
+    fields: [HirField]
+}
+
+structure HirStruct {
+    name: utf8
+    namespace_name: utf8
+    type_parameters: [utf8]
+    fields: [HirField]
+    is_class: bool
+}
+
+structure HirUnite {
+    name: utf8
+    namespace_name: utf8
+    type_parameters: [utf8]
+    variants: [HirVariant]
+}
+
+structure HirEnum {
+    name: utf8
+    namespace_name: utf8
+    variants: [utf8]
+}
+
+# 模式绑定布局：type_name 为已解析的枚举/联合类型基名，
+# binding_fields 与 bindings 平行，给出每个绑定对应的源字段名。
+structure HirMatchPattern {
+    kind: utf8
+    text: utf8
+    type_name: utf8
+    bindings: [utf8]
+    binding_types: [utf8]
+    binding_fields: [utf8]
+}
+
+structure HirMatchArm {
+    pattern: i32
+    guard: i32
+    body: i32
 }
 
 unite HirExprKind {
-    Unit
     [constructor]
-    IntegerLiteral { text: utf8 }
+    IntegerLiteral { value: utf8 }
     [constructor]
-    FloatLiteral { text: utf8 }
+    FloatLiteral { value: utf8 }
     [constructor]
-    StringLiteral { text: utf8 }
+    StringLiteral { value: utf8 }
     [constructor]
     BoolLiteral { value: bool }
     NullLiteral
     [constructor]
     Name { path: utf8 }
     [constructor]
-    Call { callee: utf8, arguments: [utf8] }
+    Unary { op: utf8, operand: i32 }
     [constructor]
-    Field { object: utf8, field: utf8 }
+    Binary { op: utf8, left: i32, right: i32 }
     [constructor]
-    Binary { op: utf8, left: utf8, right: utf8 }
+    Call { symbol: utf8, callee_text: utf8, arguments: [i32] }
     [constructor]
-    Unary { op: utf8, operand: utf8 }
+    Field { object: i32, field: utf8 }
+    [constructor]
+    Index { object: i32, index: i32, cardinal: bool }
+    [constructor]
+    Cast { value: i32, ty: utf8 }
+    [constructor]
+    StructLiteral { type_name: utf8, field_names: [utf8], field_values: [i32] }
+    [constructor]
+    Block { block: i32 }
+    [constructor]
+    If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
+    [constructor]
+    EnumVariant { type_name: utf8, variant: utf8 }
+    [constructor]
+    VariantConstruct { type_name: utf8, variant: utf8, field_names: [utf8], field_values: [i32] }
+    [constructor]
+    Match { scrutinee: i32, arms: [i32] }
+    Missing
 }
 
 structure HirExpr {
     kind: HirExprKind
+    ty: utf8
+    span: ValkyrieSpan
 }
 
-unite HirStatementKind {
+unite HirStmtKind {
     [constructor]
-    Let {
-        is_mutable: bool
-        name: utf8
-        ty: utf8
-        has_init: bool
-        init: HirExpr
-    }
+    Let { is_mutable: bool, name: utf8, ty: utf8, has_init: bool, init: i32 }
     [constructor]
-    Expr { expr: HirExpr }
+    Assign { target: i32, op: utf8, value: i32 }
     [constructor]
-    Return { has_value: bool, value: HirExpr }
+    Expr { expr: i32 }
     [constructor]
-    If {
-        condition: HirExpr
-        then_body: HirBlock
-        has_else: bool
-        else_body: HirBlock
-    }
+    Return { has_value: bool, value: i32 }
+    [constructor]
+    If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
+    [constructor]
+    While { condition: i32, body: i32 }
     Break
     Continue
+    Nop
 }
 
 structure HirStatement {
-    kind: HirStatementKind
+    kind: HirStmtKind
+    span: ValkyrieSpan
 }
 
 structure HirBlock {
-    statements: [HirStatement]
+    statements: [i32]
     has_tail: bool
-    tail: HirExpr
+    tail: i32
+    span: ValkyrieSpan
+}
+
+structure HirImport {
+    path: utf8
+    bindings: [utf8]
+    glob: bool
+    alias: utf8
 }
 
 structure HirFunction {
+    symbol: utf8
     name: utf8
-    declaring_namespace: utf8
-    doc: HirDocumentation
+    package_name: utf8
+    namespace_name: utf8
+    owner_type: utf8
+    type_parameters: [utf8]
     params: [HirParam]
     return_type: utf8
-    body: HirBlock
-    is_abstract: bool
-    is_final: bool
-}
-
-structure HirStruct {
-    name: utf8
-    namespace_name: utf8
-    fields: [HirParam]
-    is_value_type: bool
+    body_block: i32
+    attributes: [ValkyrieAttribute]
+    is_private: bool
+    is_exported: bool
+    span: ValkyrieSpan
 }
 
 structure HirModule {
+    package_name: utf8
     name: utf8
-    doc: HirDocumentation
+    namespace_name: utf8
     imports: [HirImport]
     functions: [HirFunction]
-    structs: [HirStruct]
-    namespace_name: utf8
+    structures: [HirStruct]
+    unites: [HirUnite]
+    enum_declarations: [HirEnum]
+    expressions: [HirExpr]
+    statements: [HirStatement]
+    blocks: [HirBlock]
+    match_patterns: [HirMatchPattern]
+    match_arms: [HirMatchArm]
 }
 
-micro empty_hir_expr() -> HirExpr {
-    return HirExpr { kind: Unit }
-}
-
-micro empty_hir_block() -> HirBlock {
-    return HirBlock {
-        statements: [],
-        has_tail: false,
-        tail: empty_hir_expr()
-    }
-}
-
-micro empty_hir_module() -> HirModule {
+micro empty_hir_module(package_name: utf8, name: utf8) -> HirModule {
     return HirModule {
-        name: "",
-        doc: HirDocumentation { text: "" },
+        package_name: package_name,
+        name: name,
+        namespace_name: "",
         imports: [],
         functions: [],
-        structs: [],
-        namespace_name: ""
+        structures: [],
+        unites: [],
+        enum_declarations: [],
+        expressions: [],
+        statements: [],
+        blocks: [],
+        match_patterns: [],
+        match_arms: []
     }
 }
 
-micro hir_param_from_text(piece: utf8) -> HirParam {
-    let colon: i32 = piece.index_of(":")
-    if colon > 0 {
-        return HirParam {
-            name: piece.slice(0, colon).trim(),
-            ty: piece.slice(colon + 1, piece.length() - colon - 1).trim()
+micro hir_function_is_exported(attributes: [ValkyrieAttribute]) -> bool {
+    let mut index: usize = 0
+    while index < attributes.length() {
+        if attributes⁅index⁆.name == "export" {
+            return true
         }
+        index = index + 1
     }
-    return HirParam {
-        name: piece.trim(),
-        ty: ""
-    }
+    return false
 }
 
-micro hir_binary_op_text(op: BinaryOperator) -> utf8 {
-    match op {
-        case And: { return "&&" }
-        case Or: { return "||" }
-        case Add: { return "+" }
-        case Sub: { return "-" }
-        case Mul: { return "*" }
-        case Div: { return "/" }
-        case Rem: { return "%" }
-        case Eq: { return "==" }
-        case Ne: { return "!=" }
-        case Lt: { return "<" }
-        case Le: { return "<=" }
-        case Gt: { return ">" }
-        case Ge: { return ">=" }
-    }
+micro hir_expr_integer(value: utf8) -> HirExprKind {
+    return IntegerLiteral { value: value }
 }
 
-micro hir_unary_op_text(op: UnaryOperator) -> utf8 {
-    match op {
-        case Neg: { return "-" }
-        case Not: { return "!" }
-    }
+micro hir_expr_float(value: utf8) -> HirExprKind {
+    return FloatLiteral { value: value }
 }
 
-micro hir_expr_from_term(term: TermExpression) -> HirExpr {
-    match term {
-        case Literal { lit }: {
-            match lit {
-                case Integer { text }: {
-                    return HirExpr { kind: IntegerLiteral { text: text } }
-                }
-                case Float { text }: {
-                    return HirExpr { kind: FloatLiteral { text: text } }
-                }
-                case String { text }: {
-                    return HirExpr { kind: StringLiteral { text: text } }
-                }
-                case Bool { value }: {
-                    return HirExpr { kind: BoolLiteral { value: value } }
-                }
-                case Unit: {
-                    return HirExpr { kind: Unit }
-                }
-                case Null: {
-                    return HirExpr { kind: NullLiteral }
-                }
-            }
-        }
-        case Name { path }: {
-            return HirExpr { kind: Name { path: path } }
-        }
-        case Call { callee, arguments }: {
-            return HirExpr { kind: Call { callee: callee, arguments: arguments } }
-        }
-        case Field { object, field }: {
-            return HirExpr { kind: Field { object: object, field: field } }
-        }
-        case Binary { op, left, right }: {
-            return HirExpr { kind: Binary { op: hir_binary_op_text(op), left: left, right: right } }
-        }
-        case Unary { op, operand }: {
-            return HirExpr { kind: Unary { op: hir_unary_op_text(op), operand: operand } }
-        }
-        case Unit: {
-            return HirExpr { kind: Unit }
-        }
-    }
+micro hir_expr_string(value: utf8) -> HirExprKind {
+    return StringLiteral { value: value }
 }
 
-micro hir_statements_from_ast_list(stmts: [FunctionStatement]) -> [HirStatement] {
-    let mut out: [HirStatement] = []
-    let mut i: usize = 0
-    while i < stmts.length() {
-        out = push(out, hir_statement_from_ast(stmts⁅i⁆))
-        i = i + 1
-    }
-    return out
+micro hir_expr_bool(value: bool) -> HirExprKind {
+    return BoolLiteral { value: value }
 }
 
-micro hir_block_from_statement_list(stmts: [FunctionStatement]) -> HirBlock {
-    return HirBlock {
-        statements: hir_statements_from_ast_list(stmts),
-        has_tail: false,
-        tail: empty_hir_expr()
-    }
+micro hir_expr_null() -> HirExprKind {
+    return NullLiteral
 }
 
-micro hir_statement_from_ast(stmt: FunctionStatement) -> HirStatement {
-    match stmt {
-        case Let { stmt }: {
-            let mut init: HirExpr = empty_hir_expr()
-            if stmt.has_init {
-                init = hir_expr_from_term(stmt.initializer)
-            }
-            return HirStatement {
-                kind: Let {
-                    is_mutable: stmt.is_mutable,
-                    name: stmt.name,
-                    ty: stmt.ty,
-                    has_init: stmt.has_init,
-                    init: init
-                }
-            }
-        }
-        case Term { expression, span }: {
-            return HirStatement {
-                kind: Expr { expr: hir_expr_from_term(expression) }
-            }
-        }
-        case Return { has_value, value, span }: {
-            let mut v: HirExpr = empty_hir_expr()
-            if has_value {
-                v = hir_expr_from_term(value)
-            }
-            return HirStatement {
-                kind: Return { has_value: has_value, value: v }
-            }
-        }
-        case If { stmt }: {
-            return HirStatement {
-                kind: If {
-                    condition: hir_expr_from_term(stmt.condition),
-                    then_body: hir_block_from_statement_list(stmt.then_statements),
-                    has_else: stmt.has_else,
-                    else_body: hir_block_from_statement_list(stmt.else_statements)
-                }
-            }
-        }
-        case Break { span }: {
-            return HirStatement { kind: Break }
-        }
-        case Continue { span }: {
-            return HirStatement { kind: Continue }
-        }
-    }
+micro hir_expr_name(path: utf8) -> HirExprKind {
+    return Name { path: path }
 }
 
-micro hir_block_from_ast(body: DeclarationBody) -> HirBlock {
-    let mut out: HirBlock = HirBlock {
-        statements: hir_statements_from_ast_list(body.statements),
-        has_tail: body.has_tail,
-        tail: empty_hir_expr()
-    }
-    if body.has_tail {
-        out.tail = hir_expr_from_term(body.tail_expression)
-    }
-    return out
+micro hir_expr_unary(op: utf8, operand: i32) -> HirExprKind {
+    return Unary { op: op, operand: operand }
 }
 
-micro hir_function_from_ast(decl: FunctionDeclaration, ns: utf8) -> HirFunction {
-    let mut params: [HirParam] = []
-    let mut pi: usize = 0
-    while pi < decl.parameters.length() {
-        params = push(params, hir_param_from_text(decl.parameters⁅pi⁆))
-        pi = pi + 1
-    }
-    let mut body: HirBlock = empty_hir_block()
-    if decl.body_present {
-        body = hir_block_from_ast(decl.body)
-    }
-    return HirFunction {
-        name: decl.name.name,
-        declaring_namespace: ns,
-        doc: HirDocumentation { text: "" },
-        params: params,
-        return_type: decl.return_type,
-        body: body,
-        is_abstract: !decl.body_present,
-        is_final: false
-    }
+micro hir_expr_binary(op: utf8, left: i32, right: i32) -> HirExprKind {
+    return Binary { op: op, left: left, right: right }
 }
 
-# AST → HIR (decls + body statements / flat terms).
-micro hir_from_valkyrie_root(root: ValkyrieRoot, module_name: utf8) -> HirModule {
-    let mut module: HirModule = empty_hir_module()
-    module.name = module_name
-    let mut ns: utf8 = ""
-    let mut i: usize = 0
-    while i < root.statements.length() {
-        let stmt: RootStatement = root.statements⁅i⁆
-        match stmt {
-            case Namespace { decl }: {
-                ns = decl.path
-                module.namespace_name = decl.path
-            }
-            case Using { stmt }: {
-                module.imports = push(module.imports, HirImport {
-                    path: stmt.path,
-                    alias: "",
-                    bindings: [],
-                    glob: false
-                })
-            }
-            case Function { decl }: {
-                module.functions = push(module.functions, hir_function_from_ast(decl, ns))
-            }
-            case Class { decl }: {
-                module.structs = push(module.structs, HirStruct {
-                    name: decl.name.name,
-                    namespace_name: ns,
-                    fields: [],
-                    is_value_type: false
-                })
-            }
-            case Unite { decl }: {
-                module.structs = push(module.structs, HirStruct {
-                    name: decl.name.name,
-                    namespace_name: ns,
-                    fields: [],
-                    is_value_type: false
-                })
-            }
-            else: {
-            }
-        }
-        i = i + 1
-    }
-    return module
+micro hir_expr_call(symbol: utf8, callee_text: utf8, arguments: [i32]) -> HirExprKind {
+    return Call { symbol: symbol, callee_text: callee_text, arguments: arguments }
+}
+
+micro hir_expr_field(object: i32, field: utf8) -> HirExprKind {
+    return Field { object: object, field: field }
+}
+
+micro hir_expr_index(object: i32, index: i32, cardinal: bool) -> HirExprKind {
+    return Index { object: object, index: index, cardinal: cardinal }
+}
+
+micro hir_expr_cast(value: i32, ty: utf8) -> HirExprKind {
+    return Cast { value: value, ty: ty }
+}
+
+micro hir_expr_struct_literal(type_name: utf8, field_names: [utf8], field_values: [i32]) -> HirExprKind {
+    return StructLiteral { type_name: type_name, field_names: field_names, field_values: field_values }
+}
+
+micro hir_expr_block(block: i32) -> HirExprKind {
+    return Block { block: block }
+}
+
+micro hir_expr_if(condition: i32, then_block: i32, has_else: bool, else_block: i32) -> HirExprKind {
+    return If { condition: condition, then_block: then_block, has_else: has_else, else_block: else_block }
+}
+
+micro hir_expr_enum_variant(type_name: utf8, variant: utf8) -> HirExprKind {
+    return EnumVariant { type_name: type_name, variant: variant }
+}
+
+micro hir_expr_variant_construct(type_name: utf8, variant: utf8, field_names: [utf8], field_values: [i32]) -> HirExprKind {
+    return VariantConstruct { type_name: type_name, variant: variant, field_names: field_names, field_values: field_values }
+}
+
+micro hir_expr_match(scrutinee: i32, arms: [i32]) -> HirExprKind {
+    return Match { scrutinee: scrutinee, arms: arms }
+}
+
+micro hir_expr_missing() -> HirExprKind {
+    return Missing
+}
+
+micro hir_stmt_let(is_mutable: bool, name: utf8, ty: utf8, has_init: bool, init: i32) -> HirStmtKind {
+    return Let { is_mutable: is_mutable, name: name, ty: ty, has_init: has_init, init: init }
+}
+
+micro hir_stmt_assign(target: i32, op: utf8, value: i32) -> HirStmtKind {
+    return Assign { target: target, op: op, value: value }
+}
+
+micro hir_stmt_expr(expr: i32) -> HirStmtKind {
+    return Expr { expr: expr }
+}
+
+micro hir_stmt_return(has_value: bool, value: i32) -> HirStmtKind {
+    return Return { has_value: has_value, value: value }
+}
+
+micro hir_stmt_if(condition: i32, then_block: i32, has_else: bool, else_block: i32) -> HirStmtKind {
+    return If { condition: condition, then_block: then_block, has_else: has_else, else_block: else_block }
+}
+
+micro hir_stmt_while(condition: i32, body: i32) -> HirStmtKind {
+    return While { condition: condition, body: body }
+}
+
+micro hir_stmt_break() -> HirStmtKind {
+    return Break
+}
+
+micro hir_stmt_continue() -> HirStmtKind {
+    return Continue
+}
+
+micro hir_stmt_nop() -> HirStmtKind {
+    return Nop
 }
