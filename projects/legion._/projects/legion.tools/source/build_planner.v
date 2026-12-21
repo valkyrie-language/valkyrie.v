@@ -882,7 +882,7 @@ micro legion_hex_decode(text: utf8) -> [u8] {
     return out.to_array()
 }
 
-micro legion_session_input_from_request(request: LegionBackendExecutionRequest) -> SessionInput {
+micro legion_session_input_from_request(request: LegionBackendExecutionRequest, frozen_bundle: [u8]) -> SessionInput {
     let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
     let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
     let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
@@ -924,7 +924,6 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
     revision_hash = legion_session_revision_mix(revision_hash, request.product_name)
     revision_hash = legion_session_revision_mix(revision_hash, request.preferred_logical_entry)
     # 冻结资源：locale 资源包内容摘要进入会话快照，保证资源变更可区分输入版本。
-    let frozen_bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
     if frozen_bundle.length() > 0 {
         let bundle_sha: utf8 = digest_hex_text(digest_sha256(frozen_bundle))
         revision_hash = legion_session_revision_mix(revision_hash, bundle_sha)
@@ -1055,8 +1054,10 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         ], language))
     }
     # 生产路径先经 Nyar 编译会话做合法性与输入快照检查，再进入发射。
+    # 资源包只采集一次：会话快照、编译请求与交付文件必须消费同一份冻结资源。
+    let locale_bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
     let mut session_workspace: SessionWorkspace = SessionWorkspace::new()
-    if !session_workspace.install(legion_session_input_from_request(request)) {
+    if !session_workspace.install(legion_session_input_from_request(request, locale_bundle)) {
         return legion_backend_failure(legion_resource_message("legion.backend.session_snapshot_failed", [], language))
     }
     let mut session_service: SessionService = SessionService::new(session_workspace)
@@ -1091,7 +1092,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         host_abi: request.host_abi,
         preferred_entry: request.preferred_logical_entry,
         packages: request.packages,
-        locale_bundle: legion_locale_bundle_for_packages(request.packages)
+        locale_bundle: locale_bundle
     })
     if !compiled.success {
         return LegionBackendExecutionResult {
@@ -1120,12 +1121,11 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
                 ], language))
             }
             # 正式资源交付：随制品写出 locale 资源包，供无源码目录环境读取译文。
-            let bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
-            if bundle.length() > 0 {
+            if locale_bundle.length() > 0 {
                 let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
-                match std.io.write_file(bundle_path, bundle) {
+                match std.io.write_file(bundle_path, locale_bundle) {
                     case Fine(bundle_written):
-                        if bundle_written != bundle.length() {
+                        if bundle_written != locale_bundle.length() {
                             return legion_backend_failure(legion_resource_message("legion.backend.locale_bundle_incomplete", [
                                 DiagnosticArgument { name: "path", value: bundle_path }
                             ], language))
