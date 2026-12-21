@@ -675,9 +675,10 @@ micro legion(args: [utf8]) -> i32 {
         case Vendor { args }:
             execute_vendor(args)
         case Unknown { name }:
+            let unknown_language: utf8 = parse_build_request(cmd_args).language
             std.io.error(legion_resource_message("legion.cli.unknown_command", [
                 DiagnosticArgument { name: "command", value: name }
-            ], "en-US"))
+            ], unknown_language))
             print_root_help()
             return 1
     }
