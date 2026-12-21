@@ -10,13 +10,13 @@ imply ValkyrieAnalyzer {
     # ── HIR 构造 ──────────────────────────────────────────────
 
     micro build_hir_modules(self) -> [HirModule] {
-        let mut result: [HirModule] = []
+        let mut result: ArrayList<HirModule> = ArrayList::new(self._modules.length())
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
-            result = valkan_push(result, self.build_hir_module(module_index))
+            result.push(self.build_hir_module(module_index))
             module_index = module_index + 1
         }
-        return result
+        return result.to_array()
     }
 
     micro build_hir_module(self, module_index: usize) -> HirModule {
@@ -278,7 +278,7 @@ imply ValkyrieAnalyzer {
             if symbol_entry >= 0 {
                 symbol_name = self._symbols⁅symbol_entry as usize⁆.symbol
             }
-            let mut params: [HirParam] = []
+            let mut params: ArrayList<HirParam> = ArrayList::new(function_decl.parameters.length())
             let mut param_index: usize = 0
             while param_index < function_decl.parameters.length() {
                 let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
@@ -286,7 +286,7 @@ imply ValkyrieAnalyzer {
                 if param.is_self && p_ty.length() == 0 {
                     p_ty = valkyrie_type_canonical(function_decl.owner_type)
                 }
-                params = valkan_push(params, HirParam {
+                params.push(HirParam {
                     name: param.name.name,
                     ty: p_ty,
                     is_mutable: param.is_mutable,
@@ -302,7 +302,7 @@ imply ValkyrieAnalyzer {
                 namespace_name: self.function_namespace(module_index, function_index),
                 owner_type: function_decl.owner_type,
                 type_parameters: function_decl.type_parameters,
-                params: params,
+                params: params.to_array(),
                 return_type: return_type,
                 body_block: function_decl.body_block,
                 attributes: function_decl.attributes,
@@ -375,27 +375,27 @@ imply ValkyrieAnalyzer {
                     if variant_type.length() > 0 {
                         let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
                         let fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
-                        let mut field_names: [utf8] = []
+                        let mut field_names: ArrayList<utf8> = ArrayList::new(fields.length())
                         let mut field_index: usize = 0
                         while field_index < fields.length() {
-                            field_names = valkan_push(field_names, fields⁅field_index⁆.name)
+                            field_names.push(fields⁅field_index⁆.name)
                             field_index = field_index + 1
                         }
-                        return hir_expr_variant_construct(variant_type, variant_name, field_names, arguments)
+                        return hir_expr_variant_construct(variant_type, variant_name, field_names.to_array(), arguments)
                     }
                 }
                 let mut full_arguments: [i32] = arguments
                 if expr_id >= 0 && expr_id < annotation.method_receivers.length() as i32 {
                     let receiver: i32 = annotation.method_receivers⁅expr_id as usize⁆
                     if receiver >= 0 {
-                        let mut combined: [i32] = []
-                        combined = valkan_push(combined, receiver)
+                        let mut combined: ArrayList<i32> = ArrayList::new(arguments.length() + 1)
+                        combined.push(receiver)
                         let mut argument_index: usize = 0
                         while argument_index < arguments.length() {
-                            combined = valkan_push(combined, arguments⁅argument_index⁆)
+                            combined.push(arguments⁅argument_index⁆)
                             argument_index = argument_index + 1
                         }
-                        full_arguments = combined
+                        full_arguments = combined.to_array()
                     }
                 }
                 # 数值类型转换语法 `i64(x)` 在 HIR 落成显式 Cast，而非空符号调用。
@@ -409,8 +409,7 @@ imply ValkyrieAnalyzer {
                 }
                 # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
-                    let mut receiver_arguments: [i32] = []
-                    receiver_arguments = valkan_push(receiver_arguments, object)
+                    let receiver_arguments: [i32] = [object]
                     return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, field, receiver_arguments)
                 }
                 return hir_expr_field(object, field)
@@ -418,9 +417,7 @@ imply ValkyrieAnalyzer {
                 return hir_expr_deref(value, mutable)
             case Index { object, index, cardinal }:
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
-                    let mut args: [i32] = []
-                    args = valkan_push(args, object)
-                    args = valkan_push(args, index)
+                    let args: [i32] = [object, index]
                     return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, "", args)
                 }
                 return hir_expr_index(object, index, cardinal)
@@ -431,8 +428,8 @@ imply ValkyrieAnalyzer {
                     let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
                     let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
                     let declared_fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
-                    let mut ordered_names: [utf8] = []
-                    let mut ordered_values: [i32] = []
+                    let mut ordered_names: ArrayList<utf8> = ArrayList::new(declared_fields.length())
+                    let mut ordered_values: ArrayList<i32> = ArrayList::new(declared_fields.length())
                     let mut declared_index: usize = 0
                     while declared_index < declared_fields.length() {
                         let declared_name: utf8 = declared_fields⁅declared_index⁆.name
@@ -445,12 +442,12 @@ imply ValkyrieAnalyzer {
                             source_index = source_index + 1
                         }
                         if found_value >= 0 {
-                            ordered_names = valkan_push(ordered_names, declared_name)
-                            ordered_values = valkan_push(ordered_values, found_value)
+                            ordered_names.push(declared_name)
+                            ordered_values.push(found_value)
                         }
                         declared_index = declared_index + 1
                     }
-                    return hir_expr_variant_construct(variant_type, variant_name, ordered_names, ordered_values)
+                    return hir_expr_variant_construct(variant_type, variant_name, ordered_names.to_array(), ordered_values.to_array())
                 }
                 return hir_expr_struct_literal(type_name, field_names, field_values)
             case ArrayLiteral { elements }:
