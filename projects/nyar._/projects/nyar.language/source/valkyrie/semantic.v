@@ -357,6 +357,17 @@ imply ValkyrieAnalyzer {
         }
     }
 
+    micro find_symbol_by_name(self, symbol: utf8) -> i32 {
+        let mut index: usize = 0
+        while index < self._symbols.length() {
+            if self._symbols⁅index⁆.symbol == symbol {
+                return index as i32
+            }
+            index = index + 1
+        }
+        return -1
+    }
+
     micro find_symbol_exact(self, symbol: utf8, param_types: [utf8]) -> i32 {
         let mut index: usize = 0
         while index < self._symbols.length() {

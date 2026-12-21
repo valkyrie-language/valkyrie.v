@@ -518,6 +518,25 @@ imply ValkyrieAnalyzer {
                 && (!decl.has_body || self.host_declaration_empty_body(chosen.module_index, decl)) {
                 let provider: utf8 = self.find_host_provider_symbol(chosen.symbol)
                 if provider.length() > 0 {
+                    # provider 自身若是 x86_64_operator 声明（无函数体），继续解析为机器算子符号。
+                    let provider_slot: i32 = self.find_symbol_by_name(provider)
+                    if provider_slot >= 0 {
+                        let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_slot as usize⁆
+                        if provider_symbol.module_index < self._modules.length() {
+                            let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
+                            if provider_symbol.function_index < provider_module.functions.length() {
+                                let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
+                                let mut provider_attr_index: usize = 0
+                                while provider_attr_index < provider_decl.attributes.length() {
+                                    let provider_attr: ValkyrieAttribute = provider_decl.attributes⁅provider_attr_index⁆
+                                    if provider_attr.name == "x86_64_operator" && provider_attr.arguments.length() > 0 {
+                                        return "__x64_op." ++ provider_attr.arguments⁅0⁆
+                                    }
+                                    provider_attr_index = provider_attr_index + 1
+                                }
+                            }
+                        }
+                    }
                     return provider
                 }
             }

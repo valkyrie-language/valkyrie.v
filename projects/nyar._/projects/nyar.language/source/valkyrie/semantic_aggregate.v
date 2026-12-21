@@ -169,7 +169,7 @@ imply ValkyrieAnalyzer {
             }
             let mut slot_index: usize = 0
             while slot_index < found_params.length() {
-                if bindings⁅slot_index⁆.length() == 0 && outcome.bindings⁅slot_index⁆.length() > 0 {
+                if binding_args⁅slot_index⁆ < 0 && outcome.bindings⁅slot_index⁆.length() > 0 {
                     binding_args⁅slot_index⁆ = field_values⁅index⁆
                 }
                 slot_index = slot_index + 1

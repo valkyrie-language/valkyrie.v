@@ -334,9 +334,11 @@ imply ValkyrieAnalyzer {
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let mut free_target: utf8 = self.resolve_target_symbol(chosen)
-        let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types)
-        if specialized_free.length() > 0 {
-            free_target = specialized_free
+        if !free_target.starts_with("__x64_op.") {
+            let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types)
+            if specialized_free.length() > 0 {
+                free_target = specialized_free
+            }
         }
         self._call_symbols⁅call_expr_id as usize⁆ = free_target
         # 整数未定后缀字面量在调用点按形参类型落定
@@ -540,7 +542,7 @@ imply ValkyrieAnalyzer {
             }
             let mut slot_index: usize = 0
             while slot_index < found_params.length() {
-                if bindings⁅slot_index⁆.length() == 0 && outcome.bindings⁅slot_index⁆.length() > 0 {
+                if binding_args⁅slot_index⁆ < 0 && outcome.bindings⁅slot_index⁆.length() > 0 {
                     binding_args⁅slot_index⁆ = argument_ids⁅index⁆
                 }
                 slot_index = slot_index + 1
