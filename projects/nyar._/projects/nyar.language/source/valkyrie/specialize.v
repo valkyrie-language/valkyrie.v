@@ -313,6 +313,19 @@ micro valkyrie_specialize_function_module(
         })
         param_index = param_index + 1
     }
+    # 保留仍被外层泛型形参引用的约束证据，并同步代入已确定的类型实参。
+    let mut remaining_bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(original.bounds.length())
+    let mut bound_index: usize = 0
+    while bound_index < original.bounds.length() {
+        let bound: ValkyrieTypeBound = original.bounds⁅bound_index⁆
+        if valkan_string_list_contains(remaining_type_params, bound.parameter) {
+            remaining_bounds.push(ValkyrieTypeBound {
+                parameter: bound.parameter,
+                trait_name: valkyrie_substitute_type(bound.trait_name, type_params, type_args)
+            })
+        }
+        bound_index = bound_index + 1
+    }
     let new_function: ValkyrieFunction = ValkyrieFunction {
         name: IdentifierNode { name: new_name, span: original.name.span },
         keyword: original.keyword,
@@ -322,7 +335,7 @@ micro valkyrie_specialize_function_module(
         type_parameters: remaining_type_params,
         parameters: parameters.to_array(),
         return_type: valkyrie_substitute_type(original.return_type, type_params, type_args),
-        bounds: [],
+        bounds: remaining_bounds.to_array(),
         has_body: true,
         body_block: new_body,
         attributes: original.attributes,
