@@ -1,540 +1,145 @@
 {
-    "VAL_TYPECHECK_INITIALIZATION_MISMATCH":
-        "Cannot initialize a value of type {0} with {1}.",
-    "VAL_TYPECHECK_ASSIGNMENT_MISMATCH":
-        "Cannot assign {1} to a value of type {0}.",
-    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET":
-        "Compound assignment requires a numeric target, found {0}.",
-    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH":
-        "Compound assignment type mismatch: {0} and {1}.",
-    "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET":
-        "Invalid assignment target.",
-    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE":
-        "Assignment target must be a local variable or field.",
-    "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH":
-        "Cannot initialize constant of type {0} with {1}.",
-    "VAL_TYPECHECK_UNKNOWN_TYPE":
-        "Unknown type annotation: {0}.",
-    "VAL_TYPECHECK_UNKNOWN_CAST_TYPE":
-        "Unknown cast target type: {0}.",
-    "VAL_TYPECHECK_CAST":
-        "Unsupported cast from {0} to {1}.",
-    "VAL_TYPECHECK_DEREF":
-        "Cannot dereference non-pointer type {0}.",
-    "VAL_TYPECHECK_DEREF_MUTABLE":
-        "Read-only raw pointer {0} cannot use .◆ access.",
-    "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT":
-        "A unit function cannot return a non-unit value, found {0}.",
-    "VAL_TYPECHECK_RETURN_MISMATCH":
-        "Return type mismatch: expected {0}, found {1}.",
-    "VAL_TYPECHECK_RETURN_MISSING":
-        "Non-unit function must return a value of type {0}.",
-    "VAL_TYPECHECK_IF_CONDITION":
-        "If condition must be bool, found {0}.",
-    "VAL_TYPECHECK_WHILE_CONDITION":
-        "While condition must be bool, found {0}.",
-    "VAL_TYPECHECK_UNDEFINED_LOCAL":
-        "Undefined local variable: {0}.",
-    "VAL_TYPECHECK_UNDEFINED":
-        "Undefined identifier: {0}.",
-    "VAL_TYPECHECK_IMMUTABLE":
-        "Cannot assign to immutable binding: {0}.",
-    "VAL_TYPECHECK_BREAK":
-        "break is only allowed inside a loop.",
-    "VAL_TYPECHECK_CONTINUE":
-        "continue is only allowed inside a loop.",
-    "VAL_TYPECHECK_STATEMENT":
-        "Unknown statement.",
-    "VAL_TYPECHECK_EXPR":
-        "Unknown expression.",
-    "VAL_TYPECHECK_INDEX_NOT_INTEGER":
-        "Index must be an integer, found {0}.",
-    "VAL_TYPECHECK_INDEX_NOT_INDEXABLE":
-        "Type is not indexable: {0}.",
-    "VAL_TYPECHECK_FLAGS_MEMBER":
-        "Flags type {0} has no member {1}.",
-    "VAL_TYPECHECK_ENUM_VARIANT":
-        "Enum {0} has no variant {1}.",
-    "VAL_TYPECHECK_UNARY_NEGATE":
-        "Negation requires a numeric operand, found {0}.",
-    "VAL_TYPECHECK_UNARY_LOGICAL_NOT":
-        "Logical not requires bool, found {0}.",
-    "VAL_TYPECHECK_FIELD_MISSING":
-        "Type {0} has no field {1}.",
-    "VAL_TYPECHECK_MISSING":
-        "Missing expression.",
-    "VAL_TYPECHECK_FLAGS_MATCH":
-        "Flags type does not support exhaustive variant matching: {0}.",
-    "VAL_TYPECHECK_MATCH_EMPTY":
-        "match requires at least one arm.",
-    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM":
-        "Unknown match arm.",
-    "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST":
-        "The else arm of a match must be last.",
-    "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN":
-        "Unknown match pattern.",
-    "VAL_TYPECHECK_MATCH_GUARD":
-        "Match guard must be bool, found {0}.",
-    "VAL_TYPECHECK_MATCH_ARMS":
-        "Match arm type mismatch: {0} and {1}.",
-    "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE":
-        "Match does not cover variant {0}.",
-    "VAL_TYPECHECK_PATTERN_LITERAL":
-        "Literal pattern type mismatch: {0} and {1}.",
-    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING":
-        "Enum variant pattern does not accept bindings: {0}.",
-    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT":
-        "Type {0} has no variant {1}.",
-    "VAL_TYPECHECK_PATTERN":
-        "Invalid pattern binding layout: {0}.",
-    "VAL_TYPECHECK_IF_EXPR_CONDITION":
-        "If expression condition must be bool, found {0}.",
-    "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE":
-        "If expression requires an else branch.",
-    "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH":
-        "If branch type mismatch: {0} and {1}.",
-    "VAL_BIND_DUPLICATE_FUNCTION":
-        "Duplicate function declaration: {0}.",
-    "VAL_BIND_MISSING_DEPENDENCY":
-        "Missing dependency package or namespace: {0}.",
-    "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE":
-        "Unknown field type: {0}.",
-    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE":
-        "Unknown parameter type: {0}.",
-    "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE":
-        "Unknown return type: {0}.",
-    "VAL_TYPECHECK_ENUM_DUPLICATE":
-        "Enum {0} has duplicate variant {1}.",
-    "VAL_TYPECHECK_CONSTRUCTOR_ATTR":
-        "[constructor] may only annotate named-field variants: {0}.",
-    "VAL_TYPECHECK_FLAGS_DUPLICATE":
-        "Flags {0} has duplicate member {1}.",
-    "VAL_TYPECHECK_FLAGS_VALUE_MISSING":
-        "Flags member requires an explicit bit value: {0}.{1}",
-    "VAL_TYPECHECK_FLAGS_VALUE_INVALID":
-        "Invalid flags bit value: {0}.{1}.",
-    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT":
-        "Duplicate single-bit flags value: {0}.{1}.",
-    "VAL_TYPECHECK_MISSING_PARAM_TYPE":
-        "Parameter is missing a type annotation: {0}.",
-    "VAL_TYPECHECK_MISSING_RETURN":
-        "Non-unit function is missing a return: {0}.",
-    "VAL_TYPECHECK_BLOCK":
-        "Unknown block.",
-    "VAL_TYPECHECK_BINARY_LOGICAL":
-        "Logical operator requires bool operands, found {0} and {1}.",
-    "VAL_TYPECHECK_BINARY_FLAGS_EQ":
-        "Flags only support equality comparison: {0}.",
-    "VAL_TYPECHECK_BINARY_COMPARE":
-        "Comparison operand type mismatch: {0} and {1}.",
-    "VAL_TYPECHECK_BINARY_CONCAT":
-        "Concatenation requires matching text or array types, found {0} and {1}.",
-    "VAL_TYPECHECK_BINARY_OPERANDS":
-        "Binary operand type mismatch: {0} {1} {2}.",
-    "VAL_TYPECHECK_AMBIGUOUS_OPERATOR":
-        "Ambiguous custom operator: {0} on {1}.",
-    "VAL_TYPECHECK_ARRAY_LITERAL":
-        "Array element type mismatch: {0} and {1}.",
-    "VAL_TYPECHECK_VARIANT_FIELD_COUNT":
-        "Variant construction field count mismatch: {0}.",
-    "VAL_TYPECHECK_VARIANT_MISSING_FIELD":
-        "Variant {0} is missing field {1}.",
-    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD":
-        "Variant {0} has no field {1}.",
-    "VAL_TYPECHECK_VARIANT_FIELD_TYPE":
-        "Variant field type mismatch: {0} expected {1}, found {2}.",
-    "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT":
-        "Variant generic arguments conflict with expected type: {0}.",
-    "VAL_TYPECHECK_VARIANT_GENERIC_INFER":
-        "Cannot infer generic arguments for variant construction: {0}.",
-    "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE":
-        "Unknown struct type: {0}.",
-    "VAL_TYPECHECK_STRUCT_FIELD_TYPE":
-        "Struct field type mismatch: {0} expected {1}, found {2}.",
-    "VAL_TYPECHECK_AMBIGUOUS_INDEX":
-        "Ambiguous index operation: {0}.",
-    "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE":
-        "Ambiguous index write: {0}.",
-    "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN":
-        "Flags member test crosses domains: {0} and {1}.",
-    "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN":
-        "Flags combination crosses domains: {0} and {1}.",
-    "VAL_TYPECHECK_UNRESOLVED_METHOD":
-        "Unresolved method call: {0}.{1}.",
-    "VAL_TYPECHECK_AMBIGUOUS_METHOD":
-        "Ambiguous method call: {0}.{1}.",
-    "VAL_TYPECHECK_METHOD_CALL_ARGS":
-        "Method call argument mismatch: {0}.{1}.",
-    "VAL_TYPECHECK_FLAGS_BITS_SOURCE":
-        "Flags bit value source must be an integer: {0}.",
-    "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE":
-        "Flags bit value contains undeclared bits: {0} value {1}.",
-    "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL":
-        "Ambiguous associated call: {0}.{1}.",
-    "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS":
-        "Associated call argument mismatch: {0}.{1}.",
-    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY":
-        "Function value call argument count mismatch: {0}.",
-    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS":
-        "Function value call argument mismatch: {0}.",
-    "VAL_TYPECHECK_CALL_TARGET_INVALID":
-        "Call target must be a function name or qualified path.",
-    "VAL_TYPECHECK_UNRESOLVED_CALL":
-        "Unresolved call: {0}.",
-    "VAL_TYPECHECK_AMBIGUOUS_CALL":
-        "Ambiguous overloaded call: {0}.",
-    "VAL_TYPECHECK_CALL_ARGS":
-        "Call argument mismatch: {0}.",
-    "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION":
-        "Ambiguous variant construction: {0}.",
-    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY":
-        "Variant construction argument count mismatch: {0}.",
-    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS":
-        "Variant construction argument mismatch: {0}.",
-    "VAL_PARSE_NO_SOURCES":
-        "No Valkyrie source files to compile.",
-    "VAL_LOCALE_INVALID":
-        "Locale resource validation failed.",
-    "VAL_LOCALE_KEY_CONFLICT":
-        "Locale resource key conflict: {0}.",
-    "VAL_LOCALE_MISSING_KEY":
-        "Missing locale resource: {0}.",
-    "VAL_LOCALE_ARGUMENT_ERROR":
-        "Locale resource argument error: {0}.",
-    "VAL_TARGET_UNSUPPORTED":
-        "Unsupported build target: {0}.",
-    "VAL_EMIT_UNIMPLEMENTED":
-        "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}.",
-    "VAL_EMIT_LOWERING":
-        "The Valkyrie compiler cannot lower this module's MIR: {0}.",
-    "VAL_EMIT_NO_ENTRY":
-        "Target {0} has no exported entry function to emit.",
-    "VAL_LEX_STRING_ESCAPE":
-        "String escape is missing a following character.",
-    "VAL_LEX_STRING_TERMINATOR":
-        "String literal is missing a closing quote.",
-    "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR":
-        "Character literal is missing the closing triple single quote.",
-    "VAL_LEX_CHARACTER_ESCAPE":
-        "Character escape is missing a following character.",
-    "VAL_LEX_CHARACTER_TERMINATOR":
-        "Character literal is missing a closing single quote.",
-    "VAL_LEX_BLOCK_COMMENT":
-        "Block comment is missing the closing marker #>.",
-    "VAL_LEX_BACKTICK":
-        "Backtick identifier is missing a closing backtick.",
-    "VAL_LEX_RAW_STRING":
-        "Raw string literal is missing a closing quote.",
-    "VAL_LEX_UNKNOWN":
-        "Unrecognized Valkyrie character.",
-    "VAL_PARSE_DECL_KEYWORD":
-        "A declaration keyword is required.",
-    "VAL_PARSE_ATTRIBUTE_DECL":
-        "An attribute declaration requires a name.",
-    "VAL_UNSUPPORTED_DECL":
-        "Unsupported declaration form: {0}.",
-    "VAL_PARSE_ATTRIBUTE_NAME":
-        "An attribute annotation requires a name.",
-    "VAL_PARSE_ATTRIBUTE_ARG":
-        "Attribute argument must be a text literal or identifier.",
-    "VAL_PARSE_PATH":
-        "A path identifier is required.",
-    "VAL_PARSE_USING_BINDING":
-        "A using binding requires an identifier.",
-    "VAL_PARSE_USING_ALIAS":
-        "A using alias requires an identifier.",
-    "VAL_PARSE_GENERIC_PARAM":
-        "A generic parameter requires an identifier.",
-    "VAL_PARSE_FUNCTION_NAME":
-        "A function declaration requires a function name.",
-    "VAL_PARSE_FUNCTION_PARAM":
-        "A function parameter requires a parameter name.",
-    "VAL_PARSE_STRUCTURE_NAME":
-        "A type declaration requires a type name.",
-    "VAL_PARSE_STRUCTURE_MEMBER":
-        "A type member must be a field or method declaration.",
-    "VAL_PARSE_OPERATOR":
-        "Unsupported binary operator: {0}.",
-    "VAL_PARSE_FIELD_NAME":
-        "Member access requires a member name.",
-    "VAL_PARSE_STRUCT_LITERAL_FIELD":
-        "Struct literal requires a field name.",
-    "VAL_PARSE_EXPRESSION_EXPECTED":
-        "An expression is required here.",
-    "VAL_PARSE_LAMBDA_PARAM":
-        "A lambda parameter requires a parameter name.",
-    "VAL_PARSE_PATTERN_START":
-        "A match arm requires a pattern.",
-    "VAL_PARSE_PATTERN_UNCONSUMED":
-        "Match pattern left tokens unconsumed.",
-    "VAL_PARSE_MATCH_BODY":
-        "A match body only allows case or else arms.",
-    "VAL_PARSE_MATCH":
-        "A match arm must not be wrapped in a bare statement block; write the arm body directly.",
-    "VAL_PARSE_UNITE_NAME":
-        "A unite declaration requires a type name.",
-    "VAL_PARSE_UNITE_VARIANT_NAME":
-        "A unite variant requires a name.",
-    "VAL_PARSE_UNITE_FIELD_NAME":
-        "A unite variant field requires a name.",
-    "VAL_PARSE_ENUM_NAME":
-        "An enums declaration requires a type name.",
-    "VAL_PARSE_ENUM_VARIANT":
-        "An enums variant requires an identifier.",
-    "VAL_PARSE_FLAGS_NAME":
-        "A flags declaration requires a type name.",
-    "VAL_PARSE_FLAGS_MEMBER":
-        "A flags member requires an identifier.",
-    "VAL_PARSE_CONSTANT_NAME":
-        "A constant declaration requires a name.",
-    "VAL_PARSE_TRAIT_NAME":
-        "A trait declaration requires a name.",
-    "VAL_PARSE_TRAIT_BODY":
-        "A trait body only supports method signatures.",
-    "VAL_PARSE_IMPLY_NAME":
-        "An imply declaration requires a target type name.",
-    "VAL_PARSE_IMPLY_BODY":
-        "An imply body only supports method declarations.",
-    "VAL_PARSE_TYPE_ALIAS_NAME":
-        "A type declaration requires a type name.",
-    "VAL_PARSE_LET_NAME":
-        "A let binding requires a variable name.",
-    "VAL_PARSE_LOOP_NAME":
-        "A loop binding requires a variable name.",
-    "VAL_PARSE_FUNCTION_PARAM_OPEN":
-        "Function parameter list is missing the opening parenthesis.",
-    "VAL_PARSE_FUNCTION_PARAM_CLOSE":
-        "Function parameter list is missing the closing parenthesis.",
-    "VAL_PARSE_FUNCTION_BODY_OPEN":
-        "Function declaration is missing the opening brace of its body.",
-    "VAL_PARSE_POSITIONAL_STRUCT_CLOSE":
-        "Positional struct is missing the closing parenthesis.",
-    "VAL_PARSE_EXTRA_CLOSING_BRACE":
-        "Unexpected extra closing brace.",
-    "VAL_PARSE_ATTRIBUTE_MISSING_DECL":
-        "An attribute annotation must be followed by a declaration.",
-    "VAL_PARSE_NAMESPACE_CLOSE":
-        "namespace is missing the closing brace.",
-    "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR":
-        "Expected a comma or closing parenthesis after attribute argument.",
-    "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN":
-        "Attribute argument list is missing the closing parenthesis.",
-    "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET":
-        "Attribute annotation is missing the closing bracket.",
-    "VAL_PARSE_USING_SEPARATOR_BRACE":
-        "Expected a comma or closing brace after using binding.",
-    "VAL_PARSE_USING_EMPTY":
-        "using binding list must not be empty.",
-    "VAL_PARSE_USING_SEPARATOR_PAREN":
-        "Expected a comma or closing parenthesis after using binding.",
-    "VAL_PARSE_GENERIC_SEPARATOR":
-        "Expected a comma or closing bracket after generic parameter.",
-    "VAL_PARSE_FUNCTION_DEFAULT_EXPR":
-        "Parameter default value is missing an expression.",
-    "VAL_PARSE_FUNCTION_PARAM_SEPARATOR":
-        "Expected a comma or closing parenthesis after function parameter.",
-    "VAL_PARSE_FUNCTION_RETURN_TYPE":
-        "Return type is missing.",
-    "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE":
-        "Positional field is missing a type.",
-    "VAL_PARSE_STRUCTURE_CLOSE":
-        "Type declaration is missing the closing brace.",
-    "VAL_PARSE_STRUCTURE_BODY":
-        "Type declaration requires a field body.",
-    "VAL_PARSE_UNITE_OPEN":
-        "unite declaration is missing the opening brace.",
-    "VAL_PARSE_UNITE_FIELD_CLOSE":
-        "unite variant field is missing the closing brace.",
-    "VAL_PARSE_UNITE_VARIANT_CLOSE":
-        "unite variant is missing the closing parenthesis.",
-    "VAL_PARSE_ENUM_OPEN":
-        "enums declaration is missing the opening brace.",
-    "VAL_PARSE_FLAGS_OPEN":
-        "flags declaration is missing the opening brace.",
-    "VAL_PARSE_TRAIT_OPEN":
-        "trait declaration is missing the opening brace.",
-    "VAL_PARSE_IMPLY_OPEN":
-        "imply declaration is missing the opening brace.",
-    "VAL_PARSE_BLOCK_OPEN":
-        "Block is missing the opening brace.",
-    "VAL_PARSE_UNITE_EMPTY":
-        "unite requires at least one variant.",
-    "VAL_PARSE_ENUM_EMPTY":
-        "enums requires at least one variant.",
-    "VAL_PARSE_FLAGS_EMPTY":
-        "flags requires at least one member.",
-    "VAL_PARSE_CONSTANT_VALUE":
-        "A constant declaration requires a type annotation or initializer.",
-    "VAL_PARSE_TYPE_ALIAS_EQUALS":
-        "A type alias declaration requires an equals sign.",
-    "VAL_PARSE_TYPE_ALIAS_TARGET":
-        "Type alias is missing its target type.",
-    "VAL_PARSE_BLOCK_CLOSE":
-        "Block is missing the closing brace.",
-    "VAL_PARSE_LET_TYPE":
-        "A let type annotation is missing its type.",
-    "VAL_PARSE_LET_VALUE":
-        "A let binding requires a type annotation or initializer.",
-    "VAL_PARSE_LOOP_IN":
-        "A loop binding is missing the in keyword.",
-    "VAL_PARSE_CALL_CLOSE_PAREN":
-        "Function call is missing the closing parenthesis.",
-    "VAL_PARSE_INDEX_CLOSE":
-        "Index expression is missing its closing bracket.",
-    "VAL_PARSE_CAST_TARGET":
-        "as cast is missing its target type.",
-    "VAL_PARSE_STRUCT_LITERAL_COLON":
-        "Struct literal field name is missing a colon.",
-    "VAL_PARSE_STRUCT_LITERAL_CLOSE":
-        "Struct literal is missing the closing brace.",
-    "VAL_PARSE_TUPLE_CLOSE":
-        "Tuple expression is missing the closing parenthesis.",
-    "VAL_PARSE_PAREN_CLOSE":
-        "Parenthesized expression is missing the closing parenthesis.",
-    "VAL_PARSE_ARRAY_CLOSE":
-        "Array literal is missing the closing bracket.",
-    "VAL_PARSE_LOCALE_KEY":
-        "A locale reference requires a resource key.",
-    "VAL_PARSE_LOCALE_KEY_SEGMENT":
-        "Locale resource key is missing a following segment.",
-    "VAL_PARSE_LOCALE_CLOSE_PAREN":
-        "Locale reference arguments are missing the closing parenthesis.",
-    "VAL_PARSE_LAMBDA_PARAM_OPEN":
-        "Lambda parameter list is missing the opening parenthesis.",
-    "VAL_PARSE_LAMBDA_PARAM_SEPARATOR":
-        "Expected a comma or closing parenthesis after lambda parameter.",
-    "VAL_PARSE_LAMBDA_PARAM_CLOSE":
-        "Lambda parameter list is missing the closing parenthesis.",
-    "VAL_PARSE_LAMBDA_RETURN_TYPE":
-        "Lambda return type is missing.",
-    "VAL_PARSE_LAMBDA_BODY_OPEN":
-        "Lambda is missing the opening brace of its body.",
-    "VAL_PARSE_MATCH_OPEN":
-        "Match expression is missing the opening brace.",
-    "VAL_PARSE_MATCH_ELSE_COLON":
-        "Match else arm is missing a colon.",
-    "VAL_PARSE_MATCH_CASE_COLON":
-        "Match arm is missing a colon.",
-    "VAL_PARSE_MATCH_CLOSE":
-        "Match expression is missing the closing brace.",
-    "VAL_MIR_UNKNOWN_EXPR":
-        "MIR encountered an unknown expression.",
-    "VAL_MIR_MISSING_EXPR":
-        "MIR encountered a missing expression.",
-    "VAL_MIR_UNKNOWN_MATCH_ARM":
-        "MIR encountered an unknown match arm.",
-    "VAL_MIR_MISSING_RETURN":
-        "Non-unit function is missing a return value: {0}.",
-    "VAL_MIR_UNKNOWN_BLOCK":
-        "MIR encountered an unknown block.",
-    "VAL_MIR_UNKNOWN_STATEMENT":
-        "MIR encountered an unknown statement.",
-    "VAL_MIR_COMPOUND_FIELD_ASSIGN":
-        "Field assignment does not support compound operators: {0}.",
-    "VAL_MIR_COMPOUND_INDEX_ASSIGN":
-        "Index assignment does not support compound operators: {0}.",
-    "VAL_MIR_COMPOUND_POINTER_ASSIGN":
-        "Pointer store does not support compound operators: {0}.",
-    "VAL_MIR_INVALID_ASSIGN_TARGET":
-        "Assignment target must be a local variable or field.",
-    "VAL_MIR_BREAK_OUTSIDE_LOOP":
-        "break appears outside a loop.",
-    "VAL_MIR_CONTINUE_OUTSIDE_LOOP":
-        "continue appears outside a loop.",
-    "VAL_MIR_RESULT_OUT_OF_RANGE":
-        "MIR instruction result value is out of range: {0}.",
-    "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE":
-        "MIR unary operand reference is out of range: {0}.",
-    "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE":
-        "MIR binary operand reference is out of range: {0}.",
-    "VAL_MIR_CALL_MISSING_SYMBOL":
-        "MIR call is missing its target symbol: {0}.",
-    "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE":
-        "MIR call argument reference is out of range: {0}.",
-    "VAL_MIR_FIELD_GET_OUT_OF_RANGE":
-        "MIR field access reference is out of range: {0}.",
-    "VAL_MIR_FIELD_SET_OUT_OF_RANGE":
-        "MIR field write reference is out of range: {0}.",
-    "VAL_MIR_POINTER_REF_OUT_OF_RANGE":
-        "MIR pointer access reference is out of range: {0}.",
-    "VAL_MIR_INDEX_GET_OUT_OF_RANGE":
-        "MIR index access reference is out of range: {0}.",
-    "VAL_MIR_INDEX_SET_OUT_OF_RANGE":
-        "MIR index write reference is out of range: {0}.",
-    "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE":
-        "MIR struct construction reference is out of range: {0}.",
-    "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE":
-        "MIR array literal reference is out of range: {0}.",
-    "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE":
-        "MIR tuple literal reference is out of range: {0}.",
-    "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE":
-        "MIR variant construction reference is out of range: {0}.",
-    "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE":
-        "MIR variant test reference is out of range: {0}.",
-    "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE":
-        "MIR variant field reference is out of range: {0}.",
-    "VAL_MIR_CAST_OUT_OF_RANGE":
-        "MIR cast reference is out of range: {0}.",
-    "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE":
-        "MIR local store reference is out of range: {0}.",
-    "VAL_MIR_RETURN_OUT_OF_RANGE":
-        "MIR return value reference is out of range: {0}.",
-    "VAL_MIR_CONDITION_OUT_OF_RANGE":
-        "MIR condition reference is out of range: {0}.",
-    "VAL_MIR_MISSING_ENTRY_BLOCK":
-        "MIR is missing the entry block: {0}.",
-    "VAL_MIR_JUMP_TARGET_MISSING":
-        "MIR jump target block does not exist: {0}.",
-    "VAL_MIR_COND_BRANCH_TARGET_MISSING":
-        "MIR conditional branch target block does not exist: {0}.",
-    "valkyrie.prefer-match":
-        "Binding {0} is compared against {1} distinct values; consider using match.",
-    "valkyrie.raw-flags":
-        "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type.",
-    "valkyrie.raw-discriminant":
-        "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type.",
-    "legion.lint.file_lines_error":
-        "File line count exceeds the error limit ({0}).",
-    "legion.lint.file_lines_warning":
-        "File line count exceeds the recommended limit (warning threshold {0}).",
-    "legion.check.read_file_failed":
-        "Error: cannot read source file - {0}.",
-    "legion.check.failed":
-        "Check failed: some source files exceed the error line limit.",
-    "legion.check.passed":
-        "Check passed: {0} ({1} source files).",
-    "legion.check.plan_failed":
-        "Error: failed to generate the check plan - {0}",
-    "legion.check.context_failed":
-        "Error: failed to generate the check context - {0}",
-    "legion.check.parse_project_manifest_failed":
-        "Error: failed to parse legion.von - {0}",
-    "legion.check.missing_workspace_manifest":
-        "Error: legions.von not found; cannot run the workspace check.",
-    "legion.check.empty_workspace_members":
-        "Error: legions.von has no members.",
-    "legion.check.parse_workspace_manifest_failed":
-        "Error: failed to parse legions.von - {0}",
-    "legion.check.missing_manifest":
-        "Error: project manifest not found; ensure legion.von or legions.von exists in the directory.",
-    "legion.check.completed":
-        "Check completed.",
-    "legion.pkg.install_failed": "Install failed: {0}",
-    "legion.pkg.installed": "Installed {0}@{1}",
-    "legion.pkg.dependencies_install_failed": "Dependency install failed: {0}",
-    "legion.pkg.no_dependencies": "No dependencies to install.",
-    "legion.pkg.dependencies_installed": "Dependencies installed.",
-    "legion.pkg.remove_requires_name": "Error: specify the package name to remove.",
-    "legion.pkg.removed": "Removed dependency {0}.",
-    "legion.pkg.update_requires_name": "Error: specify the package name to update.",
-    "legion.pkg.update_failed": "Update failed: {0}",
-    "legion.pkg.updated": "Updated {0}@{1}",
-    "legion.pkg.no_match": "No matching package found.",
-    "legion.pkg.info_requires_name": "Error: specify a package name.",
-    "legion.pkg.query_failed": "Query failed: {0}",
-    "legion.vendor.usage": "Usage: legion vendor login|logout|list|whoami",
-    "legion.vendor.logged_in": "Logged in to {0} as {1}.",
-    "legion.vendor.login_failed": "Login failed: {0}",
-    "legion.vendor.unknown_subcommand": "Unknown vendor subcommand: {0}.",
+    "VAL_TYPECHECK_INITIALIZATION_MISMATCH": "Cannot initialize a value of type {0} with {1}.",
+    "VAL_TYPECHECK_ASSIGNMENT_MISMATCH": "Cannot assign {1} to a value of type {0}.",
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET": "Compound assignment requires a numeric target, found {0}.",
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH": "Compound assignment type mismatch: {0} and {1}.",
+    "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET": "Invalid assignment target.",
+    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE": "Assignment target must be a local variable or field.",
+    "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH": "Cannot initialize constant of type {0} with {1}.",
+    "VAL_TYPECHECK_UNKNOWN_TYPE": "Unknown type annotation: {0}.",
+    "VAL_TYPECHECK_UNKNOWN_CAST_TYPE": "Unknown cast target type: {0}.",
+    "VAL_TYPECHECK_CAST": "Unsupported cast from {0} to {1}.",
+    "VAL_TYPECHECK_DEREF": "Cannot dereference non-pointer type {0}.",
+    "VAL_TYPECHECK_DEREF_MUTABLE": "Read-only raw pointer {0} cannot use .◆ access.",
+    "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT": "A unit function cannot return a non-unit value, found {0}.",
+    "VAL_TYPECHECK_RETURN_MISMATCH": "Return type mismatch: expected {0}, found {1}.",
+    "VAL_TYPECHECK_RETURN_MISSING": "Non-unit function must return a value of type {0}.",
+    "VAL_TYPECHECK_IF_CONDITION": "If condition must be bool, found {0}.",
+    "VAL_TYPECHECK_WHILE_CONDITION": "While condition must be bool, found {0}.",
+    "VAL_TYPECHECK_UNDEFINED_LOCAL": "Undefined local variable: {0}.",
+    "VAL_TYPECHECK_UNDEFINED": "Undefined identifier: {0}.",
+    "VAL_TYPECHECK_IMMUTABLE": "Cannot assign to immutable binding: {0}.",
+    "VAL_TYPECHECK_BREAK": "break is only allowed inside a loop.",
+    "VAL_TYPECHECK_CONTINUE": "continue is only allowed inside a loop.",
+    "VAL_TYPECHECK_STATEMENT": "Unknown statement.",
+    "VAL_TYPECHECK_EXPR": "Unknown expression.",
+    "VAL_TYPECHECK_INDEX_NOT_INTEGER": "Index must be an integer, found {0}.",
+    "VAL_TYPECHECK_INDEX_NOT_INDEXABLE": "Type is not indexable: {0}.",
+    "VAL_TYPECHECK_FLAGS_MEMBER": "Flags type {0} has no member {1}.",
+    "VAL_TYPECHECK_ENUM_VARIANT": "Enum {0} has no variant {1}.",
+    "VAL_TYPECHECK_UNARY_NEGATE": "Negation requires a numeric operand, found {0}.",
+    "VAL_TYPECHECK_UNARY_LOGICAL_NOT": "Logical not requires bool, found {0}.",
+    "VAL_TYPECHECK_FIELD_MISSING": "Type {0} has no field {1}.",
+    "VAL_TYPECHECK_MISSING": "Missing expression.",
+    "VAL_TYPECHECK_FLAGS_MATCH": "Flags type does not support exhaustive variant matching: {0}.",
+    "VAL_TYPECHECK_MATCH_EMPTY": "match requires at least one arm.",
+    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM": "Unknown match arm.",
+    "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST": "The else arm of a match must be last.",
+    "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN": "Unknown match pattern.",
+    "VAL_TYPECHECK_MATCH_GUARD": "Match guard must be bool, found {0}.",
+    "VAL_TYPECHECK_MATCH_ARMS": "Match arm type mismatch: {0} and {1}.",
+    "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE": "Match does not cover variant {0}.",
+    "VAL_TYPECHECK_PATTERN_LITERAL": "Literal pattern type mismatch: {0} and {1}.",
+    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING": "Enum variant pattern does not accept bindings: {0}.",
+    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT": "Type {0} has no variant {1}.",
+    "VAL_TYPECHECK_PATTERN": "Invalid pattern binding layout: {0}.",
+    "VAL_TYPECHECK_IF_EXPR_CONDITION": "If expression condition must be bool, found {0}.",
+    "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE": "If expression requires an else branch.",
+    "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH": "If branch type mismatch: {0} and {1}.",
+    "VAL_BIND_DUPLICATE_FUNCTION": "Duplicate function declaration: {0}.",
+    "VAL_BIND_MISSING_DEPENDENCY": "Missing dependency package or namespace: {0}.",
+    "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE": "Unknown field type: {0}.",
+    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE": "Unknown parameter type: {0}.",
+    "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE": "Unknown return type: {0}.",
+    "VAL_TYPECHECK_ENUM_DUPLICATE": "Enum {0} has duplicate variant {1}.",
+    "VAL_TYPECHECK_CONSTRUCTOR_ATTR": "[constructor] may only annotate named-field variants: {0}.",
+    "VAL_TYPECHECK_FLAGS_DUPLICATE": "Flags {0} has duplicate member {1}.",
+    "VAL_TYPECHECK_FLAGS_VALUE_MISSING": "Flags member requires an explicit bit value: {0}.{1}",
+    "VAL_TYPECHECK_FLAGS_VALUE_INVALID": "Invalid flags bit value: {0}.{1}.",
+    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT": "Duplicate single-bit flags value: {0}.{1}.",
+    "VAL_TYPECHECK_MISSING_PARAM_TYPE": "Parameter is missing a type annotation: {0}.",
+    "VAL_TYPECHECK_MISSING_RETURN": "Non-unit function is missing a return: {0}.",
+    "VAL_TYPECHECK_BLOCK": "Unknown block.",
+    "VAL_TYPECHECK_BINARY_LOGICAL": "Logical operator requires bool operands, found {0} and {1}.",
+    "VAL_TYPECHECK_BINARY_FLAGS_EQ": "Flags only support equality comparison: {0}.",
+    "VAL_TYPECHECK_BINARY_COMPARE": "Comparison operand type mismatch: {0} and {1}.",
+    "VAL_TYPECHECK_BINARY_CONCAT": "Concatenation requires matching text or array types, found {0} and {1}.",
+    "VAL_TYPECHECK_BINARY_OPERANDS": "Binary operand type mismatch: {0} {1} {2}.",
+    "VAL_TYPECHECK_AMBIGUOUS_OPERATOR": "Ambiguous custom operator: {0} on {1}.",
+    "VAL_TYPECHECK_ARRAY_LITERAL": "Array element type mismatch: {0} and {1}.",
+    "VAL_TYPECHECK_VARIANT_FIELD_COUNT": "Variant construction field count mismatch: {0}.",
+    "VAL_TYPECHECK_VARIANT_MISSING_FIELD": "Variant {0} is missing field {1}.",
+    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD": "Variant {0} has no field {1}.",
+    "VAL_TYPECHECK_VARIANT_FIELD_TYPE": "Variant field type mismatch: {0} expected {1}, found {2}.",
+    "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT": "Variant generic arguments conflict with expected type: {0}.",
+    "VAL_TYPECHECK_VARIANT_GENERIC_INFER": "Cannot infer generic arguments for variant construction: {0}.",
+    "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE": "Unknown struct type: {0}.",
+    "VAL_TYPECHECK_STRUCT_FIELD_TYPE": "Struct field type mismatch: {0} expected {1}, found {2}.",
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX": "Ambiguous index operation: {0}.",
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE": "Ambiguous index write: {0}.",
+    "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN": "Flags member test crosses domains: {0} and {1}.",
+    "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN": "Flags combination crosses domains: {0} and {1}.",
+    "VAL_TYPECHECK_UNRESOLVED_METHOD": "Unresolved method call: {0}.{1}.",
+    "VAL_TYPECHECK_AMBIGUOUS_METHOD": "Ambiguous method call: {0}.{1}.",
+    "VAL_TYPECHECK_METHOD_CALL_ARGS": "Method call argument mismatch: {0}.{1}.",
+    "VAL_TYPECHECK_FLAGS_BITS_SOURCE": "Flags bit value source must be an integer: {0}.",
+    "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE": "Flags bit value contains undeclared bits: {0} value {1}.",
+    "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL": "Ambiguous associated call: {0}.{1}.",
+    "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS": "Associated call argument mismatch: {0}.{1}.",
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY": "Function value call argument count mismatch: {0}.",
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS": "Function value call argument mismatch: {0}.",
+    "VAL_TYPECHECK_CALL_TARGET_INVALID": "Call target must be a function name or qualified path.",
+    "VAL_TYPECHECK_UNRESOLVED_CALL": "Unresolved call: {0}.",
+    "VAL_TYPECHECK_AMBIGUOUS_CALL": "Ambiguous overloaded call: {0}.",
+    "VAL_TYPECHECK_CALL_ARGS": "Call argument mismatch: {0}.",
+    "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION": "Ambiguous variant construction: {0}.",
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY": "Variant construction argument count mismatch: {0}.",
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS": "Variant construction argument mismatch: {0}.",
+    "VAL_LOCALE_INVALID": "Locale resource validation failed.",
+    "VAL_LOCALE_KEY_CONFLICT": "Locale resource key conflict: {0}.",
+    "VAL_LOCALE_MISSING_KEY": "Missing locale resource: {0}.",
+    "VAL_LOCALE_ARGUMENT_ERROR": "Locale resource argument error: {0}.",
+    "VAL_TARGET_UNSUPPORTED": "Unsupported build target: {0}.",
+    "VAL_EMIT_UNIMPLEMENTED": "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}.",
+    "VAL_EMIT_LOWERING": "The Valkyrie compiler cannot lower this module's MIR: {0}.",
+    "VAL_EMIT_NO_ENTRY": "Target {0} has no exported entry function to emit.",
+    "VAL_MIR_UNKNOWN_EXPR": "MIR encountered an unknown expression.",
+    "VAL_MIR_MISSING_EXPR": "MIR encountered a missing expression.",
+    "VAL_MIR_UNKNOWN_MATCH_ARM": "MIR encountered an unknown match arm.",
+    "VAL_MIR_MISSING_RETURN": "Non-unit function is missing a return value: {0}.",
+    "VAL_MIR_UNKNOWN_BLOCK": "MIR encountered an unknown block.",
+    "VAL_MIR_UNKNOWN_STATEMENT": "MIR encountered an unknown statement.",
+    "VAL_MIR_COMPOUND_FIELD_ASSIGN": "Field assignment does not support compound operators: {0}.",
+    "VAL_MIR_COMPOUND_INDEX_ASSIGN": "Index assignment does not support compound operators: {0}.",
+    "VAL_MIR_COMPOUND_POINTER_ASSIGN": "Pointer store does not support compound operators: {0}.",
+    "VAL_MIR_INVALID_ASSIGN_TARGET": "Assignment target must be a local variable or field.",
+    "VAL_MIR_BREAK_OUTSIDE_LOOP": "break appears outside a loop.",
+    "VAL_MIR_CONTINUE_OUTSIDE_LOOP": "continue appears outside a loop.",
+    "VAL_MIR_RESULT_OUT_OF_RANGE": "MIR instruction result value is out of range: {0}.",
+    "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE": "MIR unary operand reference is out of range: {0}.",
+    "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE": "MIR binary operand reference is out of range: {0}.",
+    "VAL_MIR_CALL_MISSING_SYMBOL": "MIR call is missing its target symbol: {0}.",
+    "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE": "MIR call argument reference is out of range: {0}.",
+    "VAL_MIR_FIELD_GET_OUT_OF_RANGE": "MIR field access reference is out of range: {0}.",
+    "VAL_MIR_FIELD_SET_OUT_OF_RANGE": "MIR field write reference is out of range: {0}.",
+    "VAL_MIR_POINTER_REF_OUT_OF_RANGE": "MIR pointer access reference is out of range: {0}.",
+    "VAL_MIR_INDEX_GET_OUT_OF_RANGE": "MIR index access reference is out of range: {0}.",
+    "VAL_MIR_INDEX_SET_OUT_OF_RANGE": "MIR index write reference is out of range: {0}.",
+    "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE": "MIR struct construction reference is out of range: {0}.",
+    "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE": "MIR array literal reference is out of range: {0}.",
+    "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE": "MIR tuple literal reference is out of range: {0}.",
+    "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE": "MIR variant construction reference is out of range: {0}.",
+    "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE": "MIR variant test reference is out of range: {0}.",
+    "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE": "MIR variant field reference is out of range: {0}.",
+    "VAL_MIR_CAST_OUT_OF_RANGE": "MIR cast reference is out of range: {0}.",
+    "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE": "MIR local store reference is out of range: {0}.",
+    "VAL_MIR_RETURN_OUT_OF_RANGE": "MIR return value reference is out of range: {0}.",
+    "VAL_MIR_CONDITION_OUT_OF_RANGE": "MIR condition reference is out of range: {0}.",
+    "VAL_MIR_MISSING_ENTRY_BLOCK": "MIR is missing the entry block: {0}.",
+    "VAL_MIR_JUMP_TARGET_MISSING": "MIR jump target block does not exist: {0}.",
+    "VAL_MIR_COND_BRANCH_TARGET_MISSING": "MIR conditional branch target block does not exist: {0}.",
+    "valkyrie.prefer-match": "Binding {0} is compared against {1} distinct values; consider using match.",
+    "valkyrie.raw-flags": "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type.",
+    "valkyrie.raw-discriminant": "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type.",
     "VAL_TYPECHECK_SPECIALIZATION_LIMIT": "Generic specialization instance limit exceeded: {0}."
 }
