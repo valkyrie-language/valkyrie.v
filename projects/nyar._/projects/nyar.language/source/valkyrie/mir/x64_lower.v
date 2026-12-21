@@ -160,10 +160,11 @@ micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: 
     x64_set_label(state.rdata_labels, label, offset)
     let mut index: usize = 0
     while index < values.length() {
-        let value: u64 = values⁅index⁆
+        let mut current: u64 = values⁅index⁆
         let mut byte_index: usize = 0
         while byte_index < 8 {
-            state.rdata.push(((value >> ((byte_index * 8) as u64)) & (0xFF as u64)) as u8)
+            state.rdata.push((current & (0xFF as u64)) as u8)
+            current = current >> 8
             byte_index = byte_index + 1
         }
         index = index + 1
