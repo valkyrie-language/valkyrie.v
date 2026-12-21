@@ -1324,8 +1324,27 @@ imply ValkyrieAnalyzer {
             let saved_arg_hint: utf8 = self._expected_type_hint
             if hint_candidate_count == 1 && hint_candidate_index >= 0 {
                 let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_candidate_index as usize⁆
-                let expected_hint: utf8 = hint_symbol.param_types⁅index + 1⁆
-                if expected_hint.length() > 0 && valkyrie_owner_type_parameters(hint_symbol.owner_type).length() == 0 {
+                let mut expected_hint: utf8 = hint_symbol.param_types⁅index + 1⁆
+                let hint_owner_params: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
+                if hint_owner_params.length() > 0 {
+                    # 泛型所有者：用接收者实参替换所有者形参，让字面量参数拿到具体期望类型。
+                    let receiver_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(receiver_type))
+                    if receiver_args.length() == hint_owner_params.length() {
+                        expected_hint = valkyrie_substitute_type(expected_hint, hint_owner_params, receiver_args)
+                    }
+                    else {
+                        expected_hint = ""
+                    }
+                }
+                # 仅当方法自带未由所有者实参覆盖的形参时放弃提示；类级形参已由上面替换。
+                let mut tp_index: usize = 0
+                while tp_index < hint_symbol.type_parameters.length() {
+                    if valkan_string_list_index(hint_owner_params, hint_symbol.type_parameters⁅tp_index⁆) < 0 {
+                        expected_hint = ""
+                    }
+                    tp_index = tp_index + 1
+                }
+                if expected_hint.length() > 0 {
                     self._expected_type_hint = expected_hint
                 }
             }
