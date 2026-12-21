@@ -447,8 +447,10 @@ imply ValkyrieParser {
                 return self.push_expression(ArrayLiteral { elements: elements.to_array() }, span)
             }
             if tok.text == "§" {
-                # Locale Space 引用：`§.a.b` / `§a.b` / `§a::b` 归一为同一资源键 `a.b`；
-                # 可选参数列表按普通表达式解析，不依赖 Name Space 或 Type Space。
+                # Locale Space 引用：规范形态为 `§valkyrie.parse.no_sources`，
+                # 兼容 `§.a.b` / `§a::b` 等旧分隔写法；可选参数列表按普通表达式解析，
+                # 例如 `§valkyrie.typecheck.assignment_mismatch(expected, actual)`，
+                # 不依赖 Name Space 或 Type Space。
                 self.advance()
                 self.consume_symbol(".")
                 if !val_token_is_identifier(self.current()) {

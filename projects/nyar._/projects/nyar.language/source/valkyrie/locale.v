@@ -38,7 +38,8 @@ structure LocaleValidation {
     argument_errors: [utf8]
 }
 
-# `§.a.b` / `§a.b` / `§a::b` / `§a⸬b` 归一为同一个资源键 `a.b`。
+# 规范形态 `§valkyrie.parse.no_sources` 归一为资源键 `valkyrie.parse.no_sources`；
+# 兼容 `§.a.b` / `§a::b` / `§a⸬b` 等旧写法。
 micro locale_normalize_key(text: utf8) -> utf8 {
     let mut key: utf8 = text.trim()
     if key.starts_with("§") {
