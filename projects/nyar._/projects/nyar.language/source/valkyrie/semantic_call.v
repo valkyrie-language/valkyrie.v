@@ -570,7 +570,8 @@ imply ValkyrieAnalyzer {
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && self.symbol_visible_from(symbol, self._current_module) {
                     let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                    if owner_base.length() > 0 && self.trait_type_exists(owner_base) {
+                    if owner_base.length() > 0 && self.trait_type_exists(owner_base)
+                        && self.type_scope_allowed(symbol.namespace_name, owner_base, symbol.module_index) {
                         candidate_indices = valkan_push(candidate_indices, trait_symbol_index as i32)
                     }
                 }
