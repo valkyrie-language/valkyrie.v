@@ -396,6 +396,10 @@ imply ValkyrieAnalyzer {
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
+            if !self.type_scope_allowed(module.namespace_path, base, module_index) {
+                module_index = module_index + 1
+                continue
+            }
             let mut index: usize = 0
             while index < module.structures.length() {
                 let item: ValkyrieStructure = module.structures⁅index⁆
