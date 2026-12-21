@@ -96,10 +96,11 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
     }
 }
 
-micro valkyrie_lint_contains_pair(names: [utf8], literals: [utf8], name: utf8, literal: utf8) -> bool {
+# lint 累加容器使用 ArrayList，避免在大模块上逐项复制数组导致 O(N²)。
+micro valkyrie_lint_contains_pair(names: ArrayList<utf8>, literals: ArrayList<utf8>, name: utf8, literal: utf8) -> bool {
     let mut index: usize = 0
     while index < names.length() {
-        if names⁅index⁆ == name && literals⁅index⁆ == literal {
+        if names.get(index + 1).unwrap() == name && literals.get(index + 1).unwrap() == literal {
             return true
         }
         index = index + 1
@@ -107,11 +108,11 @@ micro valkyrie_lint_contains_pair(names: [utf8], literals: [utf8], name: utf8, l
     return false
 }
 
-micro valkyrie_lint_count_literals(names: [utf8], literals: [utf8], name: utf8) -> usize {
+micro valkyrie_lint_count_literals(names: ArrayList<utf8>, literals: ArrayList<utf8>, name: utf8) -> usize {
     let mut count: usize = 0
     let mut index: usize = 0
     while index < names.length() {
-        if names⁅index⁆ == name {
+        if names.get(index + 1).unwrap() == name {
             count = count + 1
         }
         index = index + 1
@@ -119,21 +120,21 @@ micro valkyrie_lint_count_literals(names: [utf8], literals: [utf8], name: utf8) 
     return count
 }
 
-micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: [utf8], spans: [ValkyrieSpan], name: utf8) -> ValkyrieSpan {
+micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: ArrayList<utf8>, spans: ArrayList<ValkyrieSpan>, name: utf8) -> ValkyrieSpan {
     let mut index: usize = 0
     while index < names.length() {
-        if names⁅index⁆ == name {
-            return spans⁅index⁆
+        if names.get(index + 1).unwrap() == name {
+            return spans.get(index + 1).unwrap()
         }
         index = index + 1
     }
     return ValkyrieSpan { start: 0, stop: 0 }
 }
 
-micro valkyrie_lint_contains_text(items: [utf8], value: utf8) -> bool {
+micro valkyrie_lint_contains_text(items: ArrayList<utf8>, value: utf8) -> bool {
     let mut index: usize = 0
     while index < items.length() {
-        if items⁅index⁆ == value {
+        if items.get(index + 1).unwrap() == value {
             return true
         }
         index = index + 1
@@ -152,10 +153,10 @@ micro valkyrie_lint_block(
         return findings
     }
     let block: ValkyrieBlock = module.blocks⁅block_id as usize⁆
-    let mut names: [utf8] = []
-    let mut literals: [utf8] = []
-    let mut spans: [ValkyrieSpan] = []
-    let mut reported: [utf8] = []
+    let mut names: ArrayList<utf8> = ArrayList::new(0)
+    let mut literals: ArrayList<utf8> = ArrayList::new(0)
+    let mut spans: ArrayList<ValkyrieSpan> = ArrayList::new(0)
+    let mut reported: ArrayList<utf8> = ArrayList::new(0)
     let mut result: [ValkyrieLintFinding] = findings
     let mut index: usize = 0
     while index < block.statements.length() {
@@ -171,13 +172,13 @@ micro valkyrie_lint_block(
                 let literal: utf8 = valkyrie_lint_comparison_literal(module, condition)
                 if name.length() > 0 && literal.length() > 0 {
                     if !valkyrie_lint_contains_pair(names, literals, name, literal) {
-                        names = valkan_push(names, name)
-                        literals = valkan_push(literals, literal)
-                        spans = valkan_push(spans, stmt.span)
+                        names.push(name)
+                        literals.push(literal)
+                        spans.push(stmt.span)
                     }
                     let count: usize = valkyrie_lint_count_literals(names, literals, name)
                     if count >= 3 && !valkyrie_lint_contains_text(reported, name) {
-                        reported = valkan_push(reported, name)
+                        reported.push(name)
                         let span: ValkyrieSpan = valkyrie_lint_span_for_name(module, names, spans, name)
                         let position: TextPosition = valkyrie_position_at(source, span.start)
                         result = valkan_push(result, ValkyrieLintFinding {
@@ -223,11 +224,11 @@ micro valkyrie_lint_single_bit_mask(text: utf8) -> bool {
 }
 
 micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
-    let mut names: [utf8] = []
-    let mut literals: [utf8] = []
-    let mut spans: [ValkyrieSpan] = []
-    let mut reported: [utf8] = []
-    let mut findings: [ValkyrieLintFinding] = []
+    let mut names: ArrayList<utf8> = ArrayList::new(0)
+    let mut literals: ArrayList<utf8> = ArrayList::new(0)
+    let mut spans: ArrayList<ValkyrieSpan> = ArrayList::new(0)
+    let mut reported: ArrayList<utf8> = ArrayList::new(0)
+    let mut findings: ArrayList<ValkyrieLintFinding> = ArrayList::new(0)
     let mut expr_index: usize = 0
     while expr_index < module.expressions.length() {
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
@@ -266,16 +267,16 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
                     }
                     if name.length() > 0 && literal.length() > 0 && valkyrie_lint_single_bit_mask(literal) {
                         if !valkyrie_lint_contains_pair(names, literals, name, literal) {
-                            names = valkan_push(names, name)
-                            literals = valkan_push(literals, literal)
-                            spans = valkan_push(spans, expr.span)
+                            names.push(name)
+                            literals.push(literal)
+                            spans.push(expr.span)
                         }
                         let count: usize = valkyrie_lint_count_literals(names, literals, name)
                         if count >= 3 && !valkyrie_lint_contains_text(reported, name) {
-                            reported = valkan_push(reported, name)
+                            reported.push(name)
                             let span: ValkyrieSpan = valkyrie_lint_span_for_name(module, names, spans, name)
                             let position: TextPosition = valkyrie_position_at(source, span.start)
-                            findings = valkan_push(findings, ValkyrieLintFinding {
+                            findings.push(ValkyrieLintFinding {
                                 rule: "valkyrie.raw-flags",
                                 severity: "warning",
                                 path: path,
@@ -296,15 +297,15 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
         }
         expr_index = expr_index + 1
     }
-    return findings
+    return findings.to_array()
 }
 
 micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
-    let mut names: [utf8] = []
-    let mut literals: [utf8] = []
-    let mut spans: [ValkyrieSpan] = []
-    let mut reported: [utf8] = []
-    let mut findings: [ValkyrieLintFinding] = []
+    let mut names: ArrayList<utf8> = ArrayList::new(0)
+    let mut literals: ArrayList<utf8> = ArrayList::new(0)
+    let mut spans: ArrayList<ValkyrieSpan> = ArrayList::new(0)
+    let mut reported: ArrayList<utf8> = ArrayList::new(0)
+    let mut findings: ArrayList<ValkyrieLintFinding> = ArrayList::new(0)
     let mut expr_index: usize = 0
     while expr_index < module.expressions.length() {
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
@@ -357,16 +358,16 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                     }
                     if name.length() > 0 && literal.length() > 0 {
                         if !valkyrie_lint_contains_pair(names, literals, name, literal) {
-                            names = valkan_push(names, name)
-                            literals = valkan_push(literals, literal)
-                            spans = valkan_push(spans, expr.span)
+                            names.push(name)
+                            literals.push(literal)
+                            spans.push(expr.span)
                         }
                         let count: usize = valkyrie_lint_count_literals(names, literals, name)
                         if count >= 3 && !valkyrie_lint_contains_text(reported, name) {
-                            reported = valkan_push(reported, name)
+                            reported.push(name)
                             let span: ValkyrieSpan = valkyrie_lint_span_for_name(module, names, spans, name)
                             let position: TextPosition = valkyrie_position_at(source, span.start)
-                            findings = valkan_push(findings, ValkyrieLintFinding {
+                            findings.push(ValkyrieLintFinding {
                                 rule: "valkyrie.raw-discriminant",
                                 severity: "warning",
                                 path: path,
@@ -387,7 +388,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
         }
         expr_index = expr_index + 1
     }
-    return findings
+    return findings.to_array()
 }
 
 micro valkyrie_lint_module(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
@@ -400,23 +401,29 @@ micro valkyrie_lint_module(module: ValkyrieModule, path: utf8, source: utf8) -> 
         }
         function_index = function_index + 1
     }
+    let mut collected: ArrayList<ValkyrieLintFinding> = ArrayList::new(findings.length())
+    let mut existing_index: usize = 0
+    while existing_index < findings.length() {
+        collected.push(findings⁅existing_index⁆)
+        existing_index = existing_index + 1
+    }
     let flag_findings: [ValkyrieLintFinding] = valkyrie_lint_raw_flags_findings(module, path, source)
     let mut flag_index: usize = 0
     while flag_index < flag_findings.length() {
-        findings = valkan_push(findings, flag_findings⁅flag_index⁆)
+        collected.push(flag_findings⁅flag_index⁆)
         flag_index = flag_index + 1
     }
     let discriminant_findings: [ValkyrieLintFinding] = valkyrie_lint_raw_discriminant_findings(module, path, source)
     let mut discriminant_index: usize = 0
     while discriminant_index < discriminant_findings.length() {
-        findings = valkan_push(findings, discriminant_findings⁅discriminant_index⁆)
+        collected.push(discriminant_findings⁅discriminant_index⁆)
         discriminant_index = discriminant_index + 1
     }
-    return findings
+    return collected.to_array()
 }
 
 micro valkyrie_lint_units(units: [ValkyrieSourceUnit], modules: [ValkyrieModule]) -> [ValkyrieLintFinding] {
-    let mut findings: [ValkyrieLintFinding] = []
+    let mut findings: ArrayList<ValkyrieLintFinding> = ArrayList::new(0)
     let mut index: usize = 0
     while index < modules.length() {
         let path: utf8 = if index < units.length() { units⁅index⁆.path } else { "" }
@@ -424,10 +431,10 @@ micro valkyrie_lint_units(units: [ValkyrieSourceUnit], modules: [ValkyrieModule]
         let module_findings: [ValkyrieLintFinding] = valkyrie_lint_module(modules⁅index⁆, path, source)
         let mut finding_index: usize = 0
         while finding_index < module_findings.length() {
-            findings = valkan_push(findings, module_findings⁅finding_index⁆)
+            findings.push(module_findings⁅finding_index⁆)
             finding_index = finding_index + 1
         }
         index = index + 1
     }
-    return findings
+    return findings.to_array()
 }
