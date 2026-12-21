@@ -10,6 +10,7 @@ using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_im
 using std.data.binary.x64::{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
+using std.data.binary.x64::{X64Label, x64_set_label};
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
@@ -914,6 +915,22 @@ micro valkyrie_emit_x64_node_addon(
         case Fail(error):
             return Fail(error)
     }
+    # 正式资源装配：locale 资源包进入 `.rsrc` 与 `.rdata`，并导出访问函数。
+    if locale_bundle.length() > 0 {
+        let bundle_label: utf8 = "nyar:locale_bundle"
+        x64_set_label(state.rdata_labels, bundle_label, state.rdata.length() as u32)
+        let mut bundle_index: usize = 0
+        while bundle_index < locale_bundle.length() {
+            state.rdata.push(locale_bundle⁅bundle_index⁆)
+            bundle_index = bundle_index + 1
+        }
+        state.encoder.push(Label { name: "fn:nyar_locale_bundle_ptr" })
+        state.encoder.push(LeaRipRelative { dst: Rax, label: bundle_label })
+        state.encoder.push(Ret)
+        state.encoder.push(Label { name: "fn:nyar_locale_bundle_len" })
+        state.encoder.push(MovRegImm32 { reg: Rax, imm: locale_bundle.length() as u32 })
+        state.encoder.push(Ret)
+    }
     let mut exports: [ValkyrieNodeExport] = []
     let mut public_names: [utf8] = []
     let mut source_names: [utf8] = []
@@ -964,9 +981,18 @@ micro valkyrie_emit_x64_node_addon(
     if entry_offset < 0 {
         return Fail("缺少 Node-API 注册入口标签")
     }
-    let native_exports: [PeNativeExport] = [
-        PeNativeExport { name: "napi_register_module_v1", offset: entry_offset as u32 }
-    ]
+    let mut native_export_list: ArrayList<PeNativeExport> = ArrayList::new(3)
+    native_export_list.push(PeNativeExport { name: "napi_register_module_v1", offset: entry_offset as u32 })
+    if locale_bundle.length() > 0 {
+        let ptr_offset: i32 = x64_label_offset(lowered.encoded.labels, "fn:nyar_locale_bundle_ptr")
+        let len_offset: i32 = x64_label_offset(lowered.encoded.labels, "fn:nyar_locale_bundle_len")
+        if ptr_offset < 0 || len_offset < 0 {
+            return Fail("缺少 locale 资源访问函数标签")
+        }
+        native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_ptr", offset: ptr_offset as u32 })
+        native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_len", offset: len_offset as u32 })
+    }
+    let native_exports: [PeNativeExport] = native_export_list.to_array()
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
         [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
