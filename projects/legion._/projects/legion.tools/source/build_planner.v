@@ -215,11 +215,90 @@ micro collect_project_source_files(project_dir: utf8, include_test_sources: bool
     return Fine(result)
 }
 
+# 一次构建会话内的工作区解析缓存：已解析的 `legions.von`、成员 `legion.von`
+# 与依赖名到成员目录的映射只读取一次，避免工作区重复扫描。
+class LegionWorkspaceCache {
+    dir_keys: ArrayList<utf8>
+    dir_values: ArrayList<utf8>
+    workspace_paths: ArrayList<utf8>
+    workspace_manifests: ArrayList<LegionWorkspaceManifest>
+    project_paths: ArrayList<utf8>
+    project_manifests: ArrayList<LegionProjectManifest>
+}
+
+micro legion_workspace_cache_new() -> LegionWorkspaceCache {
+    return LegionWorkspaceCache {
+        dir_keys: ArrayList::new(0),
+        dir_values: ArrayList::new(0),
+        workspace_paths: ArrayList::new(0),
+        workspace_manifests: ArrayList::new(0),
+        project_paths: ArrayList::new(0),
+        project_manifests: ArrayList::new(0)
+    }
+}
+
+micro legion_workspace_cache_find(keys: ArrayList<utf8>, key: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < keys.length() {
+        if keys.get(index + 1).unwrap() == key {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro legion_workspace_manifest_cached(cache: LegionWorkspaceCache, path: utf8) -> VonParseResult<LegionWorkspaceManifest> {
+    let found: i32 = legion_workspace_cache_find(cache.workspace_paths, path)
+    if found >= 0 {
+        return Fine(cache.workspace_manifests.get(found as usize + 1).unwrap())
+    }
+    match legion_read_workspace_manifest(path) {
+        case Fine(manifest):
+            cache.workspace_paths.push(path)
+            cache.workspace_manifests.push(manifest)
+            return Fine(manifest)
+        case Fail(error):
+            return Fail(error)
+    }
+}
+
+micro legion_project_manifest_cached(
+    cache: LegionWorkspaceCache,
+    path: utf8,
+    auto_core: bool,
+    auto_std: bool,
+    auto_default: bool
+) -> VonParseResult<LegionProjectManifest> {
+    let mut key: utf8 = path
+    if auto_core {
+        key = key ++ "|c"
+    }
+    if auto_std {
+        key = key ++ "|s"
+    }
+    if auto_default {
+        key = key ++ "|d"
+    }
+    let found: i32 = legion_workspace_cache_find(cache.project_paths, key)
+    if found >= 0 {
+        return Fine(cache.project_manifests.get(found as usize + 1).unwrap())
+    }
+    match legion_read_project_manifest(path, auto_core, auto_std, auto_default) {
+        case Fine(manifest):
+            cache.project_paths.push(key)
+            cache.project_manifests.push(manifest)
+            return Fine(manifest)
+        case Fail(error):
+            return Fail(error)
+    }
+}
+
 # Walk one workspace's members; descend into nested `legions.von` workspaces
 # (e.g. `projects/nyar._` → `projects/nyar`) so deps like `nyar` resolve.
-micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_name: utf8) -> utf8 {
+micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_name: utf8, cache: LegionWorkspaceCache) -> utf8 {
     let workspace_dir: utf8 = workspace_root_dir(workspace_manifest_path)
-    match legion_read_workspace_manifest(workspace_manifest_path) {
+    match legion_workspace_manifest_cached(cache, workspace_manifest_path) {
         case Fine(workspace_manifest):
             let mut member_index: usize = 0
             while member_index < workspace_manifest.members.length() {
@@ -227,7 +306,7 @@ micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_
                 let member_manifest_path: utf8 = path_join(member_dir, "legion.von")
                 if std.io.file_exists(member_manifest_path) {
                     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(member_dir)
-                    match legion_read_project_manifest(member_manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
+                    match legion_project_manifest_cached(cache, member_manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
                         case Fine(member_manifest):
                             # Match manifest.name OR workspace member basename (seed planner
                             # alias): `projects/core` may be named `valkyrie-core` while
@@ -244,7 +323,7 @@ micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_
                 else {
                     let nested_workspace: utf8 = path_join(member_dir, "legions.von")
                     if std.io.file_exists(nested_workspace) {
-                        let nested_hit: utf8 = resolve_dependency_in_workspace(nested_workspace, dependency_name)
+                        let nested_hit: utf8 = resolve_dependency_in_workspace(nested_workspace, dependency_name, cache)
                         if nested_hit.length() > 0 {
                             return nested_hit
                         }
@@ -262,11 +341,18 @@ micro legion_package_instance_id(directory: utf8, manifest: LegionProjectManifes
     return normalize_path(directory) ++ "|" ++ manifest.name ++ "@" ++ manifest.version ++ "#" ++ manifest.source_sha256
 }
 
-micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8) -> utf8 {
+micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8, cache: LegionWorkspaceCache) -> utf8 {
+    let cache_key: utf8 = project_dir ++ "|" ++ dependency_name
+    let cached: i32 = legion_workspace_cache_find(cache.dir_keys, cache_key)
+    if cached >= 0 {
+        return cache.dir_values.get(cached as usize + 1).unwrap()
+    }
     let mut workspace_manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     while workspace_manifest_path.length() > 0 {
-        let hit: utf8 = resolve_dependency_in_workspace(workspace_manifest_path, dependency_name)
+        let hit: utf8 = resolve_dependency_in_workspace(workspace_manifest_path, dependency_name, cache)
         if hit.length() > 0 {
+            cache.dir_keys.push(cache_key)
+            cache.dir_values.push(hit)
             return hit
         }
 
@@ -297,7 +383,8 @@ micro collect_source_closure_recursive(
     manifest: LegionProjectManifest,
     include_test_sources: bool,
     state: SourceClosureState,
-    active_dirs: [utf8]
+    active_dirs: [utf8],
+    cache: LegionWorkspaceCache
 ) -> VonParseResult<SourceClosureState> {
     let project_name: utf8 = legion_project_name(project_dir, manifest)
     let directory: utf8 = normalize_path(project_dir)
@@ -351,7 +438,7 @@ micro collect_source_closure_recursive(
     let mut dep_idx: usize = 0
     while dep_idx < dependency_names.length() {
         let dependency_name: utf8 = dependency_names⁅dep_idx⁆
-        let dependency_dir: utf8 = resolve_workspace_member_dir(project_dir, dependency_name)
+        let dependency_dir: utf8 = resolve_workspace_member_dir(project_dir, dependency_name, cache)
         if dependency_dir.length() == 0 {
             return Fail(new_von_diagnostic("未找到依赖包目录：" ++ dependency_name, 0, 0))
         }
@@ -361,7 +448,7 @@ micro collect_source_closure_recursive(
         let auto_core: bool = auto_link.core
         let auto_std: bool = auto_link.std
         let auto_has_default: bool = auto_link.has_default
-        match legion_read_project_manifest(dependency_manifest_path, auto_core, auto_std, auto_has_default) {
+        match legion_project_manifest_cached(cache, dependency_manifest_path, auto_core, auto_std, auto_has_default) {
             case Fine(dependency_manifest):
                 let dependency_instance_id: utf8 = legion_package_instance_id(dependency_dir, dependency_manifest)
                 dependencies.push(ValkyriePackageDependency { local_name: dependency_name, target_id: dependency_instance_id })
@@ -377,7 +464,8 @@ micro collect_source_closure_recursive(
                     dependency_manifest,
                     include_test_sources,
                     child_state,
-                    active) {
+                    active,
+                    cache) {
                     case Fine(updated_acc):
                         visited = updated_acc.visited_package_ids
                         package_names = updated_acc.package_names
@@ -499,13 +587,15 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
     }
     let default_sdk: utf8 = legion_root_default_sdk(context.project_dir, context.canonical_target)
     let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
+    let cache: LegionWorkspaceCache = legion_workspace_cache_new()
 
     match collect_source_closure_recursive(
         context.project_dir,
         effective_manifest,
         context.include_test_sources,
         initial_state,
-        []) {
+        [],
+        cache) {
         case Fail(error):
             return Fail(error)
         case Fine(state):
