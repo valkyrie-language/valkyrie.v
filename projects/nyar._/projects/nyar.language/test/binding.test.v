@@ -196,6 +196,22 @@ micro `zero arg property and call lower to the same method form`() {
 }
 
 [test]
+micro `unknown token diagnostic spans the offending character`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        binding_unit(
+            "binding_probe",
+            "binding_probe.v",
+            "micro run() -> i64 \{ return 1 \\ \}\n")
+    ])
+    if result.success {
+        panic("stray backslash must be rejected")
+    }
+    if result.error.span.start >= result.error.span.stop {
+        panic("unknown token diagnostic must cover the offending character")
+    }
+}
+
+[test]
 micro `cast followed by comparison parses`() {
     let source: utf8 =
         "micro run(x: i64) -> bool \{\n" ++

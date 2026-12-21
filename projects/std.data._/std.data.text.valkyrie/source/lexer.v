@@ -578,7 +578,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
-        return Fail(val_lex_error("valkyrie.parse.lex_unknown", start, cursor.position, start_line, start_col))
+        return Fail(val_lex_error("valkyrie.parse.lex_unknown", start, start + 1, start_line, start_col))
     }
 
     tokens.push(eof_val_token(cursor.position, cursor.line, cursor.column))
