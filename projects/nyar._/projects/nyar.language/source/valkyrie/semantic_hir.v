@@ -233,9 +233,9 @@ imply ValkyrieAnalyzer {
             let mut param_index: usize = 0
             while param_index < function_decl.parameters.length() {
                 let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
-                let mut p_ty: utf8 = valkyrie_trim_type_text(param.ty)
+                let mut p_ty: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(param.ty))
                 if param.is_self && p_ty.length() == 0 {
-                    p_ty = function_decl.owner_type
+                    p_ty = valkyrie_type_canonical(function_decl.owner_type)
                 }
                 params = valkan_push(params, HirParam {
                     name: param.name.name,
@@ -245,7 +245,7 @@ imply ValkyrieAnalyzer {
                 })
                 param_index = param_index + 1
             }
-            let return_type: utf8 = valkyrie_trim_type_text(function_decl.return_type)
+            let return_type: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(function_decl.return_type))
             lowered.functions = valkan_push(lowered.functions, HirFunction {
                 symbol: symbol_name,
                 name: function_decl.name.name,
@@ -284,7 +284,7 @@ imply ValkyrieAnalyzer {
                 return hir_expr_integer(value)
             case FloatLiteral { value }:
                 return hir_expr_float(value)
-            case StringLiteral { value, quote, prefix, template }:
+            case StringLiteral { value, quote, quote_prefix, template }:
                 let mut final_type: utf8 = ""
                 let expression_count: i32 = annotation.expr_types.length() as i32
                 if expr_id >= 0 && expr_id < expression_count {
@@ -415,7 +415,7 @@ imply ValkyrieAnalyzer {
     micro lower_hir_stmt_kind(self, module: ValkyrieModule, stmt: ValkyrieStatement, annotation: ValkyrieModuleAnnotation) -> HirStmtKind {
         match stmt.kind {
             case Let { is_mutable, name, ty, has_type, has_init, init }:
-                let mut resolved_ty: utf8 = valkyrie_trim_type_text(ty)
+                let mut resolved_ty: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(ty))
                 if !has_type {
                     if has_init && init >= 0 && init < annotation.expr_types.length() as i32 {
                         resolved_ty = annotation.expr_types⁅init as usize⁆

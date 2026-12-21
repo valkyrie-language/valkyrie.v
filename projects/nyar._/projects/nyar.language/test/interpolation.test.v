@@ -256,7 +256,7 @@ micro `escaped and raw braces stay literal text`() {
                 let mut index: usize = 0
                 while index < module.expressions.length() {
                     match module.expressions⁅index⁆.kind {
-                        case StringLiteral { value, quote, prefix, template }:
+                        case StringLiteral { value, quote, quote_prefix, template }:
                             if value == "x=\{\}" {
                                 literal_found = true
                             }
@@ -284,7 +284,7 @@ micro `unicode escapes decode scalars and surrogate pairs`() {
             let mut index: usize = 0
             while index < module.expressions.length() {
                 match module.expressions⁅index⁆.kind {
-                    case StringLiteral { value, quote, prefix, template }:
+                    case StringLiteral { value, quote, quote_prefix, template }:
                         if value == "🌱" {
                             found = true
                         }
@@ -306,7 +306,7 @@ micro `unicode escapes decode scalars and surrogate pairs`() {
             let mut index: usize = 0
             while index < module.expressions.length() {
                 match module.expressions⁅index⁆.kind {
-                    case StringLiteral { value, quote, prefix, template }:
+                    case StringLiteral { value, quote, quote_prefix, template }:
                         if value == "\{\}" {
                             found = true
                         }
@@ -394,6 +394,105 @@ micro `single and double quotes settle from context and reject bad char defaults
         let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(bad_sources⁅bad_index⁆)])
         if result.success {
             panic("invalid character default or quote delimiter escape must fail")
+        }
+        bad_index = bad_index + 1
+    }
+}
+
+[test]
+micro `single element tuple and unit grouping preserve type identity`() {
+    let good_sources: [utf8] = [
+        "micro f() -> (i64,) \{ let t: (i64,) = (7,); return t \}\n",
+        "micro f() -> i64 \{ let x: (i64) = 7; return x \}\n",
+        r"unite Option<T> { [tag(0)] [constructor] Some { value: T }, [tag(1, default)] None } micro f() -> Option<(i64,)> { let a: Option<i64> = Some(7); let b: Option<(i64,)> = None; let c: Option<(i64,)> = Some((7,)); return c }",
+        "micro f() -> unit \{ return () \}\n"
+    ]
+    let mut index: usize = 0
+    while index < good_sources.length() {
+        let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(good_sources⁅index⁆)])
+        if !result.success {
+            let detail: utf8 = result.error.code ++ " " ++ result.error.message
+            panic(detail)
+        }
+        index = index + 1
+    }
+    let bad_source: utf8 = "micro f() -> utf8 \{ let t: (i64,) = (7); return 'a' \}\n"
+    let bad_result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(bad_source)])
+    if bad_result.success {
+        panic("single element tuple must not accept a two element tuple or a bare value")
+    }
+}
+
+[test]
+micro `recursive generic display impls specialize and typecheck`() {
+    let source: utf8 = r'
+trait Display { micro display(self): utf8 }
+imply utf8: Display { micro display(self): utf8 { return self } }
+imply i64: Display { micro display(self): utf8 { return "n" } }
+imply char: Display { micro display(self): utf8 { return "c" } }
+imply unit: Display { micro display(self): utf8 { return "()" } }
+imply (T,): Display {
+    micro display(self): utf8 where T: Display {
+        return "(" ++ self.0.display() ++ ",)"
+    }
+}
+unite Option<T> {
+    [tag(0)]
+    [constructor]
+    Some { value: T },
+    [tag(1, default)]
+    None,
+}
+imply Option<T>: Display {
+    micro display(self): utf8 where T: Display {
+        match self {
+            case Some(value):
+                "Some(" ++ value.display() ++ ")"
+            case None:
+                "None"
+        }
+    }
+}
+micro a() -> utf8 { let v: Option<(i64,)> = Some((7,)); return v.display() }
+micro b() -> utf8 { return unit.display() }
+micro c() -> utf8 { let v: (i64,) = (7,); return v.display() }
+micro d() -> utf8 { let v: Option<unit> = Some(()); return v.display() }
+'
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+}
+
+[test]
+micro `literal settle uses context and rejects empty char at typecheck`() {
+    let good_sources: [utf8] = [
+        "micro f() -> utf8 \{ let s: utf8 = ''; return s.display() \}\n",
+        r'micro f() -> utf8 { return "".display() }'
+    ]
+    let mut index: usize = 0
+    while index < good_sources.length() {
+        let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(good_sources⁅index⁆)])
+        if !result.success {
+            let detail: utf8 = result.error.code ++ " " ++ result.error.message
+            panic(detail)
+        }
+        index = index + 1
+    }
+    let bad_sources: [utf8] = [
+        "trait Display \{ micro display(self): utf8 \}\nimply utf8: Display \{ micro display(self): utf8 \{ return self \} \}\nmicro f() -> utf8 \{ return ''.display() \}\n",
+        "micro f() -> char \{ return '' \}\n"
+    ]
+    let mut bad_index: usize = 0
+    while bad_index < bad_sources.length() {
+        let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(bad_sources⁅bad_index⁆)])
+        if result.success {
+            panic("empty character literal must fail at typecheck")
+        }
+        if result.error.code != "VAL_TYPECHECK_CHAR_LITERAL" {
+            let detail: utf8 = result.error.code ++ " " ++ result.error.message
+            panic(detail)
         }
         bad_index = bad_index + 1
     }

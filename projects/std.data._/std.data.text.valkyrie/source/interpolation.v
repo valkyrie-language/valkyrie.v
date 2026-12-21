@@ -67,7 +67,7 @@ imply ValkyrieParser {
                 cursor = val_skip_line_comment(chars, cursor, stop)
                 continue
             }
-            if ch == '<' && cursor + 1 as usize < stop && chars⁅cursor + 1 as usize⁆ == '#' {
+            if ch == '<' && (cursor + 1 as usize) < stop && chars⁅cursor + 1 as usize⁆ == '#' {
                 cursor = val_skip_block_comment(chars, cursor, stop)
                 continue
             }
@@ -155,7 +155,7 @@ imply ValkyrieParser {
         match val_decode_cooked_text(segment_raw, start) {
             case Fine(value):
                 return self.push_expression(
-                    StringLiteral { value: value, quote: quote, prefix: "", template: true },
+                    StringLiteral { value: value, quote: quote, quote_prefix: "", template: true },
                     ValkyrieSpan { start: start, stop: stop })
             case Fail(diagnostic):
                 self.fail_parse_diagnostic(diagnostic)
@@ -172,22 +172,22 @@ imply ValkyrieParser {
             return -1
         }
         let capture: ValQuoteCapture = capture_match.unwrap()
-        if capture.prefix.length() > 0 && capture.prefix != "r" && capture.prefix != "b" {
+        if capture.quote_prefix.length() > 0 && capture.quote_prefix != "r" && capture.quote_prefix != "b" {
             self.fail_offset("VAL_LEX_UNKNOWN_PREFIX", "unknown quote prefix", tok.span.start, tok.span.start + capture.content_start)
             return -1
         }
         let raw_content_length: usize = capture.content_stop - capture.content_start
         let content: utf8 = self._source.slice(capture.content_start, raw_content_length)
-        if capture.prefix == "r" {
+        if capture.quote_prefix == "r" {
             return self.push_expression(
-                StringLiteral { value: content, quote: capture.quote, prefix: "r", template: false },
+                StringLiteral { value: content, quote: capture.quote, quote_prefix: "r", template: false },
                 tok.span)
         }
-        if capture.prefix == "b" {
+        if capture.quote_prefix == "b" {
             match val_decode_byte_text(content, capture.content_start) {
                 case Fine(decoded_byte):
                     let byte_expr: i32 = self.push_expression(
-                        StringLiteral { value: decoded_byte, quote: capture.quote, prefix: "b", template: false },
+                        StringLiteral { value: decoded_byte, quote: capture.quote, quote_prefix: "b", template: false },
                         tok.span)
                     return self.push_expression(Cast { value: byte_expr, ty: "u8" }, tok.span)
                 case Fail(diagnostic):
@@ -227,7 +227,7 @@ imply ValkyrieParser {
             match val_decode_cooked_text(content, inner_start) {
                 case Fine(value):
                     return self.push_expression(
-                        StringLiteral { value: value, quote: capture.quote, prefix: "", template: false },
+                        StringLiteral { value: value, quote: capture.quote, quote_prefix: "", template: false },
                         tok.span)
                 case Fail(diagnostic):
                     self.fail_parse_diagnostic(diagnostic)
@@ -275,7 +275,7 @@ imply ValkyrieParser {
         }
         if segments.length() == 0 as usize {
             return self.push_expression(
-                StringLiteral { value: "", quote: capture.quote, prefix: "", template: true },
+                StringLiteral { value: "", quote: capture.quote, quote_prefix: "", template: true },
                 tok.span)
         }
         let mut result: i32 = segments⁅0⁆

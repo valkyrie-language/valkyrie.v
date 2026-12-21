@@ -25,6 +25,7 @@ imply ValkyrieAnalyzer {
                     declared = self._current_owner_type
                 }
                 if has_type {
+                    declared = valkyrie_type_canonical(declared)
                     if !self.type_is_known(declared) {
                         self.fail_at_with_arguments(
                             Typecheck,
@@ -385,8 +386,8 @@ imply ValkyrieAnalyzer {
     }
 
     micro types_compatible(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
-        let exp_norm: utf8 = valkyrie_normalize_optional(expected)
-        let act_norm: utf8 = valkyrie_normalize_optional(actual)
+        let exp_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(expected))
+        let act_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(actual))
         if exp_norm == act_norm {
             return true
         }
@@ -635,12 +636,12 @@ imply ValkyrieAnalyzer {
                 let ty: utf8 = if value.ends_with("f32") { "f32" } else { "f64" }
                 self.set_expr_type(expr_id, ty)
                 return ty
-            case StringLiteral { value, quote, prefix, template }:
+            case StringLiteral { value, quote, quote_prefix, template }:
                 let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
                 let hint_unwrapped: utf8 = valkyrie_trim_type_text(valkyrie_unwrap_reference(hint))
                 let mut wants_char: bool = false
                 let mut text_type: utf8 = ""
-                if prefix == "b" {
+                if quote_prefix == "b" {
                     wants_char = true
                 }
                 else if hint_unwrapped.length() > 0 {

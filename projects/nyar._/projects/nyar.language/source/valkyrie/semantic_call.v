@@ -301,6 +301,9 @@ imply ValkyrieAnalyzer {
             tuple_type = tuple_type ++ valkyrie_trim_type_text(element_type)
             index = index + 1
         }
+        if elements.length() == 1 {
+            tuple_type = tuple_type ++ ","
+        }
         tuple_type = tuple_type ++ ")"
         self.set_expr_type(expr_id, tuple_type)
         return tuple_type
@@ -1291,19 +1294,22 @@ imply ValkyrieAnalyzer {
         argument_ids: [i32],
         span: ValkyrieSpan
     ) -> utf8 {
+        let saved_receiver_hint: utf8 = self._expected_type_hint
+        self.clear_expected_type_hint()
         let receiver_type: utf8 = self.check_expr(receiver_id)
+        self._expected_type_hint = saved_receiver_hint
         if self._failed {
             return ""
         }
-        let hint_receiver_base: utf8 = valkyrie_type_last_segment(
-            valkyrie_type_base(valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type))))
+        let hint_receiver_base: utf8 = valkyrie_method_owner_key(
+            valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
         let mut hint_symbol_index: usize = 0
         while hint_symbol_index < self._symbols.length() {
             let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
             if hint_symbol.name == method_name && hint_symbol.param_types.length() == argument_ids.length() + 1 {
-                let hint_owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(hint_symbol.owner_type))
+                let hint_owner_base: utf8 = valkyrie_method_owner_key(hint_symbol.owner_type)
                 if hint_owner_base.length() > 0 && hint_owner_base == hint_receiver_base
                     && self.symbol_visible_from(hint_symbol, self._current_module) {
                     hint_candidate_count = hint_candidate_count + 1
@@ -1532,7 +1538,7 @@ imply ValkyrieAnalyzer {
                 return field_called
             }
         }
-        let mut receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_receiver))
+        let mut receiver_base: utf8 = valkyrie_method_owner_key(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
         if valkyrie_type_is_array_sugar(resolved_receiver) {
             receiver_base = "Array"
@@ -1547,7 +1553,7 @@ imply ValkyrieAnalyzer {
         while symbol_index < self._symbols.length() {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base.length() > 0 && owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
@@ -1576,7 +1582,7 @@ imply ValkyrieAnalyzer {
                 let mut trait_impl_index: usize = 0
                 while trait_impl_index < impl_module.trait_impls.length() {
                     let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅trait_impl_index⁆
-                    let impl_owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.owner_type))
+                    let impl_owner_base: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
                     if impl_owner_base == receiver_base {
                         let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
                         let impl_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
@@ -1597,7 +1603,7 @@ imply ValkyrieAnalyzer {
                         while trait_symbol_index < self._symbols.length() {
                             let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
                             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                 if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
                                     candidate_indices = valkan_push(candidate_indices, trait_symbol_index as i32)
                                 }
@@ -1829,7 +1835,12 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
+        let mut method_target: utf8 = self.resolve_target_symbol(chosen)
+        let specialized_method: utf8 = self.specialize_method_target(chosen, unwrapped_receiver)
+        if specialized_method.length() > 0 {
+            method_target = specialized_method
+        }
+        self._call_symbols⁅call_expr_id as usize⁆ = method_target
         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
         }
@@ -2362,7 +2373,12 @@ imply ValkyrieAnalyzer {
         }
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
+        let mut free_target: utf8 = self.resolve_target_symbol(chosen)
+        let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types)
+        if specialized_free.length() > 0 {
+            free_target = specialized_free
+        }
+        self._call_symbols⁅call_expr_id as usize⁆ = free_target
         # 整数未定后缀字面量在调用点按形参类型落定
         index = 0
         while index < argument_ids.length() {

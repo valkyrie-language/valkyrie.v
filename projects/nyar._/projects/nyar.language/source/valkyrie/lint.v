@@ -62,7 +62,7 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
             match left_expr.kind {
                 case IntegerLiteral { value }:
                     return "int:" ++ value
-                case StringLiteral { value, quote, prefix, template }:
+                case StringLiteral { value, quote, quote_prefix, template }:
                     if template {
                         return "str:" ++ value
                     }
@@ -77,7 +77,7 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
             match right_expr.kind {
                 case IntegerLiteral { value }:
                     return "int:" ++ value
-                case StringLiteral { value, quote, prefix, template }:
+                case StringLiteral { value, quote, quote_prefix, template }:
                     if template {
                         return "str:" ++ value
                     }
@@ -320,7 +320,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                             ()
                     }
                     match right_expr.kind {
-                        case StringLiteral { value, quote, prefix, template }:
+                        case StringLiteral { value, quote, quote_prefix, template }:
                             if quote == '\u0027' && !template {
                                 literal = "char:" ++ value
                             }
@@ -334,7 +334,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                     }
                     if name.length() == 0 || literal.length() == 0 {
                         match left_expr.kind {
-                            case StringLiteral { value, quote, prefix, template }:
+                            case StringLiteral { value, quote, quote_prefix, template }:
                                 if quote == '\u0027' && !template {
                                     literal = "char:" ++ value
                                 }

@@ -309,11 +309,11 @@ imply ValkyrieParser {
         }
         if val_token_is_character(tok) {
             self.advance()
-            return self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', prefix: "", template: false }, tok.span)
+            return self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', quote_prefix: "", template: false }, tok.span)
         }
         if val_token_is_byte(tok) {
             self.advance()
-            let char_expr: i32 = self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', prefix: "b", template: false }, tok.span)
+            let char_expr: i32 = self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', quote_prefix: "b", template: false }, tok.span)
             return self.push_expression(Cast { value: char_expr, ty: "u8" }, tok.span)
         }
         if val_token_is_identifier(tok) {
@@ -332,6 +332,10 @@ imply ValkyrieParser {
             if tok.text == "null" || tok.text == "nil" {
                 self.advance()
                 return self.push_expression(NullLiteral, tok.span)
+            }
+            if tok.text == "unit" {
+                self.advance()
+                return self.push_expression(UnitLiteral, tok.span)
             }
             if tok.text == "if" {
                 return self.parse_if_expression()

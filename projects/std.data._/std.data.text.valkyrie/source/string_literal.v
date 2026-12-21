@@ -10,7 +10,7 @@ using std.text::{Utf8Builder};
 # - 解码只进行一次：`\u007B\u007D` 得到的括号是文本值，不再触发模板解析。
 
 structure ValQuoteCapture {
-    prefix: utf8
+    quote_prefix: utf8
     quote: char
     quote_count: usize
     content_start: usize
@@ -109,7 +109,7 @@ micro val_parse_quote_capture(raw: utf8, base: usize) -> Option<ValQuoteCapture>
     }
     if run == 2 as usize {
         return Some(ValQuoteCapture {
-            prefix: val_chars_text(chars, 0, quote_index),
+            quote_prefix: val_chars_text(chars, 0, quote_index),
             quote: quote,
             quote_count: 2,
             content_start: quote_index + 2 as usize,
@@ -121,7 +121,7 @@ micro val_parse_quote_capture(raw: utf8, base: usize) -> Option<ValQuoteCapture>
         return None
     }
     return Some(ValQuoteCapture {
-        prefix: val_chars_text(chars, 0, quote_index),
+        quote_prefix: val_chars_text(chars, 0, quote_index),
         quote: quote,
         quote_count: run,
         content_start: quote_index + run,
@@ -348,13 +348,13 @@ micro val_decode_quoted_token(raw: utf8, base: usize) -> ValkyrieParseResult<utf
         case Some(capture):
             let chars: [char] = val_lex_cursor_new(raw).chars
             let content: utf8 = val_chars_text(chars, capture.content_start, capture.content_stop)
-            if capture.prefix == "r" {
+            if capture.quote_prefix == "r" {
                 return Fine(content)
             }
-            if capture.prefix == "b" {
+            if capture.quote_prefix == "b" {
                 return val_decode_error("VAL_LEX_STRING_ESCAPE", "byte literal is not text", capture.span.start, capture.span.stop)
             }
-            if capture.prefix.length() > 0 {
+            if capture.quote_prefix.length() > 0 {
                 return val_decode_error("VAL_LEX_UNKNOWN_PREFIX", "unknown quote prefix", base, base + capture.content_start)
             }
             return val_decode_cooked_text(content, base + capture.content_start)

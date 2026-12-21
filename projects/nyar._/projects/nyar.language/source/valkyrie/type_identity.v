@@ -1,0 +1,132 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+
+# 类型身份与元组归一化：
+# - `()` 是 unit（零元组），`(T)` 是分组后的 T，`(T,)` 是单元素元组。
+# - 类型比较基于归一化后的结构文本，不依赖未归一化的显示拼写。
+# - 元组类型按元素个数组装方法检索键，使 `(T,)` 实现可匹配 `(i64,)` 接收者。
+
+micro valkyrie_type_has_top_level_comma(inner: utf8) -> bool {
+    let length: usize = inner.length()
+    let mut depth: i32 = 0
+    let mut index: usize = 0
+    while index < length {
+        let ch: utf8 = inner.slice(index, 1)
+        if ch == "<" || ch == "⟨" || ch == "(" || ch == "[" {
+            depth = depth + 1
+        }
+        else if ch == ">" || ch == "⟩" || ch == ")" || ch == "]" {
+            if depth > 0 {
+                depth = depth - 1
+            }
+        }
+        else if ch == "," && depth == 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+micro valkyrie_type_tuple_arity(ty: utf8) -> i32 {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    if !trimmed.starts_with("(") || !trimmed.ends_with(")") || trimmed.length() < 3 {
+        return -1
+    }
+    let inner: utf8 = trimmed.slice(1, trimmed.length() - 2).trim()
+    if inner.length() == 0 {
+        return 0
+    }
+    if !valkyrie_type_has_top_level_comma(inner) {
+        return -1
+    }
+    let parts: [utf8] = valkyrie_split_type_list(inner)
+    return parts.length() as i32
+}
+
+micro valkyrie_type_canonical(ty: utf8) -> utf8 {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    if trimmed.length() == 0 {
+        return trimmed
+    }
+    if trimmed.starts_with("micro(") || trimmed.starts_with("mezzo(")
+        || trimmed.starts_with("macro(") || trimmed.starts_with("fn(") {
+        return trimmed
+    }
+    if trimmed == "()" {
+        return "unit"
+    }
+    if trimmed.starts_with("&") {
+        let rest: utf8 = trimmed.slice(1, trimmed.length() - 1).trim()
+        if rest.starts_with("mut") && rest.length() > 3 {
+            return "&mut " ++ valkyrie_type_canonical(rest.slice(3, rest.length() - 3).trim())
+        }
+        return "&" ++ valkyrie_type_canonical(rest)
+    }
+    if trimmed.starts_with("◇") || trimmed.starts_with("◆") {
+        let prefix: utf8 = trimmed.slice(0, 1)
+        return prefix ++ valkyrie_type_canonical(trimmed.slice(1, trimmed.length() - 1))
+    }
+    if valkyrie_type_is_array_sugar(trimmed) {
+        let inner: utf8 = valkyrie_type_canonical(trimmed.slice(1, trimmed.length() - 2))
+        return "[" ++ inner ++ "]"
+    }
+    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 2 {
+        let inner: utf8 = trimmed.slice(1, trimmed.length() - 2).trim()
+        if inner.length() == 0 {
+            return "unit"
+        }
+        if !valkyrie_type_has_top_level_comma(inner) {
+            return valkyrie_type_canonical(inner)
+        }
+        let parts: [utf8] = valkyrie_split_type_list(inner)
+        let mut result: utf8 = "("
+        let mut index: usize = 0
+        while index < parts.length() {
+            if index > 0 {
+                result = result ++ ","
+            }
+            result = result ++ valkyrie_type_canonical(parts⁅index⁆)
+            index = index + 1
+        }
+        if parts.length() == 1 {
+            result = result ++ ","
+        }
+        result = result ++ ")"
+        return result
+    }
+    let base: utf8 = valkyrie_type_base(trimmed)
+    let args: [utf8] = valkyrie_type_arguments(trimmed)
+    if args.length() > 0 {
+        let mut result: utf8 = base ++ "<"
+        let mut index: usize = 0
+        while index < args.length() {
+            if index > 0 {
+                result = result ++ ","
+            }
+            result = result ++ valkyrie_type_canonical(args⁅index⁆)
+            index = index + 1
+        }
+        result = result ++ ">"
+        return result
+    }
+    return trimmed
+}
+
+micro valkyrie_type_is_tuple_type(ty: utf8) -> bool {
+    return valkyrie_type_tuple_arity(ty) > 0
+}
+
+# 方法检索键：单元类型保持 `unit`，元组按 arity 归并，数组走既有 `Array` 通道。
+micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    let arity: i32 = valkyrie_type_tuple_arity(trimmed)
+    if arity > 0 {
+        return "__tuple" ++ "{arity}"
+    }
+    if valkyrie_type_is_array_sugar(trimmed) {
+        return "Array"
+    }
+    return valkyrie_type_last_segment(valkyrie_type_base(trimmed))
+}

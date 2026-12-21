@@ -763,7 +763,11 @@ imply ValkyrieParser {
         if !consumed_any {
             return ""
         }
-        return collected.trim()
+        let type_text: utf8 = collected.trim()
+        if type_text == "()" {
+            return "unit"
+        }
+        return type_text
     }
 
     # 收集平衡尖括号内的泛型实参原文（含首尾括号），用于表达式中的 turbofish。

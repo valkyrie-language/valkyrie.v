@@ -1,0 +1,490 @@
+namespace nyar.language.valkyrie;
+
+using std.collection::{ArrayList};
+using std.data.text.valkyrie;
+
+# 受约束泛型函数的按需单态化：
+# 只有带 `where` 约束的泛型函数/方法在具体类型实参下被调用时，才复制其 AST 并把
+# 类型参数替换为具体类型，使函数体内的 `value.display()` 等约束调用能绑定到
+# 具体实现。原始泛型声明保留供类型检查与未实例化路径使用；不需要单态化的普通
+# 泛型调用保持原样。
+
+structure ValkyrieSpecializedModule {
+    ok: bool
+    module: ValkyrieModule
+}
+
+micro val_spec_negative_map(count: usize) -> [i32] {
+    let mut result: ArrayList<i32> = ArrayList::new(count)
+    let mut index: usize = 0
+    while index < count {
+        result.push(0 - 1)
+        index = index + 1
+    }
+    return result.to_array()
+}
+
+class ValkyrieSpecializeClone {
+    source: ValkyrieModule
+    type_params: [utf8]
+    type_args: [utf8]
+    expressions: ArrayList<ValkyrieExpression>
+    statements: ArrayList<ValkyrieStatement>
+    blocks: ArrayList<ValkyrieBlock>
+    patterns: ArrayList<ValkyriePattern>
+    match_arms: ArrayList<ValkyrieMatchArm>
+    expr_map: [i32]
+    stmt_map: [i32]
+    block_map: [i32]
+    pattern_map: [i32]
+    arm_map: [i32]
+    failed: bool
+}
+
+imply ValkyrieSpecializeClone {
+    micro new(source: ValkyrieModule, type_params: [utf8], type_args: [utf8]) -> Self {
+        return ValkyrieSpecializeClone {
+            source: source,
+            type_params: type_params,
+            type_args: type_args,
+            expressions: ArrayList::new(source.expressions.length()),
+            statements: ArrayList::new(source.statements.length()),
+            blocks: ArrayList::new(source.blocks.length()),
+            patterns: ArrayList::new(source.patterns.length()),
+            match_arms: ArrayList::new(source.match_arms.length()),
+            expr_map: val_spec_negative_map(source.expressions.length()),
+            stmt_map: val_spec_negative_map(source.statements.length()),
+            block_map: val_spec_negative_map(source.blocks.length()),
+            pattern_map: val_spec_negative_map(source.patterns.length()),
+            arm_map: val_spec_negative_map(source.match_arms.length()),
+            failed: false
+        }
+    }
+
+    micro map_expr_list(mut self, ids: [i32]) -> [i32] {
+        let mut result: ArrayList<i32> = ArrayList::new(ids.length())
+        let mut index: usize = 0
+        while index < ids.length() {
+            result.push(self.map_expr(ids⁅index⁆))
+            index = index + 1
+        }
+        return result.to_array()
+    }
+
+    micro map_pattern(mut self, old_id: i32) -> i32 {
+        if old_id < 0 || old_id as usize >= self.source.patterns.length() {
+            return -1
+        }
+        let cached: i32 = self.pattern_map⁅old_id as usize⁆
+        if cached >= 0 {
+            return cached
+        }
+        let pattern: ValkyriePattern = self.source.patterns⁅old_id as usize⁆
+        let new_id: i32 = self.patterns.length() as i32
+        self.patterns.push(pattern)
+        self.pattern_map⁅old_id as usize⁆ = new_id
+        return new_id
+    }
+
+    micro map_arm(mut self, old_id: i32) -> i32 {
+        if old_id < 0 || old_id as usize >= self.source.match_arms.length() {
+            return -1
+        }
+        let cached: i32 = self.arm_map⁅old_id as usize⁆
+        if cached >= 0 {
+            return cached
+        }
+        let arm: ValkyrieMatchArm = self.source.match_arms⁅old_id as usize⁆
+        let mapped_pattern: i32 = self.map_pattern(arm.pattern)
+        let mapped_guard: i32 = self.map_expr(arm.guard)
+        let mapped_body: i32 = self.map_expr(arm.body)
+        let new_id: i32 = self.match_arms.length() as i32
+        self.match_arms.push(ValkyrieMatchArm {
+            pattern: mapped_pattern,
+            guard: mapped_guard,
+            body: mapped_body,
+            span: arm.span
+        })
+        self.arm_map⁅old_id as usize⁆ = new_id
+        return new_id
+    }
+
+    micro map_block(mut self, old_id: i32) -> i32 {
+        if old_id < 0 || old_id as usize >= self.source.blocks.length() {
+            return -1
+        }
+        let cached: i32 = self.block_map⁅old_id as usize⁆
+        if cached >= 0 {
+            return cached
+        }
+        let block: ValkyrieBlock = self.source.blocks⁅old_id as usize⁆
+        let mut mapped_statements: ArrayList<i32> = ArrayList::new(block.statements.length())
+        let mut index: usize = 0
+        while index < block.statements.length() {
+            mapped_statements.push(self.map_stmt(block.statements⁅index⁆))
+            index = index + 1
+        }
+        let mapped_tail: i32 = self.map_expr(block.tail)
+        let new_id: i32 = self.blocks.length() as i32
+        self.blocks.push(ValkyrieBlock {
+            statements: mapped_statements.to_array(),
+            has_tail: block.has_tail,
+            tail: mapped_tail,
+            span: block.span
+        })
+        self.block_map⁅old_id as usize⁆ = new_id
+        return new_id
+    }
+
+    micro map_stmt(mut self, old_id: i32) -> i32 {
+        if old_id < 0 || old_id as usize >= self.source.statements.length() {
+            return -1
+        }
+        let cached: i32 = self.stmt_map⁅old_id as usize⁆
+        if cached >= 0 {
+            return cached
+        }
+        let stmt: ValkyrieStatement = self.source.statements⁅old_id as usize⁆
+        let mut kind: ValkyrieStmtKind = Break
+        match stmt.kind {
+            case Let { is_mutable, name, ty, has_type, has_init, init }:
+                kind = Let {
+                    is_mutable: is_mutable,
+                    name: name,
+                    ty: valkyrie_substitute_type(ty, self.type_params, self.type_args),
+                    has_type: has_type,
+                    has_init: has_init,
+                    init: self.map_expr(init)
+                }
+            case Assign { target, op, value }:
+                kind = Assign { target: self.map_expr(target), op: op, value: self.map_expr(value) }
+            case Expr { expr }:
+                kind = Expr { expr: self.map_expr(expr) }
+            case Return { has_value, value }:
+                kind = Return { has_value: has_value, value: self.map_expr(value) }
+            case If { condition, then_block, has_else, else_block }:
+                kind = If {
+                    condition: self.map_expr(condition),
+                    then_block: self.map_block(then_block),
+                    has_else: has_else,
+                    else_block: self.map_block(else_block)
+                }
+            case While { condition, body }:
+                kind = While { condition: self.map_expr(condition), body: self.map_block(body) }
+            case LoopIn { name, iterable, body }:
+                kind = LoopIn { name: name, iterable: self.map_expr(iterable), body: self.map_block(body) }
+            case Break:
+                kind = Break
+            case Continue:
+                kind = Continue
+            case NestedFunction { function_index }:
+                self.failed = true
+                kind = Break
+            else:
+                kind = Break
+        }
+        let new_id: i32 = self.statements.length() as i32
+        self.statements.push(ValkyrieStatement { kind: kind, span: stmt.span })
+        self.stmt_map⁅old_id as usize⁆ = new_id
+        return new_id
+    }
+
+    micro map_expr(mut self, old_id: i32) -> i32 {
+        if old_id < 0 || old_id as usize >= self.source.expressions.length() {
+            return -1
+        }
+        let cached: i32 = self.expr_map⁅old_id as usize⁆
+        if cached >= 0 {
+            return cached
+        }
+        let expr: ValkyrieExpression = self.source.expressions⁅old_id as usize⁆
+        let mut kind: ValkyrieExprKind = Missing
+        match expr.kind {
+            case IntegerLiteral { value }:
+                kind = IntegerLiteral { value: value }
+            case FloatLiteral { value }:
+                kind = FloatLiteral { value: value }
+            case StringLiteral { value, quote, quote_prefix, template }:
+                kind = StringLiteral { value: value, quote: quote, quote_prefix: prefix, template: template }
+            case BoolLiteral { value }:
+                kind = BoolLiteral { value: value }
+            case UnitLiteral:
+                kind = UnitLiteral
+            case NullLiteral:
+                kind = NullLiteral
+            case Name { path }:
+                kind = Name { path: path }
+            case LocaleRef { key, arguments }:
+                kind = LocaleRef { key: key, arguments: self.map_expr_list(arguments) }
+            case Unary { op, operand }:
+                kind = Unary { op: op, operand: self.map_expr(operand) }
+            case Binary { op, left, right }:
+                kind = Binary { op: op, left: self.map_expr(left), right: self.map_expr(right) }
+            case Call { callee, arguments }:
+                kind = Call { callee: self.map_expr(callee), arguments: self.map_expr_list(arguments) }
+            case Field { object, field }:
+                kind = Field { object: self.map_expr(object), field: field }
+            case Index { object, index, cardinal }:
+                kind = Index { object: self.map_expr(object), index: self.map_expr(index), cardinal: cardinal }
+            case Cast { value, ty }:
+                kind = Cast { value: self.map_expr(value), ty: valkyrie_substitute_type(ty, self.type_params, self.type_args) }
+            case StructLiteral { type_name, field_names, field_values }:
+                kind = StructLiteral {
+                    type_name: valkyrie_substitute_type(type_name, self.type_params, self.type_args),
+                    field_names: field_names,
+                    field_values: self.map_expr_list(field_values)
+                }
+            case ArrayLiteral { elements }:
+                kind = ArrayLiteral { elements: self.map_expr_list(elements) }
+            case TupleLiteral { elements }:
+                kind = TupleLiteral { elements: self.map_expr_list(elements) }
+            case Lambda { function_index }:
+                self.failed = true
+                kind = Missing
+            case IfExpr { condition, then_block, has_else, else_block }:
+                kind = IfExpr {
+                    condition: self.map_expr(condition),
+                    then_block: self.map_block(then_block),
+                    has_else: has_else,
+                    else_block: self.map_block(else_block)
+                }
+            case BlockExpr { block }:
+                kind = BlockExpr { block: self.map_block(block) }
+            case MatchExpr { scrutinee, arms }:
+                let mut mapped_arms: ArrayList<i32> = ArrayList::new(arms.length())
+                let mut arm_index: usize = 0
+                while arm_index < arms.length() {
+                    mapped_arms.push(self.map_arm(arms⁅arm_index⁆))
+                    arm_index = arm_index + 1
+                }
+                kind = MatchExpr { scrutinee: self.map_expr(scrutinee), arms: mapped_arms.to_array() }
+            case Missing:
+                kind = Missing
+            else:
+                kind = Missing
+        }
+        let new_id: i32 = self.expressions.length() as i32
+        self.expressions.push(ValkyrieExpression { kind: kind, span: expr.span })
+        self.expr_map⁅old_id as usize⁆ = new_id
+        return new_id
+    }
+}
+
+micro valkyrie_specialize_function_module(
+    module: ValkyrieModule,
+    function_index: usize,
+    type_params: [utf8],
+    type_args: [utf8],
+    receiver_type: utf8,
+    new_name: utf8
+) -> ValkyrieSpecializedModule {
+    if function_index >= module.functions.length() {
+        return ValkyrieSpecializedModule { ok: false, module: module }
+    }
+    let original: ValkyrieFunction = module.functions⁅function_index⁆
+    if !original.has_body || original.body_block < 0 {
+        return ValkyrieSpecializedModule { ok: false, module: module }
+    }
+    let mut clone: ValkyrieSpecializeClone = ValkyrieSpecializeClone::new(module, type_params, type_args)
+    let new_body: i32 = clone.map_block(original.body_block)
+    if clone.failed || new_body < 0 {
+        return ValkyrieSpecializedModule { ok: false, module: module }
+    }
+    let mut parameters: ArrayList<ValkyrieParameter> = ArrayList::new(original.parameters.length())
+    let mut param_index: usize = 0
+    while param_index < original.parameters.length() {
+        let param: ValkyrieParameter = original.parameters⁅param_index⁆
+        let mut p_ty: utf8 = valkyrie_substitute_type(param.ty, type_params, type_args)
+        if param.is_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
+            p_ty = receiver_type
+        }
+        parameters.push(ValkyrieParameter {
+            name: param.name,
+            ty: p_ty,
+            is_mutable: param.is_mutable,
+            is_self: param.is_self,
+            default_text: param.default_text,
+            span: param.span
+        })
+        param_index = param_index + 1
+    }
+    let new_function: ValkyrieFunction = ValkyrieFunction {
+        name: IdentifierNode { name: new_name, span: original.name.span },
+        keyword: original.keyword,
+        owner_type: "",
+        namespace_path: original.namespace_path,
+        type_parameters: [],
+        parameters: parameters.to_array(),
+        return_type: valkyrie_substitute_type(original.return_type, type_params, type_args),
+        bounds: [],
+        has_body: true,
+        body_block: new_body,
+        attributes: original.attributes,
+        is_private: original.is_private,
+        span: original.span
+    }
+    let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
+    functions.push(new_function)
+    let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path ++ "$sp")
+    specialized.namespace_path = module.namespace_path
+    specialized.imports = module.imports
+    specialized.functions = functions.to_array()
+    specialized.expressions = clone.expressions.to_array()
+    specialized.statements = clone.statements.to_array()
+    specialized.blocks = clone.blocks.to_array()
+    specialized.patterns = clone.patterns.to_array()
+    specialized.match_arms = clone.match_arms.to_array()
+    return ValkyrieSpecializedModule { ok: true, module: specialized }
+}
+
+imply ValkyrieAnalyzer {
+    # 给定带约束泛型函数与已解出的类型实参，取得或生成具体化符号；不适用时返回空串。
+    micro ensure_specialized_function(
+        mut self,
+        chosen: ValkyrieFunctionSymbol,
+        owner_params: [utf8],
+        owner_args: [utf8],
+        receiver_type: utf8
+    ) -> utf8 {
+        if chosen.module_index >= self._modules.length() || chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length() {
+            return ""
+        }
+        let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
+        if decl.bounds.length() == 0 || !decl.has_body {
+            return ""
+        }
+        let mut params: [utf8] = []
+        let mut args: [utf8] = []
+        let mut index: usize = 0
+        while index < owner_params.length() {
+            params = valkan_push(params, owner_params⁅index⁆)
+            index = index + 1
+        }
+        index = 0
+        while index < owner_args.length() {
+            args = valkan_push(args, valkyrie_type_canonical(owner_args⁅index⁆))
+            index = index + 1
+        }
+        if params.length() != args.length() || params.length() == 0 {
+            return ""
+        }
+        let mut suffix: utf8 = ""
+        index = 0
+        while index < args.length() {
+            suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(args⁅index⁆)
+            index = index + 1
+        }
+        let mut spec_symbol: utf8 = self.overload_symbol_sanitize(chosen.symbol) ++ "$sp" ++ suffix
+        spec_symbol = spec_symbol.replace("(", "_")
+        spec_symbol = spec_symbol.replace(")", "_")
+        spec_symbol = spec_symbol.replace(",", "_")
+        let mut search: usize = 0
+        while search < self._symbols.length() {
+            if self._symbols⁅search⁆.symbol == spec_symbol {
+                return spec_symbol
+            }
+            search = search + 1
+        }
+        let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
+        let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
+        let specialized: ValkyrieSpecializedModule = valkyrie_specialize_function_module(
+            self._modules⁅chosen.module_index⁆,
+            chosen.function_index,
+            params,
+            args,
+            receiver_type,
+            new_name)
+        if !specialized.ok {
+            return ""
+        }
+        let original_unit: ValkyrieSourceUnit = self._units⁅chosen.module_index⁆
+        let new_module_index: usize = self._modules.length()
+        self._modules = valkan_push(self._modules, specialized.module)
+        self._units = valkan_push(self._units, ValkyrieSourceUnit {
+            package_name: original_unit.package_name,
+            path: original_unit.path ++ "$sp",
+            source: original_unit.source
+        })
+        let mut param_types: [utf8] = []
+        let mut param_index: usize = 0
+        while param_index < chosen.param_types.length() {
+            let mut p_ty: utf8 = valkyrie_substitute_type(chosen.param_types⁅param_index⁆, params, args)
+            if param_index == 0 && chosen.has_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
+                p_ty = receiver_type
+            }
+            param_types = valkan_push(param_types, p_ty)
+            param_index = param_index + 1
+        }
+        let return_type: utf8 = valkyrie_substitute_type(chosen.return_type, params, args)
+        self._symbols = valkan_push(self._symbols, ValkyrieFunctionSymbol {
+            symbol: spec_symbol,
+            package_name: original_unit.package_name,
+            namespace_name: chosen.namespace_name,
+            owner_type: "",
+            name: new_name,
+            module_index: new_module_index,
+            function_index: 0,
+            param_names: chosen.param_names,
+            param_types: param_types,
+            return_type: return_type,
+            type_parameters: [],
+            is_private: chosen.is_private,
+            is_exported: false,
+            has_self: chosen.has_self
+        })
+        return spec_symbol
+    }
+
+    micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> utf8 {
+        let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
+        if owner_params.length() == 0 {
+            return ""
+        }
+        let mut method_params: [utf8] = []
+        let mut tp_index: usize = 0
+        while tp_index < chosen.type_parameters.length() {
+            let tp: utf8 = chosen.type_parameters⁅tp_index⁆
+            if valkan_string_list_index(owner_params, tp) < 0 {
+                method_params = valkan_push(method_params, tp)
+            }
+            tp_index = tp_index + 1
+        }
+        if method_params.length() > 0 {
+            return ""
+        }
+        let owner_args: [utf8] = valkyrie_type_arguments(receiver_type)
+        return self.ensure_specialized_function(chosen, owner_params, owner_args, valkyrie_type_canonical(receiver_type))
+    }
+
+    micro specialize_free_function_target(self, chosen: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> utf8 {
+        if chosen.type_parameters.length() == 0 {
+            return ""
+        }
+        let mut bindings: [utf8] = valkan_empty_strings(chosen.type_parameters.length())
+        let mut index: usize = 0
+        while index < chosen.param_types.length() && index < argument_types.length() {
+            let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
+                chosen.param_types⁅index⁆,
+                argument_types⁅index⁆,
+                argument_ids⁅index⁆,
+                chosen.type_parameters,
+                bindings)
+            if !outcome.ok {
+                return ""
+            }
+            bindings = outcome.bindings
+            index = index + 1
+        }
+        let mut concrete: [utf8] = []
+        let mut binding_index: usize = 0
+        while binding_index < bindings.length() {
+            let bound: utf8 = bindings⁅binding_index⁆
+            if bound.length() == 0 || valkan_string_list_contains(chosen.type_parameters, bound) {
+                return ""
+            }
+            concrete = valkan_push(concrete, bound)
+            binding_index = binding_index + 1
+        }
+        return self.ensure_specialized_function(chosen, chosen.type_parameters, concrete, "")
+    }
+}

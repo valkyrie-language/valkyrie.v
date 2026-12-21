@@ -351,12 +351,15 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let target_tok: ValToken = self.current()
-        if !val_token_is_identifier(target_tok) {
+        let tuple_owner: bool = val_token_is_symbol(target_tok) && target_tok.text == "("
+        if !val_token_is_identifier(target_tok) && !tuple_owner {
             self.fail_with_arguments(target_tok, "VAL_PARSE_IMPLY_NAME", [])
             return
         }
         let owner_start: usize = target_tok.span.start
-        self.advance()
+        if !tuple_owner {
+            self.advance()
+        }
         # 跳过泛型实参与 trait 约束，直到 impl 体左大括号；owner_type 保留泛型形参。
         let mut depth: i32 = 0
         let mut owner_stop: usize = target_tok.span.stop

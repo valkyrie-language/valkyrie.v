@@ -306,10 +306,18 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
 }
 
 micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
+    let trimmed: utf8 = valkyrie_trim_type_text(owner_type)
+    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
+        return valkyrie_split_type_list(trimmed.slice(1, trimmed.length() - 2))
+    }
     return valkyrie_split_type_list(valkyrie_generic_inner(owner_type))
 }
 
 micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
+    let trimmed: utf8 = valkyrie_trim_type_text(type_name)
+    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
+        return valkyrie_split_type_list(trimmed.slice(1, trimmed.length() - 2))
+    }
     return valkyrie_split_type_list(valkyrie_generic_inner(type_name))
 }
 
@@ -369,6 +377,9 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
             }
             result = result ++ valkyrie_substitute_type(parts⁅index⁆, params, args)
             index = index + 1
+        }
+        if parts.length() == 1 && valkyrie_type_has_top_level_comma(inner_text) {
+            result = result ++ ","
         }
         result = result ++ ")"
         return result
@@ -1525,7 +1536,7 @@ imply ValkyrieAnalyzer {
             if inner.trim().length() == 0 {
                 return true
             }
-            let parts: [utf8] = inner.split(",")
+            let parts: [utf8] = valkyrie_split_type_list(inner)
             let mut part_index: usize = 0
             while part_index < parts.length() {
                 if !self.type_is_known(parts⁅part_index⁆.trim()) {
