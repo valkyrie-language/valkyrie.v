@@ -756,7 +756,8 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
     return Fine(true)
 }
 
-micro x64_lower_finish(state: X64LowerState) -> ValkyrieX64LoweredModule {
+micro x64_lower_finish(mut state: X64LowerState) -> ValkyrieX64LoweredModule {
+    x64_lower_gc_emit_runtime(state)
     let mut imports: [ValkyrieX64Import] = []
     let mut import_index: usize = 0
     while import_index < state.import_dlls.length() {

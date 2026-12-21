@@ -5,77 +5,78 @@ using nyar.language.valkyrie.mir;
 using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Instruction, Label, LeaDataRelative, LeaRspOffset, LeaRipRelative};
-using std.data.binary.x64::{MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
-using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, Je, Jne, CallImport};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8};
+using std.data.binary.x64::{SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
+using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, CmpRegReg};
+using std.data.binary.x64::{TestRegReg, XorReg, AddRegReg, SubRegReg, AndRegReg, ImulRegReg};
+using std.data.binary.x64::{ShiftLeftCl, SetccRax, Je, Jne, Jmp, CallLabel, CallImport, Ret};
+using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, Rsi, Rdi};
+using std.data.binary.x64::{ConditionCode, Above, AboveEqual, Below};
 
 # 原生目标共享托管堆 ABI 合同（v0）。
-# 对应宿主运行时导出：
-#   nyar_gc_v0_create() -> *mut Heap
-#   nyar_gc_v0_destroy(heap)
-#   nyar_gc_v0_push_frame(heap, slots) -> Status
-#   nyar_gc_v0_set_root(heap, slot, base) -> Status
-#   nyar_gc_v0_pop_frame(heap) -> Status
-#   nyar_gc_v0_allocate(heap, alignment, prefix, element, count, out) -> Status
-#   nyar_gc_v0_collect(heap, swept) -> Status
-#   nyar_gc_v0_hold_host_root / resolve_host_root / release_host_root
+# 运行期服务编入本映像的 `.text` 节，由 `gc:*` 内部标签提供；PE 只导入系统
+# `kernel32.dll` 的进程堆原语（GetProcessHeap/HeapAlloc/HeapFree），不依赖
+# 额外运行时 DLL。堆句柄保存在 `.data` 节 `__gc_heap` 槽中，首次进入时懒创建；
+# 对象分配统一走 `gc:allocate`，根通过每个函数的根帧发布，回收只在显式安全点触发。
 #
-# 堆句柄保存在 `.data` 节 `__gc_heap` 槽中，首次进入时懒创建；对象分配统一走
-# `nyar_gc_v0_allocate`，根通过每个函数的根帧发布，回收只在显式安全点触发。
-# 描述符 `RegionV0 { bytes, reference_offsets, reference_count }` 在调用点栈上构造，
-# 运行时会复制描述符，因此栈槽可在调用返回后复用。
-
-micro x64_lower_gc_dll() -> utf8 {
-    return "interpreter_runtime_native.dll"
-}
+# 堆布局（均为 64 位槽）：
+#   0 hHeap  8 frame_top  16 objects  24 allocated  32 live  40 collected
+#   48 bytes_live  56 bytes_allocated  64 mark_base  72 mark_cap  80 mark_len
+# 根帧：0 prev  8 slot_count  16 slots...
+# 对象头（位于返回指针 `payload` 之前 80 字节）：
+#   -80 next  -72 bytes  -64 prefix_bytes  -56 refs  -48 ref_count
+#   -40 elem_refs  -32 elem_ref_count  -24 elem_count  -16 elem_bytes  -8 mark
+# 对象负载从偏移 0 开始，与 MIR 结构/数组布局一致；标记清扫非移动。
 
 micro x64_lower_gc_heap_label() -> utf8 {
     return "__gc_heap"
 }
 
-micro x64_lower_gc_import_create(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_create", x64_lower_gc_dll(), "nyar_gc_v0_create")
+micro x64_lower_gc_create_label() -> utf8 {
+    return "gc:create"
 }
 
-micro x64_lower_gc_import_destroy(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_destroy", x64_lower_gc_dll(), "nyar_gc_v0_destroy")
+micro x64_lower_gc_destroy_label() -> utf8 {
+    return "gc:destroy"
 }
 
-micro x64_lower_gc_import_push_frame(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_push_frame", x64_lower_gc_dll(), "nyar_gc_v0_push_frame")
+micro x64_lower_gc_push_frame_label() -> utf8 {
+    return "gc:push_frame"
 }
 
-micro x64_lower_gc_import_set_root(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_set_root", x64_lower_gc_dll(), "nyar_gc_v0_set_root")
+micro x64_lower_gc_set_root_label() -> utf8 {
+    return "gc:set_root"
 }
 
-micro x64_lower_gc_import_pop_frame(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_pop_frame", x64_lower_gc_dll(), "nyar_gc_v0_pop_frame")
+micro x64_lower_gc_pop_frame_label() -> utf8 {
+    return "gc:pop_frame"
 }
 
-micro x64_lower_gc_import_allocate(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_allocate", x64_lower_gc_dll(), "nyar_gc_v0_allocate")
+micro x64_lower_gc_allocate_label() -> utf8 {
+    return "gc:allocate"
 }
 
-micro x64_lower_gc_import_collect(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_collect", x64_lower_gc_dll(), "nyar_gc_v0_collect")
+micro x64_lower_gc_collect_label() -> utf8 {
+    return "gc:collect"
 }
 
-micro x64_lower_gc_import_stats(state: X64LowerState) -> usize {
-    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_stats", x64_lower_gc_dll(), "nyar_gc_v0_stats")
+micro x64_lower_gc_stats_label_fn() -> utf8 {
+    return "gc:stats"
 }
 
-# 懒创建堆句柄：`__gc_heap` 为空时调用 create 并写回 `.data` 槽。
+micro x64_lower_gc_mark_push_label() -> utf8 {
+    return "gc:mark_push"
+}
+
+# 懒创建堆句柄：`__gc_heap` 为空时调用 `gc:create` 并写回 `.data` 槽。
 micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     let heap_label: utf8 = x64_lower_gc_heap_label()
     x64_lower_add_data_slot(state, heap_label)
-    let create_slot: usize = x64_lower_gc_import_create(state)
     let ready_label: utf8 = x64_lower_next_label(state, "gc:heap")
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
     out.push(CmpRegImm32 { reg: Rcx, imm: 0 as u32 })
     out.push(Jne { label: ready_label })
-    out.push(CallImport { slot: create_slot })
+    out.push(CallLabel { label: x64_lower_gc_create_label() })
     out.push(MovRegReg { dst: Rcx, src: Rax })
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -91,17 +92,17 @@ micro x64_lower_gc_load_heap(out: ArrayList<X64Instruction>, dst: Reg64) -> unit
 # 函数序言：进入根帧并预留 `slot_count` 个根槽（运行时将槽清零）。
 micro x64_lower_gc_enter_frame(state: X64LowerState, slot_count: usize, mut out: ArrayList<X64Instruction>) -> unit {
     x64_lower_gc_ensure_heap(state, out)
-    let push_slot: usize = x64_lower_gc_import_push_frame(state)
+    let push_label: utf8 = x64_lower_gc_push_frame_label()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_count as u32 })
-    out.push(CallImport { slot: push_slot })
+    out.push(CallLabel { label: push_label })
 }
 
 # 函数所有返回路径：退出根帧。调用会破坏易失寄存器，返回值应在调用后从栈槽恢复。
 micro x64_lower_gc_leave_frame(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    let pop_slot: usize = x64_lower_gc_import_pop_frame(state)
+    let pop_label: utf8 = x64_lower_gc_pop_frame_label()
     x64_lower_gc_load_heap(out, Rcx)
-    out.push(CallImport { slot: pop_slot })
+    out.push(CallLabel { label: pop_label })
 }
 
 # 发布/清除当前帧的根槽：`value_offset` 指向保存对象基址的栈槽，0 表示清槽。
@@ -112,11 +113,11 @@ micro x64_lower_gc_publish_root(
     value_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let set_slot: usize = x64_lower_gc_import_set_root(state)
+    let set_label: utf8 = x64_lower_gc_set_root_label()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_index as u32 })
     out.push(MovRegRspOffset { dst: R8, offset: value_offset })
-    out.push(CallImport { slot: set_slot })
+    out.push(CallLabel { label: set_label })
 }
 
 # 类型文本是否需要在根帧中追踪：与 MIR 布局的引用判定共用同一规则。
@@ -241,7 +242,7 @@ micro x64_lower_gc_allocate(
     out_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let alloc_slot: usize = x64_lower_gc_import_allocate(state)
+    let alloc_label: utf8 = x64_lower_gc_allocate_label()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: alignment })
     out.push(LeaRspOffset { dst: R8, offset: prefix_offset })
@@ -260,7 +261,7 @@ micro x64_lower_gc_allocate(
     out.push(MovRspOffsetReg32 { offset: 32, src: Rax })
     out.push(LeaRspOffset { dst: Rax, offset: out_offset })
     out.push(MovRspOffsetReg32 { offset: 40, src: Rax })
-    out.push(CallImport { slot: alloc_slot })
+    out.push(CallLabel { label: alloc_label })
     # 输出槽仅在成功时有效：非零状态先清空输出槽，再统一加载到 Rax。
     let alloc_ok_label: utf8 = x64_lower_next_label(state, "gc:alloc")
     out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
@@ -272,19 +273,19 @@ micro x64_lower_gc_allocate(
 
 # 显式安全点回收：所有存活对象必须已通过根帧发布；`swept_offset` 接收回收计数。
 micro x64_lower_gc_collect(state: X64LowerState, swept_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
-    let collect_slot: usize = x64_lower_gc_import_collect(state)
+    let collect_label: utf8 = x64_lower_gc_collect_label()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: swept_offset })
-    out.push(CallImport { slot: collect_slot })
+    out.push(CallLabel { label: collect_label })
 }
 
 # 查询分阶段统计：`stats_offset` 指向 5 个连续 qword 槽，依次写入
 # allocated、live、collected、bytes_live、bytes_allocated。
 micro x64_lower_gc_query_stats(state: X64LowerState, stats_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
-    let stats_slot: usize = x64_lower_gc_import_stats(state)
+    let stats_label: utf8 = x64_lower_gc_stats_label_fn()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: stats_offset })
-    out.push(CallImport { slot: stats_slot })
+    out.push(CallLabel { label: stats_label })
 }
 
 micro x64_lower_gc_stats_label() -> utf8 {
@@ -299,25 +300,863 @@ micro x64_lower_gc_ensure_stats(state: X64LowerState) -> unit {
 # 直接写入 `.data` 统计区：供导出统计查询函数读取，无需调用方栈槽。
 micro x64_lower_gc_query_stats_direct(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     x64_lower_gc_ensure_stats(state)
-    let stats_slot: usize = x64_lower_gc_import_stats(state)
+    let stats_label: utf8 = x64_lower_gc_stats_label_fn()
     x64_lower_gc_load_heap(out, Rcx)
     out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label() })
-    out.push(CallImport { slot: stats_slot })
+    out.push(CallLabel { label: stats_label })
 }
 
 # 模块卸载路径：销毁堆句柄并清零 `.data` 槽。
 micro x64_lower_gc_destroy_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     let heap_label: utf8 = x64_lower_gc_heap_label()
     x64_lower_add_data_slot(state, heap_label)
-    let destroy_slot: usize = x64_lower_gc_import_destroy(state)
+    let destroy_label: utf8 = x64_lower_gc_destroy_label()
     let done_label: utf8 = x64_lower_next_label(state, "gc:destroy")
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
     out.push(CmpRegImm32 { reg: Rcx, imm: 0 as u32 })
     out.push(Je { label: done_label })
-    out.push(CallImport { slot: destroy_slot })
+    out.push(CallLabel { label: destroy_label })
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovRegImm32 { reg: Rcx, imm: 0 as u32 })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(Label { name: done_label })
+}
+
+# ---------------------------------------------------------------------------
+# 映像内托管堆运行时发射。所有辅助函数遵循 Win64 ABI：保留非易失寄存器，
+# 参数使用 Rcx/Rdx/R8/R9 与调用者栈参数，状态码 0 成功、非零失败。
+# ---------------------------------------------------------------------------
+
+micro x64_lower_gc_emit_create(
+    proc_heap_slot: usize,
+    heap_alloc_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:create" })
+    out.push(SubRsp { imm: 40 as u32 })
+    out.push(CallImport { slot: proc_heap_slot })
+    out.push(MovMemRegReg { base: Rsp, offset: 32, src: Rax })
+    out.push(MovRegReg { dst: Rcx, src: Rax })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegImm32 { reg: R8, imm: 96 as u32 })
+    out.push(CallImport { slot: heap_alloc_slot })
+    out.push(TestRegReg { dst: Rax, src: Rax })
+    out.push(Je { label: "gc:create:done" })
+    out.push(MovRegRspOffset { dst: Rcx, offset: 32 })
+    out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
+    out.push(Label { name: "gc:create:done" })
+    out.push(AddRsp { imm: 40 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_destroy(
+    heap_free_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:destroy" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Je { label: "gc:destroy:ret" })
+    out.push(SubRsp { imm: 72 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 48, src: R13 })
+    out.push(MovRspOffsetReg32 { offset: 56, src: R14 })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRegMemReg { dst: Rbx, base: R12, offset: 0 })
+    # 释放对象链表。
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 16 })
+    out.push(Label { name: "gc:destroy:obj" })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:destroy:obj_done" })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: -80 })
+    out.push(MovRegReg { dst: Rcx, src: Rbx })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(MovRegImm32 { reg: R9, imm: 80 as u32 })
+    out.push(SubRegReg { dst: R8, src: R9 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(MovRegReg { dst: R13, src: R14 })
+    out.push(Jmp { label: "gc:destroy:obj" })
+    out.push(Label { name: "gc:destroy:obj_done" })
+    # 释放根帧链表。
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 8 })
+    out.push(Label { name: "gc:destroy:frame" })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:destroy:frame_done" })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: 0 })
+    out.push(MovRegReg { dst: Rcx, src: Rbx })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(MovRegReg { dst: R13, src: R14 })
+    out.push(Jmp { label: "gc:destroy:frame" })
+    out.push(Label { name: "gc:destroy:frame_done" })
+    # 释放标记栈。
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 64 })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:destroy:mark_done" })
+    out.push(MovRegReg { dst: Rcx, src: Rbx })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(Label { name: "gc:destroy:mark_done" })
+    # 释放堆结构本体。
+    out.push(MovRegReg { dst: Rcx, src: Rbx })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R12 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(MovRegRspOffset { dst: Rbx, offset: 32 })
+    out.push(MovRegRspOffset { dst: R12, offset: 40 })
+    out.push(MovRegRspOffset { dst: R13, offset: 48 })
+    out.push(MovRegRspOffset { dst: R14, offset: 56 })
+    out.push(AddRsp { imm: 72 as u32 })
+    out.push(Label { name: "gc:destroy:ret" })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_push_frame(
+    heap_alloc_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:push_frame" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:push_frame:heap" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:push_frame:heap" })
+    out.push(SubRsp { imm: 72 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 48, src: R13 })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRegReg { dst: R13, src: Rdx })
+    out.push(MovRegImm32 { reg: Rax, imm: 1048576 as u32 })
+    out.push(CmpRegReg { dst: R13, src: Rax })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:push_frame:size" })
+    out.push(MovRegImm32 { reg: Rax, imm: 5 as u32 })
+    out.push(Jmp { label: "gc:push_frame:done" })
+    out.push(Label { name: "gc:push_frame:size" })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: R8 })
+    out.push(MovRegImm32 { reg: Rax, imm: 16 as u32 })
+    out.push(AddRegReg { dst: R8, src: Rax })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(CallImport { slot: heap_alloc_slot })
+    out.push(TestRegReg { dst: Rax, src: Rax })
+    out.push(Jne { label: "gc:push_frame:alloc" })
+    out.push(MovRegImm32 { reg: Rax, imm: 5 as u32 })
+    out.push(Jmp { label: "gc:push_frame:done" })
+    out.push(Label { name: "gc:push_frame:alloc" })
+    out.push(MovRegReg { dst: Rbx, src: Rax })
+    out.push(MovRegMemReg { dst: Rax, base: R12, offset: 8 })
+    out.push(MovMemRegReg { base: Rbx, offset: 0, src: Rax })
+    out.push(MovMemRegReg { base: Rbx, offset: 8, src: R13 })
+    out.push(MovMemRegReg { base: R12, offset: 8, src: Rbx })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Label { name: "gc:push_frame:done" })
+    out.push(MovRegRspOffset { dst: Rbx, offset: 32 })
+    out.push(MovRegRspOffset { dst: R12, offset: 40 })
+    out.push(MovRegRspOffset { dst: R13, offset: 48 })
+    out.push(AddRsp { imm: 72 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_set_root(mut out: ArrayList<X64Instruction>) -> unit {
+    out.push(Label { name: "gc:set_root" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:set_root:heap" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:heap" })
+    out.push(MovRegReg { dst: R9, src: Rcx })
+    out.push(MovRegMemReg { dst: R10, base: R9, offset: 8 })
+    out.push(TestRegReg { dst: R10, src: R10 })
+    out.push(Jne { label: "gc:set_root:frame" })
+    out.push(MovRegImm32 { reg: Rax, imm: 3 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:frame" })
+    out.push(MovRegMemReg { dst: R11, base: R10, offset: 8 })
+    out.push(CmpRegReg { dst: Rdx, src: R11 })
+    out.push(SetccRax { cc: AboveEqual })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:set_root:slot" })
+    out.push(MovRegImm32 { reg: Rax, imm: 3 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:slot" })
+    out.push(MovRegReg { dst: Rax, src: Rdx })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(AddRegReg { dst: Rax, src: R10 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(MovRegReg { dst: R10, src: Rax })
+    out.push(TestRegReg { dst: R8, src: R8 })
+    out.push(Jne { label: "gc:set_root:object" })
+    out.push(MovRegImm32 { reg: R11, imm: 0 as u32 })
+    out.push(MovMemRegReg { base: R10, offset: 0, src: R11 })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:object" })
+    out.push(MovRegMemReg { dst: R11, base: R9, offset: 16 })
+    out.push(Label { name: "gc:set_root:find" })
+    out.push(TestRegReg { dst: R11, src: R11 })
+    out.push(Jne { label: "gc:set_root:check" })
+    out.push(MovRegImm32 { reg: Rax, imm: 4 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:check" })
+    out.push(CmpRegReg { dst: R11, src: R8 })
+    out.push(Jne { label: "gc:set_root:next" })
+    out.push(MovMemRegReg { base: R10, offset: 0, src: R8 })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:set_root:next" })
+    out.push(MovRegMemReg { dst: R11, base: R11, offset: -80 })
+    out.push(Jmp { label: "gc:set_root:find" })
+}
+
+micro x64_lower_gc_emit_pop_frame(
+    heap_free_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:pop_frame" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:pop_frame:heap" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:pop_frame:heap" })
+    out.push(SubRsp { imm: 56 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R13 })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 8 })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Jne { label: "gc:pop_frame:frame" })
+    out.push(MovRegImm32 { reg: Rax, imm: 3 as u32 })
+    out.push(Jmp { label: "gc:pop_frame:done" })
+    out.push(Label { name: "gc:pop_frame:frame" })
+    out.push(MovRegMemReg { dst: Rax, base: R13, offset: 0 })
+    out.push(MovMemRegReg { base: R12, offset: 8, src: Rax })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Label { name: "gc:pop_frame:done" })
+    out.push(MovRegRspOffset { dst: R12, offset: 32 })
+    out.push(MovRegRspOffset { dst: R13, offset: 40 })
+    out.push(AddRsp { imm: 56 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_allocate(
+    heap_alloc_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:allocate" })
+    out.push(SubRsp { imm: 104 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 48, src: R13 })
+    out.push(MovRspOffsetReg32 { offset: 56, src: R14 })
+    out.push(MovRegRspOffset { dst: Rax, offset: 144 })
+    out.push(MovRspOffsetReg32 { offset: 64, src: Rax })
+    out.push(MovRegRspOffset { dst: Rax, offset: 152 })
+    out.push(MovRspOffsetReg32 { offset: 72, src: Rax })
+    # 参数与描述符校验。
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:allocate:heap" })
+    out.push(Jmp { label: "gc:allocate:bad_arg" })
+    out.push(Label { name: "gc:allocate:heap" })
+    out.push(CmpRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(Je { label: "gc:allocate:align" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:align" })
+    out.push(TestRegReg { dst: R8, src: R8 })
+    out.push(Jne { label: "gc:allocate:prefix" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:prefix" })
+    out.push(MovRegRspOffset { dst: Rax, offset: 72 })
+    out.push(TestRegReg { dst: Rax, src: Rax })
+    out.push(Jne { label: "gc:allocate:out" })
+    out.push(Jmp { label: "gc:allocate:bad_arg" })
+    out.push(Label { name: "gc:allocate:out" })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRegReg { dst: R13, src: R8 })
+    out.push(MovRegReg { dst: R14, src: R9 })
+    out.push(MovRegMemReg { dst: Rbx, base: R13, offset: 0 })
+    # 校验 prefix 引用偏移表。
+    out.push(MovRegMemReg { dst: R10, base: R13, offset: 8 })
+    out.push(MovRegMemReg { dst: R11, base: R13, offset: 16 })
+    out.push(MovRegImm32 { reg: R9, imm: 0 as u32 })
+    out.push(Label { name: "gc:allocate:pref_loop" })
+    out.push(CmpRegReg { dst: R9, src: R11 })
+    out.push(Je { label: "gc:allocate:pref_done" })
+    out.push(MovRegReg { dst: Rax, src: R9 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(AddRegReg { dst: Rax, src: R10 })
+    out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    out.push(MovRegReg { dst: Rdx, src: Rax })
+    out.push(MovRegImm32 { reg: Rcx, imm: 7 as u32 })
+    out.push(AndRegReg { dst: Rdx, src: Rcx })
+    out.push(TestRegReg { dst: Rdx, src: Rdx })
+    out.push(Je { label: "gc:allocate:pref_aligned" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:pref_aligned" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 8 as u32 })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(CmpRegReg { dst: Rax, src: Rbx })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:allocate:pref_next" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:pref_next" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: R9, src: Rcx })
+    out.push(Jmp { label: "gc:allocate:pref_loop" })
+    out.push(Label { name: "gc:allocate:pref_done" })
+    # 可选重复元素区域。
+    out.push(TestRegReg { dst: R14, src: R14 })
+    out.push(Jne { label: "gc:allocate:elem_check" })
+    out.push(Jmp { label: "gc:allocate:elem_done" })
+    out.push(Label { name: "gc:allocate:elem_check" })
+    out.push(MovRegRspOffset { dst: R10, offset: 64 })
+    out.push(TestRegReg { dst: R10, src: R10 })
+    out.push(Jne { label: "gc:allocate:elem_present" })
+    out.push(Jmp { label: "gc:allocate:elem_done" })
+    out.push(Label { name: "gc:allocate:elem_present" })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 0 })
+    out.push(TestRegReg { dst: R11, src: R11 })
+    out.push(Jne { label: "gc:allocate:elem_bytes" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:elem_bytes" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1048576 as u32 })
+    out.push(CmpRegReg { dst: R11, src: Rax })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:allocate:elem_size" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:elem_size" })
+    out.push(MovRegImm32 { reg: Rax, imm: 268435456 as u32 })
+    out.push(CmpRegReg { dst: R10, src: Rax })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:allocate:elem_count" })
+    out.push(Jmp { label: "gc:allocate:bad_resource" })
+    out.push(Label { name: "gc:allocate:elem_count" })
+    out.push(MovRegMemReg { dst: R10, base: R14, offset: 8 })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 16 })
+    out.push(MovRegImm32 { reg: R9, imm: 0 as u32 })
+    out.push(Label { name: "gc:allocate:eref_loop" })
+    out.push(CmpRegReg { dst: R9, src: R11 })
+    out.push(Je { label: "gc:allocate:eref_done" })
+    out.push(MovRegReg { dst: Rax, src: R9 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(AddRegReg { dst: Rax, src: R10 })
+    out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+    out.push(MovRegReg { dst: Rdx, src: Rax })
+    out.push(MovRegImm32 { reg: Rcx, imm: 7 as u32 })
+    out.push(AndRegReg { dst: Rdx, src: Rcx })
+    out.push(TestRegReg { dst: Rdx, src: Rdx })
+    out.push(Je { label: "gc:allocate:eref_aligned" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:eref_aligned" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 8 as u32 })
+    out.push(AddRegReg { dst: Rax, src: Rcx })
+    out.push(MovRegMemReg { dst: Rdx, base: R14, offset: 0 })
+    out.push(CmpRegReg { dst: Rax, src: Rdx })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:allocate:eref_next" })
+    out.push(Jmp { label: "gc:allocate:bad_layout" })
+    out.push(Label { name: "gc:allocate:eref_next" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: R9, src: Rcx })
+    out.push(Jmp { label: "gc:allocate:eref_loop" })
+    out.push(Label { name: "gc:allocate:eref_done" })
+    out.push(MovRegRspOffset { dst: R10, offset: 64 })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 0 })
+    out.push(MovRegReg { dst: Rax, src: R10 })
+    out.push(ImulRegReg { dst: Rax, src: R11 })
+    out.push(AddRegReg { dst: Rbx, src: Rax })
+    out.push(Label { name: "gc:allocate:elem_done" })
+    # 总量上界与分配。
+    out.push(MovRegImm32 { reg: Rax, imm: 1073741824 as u32 })
+    out.push(CmpRegReg { dst: Rbx, src: Rax })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:allocate:size" })
+    out.push(Jmp { label: "gc:allocate:bad_resource" })
+    out.push(Label { name: "gc:allocate:size" })
+    out.push(MovRspOffsetReg32 { offset: 80, src: Rbx })
+    out.push(MovRegReg { dst: R8, src: Rbx })
+    out.push(MovRegImm32 { reg: Rcx, imm: 80 as u32 })
+    out.push(AddRegReg { dst: R8, src: Rcx })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(CallImport { slot: heap_alloc_slot })
+    out.push(TestRegReg { dst: Rax, src: Rax })
+    out.push(Jne { label: "gc:allocate:alloc" })
+    out.push(Jmp { label: "gc:allocate:bad_resource" })
+    out.push(Label { name: "gc:allocate:alloc" })
+    out.push(MovRegRspOffset { dst: R8, offset: 80 })
+    out.push(MovRegReg { dst: R9, src: Rax })
+    out.push(MovRegImm32 { reg: Rcx, imm: 80 as u32 })
+    out.push(AddRegReg { dst: R9, src: Rcx })
+    out.push(MovRegReg { dst: Rbx, src: R9 })
+    # 写对象头并挂入链表。
+    out.push(MovRegMemReg { dst: R10, base: R12, offset: 16 })
+    out.push(MovMemRegReg { base: Rbx, offset: -80, src: R10 })
+    out.push(MovMemRegReg { base: R12, offset: 16, src: Rbx })
+    out.push(MovMemRegReg { base: Rbx, offset: -72, src: R8 })
+    out.push(MovRegMemReg { dst: R10, base: R13, offset: 0 })
+    out.push(MovMemRegReg { base: Rbx, offset: -64, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R13, offset: 8 })
+    out.push(MovMemRegReg { base: Rbx, offset: -56, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R13, offset: 16 })
+    out.push(MovMemRegReg { base: Rbx, offset: -48, src: R10 })
+    out.push(TestRegReg { dst: R14, src: R14 })
+    out.push(Jne { label: "gc:allocate:hdr_elem" })
+    out.push(Jmp { label: "gc:allocate:hdr_stats" })
+    out.push(Label { name: "gc:allocate:hdr_elem" })
+    out.push(MovRegRspOffset { dst: R10, offset: 64 })
+    out.push(TestRegReg { dst: R10, src: R10 })
+    out.push(Je { label: "gc:allocate:hdr_stats" })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 8 })
+    out.push(MovMemRegReg { base: Rbx, offset: -40, src: R11 })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 16 })
+    out.push(MovMemRegReg { base: Rbx, offset: -32, src: R11 })
+    out.push(MovMemRegReg { base: Rbx, offset: -24, src: R10 })
+    out.push(MovRegMemReg { dst: R11, base: R14, offset: 0 })
+    out.push(MovMemRegReg { base: Rbx, offset: -16, src: R11 })
+    out.push(Label { name: "gc:allocate:hdr_stats" })
+    # 更新统计。
+    out.push(MovRegMemReg { dst: R10, base: R12, offset: 24 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: R10, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 24, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R12, offset: 32 })
+    out.push(AddRegReg { dst: R10, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 32, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R12, offset: 48 })
+    out.push(AddRegReg { dst: R10, src: R8 })
+    out.push(MovMemRegReg { base: R12, offset: 48, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R12, offset: 56 })
+    out.push(AddRegReg { dst: R10, src: R8 })
+    out.push(MovMemRegReg { base: R12, offset: 56, src: R10 })
+    # 写回结果指针。
+    out.push(MovRegRspOffset { dst: R10, offset: 72 })
+    out.push(MovMemRegReg { base: R10, offset: 0, src: Rbx })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Jmp { label: "gc:allocate:done" })
+    out.push(Label { name: "gc:allocate:bad_arg" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Jmp { label: "gc:allocate:done" })
+    out.push(Label { name: "gc:allocate:bad_layout" })
+    out.push(MovRegImm32 { reg: Rax, imm: 2 as u32 })
+    out.push(Jmp { label: "gc:allocate:done" })
+    out.push(Label { name: "gc:allocate:bad_resource" })
+    out.push(MovRegImm32 { reg: Rax, imm: 5 as u32 })
+    out.push(Label { name: "gc:allocate:done" })
+    out.push(MovRegRspOffset { dst: Rbx, offset: 32 })
+    out.push(MovRegRspOffset { dst: R12, offset: 40 })
+    out.push(MovRegRspOffset { dst: R13, offset: 48 })
+    out.push(MovRegRspOffset { dst: R14, offset: 56 })
+    out.push(AddRsp { imm: 104 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_mark_push(
+    heap_alloc_slot: usize,
+    heap_free_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:mark_push" })
+    out.push(TestRegReg { dst: Rdx, src: Rdx })
+    out.push(Jne { label: "gc:mark_push:obj" })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:mark_push:obj" })
+    out.push(SubRsp { imm: 120 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 48, src: R13 })
+    out.push(MovRspOffsetReg32 { offset: 56, src: R14 })
+    out.push(MovRspOffsetReg32 { offset: 64, src: Rdi })
+    out.push(MovRspOffsetReg32 { offset: 72, src: Rsi })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRegReg { dst: R13, src: Rdx })
+    out.push(MovRegMemReg { dst: Rbx, base: R13, offset: -8 })
+    out.push(TestRegReg { dst: Rbx, src: Rbx })
+    out.push(Je { label: "gc:mark_push:mark" })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Jmp { label: "gc:mark_push:done" })
+    out.push(Label { name: "gc:mark_push:mark" })
+    out.push(MovRegImm32 { reg: Rbx, imm: 1 as u32 })
+    out.push(MovMemRegReg { base: R13, offset: -8, src: Rbx })
+    out.push(MovRegMemReg { dst: Rbx, base: R12, offset: 80 })
+    out.push(MovRegMemReg { dst: R9, base: R12, offset: 72 })
+    out.push(CmpRegReg { dst: Rbx, src: R9 })
+    out.push(SetccRax { cc: Below })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Jne { label: "gc:mark_push:has_cap" })
+    # 扩容标记栈。
+    out.push(MovRegImm32 { reg: R10, imm: 256 as u32 })
+    out.push(TestRegReg { dst: R9, src: R9 })
+    out.push(Jne { label: "gc:mark_push:double" })
+    out.push(Jmp { label: "gc:mark_push:cap_ready" })
+    out.push(Label { name: "gc:mark_push:double" })
+    out.push(MovRegReg { dst: R10, src: R9 })
+    out.push(MovRegReg { dst: R11, src: R9 })
+    out.push(AddRegReg { dst: R10, src: R11 })
+    out.push(Label { name: "gc:mark_push:cap_ready" })
+    out.push(MovRegImm32 { reg: R11, imm: 268435456 as u32 })
+    out.push(CmpRegReg { dst: R10, src: R11 })
+    out.push(SetccRax { cc: Above })
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: "gc:mark_push:cap_ok" })
+    out.push(MovRegImm32 { reg: Rax, imm: 5 as u32 })
+    out.push(Jmp { label: "gc:mark_push:done" })
+    out.push(Label { name: "gc:mark_push:cap_ok" })
+    out.push(MovRspOffsetReg32 { offset: 80, src: R10 })
+    out.push(MovRegReg { dst: R8, src: R10 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: R8 })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(CallImport { slot: heap_alloc_slot })
+    out.push(TestRegReg { dst: Rax, src: Rax })
+    out.push(Jne { label: "gc:mark_push:alloc" })
+    out.push(MovRegImm32 { reg: Rax, imm: 5 as u32 })
+    out.push(Jmp { label: "gc:mark_push:done" })
+    out.push(Label { name: "gc:mark_push:alloc" })
+    out.push(MovRegReg { dst: R14, src: Rax })
+    out.push(MovRegMemReg { dst: Rdi, base: R12, offset: 64 })
+    out.push(MovRegImm32 { reg: Rsi, imm: 0 as u32 })
+    out.push(Label { name: "gc:mark_push:copy" })
+    out.push(CmpRegReg { dst: Rsi, src: Rbx })
+    out.push(Je { label: "gc:mark_push:copy_done" })
+    out.push(MovRegReg { dst: Rax, src: Rsi })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(MovRegReg { dst: Rdx, src: Rdi })
+    out.push(AddRegReg { dst: Rdx, src: Rax })
+    out.push(MovRegMemReg { dst: R8, base: Rdx, offset: 0 })
+    out.push(MovRegReg { dst: Rdx, src: R14 })
+    out.push(AddRegReg { dst: Rdx, src: Rax })
+    out.push(MovMemRegReg { base: Rdx, offset: 0, src: R8 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: Rsi, src: Rcx })
+    out.push(Jmp { label: "gc:mark_push:copy" })
+    out.push(Label { name: "gc:mark_push:copy_done" })
+    out.push(TestRegReg { dst: Rdi, src: Rdi })
+    out.push(Je { label: "gc:mark_push:no_free" })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: Rdi })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(Label { name: "gc:mark_push:no_free" })
+    out.push(MovRegRspOffset { dst: R10, offset: 80 })
+    out.push(MovMemRegReg { base: R12, offset: 64, src: R14 })
+    out.push(MovMemRegReg { base: R12, offset: 72, src: R10 })
+    out.push(Jmp { label: "gc:mark_push:store" })
+    out.push(Label { name: "gc:mark_push:has_cap" })
+    out.push(MovRegMemReg { dst: R14, base: R12, offset: 64 })
+    out.push(Label { name: "gc:mark_push:store" })
+    out.push(MovRegReg { dst: Rax, src: Rbx })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rax })
+    out.push(AddRegReg { dst: R14, src: Rax })
+    out.push(MovMemRegReg { base: R14, offset: 0, src: R13 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: Rbx, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 80, src: Rbx })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Label { name: "gc:mark_push:done" })
+    out.push(MovRegRspOffset { dst: Rbx, offset: 32 })
+    out.push(MovRegRspOffset { dst: R12, offset: 40 })
+    out.push(MovRegRspOffset { dst: R13, offset: 48 })
+    out.push(MovRegRspOffset { dst: R14, offset: 56 })
+    out.push(MovRegRspOffset { dst: Rdi, offset: 64 })
+    out.push(MovRegRspOffset { dst: Rsi, offset: 72 })
+    out.push(AddRsp { imm: 120 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_collect(
+    heap_free_slot: usize,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(Label { name: "gc:collect" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:collect:heap" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:collect:heap" })
+    out.push(SubRsp { imm: 152 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
+    out.push(MovRspOffsetReg32 { offset: 40, src: R12 })
+    out.push(MovRspOffsetReg32 { offset: 48, src: R13 })
+    out.push(MovRspOffsetReg32 { offset: 56, src: R14 })
+    out.push(MovRspOffsetReg32 { offset: 64, src: Rsi })
+    out.push(MovRspOffsetReg32 { offset: 72, src: Rdi })
+    out.push(MovRegReg { dst: R12, src: Rcx })
+    out.push(MovRspOffsetReg32 { offset: 80, src: Rdx })
+    # 阶段 1：清除旧标记。
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 16 })
+    out.push(Label { name: "gc:collect:clear" })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:collect:clear_done" })
+    out.push(MovRegImm32 { reg: Rbx, imm: 0 as u32 })
+    out.push(MovMemRegReg { base: R13, offset: -8, src: Rbx })
+    out.push(MovRegMemReg { dst: R13, base: R13, offset: -80 })
+    out.push(Jmp { label: "gc:collect:clear" })
+    out.push(Label { name: "gc:collect:clear_done" })
+    # 阶段 2：扫描根帧发布标记。
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 8 })
+    out.push(Label { name: "gc:collect:frame" })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:collect:frame_done" })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: 8 })
+    out.push(MovRegImm32 { reg: Rsi, imm: 0 as u32 })
+    out.push(Label { name: "gc:collect:slot" })
+    out.push(CmpRegReg { dst: Rsi, src: R14 })
+    out.push(Je { label: "gc:collect:slot_done" })
+    out.push(MovRegReg { dst: Rbx, src: Rsi })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rbx })
+    out.push(AddRegReg { dst: Rbx, src: R13 })
+    out.push(MovRegMemReg { dst: Rbx, base: Rbx, offset: 16 })
+    out.push(TestRegReg { dst: Rbx, src: Rbx })
+    out.push(Je { label: "gc:collect:slot_next" })
+    out.push(MovRegReg { dst: Rcx, src: R12 })
+    out.push(MovRegReg { dst: Rdx, src: Rbx })
+    out.push(CallLabel { label: "gc:mark_push" })
+    out.push(Label { name: "gc:collect:slot_next" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: Rsi, src: Rcx })
+    out.push(Jmp { label: "gc:collect:slot" })
+    out.push(Label { name: "gc:collect:slot_done" })
+    out.push(MovRegMemReg { dst: R13, base: R13, offset: 0 })
+    out.push(Jmp { label: "gc:collect:frame" })
+    out.push(Label { name: "gc:collect:frame_done" })
+    # 阶段 3：排空标记栈并追踪对象引用。
+    out.push(Label { name: "gc:collect:drain" })
+    out.push(MovRegMemReg { dst: R14, base: R12, offset: 80 })
+    out.push(TestRegReg { dst: R14, src: R14 })
+    out.push(Jne { label: "gc:collect:drain_one" })
+    out.push(Jmp { label: "gc:collect:drain_done" })
+    out.push(Label { name: "gc:collect:drain_one" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(SubRegReg { dst: R14, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 80, src: R14 })
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 64 })
+    out.push(MovRegReg { dst: Rbx, src: R14 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: Rbx })
+    out.push(AddRegReg { dst: R13, src: Rbx })
+    out.push(MovRegMemReg { dst: R13, base: R13, offset: 0 })
+    # 追踪前缀引用偏移。
+    out.push(MovRegMemReg { dst: Rbx, base: R13, offset: -56 })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: -48 })
+    out.push(MovRegImm32 { reg: Rsi, imm: 0 as u32 })
+    out.push(Label { name: "gc:collect:pref_loop" })
+    out.push(CmpRegReg { dst: Rsi, src: R14 })
+    out.push(Je { label: "gc:collect:pref_done" })
+    out.push(MovRegReg { dst: R8, src: Rsi })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: R8 })
+    out.push(AddRegReg { dst: R8, src: Rbx })
+    out.push(MovRegMemReg { dst: R9, base: R8, offset: 0 })
+    out.push(AddRegReg { dst: R9, src: R13 })
+    out.push(MovRegMemReg { dst: R10, base: R9, offset: 0 })
+    out.push(TestRegReg { dst: R10, src: R10 })
+    out.push(Je { label: "gc:collect:pref_next" })
+    out.push(MovRegReg { dst: Rcx, src: R12 })
+    out.push(MovRegReg { dst: Rdx, src: R10 })
+    out.push(CallLabel { label: "gc:mark_push" })
+    out.push(Label { name: "gc:collect:pref_next" })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: Rsi, src: Rcx })
+    out.push(Jmp { label: "gc:collect:pref_loop" })
+    out.push(Label { name: "gc:collect:pref_done" })
+    # 追踪重复元素区域引用。
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: -24 })
+    out.push(TestRegReg { dst: R14, src: R14 })
+    out.push(Je { label: "gc:collect:drain" })
+    out.push(MovRegMemReg { dst: R8, base: R13, offset: -40 })
+    out.push(MovRspOffsetReg32 { offset: 96, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: R13, offset: -32 })
+    out.push(MovRspOffsetReg32 { offset: 104, src: R8 })
+    out.push(TestRegReg { dst: R8, src: R8 })
+    out.push(Jne { label: "gc:collect:elem_refs" })
+    out.push(Jmp { label: "gc:collect:drain" })
+    out.push(Label { name: "gc:collect:elem_refs" })
+    out.push(MovRegMemReg { dst: R8, base: R13, offset: -16 })
+    out.push(MovRspOffsetReg32 { offset: 112, src: R8 })
+    out.push(Label { name: "gc:collect:elem_start" })
+    out.push(MovRegImm32 { reg: R8, imm: 0 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 88, src: R8 })
+    out.push(Label { name: "gc:collect:elem_outer" })
+    out.push(MovRegRspOffset { dst: R8, offset: 88 })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: -24 })
+    out.push(CmpRegReg { dst: R8, src: R14 })
+    out.push(Je { label: "gc:collect:drain" })
+    out.push(MovRegMemReg { dst: R9, base: R13, offset: -64 })
+    out.push(MovRegRspOffset { dst: R10, offset: 112 })
+    out.push(MovRegReg { dst: R11, src: R8 })
+    out.push(ImulRegReg { dst: R11, src: R10 })
+    out.push(AddRegReg { dst: R9, src: R11 })
+    out.push(AddRegReg { dst: R9, src: R13 })
+    out.push(MovRspOffsetReg32 { offset: 128, src: R9 })
+    out.push(MovRegImm32 { reg: R8, imm: 0 as u32 })
+    out.push(MovRspOffsetReg32 { offset: 120, src: R8 })
+    out.push(Label { name: "gc:collect:elem_inner" })
+    out.push(MovRegRspOffset { dst: R8, offset: 120 })
+    out.push(MovRegRspOffset { dst: R9, offset: 104 })
+    out.push(CmpRegReg { dst: R8, src: R9 })
+    out.push(Je { label: "gc:collect:elem_inner_done" })
+    out.push(MovRegRspOffset { dst: R10, offset: 96 })
+    out.push(MovRegReg { dst: R11, src: R8 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
+    out.push(ShiftLeftCl { dst: R11 })
+    out.push(AddRegReg { dst: R10, src: R11 })
+    out.push(MovRegMemReg { dst: R10, base: R10, offset: 0 })
+    out.push(MovRegRspOffset { dst: R9, offset: 128 })
+    out.push(AddRegReg { dst: R9, src: R10 })
+    out.push(MovRegMemReg { dst: R10, base: R9, offset: 0 })
+    out.push(TestRegReg { dst: R10, src: R10 })
+    out.push(Je { label: "gc:collect:elem_next" })
+    out.push(MovRegReg { dst: Rcx, src: R12 })
+    out.push(MovRegReg { dst: Rdx, src: R10 })
+    out.push(CallLabel { label: "gc:mark_push" })
+    out.push(Label { name: "gc:collect:elem_next" })
+    out.push(MovRegRspOffset { dst: R8, offset: 120 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: R8, src: Rcx })
+    out.push(MovRspOffsetReg32 { offset: 120, src: R8 })
+    out.push(Jmp { label: "gc:collect:elem_inner" })
+    out.push(Label { name: "gc:collect:elem_inner_done" })
+    out.push(MovRegRspOffset { dst: R8, offset: 88 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: R8, src: Rcx })
+    out.push(MovRspOffsetReg32 { offset: 88, src: R8 })
+    out.push(Jmp { label: "gc:collect:elem_outer" })
+    # 阶段 4：清扫未标记对象。
+    out.push(Label { name: "gc:collect:drain_done" })
+    out.push(MovRegImm32 { reg: Rdi, imm: 0 as u32 })
+    out.push(MovRegReg { dst: Rsi, src: R12 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
+    out.push(AddRegReg { dst: Rsi, src: Rcx })
+    out.push(MovRegMemReg { dst: R13, base: R12, offset: 16 })
+    out.push(Label { name: "gc:collect:sweep" })
+    out.push(TestRegReg { dst: R13, src: R13 })
+    out.push(Je { label: "gc:collect:sweep_done" })
+    out.push(MovRegMemReg { dst: R14, base: R13, offset: -80 })
+    out.push(MovRegMemReg { dst: Rbx, base: R13, offset: -8 })
+    out.push(TestRegReg { dst: Rbx, src: Rbx })
+    out.push(Jne { label: "gc:collect:sweep_live" })
+    out.push(MovMemRegReg { base: Rsi, offset: 0, src: R14 })
+    out.push(MovRegMemReg { dst: R8, base: R12, offset: 32 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(SubRegReg { dst: R8, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 32, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: R12, offset: 40 })
+    out.push(AddRegReg { dst: R8, src: Rcx })
+    out.push(MovMemRegReg { base: R12, offset: 40, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: R12, offset: 48 })
+    out.push(MovRegMemReg { dst: R9, base: R13, offset: -72 })
+    out.push(SubRegReg { dst: R8, src: R9 })
+    out.push(MovMemRegReg { base: R12, offset: 48, src: R8 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
+    out.push(AddRegReg { dst: Rdi, src: Rcx })
+    out.push(MovRegMemReg { dst: Rcx, base: R12, offset: 0 })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegReg { dst: R8, src: R13 })
+    out.push(MovRegImm32 { reg: R9, imm: 80 as u32 })
+    out.push(SubRegReg { dst: R8, src: R9 })
+    out.push(CallImport { slot: heap_free_slot })
+    out.push(MovRegReg { dst: R13, src: R14 })
+    out.push(Jmp { label: "gc:collect:sweep" })
+    out.push(Label { name: "gc:collect:sweep_live" })
+    out.push(MovRegImm32 { reg: Rbx, imm: 0 as u32 })
+    out.push(MovMemRegReg { base: R13, offset: -8, src: Rbx })
+    out.push(MovRegReg { dst: Rsi, src: R13 })
+    out.push(MovRegImm32 { reg: Rcx, imm: 80 as u32 })
+    out.push(SubRegReg { dst: Rsi, src: Rcx })
+    out.push(MovRegReg { dst: R13, src: R14 })
+    out.push(Jmp { label: "gc:collect:sweep" })
+    out.push(Label { name: "gc:collect:sweep_done" })
+    out.push(MovRegRspOffset { dst: R8, offset: 80 })
+    out.push(TestRegReg { dst: R8, src: R8 })
+    out.push(Je { label: "gc:collect:done" })
+    out.push(MovMemRegReg { base: R8, offset: 0, src: Rdi })
+    out.push(Label { name: "gc:collect:done" })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(MovRegRspOffset { dst: Rbx, offset: 32 })
+    out.push(MovRegRspOffset { dst: R12, offset: 40 })
+    out.push(MovRegRspOffset { dst: R13, offset: 48 })
+    out.push(MovRegRspOffset { dst: R14, offset: 56 })
+    out.push(MovRegRspOffset { dst: Rsi, offset: 64 })
+    out.push(MovRegRspOffset { dst: Rdi, offset: 72 })
+    out.push(AddRsp { imm: 152 as u32 })
+    out.push(Ret)
+}
+
+micro x64_lower_gc_emit_stats(mut out: ArrayList<X64Instruction>) -> unit {
+    out.push(Label { name: "gc:stats" })
+    out.push(TestRegReg { dst: Rcx, src: Rcx })
+    out.push(Jne { label: "gc:stats:heap" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:stats:heap" })
+    out.push(TestRegReg { dst: Rdx, src: Rdx })
+    out.push(Jne { label: "gc:stats:out" })
+    out.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
+    out.push(Ret)
+    out.push(Label { name: "gc:stats:out" })
+    out.push(MovRegMemReg { dst: R8, base: Rcx, offset: 24 })
+    out.push(MovMemRegReg { base: Rdx, offset: 0, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: Rcx, offset: 32 })
+    out.push(MovMemRegReg { base: Rdx, offset: 8, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: Rcx, offset: 40 })
+    out.push(MovMemRegReg { base: Rdx, offset: 16, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: Rcx, offset: 48 })
+    out.push(MovMemRegReg { base: Rdx, offset: 24, src: R8 })
+    out.push(MovRegMemReg { dst: R8, base: Rcx, offset: 56 })
+    out.push(MovMemRegReg { base: Rdx, offset: 32, src: R8 })
+    out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Ret)
+}
+
+# 在模块文本末尾一次性发射全部映像内 GC 服务。
+micro x64_lower_gc_emit_runtime(mut state: X64LowerState) -> unit {
+    if state.gc_runtime_emitted {
+        return
+    }
+    state.gc_runtime_emitted = true
+    let proc_heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let heap_alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let heap_free_slot: usize = x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree")
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_emit_create(proc_heap_slot, heap_alloc_slot, out)
+    x64_lower_gc_emit_destroy(heap_free_slot, out)
+    x64_lower_gc_emit_push_frame(heap_alloc_slot, out)
+    x64_lower_gc_emit_set_root(out)
+    x64_lower_gc_emit_pop_frame(heap_free_slot, out)
+    x64_lower_gc_emit_allocate(heap_alloc_slot, out)
+    x64_lower_gc_emit_mark_push(heap_alloc_slot, heap_free_slot, out)
+    x64_lower_gc_emit_collect(heap_free_slot, out)
+    x64_lower_gc_emit_stats(out)
+    let mut index: usize = 0
+    while index < out.length() {
+        state.encoder.push(out⁅index⁆)
+        index = index + 1
+    }
 }

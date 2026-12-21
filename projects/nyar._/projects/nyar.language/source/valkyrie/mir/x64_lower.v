@@ -60,6 +60,7 @@ class X64LowerState {
     import_functions: ArrayList<utf8>
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
     types: [MirTypeDecl]
+    gc_runtime_emitted: bool
 }
 
 micro x64_lower_state() -> X64LowerState {
@@ -76,7 +77,8 @@ micro x64_lower_state() -> X64LowerState {
         import_dlls: ArrayList::new(0),
         import_functions: ArrayList::new(0),
         text_ptr_fixups: ArrayList::new(0),
-        types: []
+        types: [],
+        gc_runtime_emitted: false
     }
 }
 

@@ -504,9 +504,9 @@ micro x64_emit_mov_reg_rsp_offset(mut out: X64ByteWriter, dst: Reg64, offset: i3
 micro x64_emit_mov_rsp_offset_imm32(mut out: X64ByteWriter, offset: i32, value: u32) -> unit {
     out.push_u8(0x48 as u8)
     out.push_u8(0xC7 as u8)
-    out.push_u8(0x44 as u8)
+    out.push_u8(0x84 as u8)
     out.push_u8(0x24 as u8)
-    out.push_u8(offset as u8)
+    out.push_u32_le(offset as u32)
     out.push_u32_le(value)
 }
 
@@ -525,7 +525,7 @@ micro x64_emit_cmp_reg_imm32(mut out: X64ByteWriter, reg: Reg64, imm: u32) -> un
 }
 
 micro x64_emit_test_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
     out.push_u8(0x85 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
