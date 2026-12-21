@@ -48,8 +48,8 @@ structure PublishSelection {
     target: LegionPublishTarget
 }
 
-micro version_text() -> utf8 {
-    return "Legion 构建工具 v0.1.0"
+micro version_text(language: utf8) -> utf8 {
+    return legion_resource_message("legion.cli.version", [], language)
 }
 
 micro empty_publish_target() -> LegionPublishTarget {
@@ -98,7 +98,7 @@ micro path_join(base: utf8, child: utf8) -> utf8 {
     return left ++ "/" ++ right
 }
 
-micro resolve_project_dir(project: utf8) -> Result<utf8, utf8> {
+micro resolve_project_dir(project: utf8, language: utf8) -> Result<utf8, utf8> {
     let normalized: utf8 = normalize_path(project.trim())
     if normalized.starts_with("/") || path_has_drive_separator(normalized) {
         return Fine(normalized)
@@ -107,7 +107,7 @@ micro resolve_project_dir(project: utf8) -> Result<utf8, utf8> {
         case Fine(cwd):
             return Fine(path_join(cwd, normalized))
         case Fail(error):
-            return Fail("无法读取当前工作目录")
+            return Fail(legion_resource_message("legion.cli.cwd_failed", [], language))
     }
 }
 
@@ -208,24 +208,24 @@ micro collect_tail_args(args: [utf8], start_index: usize) -> [utf8] {
     return result.to_array()
 }
 
-micro print_root_help() -> unit {
-    std.io.print_line("Legion 构建工具")
+micro print_root_help(language: utf8) -> unit {
+    std.io.print_line(legion_resource_message("legion.cli.banner", [], language))
     std.io.print_line("")
-    std.io.print_line("用法：")
-    std.io.print_line("  legion build [project] [--target <target>] [--output <dir>] [--verbose]")
-    std.io.print_line("  legion check [project] [--target <target>] [--verbose]")
-    std.io.print_line("  legion publish [project] [--registry <name>] [--dry-run] [--bump <kind>]")
-    std.io.print_line("  legion publish [project] [--target <target>] [--output <dir>]   # nuget 产物信道")
-    std.io.print_line("  legion install [package] [--version <ver>] [--registry <name>] [--frozen-lockfile]")
-    std.io.print_line("  legion add|remove|update <package>")
-    std.io.print_line("  legion search|info <query>")
-    std.io.print_line("  legion vendor login|logout|list|whoami")
-    std.io.print_line("  legion --help")
-    std.io.print_line("  legion --version")
+    std.io.print_line(legion_resource_message("legion.cli.usage", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.build", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.check", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.publish", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.publish_pack", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.install", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.package_ops", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.query", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.vendor", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.help", [], language))
+    std.io.print_line(legion_resource_message("legion.cli.usage.version", [], language))
 }
 
 micro execute_pack(request: BuildRequest) -> unit {
-    let project_dir: utf8 = match resolve_project_dir(request.project) {
+    let project_dir: utf8 = match resolve_project_dir(request.project, request.language) {
         case Fine(path):
             path
         case Fail(error):
@@ -342,28 +342,54 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             DiagnosticArgument { name: "target", value: context.canonical_target }
                         ], context.language))
                         if context.verbose {
-                            std.io.print_line("  清单：" ++ context.manifest_path)
-                            std.io.print_line("  包名：" ++ context.project_name)
-                            std.io.print_line("  输出：" ++ context.output_dir)
-                            std.io.print_line("  后端家族：" ++ legion_backend_family_text(context.backend_family))
-                            std.io.print_line("  宿主标签：" ++ legion_architecture_tag(context.arch_tag))
-                            std.io.print_line("  ABI：" ++ context.abi)
-                            std.io.print_line("  测试源码：" ++ if context.include_test_sources { "启用" } else { "关闭" })
+                            std.io.print_line(legion_resource_message("legion.build.verbose.manifest", [
+                                DiagnosticArgument { name: "path", value: context.manifest_path }
+                            ], context.language))
+                            std.io.print_line(legion_resource_message("legion.build.verbose.package", [
+                                DiagnosticArgument { name: "name", value: context.project_name }
+                            ], context.language))
+                            std.io.print_line(legion_resource_message("legion.build.verbose.output", [
+                                DiagnosticArgument { name: "path", value: context.output_dir }
+                            ], context.language))
+                            std.io.print_line(legion_resource_message("legion.build.verbose.backend_family", [
+                                DiagnosticArgument { name: "family", value: legion_backend_family_text(context.backend_family) }
+                            ], context.language))
+                            std.io.print_line(legion_resource_message("legion.build.verbose.arch_tag", [
+                                DiagnosticArgument { name: "tag", value: legion_architecture_tag(context.arch_tag) }
+                            ], context.language))
+                            std.io.print_line(legion_resource_message("legion.build.verbose.abi", [
+                                DiagnosticArgument { name: "abi", value: context.abi }
+                            ], context.language))
+                            let test_sources_state: utf8 = if context.include_test_sources {
+                                legion_resource_message("legion.build.verbose.enabled", [], context.language)
+                            } else {
+                                legion_resource_message("legion.build.verbose.disabled", [], context.language)
+                            }
+                            std.io.print_line(legion_resource_message("legion.build.verbose.test_sources", [
+                                DiagnosticArgument { name: "state", value: test_sources_state }
+                            ], context.language))
                             if context.preferred_logical_entry.length() > 0 {
-                                std.io.print_line("  优先入口：" ++ context.preferred_logical_entry)
+                                std.io.print_line(legion_resource_message("legion.build.verbose.preferred_entry", [
+                                    DiagnosticArgument { name: "entry", value: context.preferred_logical_entry }
+                                ], context.language))
                             }
                             if context.build_options.source_map || context.build_options.type_script || context.build_options.wat || context.build_options.msil {
-                                std.io.print_line("  构建选项："
-                                    ++ " source_map=" ++ if context.build_options.source_map { "true" } else { "false" }
-                                    ++ ", type_script=" ++ if context.build_options.type_script { "true" } else { "false" }
-                                    ++ ", wat=" ++ if context.build_options.wat { "true" } else { "false" }
-                                    ++ ", msil=" ++ if context.build_options.msil { "true" } else { "false" })
+                                std.io.print_line(legion_resource_message("legion.build.verbose.build_options", [
+                                    DiagnosticArgument { name: "source_map", value: if context.build_options.source_map { "true" } else { "false" } },
+                                    DiagnosticArgument { name: "type_script", value: if context.build_options.type_script { "true" } else { "false" } },
+                                    DiagnosticArgument { name: "wat", value: if context.build_options.wat { "true" } else { "false" } },
+                                    DiagnosticArgument { name: "msil", value: if context.build_options.msil { "true" } else { "false" } }
+                                ], context.language))
                             }
                             if context.dependency_names.length() > 0 {
-                                std.io.print_line("  直接依赖：" ++ "{context.dependency_names.length()}" ++ " 个")
+                                std.io.print_line(legion_resource_message("legion.build.verbose.direct_dependencies", [
+                                    DiagnosticArgument { name: "count", value: "{context.dependency_names.length()}" }
+                                ], context.language))
                             }
                             if context.dependency_order.length() > 0 {
-                                std.io.print_line("  编译拓扑序：" ++ "{context.dependency_order.length()}" ++ " 个包")
+                                std.io.print_line(legion_resource_message("legion.build.verbose.dependency_order", [
+                                    DiagnosticArgument { name: "count", value: "{context.dependency_order.length()}" }
+                                ], context.language))
                                 let mut dep_idx: usize = 0
                                 while dep_idx < context.dependency_order.length() {
                                     std.io.print_line("    " ++ context.dependency_order⁅dep_idx⁆)
@@ -405,25 +431,46 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                             DiagnosticArgument { name: "path", value: execution_request.output_dir }
                                         ], context.language))
                                 }
-                                std.io.print_line("  源码闭包：" ++ "{compile_plan.source_closure.package_names.length()}" ++ " 个包，" ++ "{compile_plan.source_closure.files.length()}" ++ " 个文件")
+                                std.io.print_line(legion_resource_message("legion.build.verbose.source_closure", [
+                                    DiagnosticArgument { name: "packages", value: "{compile_plan.source_closure.package_names.length()}" },
+                                    DiagnosticArgument { name: "files", value: "{compile_plan.source_closure.files.length()}" }
+                                ], context.language))
                                 if context.verbose {
                                     let mut pkg_idx: usize = 0
                                     while pkg_idx < compile_plan.source_closure.package_names.length() {
-                                        std.io.print_line("    包：" ++ compile_plan.source_closure.package_names⁅pkg_idx⁆)
+                                        std.io.print_line(legion_resource_message("legion.build.verbose.closure_package", [
+                                            DiagnosticArgument { name: "package", value: compile_plan.source_closure.package_names⁅pkg_idx⁆ }
+                                        ], context.language))
                                         pkg_idx = pkg_idx + 1
                                     }
-                                    std.io.print_line("  计划目标：" ++ compile_plan.canonical_target)
-                                    std.io.print_line("  计划输出：" ++ compile_plan.output_dir)
-                                    std.io.print_line("  执行模式：" ++ legion_executor_mode_text(execution_request.executor_mode))
-                                    std.io.print_line("  计划快照：" ++ compile_plan_snapshot_path(compile_plan.output_dir))
-                                    std.io.print_line("  后端请求：" ++ backend_execution_snapshot_path(execution_request.output_dir))
-                                    std.io.print_line("  执行结果：" ++ backend_execution_result_snapshot_path(execution_request.output_dir))
-                                    std.io.print_line("  执行器：" ++ execution_result.executor_kind)
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_target", [
+                                        DiagnosticArgument { name: "target", value: compile_plan.canonical_target }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_output", [
+                                        DiagnosticArgument { name: "path", value: compile_plan.output_dir }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.executor_mode", [
+                                        DiagnosticArgument { name: "mode", value: legion_executor_mode_text(execution_request.executor_mode) }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_snapshot", [
+                                        DiagnosticArgument { name: "path", value: compile_plan_snapshot_path(compile_plan.output_dir) }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.backend_request", [
+                                        DiagnosticArgument { name: "path", value: backend_execution_snapshot_path(execution_request.output_dir) }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.backend_result", [
+                                        DiagnosticArgument { name: "path", value: backend_execution_result_snapshot_path(execution_request.output_dir) }
+                                    ], context.language))
+                                    std.io.print_line(legion_resource_message("legion.build.verbose.executor", [
+                                        DiagnosticArgument { name: "executor", value: execution_result.executor_kind }
+                                    ], context.language))
                                 }
 
                                 if !execution_result.success {
                                     if execution_result.error.length() > 0 {
-                                        std.io.error("错误：" ++ execution_result.error)
+                                        std.io.error(legion_resource_message("legion.build.error_prefix", [
+                                            DiagnosticArgument { name: "detail", value: execution_result.error }
+                                        ], context.language))
                                     }
                                     let mut diagnostic_index: usize = 0
                                     while diagnostic_index < execution_result.diagnostics.length() {
@@ -537,7 +584,7 @@ micro parse_legion_request(command: LegionCommand, command_name: utf8, args: [ut
 
 micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
     let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
-    let project_dir: utf8 = match resolve_project_dir(project) {
+    let project_dir: utf8 = match resolve_project_dir(project, effective_language) {
         case Fine(path):
             path
         case Fail(error):
@@ -640,7 +687,7 @@ micro parse_legion_command(name: utf8) -> LegionCommand {
 [main]
 micro legion(args: [utf8]) -> i32 {
     if args.length() == 0 {
-        print_root_help()
+        print_root_help("en-US")
         return 0
     }
 
@@ -651,9 +698,9 @@ micro legion(args: [utf8]) -> i32 {
 
     match request {
         case Version:
-            std.io.print_line("Legion 构建工具 v0.1.0")
+            std.io.print_line(version_text(parse_build_request(cmd_args).language))
         case Help:
-            print_root_help()
+            print_root_help(parse_build_request(cmd_args).language)
         case Build { request }:
             return execute_build_from_request(request)
         case Check { request, lint }:
@@ -679,7 +726,7 @@ micro legion(args: [utf8]) -> i32 {
             std.io.error(legion_resource_message("legion.cli.unknown_command", [
                 DiagnosticArgument { name: "command", value: name }
             ], unknown_language))
-            print_root_help()
+            print_root_help(unknown_language)
             return 1
     }
     return 0

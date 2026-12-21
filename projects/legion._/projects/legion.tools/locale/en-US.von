@@ -144,5 +144,93 @@
     "legion.manifest.project_root_object":
         "legion.von root must be an object.",
     "legion.manifest.workspace_root_object":
-        "legions.von root must be an object."
+        "legions.von root must be an object.",
+    "legion.plan.source_enumerate_failed":
+        "Failed to enumerate source files: {0} ({1})",
+    "legion.plan.dependency_cycle":
+        "Cyclic package dependency detected: {0}",
+    "legion.plan.source_outside_package":
+        "Source file is outside the package directory: {0}",
+    "legion.plan.freeze_source_failed":
+        "Failed to freeze source input: {0}",
+    "legion.plan.dependency_dir_missing":
+        "Dependency package directory not found: {0}",
+    "legion.plan.no_sources":
+        "No compilable Valkyrie source files were found; check source/, script/, test/ directories and dependency packages.",
+    "legion.plan.snapshot.items":
+        "{0} items",
+    "legion.cli.banner":
+        "Legion build tool",
+    "legion.cli.version":
+        "Legion build tool v0.1.0",
+    "legion.cli.usage":
+        "Usage:",
+    "legion.cli.cwd_failed":
+        "Failed to read current working directory.",
+    "legion.cli.usage.build":
+        "  legion build [project] [--target <target>] [--output <dir>] [--verbose]",
+    "legion.cli.usage.check":
+        "  legion check [project] [--target <target>] [--verbose]",
+    "legion.cli.usage.publish":
+        "  legion publish [project] [--registry <name>] [--dry-run] [--bump <kind>]",
+    "legion.cli.usage.publish_pack":
+        "  legion publish [project] [--target <target>] [--output <dir>]   # NuGet artifact channel",
+    "legion.cli.usage.install":
+        "  legion install [package] [--version <ver>] [--registry <name>] [--frozen-lockfile]",
+    "legion.cli.usage.package_ops":
+        "  legion add|remove|update <package>",
+    "legion.cli.usage.query":
+        "  legion search|info <query>",
+    "legion.cli.usage.vendor":
+        "  legion vendor login|logout|list|whoami",
+    "legion.cli.usage.help":
+        "  legion --help",
+    "legion.cli.usage.version":
+        "  legion --version",
+    "legion.build.verbose.manifest":
+        "  manifest: {0}",
+    "legion.build.verbose.package":
+        "  package: {0}",
+    "legion.build.verbose.output":
+        "  output: {0}",
+    "legion.build.verbose.backend_family":
+        "  backend family: {0}",
+    "legion.build.verbose.arch_tag":
+        "  host tag: {0}",
+    "legion.build.verbose.abi":
+        "  ABI: {0}",
+    "legion.build.verbose.test_sources":
+        "  test sources: {0}",
+    "legion.build.verbose.enabled":
+        "enabled",
+    "legion.build.verbose.disabled":
+        "disabled",
+    "legion.build.verbose.preferred_entry":
+        "  preferred entry: {0}",
+    "legion.build.verbose.build_options":
+        "  build options: source_map={0}, type_script={1}, wat={2}, msil={3}",
+    "legion.build.verbose.direct_dependencies":
+        "  direct dependencies: {0}",
+    "legion.build.verbose.dependency_order":
+        "  compile topology: {0} packages",
+    "legion.build.verbose.source_closure":
+        "  source closure: {0} packages, {1} files",
+    "legion.build.verbose.closure_package":
+        "    package: {0}",
+    "legion.build.verbose.plan_target":
+        "  plan target: {0}",
+    "legion.build.verbose.plan_output":
+        "  plan output: {0}",
+    "legion.build.verbose.executor_mode":
+        "  executor mode: {0}",
+    "legion.build.verbose.plan_snapshot":
+        "  plan snapshot: {0}",
+    "legion.build.verbose.backend_request":
+        "  backend request: {0}",
+    "legion.build.verbose.backend_result":
+        "  backend result: {0}",
+    "legion.build.verbose.executor":
+        "  executor: {0}",
+    "legion.build.error_prefix":
+        "Error: {0}"
 }

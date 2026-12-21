@@ -155,13 +155,13 @@ micro parse_package_command_request(args: [utf8]) -> PackageCommandRequest {
 }
 
 micro open_default_manager(request: PackageCommandRequest) -> Result<PackageManager, utf8> {
-    let project_dir: utf8 = match resolve_project_dir(request.project) {
+    let project_dir: utf8 = match resolve_project_dir(request.project, request.language) {
         case Fine(path):
             path
         case Fail(error):
             return Fail(error)
     }
-    let cwd: utf8 = match resolve_project_dir("") {
+    let cwd: utf8 = match resolve_project_dir("", request.language) {
         case Fine(path):
             path
         case Fail(error):
@@ -752,7 +752,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
 }
 
 micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions) -> i32 {
-    let project_dir: utf8 = match resolve_project_dir(request.project) {
+    let project_dir: utf8 = match resolve_project_dir(request.project, request.language) {
         case Fine(path):
             path
         case Fail(error):

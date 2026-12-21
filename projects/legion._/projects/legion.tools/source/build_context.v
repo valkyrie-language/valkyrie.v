@@ -172,11 +172,11 @@ micro legion_project_name(project_dir: utf8, manifest: LegionProjectManifest) ->
     return legion_last_path_segment(project_dir)
 }
 
-micro legion_output_root(project_dir: utf8, output: utf8) -> Result<utf8, utf8> {
+micro legion_output_root(project_dir: utf8, output: utf8, language: utf8) -> Result<utf8, utf8> {
     if output.trim().length() == 0 {
         return Fine(path_join(project_dir, "dist"))
     }
-    return resolve_project_dir(output)
+    return resolve_project_dir(output, language)
 }
 
 # target → arch 只映射 nyar.CanonicalTarget.architecture，不再对 canonical 字符串
@@ -323,7 +323,7 @@ micro legion_build_contexts(
     }
 
     let mut contexts: ArrayList<LegionBuildContext> = ArrayList::new(targets.length())
-    let output_root: utf8 = match legion_output_root(project_dir, request.output) {
+    let output_root: utf8 = match legion_output_root(project_dir, request.output, request.language) {
         case Fine(path):
             path
         case Fail(error):

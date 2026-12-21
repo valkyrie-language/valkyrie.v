@@ -144,5 +144,93 @@
     "legion.manifest.project_root_object":
         "legion.von のルートはオブジェクトである必要があります。",
     "legion.manifest.workspace_root_object":
-        "legions.von のルートはオブジェクトである必要があります。"
+        "legions.von のルートはオブジェクトである必要があります。",
+    "legion.plan.source_enumerate_failed":
+        "ソースファイルを列挙できません：{0}（{1}）",
+    "legion.plan.dependency_cycle":
+        "パッケージの循環依存を検出しました：{0}",
+    "legion.plan.source_outside_package":
+        "ソースファイルがパッケージディレクトリ外にあります：{0}",
+    "legion.plan.freeze_source_failed":
+        "ソース入力を固定できません：{0}",
+    "legion.plan.dependency_dir_missing":
+        "依存パッケージのディレクトリが見つかりません：{0}",
+    "legion.plan.no_sources":
+        "コンパイル可能な Valkyrie ソースファイルが見つかりません。source/、script/、test/ ディレクトリと依存パッケージを確認してください。",
+    "legion.plan.snapshot.items":
+        "{0} 件",
+    "legion.cli.banner":
+        "Legion ビルドツール",
+    "legion.cli.version":
+        "Legion ビルドツール v0.1.0",
+    "legion.cli.usage":
+        "使い方：",
+    "legion.cli.cwd_failed":
+        "現在の作業ディレクトリを読み取れません。",
+    "legion.cli.usage.build":
+        "  legion build [project] [--target <target>] [--output <dir>] [--verbose]",
+    "legion.cli.usage.check":
+        "  legion check [project] [--target <target>] [--verbose]",
+    "legion.cli.usage.publish":
+        "  legion publish [project] [--registry <name>] [--dry-run] [--bump <kind>]",
+    "legion.cli.usage.publish_pack":
+        "  legion publish [project] [--target <target>] [--output <dir>]   # NuGet 成果物チャネル",
+    "legion.cli.usage.install":
+        "  legion install [package] [--version <ver>] [--registry <name>] [--frozen-lockfile]",
+    "legion.cli.usage.package_ops":
+        "  legion add|remove|update <package>",
+    "legion.cli.usage.query":
+        "  legion search|info <query>",
+    "legion.cli.usage.vendor":
+        "  legion vendor login|logout|list|whoami",
+    "legion.cli.usage.help":
+        "  legion --help",
+    "legion.cli.usage.version":
+        "  legion --version",
+    "legion.build.verbose.manifest":
+        "  マニフェスト：{0}",
+    "legion.build.verbose.package":
+        "  パッケージ名：{0}",
+    "legion.build.verbose.output":
+        "  出力：{0}",
+    "legion.build.verbose.backend_family":
+        "  バックエンドファミリー：{0}",
+    "legion.build.verbose.arch_tag":
+        "  ホストタグ：{0}",
+    "legion.build.verbose.abi":
+        "  ABI：{0}",
+    "legion.build.verbose.test_sources":
+        "  テストソース：{0}",
+    "legion.build.verbose.enabled":
+        "有効",
+    "legion.build.verbose.disabled":
+        "無効",
+    "legion.build.verbose.preferred_entry":
+        "  優先エントリ：{0}",
+    "legion.build.verbose.build_options":
+        "  ビルドオプション：source_map={0}, type_script={1}, wat={2}, msil={3}",
+    "legion.build.verbose.direct_dependencies":
+        "  直接依存：{0} 件",
+    "legion.build.verbose.dependency_order":
+        "  コンパイルトポロジー：{0} パッケージ",
+    "legion.build.verbose.source_closure":
+        "  ソースクロージャ：{0} パッケージ、{1} ファイル",
+    "legion.build.verbose.closure_package":
+        "    パッケージ：{0}",
+    "legion.build.verbose.plan_target":
+        "  計画ターゲット：{0}",
+    "legion.build.verbose.plan_output":
+        "  計画出力：{0}",
+    "legion.build.verbose.executor_mode":
+        "  実行モード：{0}",
+    "legion.build.verbose.plan_snapshot":
+        "  計画スナップショット：{0}",
+    "legion.build.verbose.backend_request":
+        "  バックエンド要求：{0}",
+    "legion.build.verbose.backend_result":
+        "  実行結果：{0}",
+    "legion.build.verbose.executor":
+        "  エグゼキュータ：{0}",
+    "legion.build.error_prefix":
+        "エラー：{0}"
 }

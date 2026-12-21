@@ -185,7 +185,7 @@ micro workspace_root_dir(workspace_manifest_path: utf8) -> utf8 {
     return parent_path(workspace_manifest_path)
 }
 
-micro collect_project_source_files(project_dir: utf8, include_test_sources: bool) -> VonParseResult<[utf8]> {
+micro collect_project_source_files(project_dir: utf8, include_test_sources: bool, language: utf8) -> VonParseResult<[utf8]> {
     let mut result: ArrayList<utf8> = ArrayList::new(64)
     let roots: [utf8] = if include_test_sources { ["source", "script", "test"] } else { ["source", "script"] }
     let patterns: [utf8] = ["*.v", "*.ggs"]
@@ -207,7 +207,10 @@ micro collect_project_source_files(project_dir: utf8, include_test_sources: bool
                             file_idx = file_idx + 1
                         }
                     case Fail(error):
-                        return Fail(new_von_diagnostic("无法枚举源码：" ++ directory ++ " (" ++ pattern ++ ")", 0, 0))
+                        return Fail(new_von_diagnostic(legion_resource_message("legion.plan.source_enumerate_failed", [
+                            DiagnosticArgument { name: "directory", value: directory },
+                            DiagnosticArgument { name: "pattern", value: pattern }
+                        ], language), 0, 0))
                 }
                 pattern_idx = pattern_idx + 1
             }
@@ -396,7 +399,9 @@ micro collect_source_closure_recursive(
     let directory: utf8 = normalize_path(project_dir)
     let instance_id: utf8 = legion_package_instance_id(project_dir, manifest)
     if text_list_contains(active_dirs, directory) {
-        return Fail(new_von_diagnostic("检测到循环包依赖：" ++ directory, 0, 0))
+        return Fail(new_von_diagnostic(legion_resource_message("legion.plan.dependency_cycle", [
+            DiagnosticArgument { name: "directory", value: directory }
+        ], language), 0, 0))
     }
     if text_list_contains(state.visited_package_ids, instance_id) {
         return Fine(state)
@@ -408,7 +413,7 @@ micro collect_source_closure_recursive(
     let mut collected_packages: [ValkyriePackageInput] = state.packages
     let mut package_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(0)
 
-    let project_files: [utf8] = match collect_project_source_files(project_dir, include_test_sources) {
+    let project_files: [utf8] = match collect_project_source_files(project_dir, include_test_sources, language) {
         case Fine(entries):
             entries
         case Fail(error):
@@ -425,7 +430,9 @@ micro collect_source_closure_recursive(
         let path: utf8 = project_files⁅file_idx⁆
         let prefix: utf8 = if directory.ends_with("/") { directory } else { directory ++ "/" }
         if !path.starts_with(prefix) || path.length() <= prefix.length() {
-            return Fail(new_von_diagnostic("源文件不在包目录内：" ++ path, 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.plan.source_outside_package", [
+                DiagnosticArgument { name: "path", value: path }
+            ], language), 0, 0))
         }
         if !files_list.contains(path) {
             files_list.push(path)
@@ -439,7 +446,9 @@ micro collect_source_closure_recursive(
                     source: source
                 })
             case Fail(error):
-                return Fail(new_von_diagnostic("无法冻结源码输入：" ++ path, 0, 0))
+                return Fail(new_von_diagnostic(legion_resource_message("legion.plan.freeze_source_failed", [
+                    DiagnosticArgument { name: "path", value: path }
+                ], language), 0, 0))
         }
         file_idx = file_idx + 1
     }
@@ -454,7 +463,9 @@ micro collect_source_closure_recursive(
         let dependency_name: utf8 = dependency_names⁅dep_idx⁆
         let dependency_dir: utf8 = resolve_workspace_member_dir(project_dir, dependency_name, cache, language)
         if dependency_dir.length() == 0 {
-            return Fail(new_von_diagnostic("未找到依赖包目录：" ++ dependency_name, 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.plan.dependency_dir_missing", [
+                DiagnosticArgument { name: "dependency", value: dependency_name }
+            ], language), 0, 0))
         }
 
         let dependency_manifest_path: utf8 = path_join(dependency_dir, "legion.von")
@@ -630,7 +641,7 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
     match collect_source_closure(context, manifest) {
         case Fine(source_closure):
             if source_closure.files.length() == 0 {
-                return Fail(new_von_diagnostic("未找到可编译的 Valkyrie 源文件，请检查 source/、script/、test/ 目录以及依赖包。", 0, 0))
+                return Fail(new_von_diagnostic(legion_resource_message("legion.plan.no_sources", [], context.language), 0, 0))
             }
 
             let product_name: utf8 = if manifest.product.length() > 0 { manifest.product } else { context.project_name }
@@ -678,8 +689,10 @@ micro append_line(mut builder: Utf8Builder, line: utf8) -> unit {
     builder.append('\n')
 }
 
-micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8]) -> unit {
-    append_line(builder, title ++ ": " ++ "{values.length()}" ++ " 项")
+micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8], language: utf8) -> unit {
+    append_line(builder, title ++ ": " ++ legion_resource_message("legion.plan.snapshot.items", [
+        DiagnosticArgument { name: "count", value: "{values.length()}" }
+    ], language))
     let mut i: usize = 0
     while i < values.length() {
         append_line(builder, "  " ++ values⁅i⁆)
@@ -703,11 +716,11 @@ micro write_compile_plan_snapshot(plan: LegionCompilePlan) -> Result<usize, IoEr
     append_line(builder, "build_options.type_script: " ++ if plan.build_options.type_script { "true" } else { "false" })
     append_line(builder, "build_options.wat: " ++ if plan.build_options.wat { "true" } else { "false" })
     append_line(builder, "build_options.msil: " ++ if plan.build_options.msil { "true" } else { "false" })
-    append_prefixed_lines(builder, "dependency_names", plan.dependency_names)
-    append_prefixed_lines(builder, "dependency_order", plan.dependency_order)
-    append_prefixed_lines(builder, "package_names", plan.source_closure.package_names)
-    append_prefixed_lines(builder, "package_dirs", plan.source_closure.package_dirs)
-    append_prefixed_lines(builder, "files", plan.source_closure.files)
+    append_prefixed_lines(builder, "dependency_names", plan.dependency_names, plan.language)
+    append_prefixed_lines(builder, "dependency_order", plan.dependency_order, plan.language)
+    append_prefixed_lines(builder, "package_names", plan.source_closure.package_names, plan.language)
+    append_prefixed_lines(builder, "package_dirs", plan.source_closure.package_dirs, plan.language)
+    append_prefixed_lines(builder, "files", plan.source_closure.files, plan.language)
     return std.io.write_file_text(compile_plan_snapshot_path(plan.output_dir), builder.build())
 }
 
@@ -758,8 +771,8 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     append_line(builder, "build_options.type_script: " ++ if request.build_options.type_script { "true" } else { "false" })
     append_line(builder, "build_options.wat: " ++ if request.build_options.wat { "true" } else { "false" })
     append_line(builder, "build_options.msil: " ++ if request.build_options.msil { "true" } else { "false" })
-    append_prefixed_lines(builder, "dependency_names", request.dependency_names)
-    append_prefixed_lines(builder, "dependency_order", request.dependency_order)
+    append_prefixed_lines(builder, "dependency_names", request.dependency_names, request.language)
+    append_prefixed_lines(builder, "dependency_order", request.dependency_order, request.language)
     append_line(builder, "package_count: " ++ "{request.package_count}")
     let mut package_index: usize = 0
     while package_index < request.packages.length() {

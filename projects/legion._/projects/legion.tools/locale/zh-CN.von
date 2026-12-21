@@ -144,5 +144,93 @@
     "legion.manifest.project_root_object":
         "legion.von 根节点必须是对象。",
     "legion.manifest.workspace_root_object":
-        "legions.von 根节点必须是对象。"
+        "legions.von 根节点必须是对象。",
+    "legion.plan.source_enumerate_failed":
+        "无法枚举源码：{0}（{1}）",
+    "legion.plan.dependency_cycle":
+        "检测到循环包依赖：{0}",
+    "legion.plan.source_outside_package":
+        "源文件不在包目录内：{0}",
+    "legion.plan.freeze_source_failed":
+        "无法冻结源码输入：{0}",
+    "legion.plan.dependency_dir_missing":
+        "未找到依赖包目录：{0}",
+    "legion.plan.no_sources":
+        "未找到可编译的 Valkyrie 源文件，请检查 source/、script/、test/ 目录以及依赖包。",
+    "legion.plan.snapshot.items":
+        "{0} 项",
+    "legion.cli.banner":
+        "Legion 构建工具",
+    "legion.cli.version":
+        "Legion 构建工具 v0.1.0",
+    "legion.cli.usage":
+        "用法：",
+    "legion.cli.cwd_failed":
+        "无法读取当前工作目录。",
+    "legion.cli.usage.build":
+        "  legion build [project] [--target <target>] [--output <dir>] [--verbose]",
+    "legion.cli.usage.check":
+        "  legion check [project] [--target <target>] [--verbose]",
+    "legion.cli.usage.publish":
+        "  legion publish [project] [--registry <name>] [--dry-run] [--bump <kind>]",
+    "legion.cli.usage.publish_pack":
+        "  legion publish [project] [--target <target>] [--output <dir>]   # NuGet 产物信道",
+    "legion.cli.usage.install":
+        "  legion install [package] [--version <ver>] [--registry <name>] [--frozen-lockfile]",
+    "legion.cli.usage.package_ops":
+        "  legion add|remove|update <package>",
+    "legion.cli.usage.query":
+        "  legion search|info <query>",
+    "legion.cli.usage.vendor":
+        "  legion vendor login|logout|list|whoami",
+    "legion.cli.usage.help":
+        "  legion --help",
+    "legion.cli.usage.version":
+        "  legion --version",
+    "legion.build.verbose.manifest":
+        "  清单：{0}",
+    "legion.build.verbose.package":
+        "  包名：{0}",
+    "legion.build.verbose.output":
+        "  输出：{0}",
+    "legion.build.verbose.backend_family":
+        "  后端家族：{0}",
+    "legion.build.verbose.arch_tag":
+        "  宿主标签：{0}",
+    "legion.build.verbose.abi":
+        "  ABI：{0}",
+    "legion.build.verbose.test_sources":
+        "  测试源码：{0}",
+    "legion.build.verbose.enabled":
+        "启用",
+    "legion.build.verbose.disabled":
+        "关闭",
+    "legion.build.verbose.preferred_entry":
+        "  优先入口：{0}",
+    "legion.build.verbose.build_options":
+        "  构建选项：source_map={0}, type_script={1}, wat={2}, msil={3}",
+    "legion.build.verbose.direct_dependencies":
+        "  直接依赖：{0} 个",
+    "legion.build.verbose.dependency_order":
+        "  编译拓扑序：{0} 个包",
+    "legion.build.verbose.source_closure":
+        "  源码闭包：{0} 个包，{1} 个文件",
+    "legion.build.verbose.closure_package":
+        "    包：{0}",
+    "legion.build.verbose.plan_target":
+        "  计划目标：{0}",
+    "legion.build.verbose.plan_output":
+        "  计划输出：{0}",
+    "legion.build.verbose.executor_mode":
+        "  执行模式：{0}",
+    "legion.build.verbose.plan_snapshot":
+        "  计划快照：{0}",
+    "legion.build.verbose.backend_request":
+        "  后端请求：{0}",
+    "legion.build.verbose.backend_result":
+        "  执行结果：{0}",
+    "legion.build.verbose.executor":
+        "  执行器：{0}",
+    "legion.build.error_prefix":
+        "错误：{0}"
 }
