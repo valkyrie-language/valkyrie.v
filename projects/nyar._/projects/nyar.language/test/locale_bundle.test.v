@@ -11,14 +11,14 @@ micro `locale bundle round trips sorted resources`() {
         LocaleResource {
             package_name: "nyar.language",
             language: "zh-CN",
-            key: "VAL_B",
+            key: "example.b",
             template: "乙 \{0\}",
             path: "zh.von"
         },
         LocaleResource {
             package_name: "nyar.language",
             language: "en-US",
-            key: "VAL_A",
+            key: "example.a",
             template: "A \{0\}",
             path: "en.von"
         }
@@ -35,7 +35,7 @@ micro `locale bundle round trips sorted resources`() {
             if decoded.length() != 2 {
                 panic("decoded bundle must contain both resources")
             }
-            if decoded⁅0⁆.language != "en-US" || decoded⁅0⁆.key != "VAL_A" {
+            if decoded⁅0⁆.language != "en-US" || decoded⁅0⁆.key != "example.a" {
                 panic("bundle entries must be sorted by language and key")
             }
             if decoded⁅1⁆.language != "zh-CN" || decoded⁅1⁆.template != "乙 \{0\}" {
@@ -55,7 +55,7 @@ micro `locale bundle rejects corrupted checksum and filters language`() {
         LocaleResource {
             package_name: "nyar.language",
             language: "en-US",
-            key: "VAL_A",
+            key: "example.a",
             template: "A",
             path: "en.von"
         }
@@ -69,7 +69,7 @@ micro `locale bundle rejects corrupted checksum and filters language`() {
             ()
     }
     let entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, "en-US")
-    if entries.length() != 1 || entries⁅0⁆.code != "VAL_A" || entries⁅0⁆.template != "A" {
+    if entries.length() != 1 || entries⁅0⁆.code != "example.a" || entries⁅0⁆.template != "A" {
         panic("bundle entries must expose requested language templates")
     }
 }
@@ -80,7 +80,7 @@ micro `locale bundle keeps owner per producing package`() {
         LocaleResource {
             package_name: "nyar.language.valkyrie",
             language: "en-US",
-            key: "VAL_TYPECHECK_UNKNOWN_TYPE",
+            key: "valkyrie.typecheck.unknown_type",
             template: "Unknown type {0}.",
             path: "nyar/en.von"
         },
@@ -101,7 +101,7 @@ micro `locale bundle keeps owner per producing package`() {
     let mut saw_legion: bool = false
     let mut index: usize = 0
     while index < entries.length() {
-        if entries⁅index⁆.owner == "nyar.language.valkyrie" && entries⁅index⁆.code == "VAL_TYPECHECK_UNKNOWN_TYPE" {
+        if entries⁅index⁆.owner == "nyar.language.valkyrie" && entries⁅index⁆.code == "valkyrie.typecheck.unknown_type" {
             saw_valkyrie = true
         }
         if entries⁅index⁆.owner == "legion.tools" && entries⁅index⁆.code == "legion.check.failed" {

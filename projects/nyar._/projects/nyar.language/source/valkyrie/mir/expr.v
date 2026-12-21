@@ -8,7 +8,7 @@ using nyar.language.valkyrie.hir;
 imply MirLowerer {
     micro lower_expr(mut self, expr_id: i32) -> u32 {
         if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
-            self.fail_code("VAL_MIR_UNKNOWN_EXPR", [])
+            self.fail_code("valkyrie.mir.unknown_expr", [])
             return 0
         }
         let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
@@ -158,7 +158,7 @@ imply MirLowerer {
             case Match { scrutinee, arms }:
                 return self.lower_match_expression(expr_id, scrutinee, arms, expr_type, span)
             case Missing:
-                self.fail_code("VAL_MIR_MISSING_EXPR", [])
+                self.fail_code("valkyrie.mir.missing_expr", [])
                 return 0
         }
     }
@@ -210,7 +210,7 @@ imply MirLowerer {
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
             if arm_id < 0 || arm_id as usize >= self._hir.match_arms.length() {
-                self.fail_code("VAL_MIR_UNKNOWN_MATCH_ARM", [])
+                self.fail_code("valkyrie.mir.unknown_match_arm", [])
                 return 0
             }
             let arm: HirMatchArm = self._hir.match_arms⁅arm_id as usize⁆

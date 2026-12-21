@@ -41,7 +41,7 @@ imply ValkyrieAnalyzer {
         if params_list.length() != argument_ids.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY",
+                "valkyrie.typecheck.function_value_call_arity",
                 "",
                 [DiagnosticArgument { name: "symbol", value: symbol_name }],
                 self._current_module,
@@ -55,7 +55,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(expected, argument_types⁅param_index⁆, argument_ids⁅param_index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS",
+                    "valkyrie.typecheck.function_value_call_args",
                     "",
                     [DiagnosticArgument { name: "symbol", value: symbol_name }],
                     self._current_module,
@@ -106,7 +106,7 @@ imply ValkyrieAnalyzer {
         if callee_text.length() == 0 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_CALL_TARGET_INVALID",
+                "valkyrie.typecheck.call_target_invalid",
                 "",
                 [],
                 self._current_module,
@@ -303,7 +303,7 @@ imply ValkyrieAnalyzer {
             }
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_UNRESOLVED_CALL",
+                "valkyrie.typecheck.unresolved_call",
                 "",
                 [DiagnosticArgument { name: "callee", value: callee_text }],
                 self._current_module,
@@ -327,7 +327,7 @@ imply ValkyrieAnalyzer {
                 else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                        "valkyrie.typecheck.ambiguous_call",
                         "",
                         [DiagnosticArgument { name: "callee", value: callee_text }],
                         self._current_module,
@@ -357,7 +357,7 @@ imply ValkyrieAnalyzer {
             detail = detail ++ ")"
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_CALL_ARGS",
+                "valkyrie.typecheck.call_args",
                 "",
                 [DiagnosticArgument { name: "detail", value: detail }],
                 self._current_module,
@@ -536,7 +536,7 @@ imply ValkyrieAnalyzer {
         if matches > 1 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION",
+                "valkyrie.typecheck.ambiguous_variant_construction",
                 "",
                 [DiagnosticArgument { name: "name", value: call_name }],
                 self._current_module,
@@ -547,7 +547,7 @@ imply ValkyrieAnalyzer {
         if found_fields.length() != argument_ids.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY",
+                "valkyrie.typecheck.variant_construction_arity",
                 "",
                 [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
                 self._current_module,
@@ -565,7 +565,7 @@ imply ValkyrieAnalyzer {
             if !outcome.ok {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "valkyrie.typecheck.variant_construction_args",
                     "",
                     [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
                     self._current_module,
@@ -605,7 +605,7 @@ imply ValkyrieAnalyzer {
                         else if !self.types_compatible(expected, bound, binding_arg) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
+                                "valkyrie.typecheck.variant_generic_conflict",
                                 "",
                                 [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
                                 self._current_module,
@@ -629,7 +629,7 @@ imply ValkyrieAnalyzer {
                 if bindings⁅missing_index⁆.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_VARIANT_GENERIC_INFER",
+                        "valkyrie.typecheck.variant_generic_infer",
                         "",
                         [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
                         self._current_module,
@@ -646,7 +646,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(declared, argument_types⁅index⁆, argument_ids⁅index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "valkyrie.typecheck.variant_construction_args",
                     "",
                     [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
                     self._current_module,

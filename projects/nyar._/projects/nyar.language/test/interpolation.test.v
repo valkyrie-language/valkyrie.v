@@ -527,7 +527,7 @@ micro `literal settle uses context and rejects empty char at typecheck`() {
         if result.success {
             panic("empty character literal must fail at typecheck")
         }
-        if result.error.code != "VAL_TYPECHECK_CHAR_LITERAL" {
+        if result.error.code != "valkyrie.typecheck.char_literal" {
             let detail: utf8 = result.error.code ++ " " ++ result.error.message
             panic(detail)
         }

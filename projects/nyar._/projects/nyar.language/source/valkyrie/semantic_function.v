@@ -170,7 +170,7 @@ imply ValkyrieAnalyzer {
         if block_id < 0 || block_id as usize >= self._modules⁅self._current_module⁆.blocks.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_BLOCK",
+                "valkyrie.typecheck.block",
                 "",
                 [],
                 self._current_module,

@@ -276,59 +276,59 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
         while instruction_index < block.instructions.length() {
             let instruction: MirInstruction = block.instructions⁅instruction_index⁆
             if instruction.result >= function.value_count {
-                return mir_verify_failure("VAL_MIR_RESULT_OUT_OF_RANGE", [
+                return mir_verify_failure("valkyrie.mir.result_out_of_range", [
                     DiagnosticArgument { name: "result", value: "{instruction.result}" }
                 ])
             }
             match instruction.kind {
                 case Unary { op, operand }:
                     if !mir_has_value_ref(operand, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.unary_operand_out_of_range", function.symbol)
                     }
                 case Binary { op, left, right }:
                     if !mir_has_value_ref(left, function.value_count) || !mir_has_value_ref(right, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.binary_operand_out_of_range", function.symbol)
                     }
                 case Call { symbol, arguments, return_type }:
                     if symbol.length() == 0 {
-                        return mir_verify_function_failure("VAL_MIR_CALL_MISSING_SYMBOL", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.call_missing_symbol", function.symbol)
                     }
                     let mut arg_index: usize = 0
                     while arg_index < arguments.length() {
                         if !mir_has_value_ref(arguments⁅arg_index⁆, function.value_count) {
-                            return mir_verify_function_failure("VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE", function.symbol)
+                            return mir_verify_function_failure("valkyrie.mir.call_argument_out_of_range", function.symbol)
                         }
                         arg_index = arg_index + 1
                     }
                 case FieldGet { object, field }:
                     if !mir_has_value_ref(object, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_FIELD_GET_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.field_get_out_of_range", function.symbol)
                     }
                 case FieldSet { object, field, value }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_FIELD_SET_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.field_set_out_of_range", function.symbol)
                     }
                 case PointerLoad { pointer }:
                     if !mir_has_value_ref(pointer, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_POINTER_REF_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.pointer_ref_out_of_range", function.symbol)
                     }
                 case PointerStore { pointer, value }:
                     if !mir_has_value_ref(pointer, function.value_count) || !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_POINTER_REF_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.pointer_ref_out_of_range", function.symbol)
                     }
                 case ArrayGet { object, index, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_INDEX_GET_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.index_get_out_of_range", function.symbol)
                     }
                 case ArraySet { object, index, value, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) || !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_INDEX_SET_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.index_set_out_of_range", function.symbol)
                     }
                 case StructNew { type_name, field_names, field_values }:
                     let mut field_index: usize = 0
                     while field_index < field_values.length() {
                         if !mir_has_value_ref(field_values⁅field_index⁆, function.value_count) {
-                            return mir_verify_function_failure("VAL_MIR_STRUCT_NEW_OUT_OF_RANGE", function.symbol)
+                            return mir_verify_function_failure("valkyrie.mir.struct_new_out_of_range", function.symbol)
                         }
                         field_index = field_index + 1
                     }
@@ -336,7 +336,7 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
                     let mut array_index: usize = 0
                     while array_index < elements.length() {
                         if !mir_has_value_ref(elements⁅array_index⁆, function.value_count) {
-                            return mir_verify_function_failure("VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE", function.symbol)
+                            return mir_verify_function_failure("valkyrie.mir.array_literal_out_of_range", function.symbol)
                         }
                         array_index = array_index + 1
                     }
@@ -344,7 +344,7 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
                     let mut tuple_index: usize = 0
                     while tuple_index < elements.length() {
                         if !mir_has_value_ref(elements⁅tuple_index⁆, function.value_count) {
-                            return mir_verify_function_failure("VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE", function.symbol)
+                            return mir_verify_function_failure("valkyrie.mir.tuple_literal_out_of_range", function.symbol)
                         }
                         tuple_index = tuple_index + 1
                     }
@@ -352,25 +352,25 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
                     let mut variant_field_index: usize = 0
                     while variant_field_index < field_values.length() {
                         if !mir_has_value_ref(field_values⁅variant_field_index⁆, function.value_count) {
-                            return mir_verify_function_failure("VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE", function.symbol)
+                            return mir_verify_function_failure("valkyrie.mir.variant_construct_out_of_range", function.symbol)
                         }
                         variant_field_index = variant_field_index + 1
                     }
                 case VariantTest { value, type_name, variant }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_VARIANT_TEST_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.variant_test_out_of_range", function.symbol)
                     }
                 case VariantField { value, type_name, variant, field }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.variant_field_out_of_range", function.symbol)
                     }
                 case Cast { value, ty }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_CAST_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.cast_out_of_range", function.symbol)
                     }
                 case StoreLocal { name, value, ty }:
                     if !mir_has_value_ref(value, function.value_count) {
-                        return mir_verify_function_failure("VAL_MIR_STORE_LOCAL_OUT_OF_RANGE", function.symbol)
+                        return mir_verify_function_failure("valkyrie.mir.store_local_out_of_range", function.symbol)
                     }
                 else:
                     ()
@@ -380,13 +380,13 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
         match block.terminator {
             case Return { value }:
                 if !mir_has_value_ref(value, function.value_count) {
-                    return mir_verify_function_failure("VAL_MIR_RETURN_OUT_OF_RANGE", function.symbol)
+                    return mir_verify_function_failure("valkyrie.mir.return_out_of_range", function.symbol)
                 }
             case Jump { target }:
                 ()
             case CondBranch { condition, then_target, else_target }:
                 if !mir_has_value_ref(condition, function.value_count) {
-                    return mir_verify_function_failure("VAL_MIR_CONDITION_OUT_OF_RANGE", function.symbol)
+                    return mir_verify_function_failure("valkyrie.mir.condition_out_of_range", function.symbol)
                 }
             else:
                 ()
@@ -394,7 +394,7 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
         block_index = block_index + 1
     }
     if !entry_found {
-        return mir_verify_function_failure("VAL_MIR_MISSING_ENTRY_BLOCK", function.symbol)
+        return mir_verify_function_failure("valkyrie.mir.missing_entry_block", function.symbol)
     }
     return mir_verify_ok()
 }
@@ -407,11 +407,11 @@ micro mir_verify_targets(function: MirFunction) -> MirVerifyFailure {
         match block.terminator {
             case Jump { target }:
                 if !mir_function_has_block(function, target) {
-                    return mir_verify_function_failure("VAL_MIR_JUMP_TARGET_MISSING", function.symbol)
+                    return mir_verify_function_failure("valkyrie.mir.jump_target_missing", function.symbol)
                 }
             case CondBranch { condition, then_target, else_target }:
                 if !mir_function_has_block(function, then_target) || !mir_function_has_block(function, else_target) {
-                    return mir_verify_function_failure("VAL_MIR_COND_BRANCH_TARGET_MISSING", function.symbol)
+                    return mir_verify_function_failure("valkyrie.mir.cond_branch_target_missing", function.symbol)
                 }
             else:
                 ()

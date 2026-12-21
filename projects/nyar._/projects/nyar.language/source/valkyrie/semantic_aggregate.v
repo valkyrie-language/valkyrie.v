@@ -65,7 +65,7 @@ imply ValkyrieAnalyzer {
         if field_names.length() != found_fields.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_VARIANT_FIELD_COUNT",
+                "valkyrie.typecheck.variant_field_count",
                 "",
                 [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
                 self._current_module,
@@ -87,7 +87,7 @@ imply ValkyrieAnalyzer {
             if !present {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_MISSING_FIELD",
+                    "valkyrie.typecheck.variant_missing_field",
                     "",
                     [
                         DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name },
@@ -116,7 +116,7 @@ imply ValkyrieAnalyzer {
             if declared.length() == 0 {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD",
+                    "valkyrie.typecheck.variant_unknown_field",
                     "",
                     [
                         DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name },
@@ -155,7 +155,7 @@ imply ValkyrieAnalyzer {
             if !outcome.ok {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_FIELD_TYPE",
+                    "valkyrie.typecheck.variant_field_type",
                     "",
                     [
                         DiagnosticArgument { name: "field", value: field_name },
@@ -195,7 +195,7 @@ imply ValkyrieAnalyzer {
                         else if !self.types_compatible(expected, bound, binding_args⁅param_index⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
+                                "valkyrie.typecheck.variant_generic_conflict",
                                 "",
                                 [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
                                 self._current_module,
@@ -219,7 +219,7 @@ imply ValkyrieAnalyzer {
                 if bindings⁅missing_index⁆.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_VARIANT_GENERIC_INFER",
+                        "valkyrie.typecheck.variant_generic_infer",
                         "",
                         [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ variant_name }],
                         self._current_module,
@@ -246,7 +246,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(declared_resolved, value_type, field_values⁅index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_VARIANT_FIELD_TYPE",
+                    "valkyrie.typecheck.variant_field_type",
                     "",
                     [
                         DiagnosticArgument { name: "field", value: field_name },
@@ -320,7 +320,7 @@ imply ValkyrieAnalyzer {
             }
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE",
+                "valkyrie.typecheck.unknown_structure_type",
                 "",
                 [DiagnosticArgument { name: "type", value: resolved_type }],
                 self._current_module,
@@ -337,7 +337,7 @@ imply ValkyrieAnalyzer {
             if declared.length() == 0 {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_FIELD_MISSING",
+                    "valkyrie.typecheck.field_missing",
                     "",
                     [
                         DiagnosticArgument { name: "type", value: resolved_type },
@@ -357,7 +357,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(declared, value_type, field_values⁅index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_STRUCT_FIELD_TYPE",
+                    "valkyrie.typecheck.struct_field_type",
                     "",
                     [
                         DiagnosticArgument { name: "field", value: field_names⁅index⁆ },
@@ -509,7 +509,7 @@ imply ValkyrieAnalyzer {
                     if found >= 0 {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_AMBIGUOUS_INDEX",
+                            "valkyrie.typecheck.ambiguous_index",
                             "",
                             [DiagnosticArgument { name: "type", value: object_type }],
                             self._current_module,
@@ -579,7 +579,7 @@ imply ValkyrieAnalyzer {
                     if found >= 0 {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE",
+                            "valkyrie.typecheck.ambiguous_index_write",
                             "",
                             [DiagnosticArgument { name: "type", value: object_type }],
                             self._current_module,

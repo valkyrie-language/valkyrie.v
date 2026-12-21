@@ -123,7 +123,7 @@ imply ValkyrieParser {
         let base_position: TextPosition = valkyrie_position_at(self._source, start_pos)
         let shifted: [ValToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
         if shifted.length() <= 1 as usize {
-            self.fail_offset("VAL_PARSE_INTERPOLATION_EMPTY", "interpolation expression is empty", start_pos, stop_pos)
+            self.fail_offset("valkyrie.parse.interpolation_empty", "interpolation expression is empty", start_pos, stop_pos)
             return -1
         }
         let saved_tokens: [ValToken] = self._tokens
@@ -138,7 +138,7 @@ imply ValkyrieParser {
             let leftover: bool = !self.at_end()
             if leftover {
                 let current_token: ValToken = self.current()
-                self.fail_with_arguments(current_token, "VAL_PARSE_INTERPOLATION_LEFTOVER", [])
+                self.fail_with_arguments(current_token, "valkyrie.parse.interpolation_leftover", [])
                 self._diagnostic.message = "unexpected tokens after interpolation expression"
             }
         }
@@ -169,12 +169,12 @@ imply ValkyrieParser {
         let base: usize = tok.span.start
         let capture_match: Option<ValQuoteCapture> = val_parse_quote_capture(raw, base)
         if capture_match.is_none() {
-            self.fail_offset("VAL_LEX_STRING_TERMINATOR", "incomplete quoted capture", tok.span.start, tok.span.stop)
+            self.fail_offset("valkyrie.parse.lex_string_terminator", "incomplete quoted capture", tok.span.start, tok.span.stop)
             return -1
         }
         let capture: ValQuoteCapture = capture_match.unwrap()
         if capture.quote_prefix.length() > 0 && capture.quote_prefix != "r" && capture.quote_prefix != "b" {
-            self.fail_offset("VAL_LEX_UNKNOWN_PREFIX", "unknown quote prefix", tok.span.start, tok.span.start + capture.content_start)
+            self.fail_offset("valkyrie.parse.lex_unknown_prefix", "unknown quote prefix", tok.span.start, tok.span.start + capture.content_start)
             return -1
         }
         let raw_content_length: usize = capture.content_stop - capture.content_start
@@ -211,13 +211,13 @@ imply ValkyrieParser {
                 continue
             }
             if ch == '\}' {
-                self.fail_offset("VAL_PARSE_INTERPOLATION_CLOSE", "unmatched closing brace in quoted template", inner_start + scan, inner_start + scan + 1 as usize)
+                self.fail_offset("valkyrie.parse.interpolation_close", "unmatched closing brace in quoted template", inner_start + scan, inner_start + scan + 1 as usize)
                 return -1
             }
             if ch == '\{' {
                 let close: i32 = self.scan_interpolation_close(chars, scan + 1 as usize, content_length)
                 if close < 0 {
-                    self.fail_offset("VAL_PARSE_INTERPOLATION_UNCLOSED", "interpolation expression is missing a closing brace", inner_start + scan, inner_start + scan + 1 as usize)
+                    self.fail_offset("valkyrie.parse.interpolation_unclosed", "interpolation expression is missing a closing brace", inner_start + scan, inner_start + scan + 1 as usize)
                     return -1
                 }
                 has_interpolation = true

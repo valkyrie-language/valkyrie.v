@@ -166,8 +166,8 @@ micro test_compile_project_reports_missing_entry() -> unit {
     if result.success {
         panic("没有导出入口时发射必须失败")
     }
-    if result.error.code != "VAL_EMIT_NO_ENTRY" {
-        panic("缺少导出入口应携带 VAL_EMIT_NO_ENTRY")
+    if result.error.code != "valkyrie.emit.no_entry" {
+        panic("缺少导出入口应携带 valkyrie.emit.no_entry")
     }
 }
 
@@ -317,7 +317,7 @@ micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
         }],
         locale_bundle: []
     })
-    if result.success || result.error.code != "VAL_TARGET_HOST_ABI_MISMATCH" {
+    if result.success || result.error.code != "valkyrie.target.host_abi_mismatch" {
         panic("Node-API 目标必须显式携带宿主 ABI")
     }
 }
@@ -655,8 +655,8 @@ micro test_compile_project_rejects_node_export_name_collision() -> unit {
     if result.success {
         panic("Node 导出投影冲突必须在写出前拒绝")
     }
-    if result.error.code != "VAL_EMIT_LOWERING" {
-        panic("导出命名冲突应携带 VAL_EMIT_LOWERING")
+    if result.error.code != "valkyrie.emit.lowering" {
+        panic("导出命名冲突应携带 valkyrie.emit.lowering")
     }
     if result.error.arguments.length() == 0 {
         panic("导出命名冲突应携带冲突明细")
@@ -677,8 +677,8 @@ micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
     if result.success {
         panic("浮点参数的 Node-API 导出当前必须结构化拒绝")
     }
-    if result.error.code != "VAL_EMIT_LOWERING" {
-        panic("不支持的导出签名应携带 VAL_EMIT_LOWERING")
+    if result.error.code != "valkyrie.emit.lowering" {
+        panic("不支持的导出签名应携带 valkyrie.emit.lowering")
     }
 }
 

@@ -998,7 +998,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
             case Fail(detail):
                 return [SessionDiagnostic {
                     owner: "nyar.language.valkyrie",
-                    code: "VAL_LOCALE_BUNDLE_INVALID",
+                    code: "valkyrie.locale.bundle_invalid",
                     stage: "locale",
                     severity: Error,
                     arguments: [SessionOption { name: "detail", value: detail }],

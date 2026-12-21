@@ -12,7 +12,7 @@ imply ValkyrieAnalyzer {
         if stmt_id < 0 || stmt_id as usize >= module.statements.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_STATEMENT",
+                "valkyrie.typecheck.statement",
                 "",
                 [],
                 self._current_module,
@@ -32,7 +32,7 @@ imply ValkyrieAnalyzer {
                     if !self.type_is_known(declared) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_UNKNOWN_TYPE",
+                            "valkyrie.typecheck.unknown_type",
                             "",
                             [DiagnosticArgument { name: "type", value: declared }],
                             self._current_module,
@@ -60,7 +60,7 @@ imply ValkyrieAnalyzer {
                     if !compatible {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_INITIALIZATION_MISMATCH",
+                            "valkyrie.typecheck.initialization_mismatch",
                             "",
                             [
                                 DiagnosticArgument { name: "expected", value: declared },
@@ -98,7 +98,7 @@ imply ValkyrieAnalyzer {
                     if !self.types_compatible(target_type, value_type, value) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_ASSIGNMENT_MISMATCH",
+                            "valkyrie.typecheck.assignment_mismatch",
                             "",
                             [
                                 DiagnosticArgument { name: "expected", value: target_type },
@@ -120,7 +120,7 @@ imply ValkyrieAnalyzer {
                     if !valkyrie_is_numeric_type(target_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET",
+                            "valkyrie.typecheck.compound_assignment_numeric_target",
                             "",
                             [DiagnosticArgument { name: "target", value: target_type }],
                             self._current_module,
@@ -131,7 +131,7 @@ imply ValkyrieAnalyzer {
                     if !self.types_compatible(target_type, value_type, value) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH",
+                            "valkyrie.typecheck.compound_assignment_mismatch",
                             "",
                             [
                                 DiagnosticArgument { name: "expected", value: target_type },
@@ -157,7 +157,7 @@ imply ValkyrieAnalyzer {
                         if !valkyrie_type_is_unit(value_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT",
+                                "valkyrie.typecheck.return_value_in_unit",
                                 "",
                                 [DiagnosticArgument { name: "actual", value: value_type }],
                                 self._current_module,
@@ -171,7 +171,7 @@ imply ValkyrieAnalyzer {
                     if !self.types_compatible(self._current_return_type, value_type, value) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_RETURN_MISMATCH",
+                            "valkyrie.typecheck.return_mismatch",
                             "",
                             [
                                 DiagnosticArgument { name: "expected", value: self._current_return_type },
@@ -194,7 +194,7 @@ imply ValkyrieAnalyzer {
                     if !valkyrie_type_is_unit(self._current_return_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_RETURN_MISSING",
+                            "valkyrie.typecheck.return_missing",
                             "",
                             [DiagnosticArgument { name: "expected", value: self._current_return_type }],
                             self._current_module,
@@ -212,7 +212,7 @@ imply ValkyrieAnalyzer {
                 if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_IF_CONDITION",
+                        "valkyrie.typecheck.if_condition",
                         "",
                         [DiagnosticArgument { name: "actual", value: condition_type }],
                         self._current_module,
@@ -235,7 +235,7 @@ imply ValkyrieAnalyzer {
                 if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_WHILE_CONDITION",
+                        "valkyrie.typecheck.while_condition",
                         "",
                         [DiagnosticArgument { name: "actual", value: condition_type }],
                         self._current_module,
@@ -266,7 +266,7 @@ imply ValkyrieAnalyzer {
                 if self._current_loop_depth <= 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_BREAK",
+                        "valkyrie.typecheck.break",
                         "",
                         [],
                         self._current_module,
@@ -277,7 +277,7 @@ imply ValkyrieAnalyzer {
                 if self._current_loop_depth <= 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_CONTINUE",
+                        "valkyrie.typecheck.continue",
                         "",
                         [],
                         self._current_module,
@@ -294,7 +294,7 @@ imply ValkyrieAnalyzer {
         if target_id < 0 || target_id as usize >= module.expressions.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET",
+                "valkyrie.typecheck.invalid_assignment_target",
                 "",
                 [],
                 self._current_module,
@@ -309,7 +309,7 @@ imply ValkyrieAnalyzer {
                 if local_index < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_UNDEFINED_LOCAL",
+                        "valkyrie.typecheck.undefined_local",
                         "",
                         [DiagnosticArgument { name: "name", value: path }],
                         self._current_module,
@@ -321,7 +321,7 @@ imply ValkyrieAnalyzer {
                 if !local.is_mutable {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_IMMUTABLE",
+                        "valkyrie.typecheck.immutable",
                         "",
                         [DiagnosticArgument { name: "name", value: path }],
                         self._current_module,
@@ -349,7 +349,7 @@ imply ValkyrieAnalyzer {
                     if !valkyrie_is_integer_type(index_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_INDEX_NOT_INTEGER",
+                            "valkyrie.typecheck.index_not_integer",
                             "",
                             [DiagnosticArgument { name: "actual", value: index_type }],
                             self._current_module,
@@ -367,7 +367,7 @@ imply ValkyrieAnalyzer {
                 if element_type.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_INDEX_NOT_INDEXABLE",
+                        "valkyrie.typecheck.index_not_indexable",
                         "",
                         [DiagnosticArgument { name: "type", value: object_type }],
                         self._current_module,
@@ -380,7 +380,7 @@ imply ValkyrieAnalyzer {
             else:
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE",
+                    "valkyrie.typecheck.assignment_target_not_lvalue",
                     "",
                     [],
                     self._current_module,

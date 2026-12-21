@@ -12,7 +12,7 @@ imply ValkyrieAnalyzer {
         if expr_id < 0 || expr_id as usize >= module.expressions.length() {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_EXPR",
+                "valkyrie.typecheck.expr",
                 "",
                 [],
                 self._current_module,
@@ -73,7 +73,7 @@ imply ValkyrieAnalyzer {
                     if template || value.length() != 1 as usize {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_CHAR_LITERAL",
+                            "valkyrie.typecheck.char_literal",
                             "character literal must encode exactly one Unicode scalar value",
                             [],
                             self._current_module,
@@ -125,7 +125,7 @@ imply ValkyrieAnalyzer {
                         if !self.flags_has_member(flags_path, member_name) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_MEMBER",
+                                "valkyrie.typecheck.flags_member",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: valkyrie_type_last_segment(valkyrie_type_base(flags_path)) },
@@ -151,7 +151,7 @@ imply ValkyrieAnalyzer {
                         if !self.enum_has_variant(enum_path, variant_name) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_ENUM_VARIANT",
+                                "valkyrie.typecheck.enum_variant",
                                 "",
                                 [
                                     DiagnosticArgument { name: "enum", value: valkyrie_type_last_segment(valkyrie_type_base(enum_path)) },
@@ -173,7 +173,7 @@ imply ValkyrieAnalyzer {
                 }
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_UNDEFINED",
+                    "valkyrie.typecheck.undefined",
                     "",
                     [DiagnosticArgument { name: "name", value: path }],
                     self._current_module,
@@ -190,7 +190,7 @@ imply ValkyrieAnalyzer {
                         if !valkyrie_is_numeric_type(operand_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_UNARY_NEGATE",
+                                "valkyrie.typecheck.unary_negate",
                                 "",
                                 [DiagnosticArgument { name: "actual", value: operand_type }],
                                 self._current_module,
@@ -204,7 +204,7 @@ imply ValkyrieAnalyzer {
                         if !valkyrie_type_is_bool(operand_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_UNARY_LOGICAL_NOT",
+                                "valkyrie.typecheck.unary_logical_not",
                                 "",
                                 [DiagnosticArgument { name: "actual", value: operand_type }],
                                 self._current_module,
@@ -254,7 +254,7 @@ imply ValkyrieAnalyzer {
                                 if !self.enum_has_variant(path, field) {
                                     self.fail_at_with_arguments(
                                         Typecheck,
-                                        "VAL_TYPECHECK_ENUM_VARIANT",
+                                        "valkyrie.typecheck.enum_variant",
                                         "",
                                         [
                                             DiagnosticArgument { name: "enum", value: valkyrie_type_last_segment(valkyrie_type_base(path)) },
@@ -297,7 +297,7 @@ imply ValkyrieAnalyzer {
                 if field_type.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_FIELD_MISSING",
+                        "valkyrie.typecheck.field_missing",
                         "",
                         [
                             DiagnosticArgument { name: "type", value: object_type },
@@ -318,7 +318,7 @@ imply ValkyrieAnalyzer {
                 if !valkyrie_type_is_raw_pointer(pointer_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_DEREF",
+                        "valkyrie.typecheck.deref",
                         "",
                         [DiagnosticArgument { name: "type", value: pointer_type }],
                         self._current_module,
@@ -330,7 +330,7 @@ imply ValkyrieAnalyzer {
                 if mutable && pointer_prefix == "◇" {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_DEREF_MUTABLE",
+                        "valkyrie.typecheck.deref_mutable",
                         "",
                         [DiagnosticArgument { name: "type", value: pointer_type }],
                         self._current_module,
@@ -355,7 +355,7 @@ imply ValkyrieAnalyzer {
                     if !valkyrie_is_integer_type(index_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_INDEX_NOT_INTEGER",
+                            "valkyrie.typecheck.index_not_integer",
                             "",
                             [DiagnosticArgument { name: "actual", value: index_type }],
                             self._current_module,
@@ -373,7 +373,7 @@ imply ValkyrieAnalyzer {
                 if element_type.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_INDEX_NOT_INDEXABLE",
+                        "valkyrie.typecheck.index_not_indexable",
                         "",
                         [DiagnosticArgument { name: "type", value: object_type }],
                         self._current_module,
@@ -395,7 +395,7 @@ imply ValkyrieAnalyzer {
                 if !self.type_is_known(target_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_UNKNOWN_CAST_TYPE",
+                        "valkyrie.typecheck.unknown_cast_type",
                         "",
                         [DiagnosticArgument { name: "type", value: target_type }],
                         self._current_module,
@@ -414,7 +414,7 @@ imply ValkyrieAnalyzer {
                 if !value_castable || !target_castable {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_CAST",
+                        "valkyrie.typecheck.cast",
                         "",
                         [
                             DiagnosticArgument { name: "from", value: value_type },
@@ -456,7 +456,7 @@ imply ValkyrieAnalyzer {
                 if !valkyrie_type_is_bool(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_IF_EXPR_CONDITION",
+                        "valkyrie.typecheck.if_expr_condition",
                         "",
                         [DiagnosticArgument { name: "actual", value: condition_type }],
                         self._current_module,
@@ -476,7 +476,7 @@ imply ValkyrieAnalyzer {
                     }
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE",
+                        "valkyrie.typecheck.if_expr_missing_else",
                         "",
                         [],
                         self._current_module,
@@ -498,7 +498,7 @@ imply ValkyrieAnalyzer {
                     }
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH",
+                        "valkyrie.typecheck.if_expr_branch_mismatch",
                         "",
                         [
                             DiagnosticArgument { name: "first", value: then_type },
@@ -517,7 +517,7 @@ imply ValkyrieAnalyzer {
             case Missing:
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_MISSING",
+                    "valkyrie.typecheck.missing",
                     "",
                     [],
                     self._current_module,

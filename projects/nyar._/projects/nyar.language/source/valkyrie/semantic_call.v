@@ -260,7 +260,7 @@ imply ValkyrieAnalyzer {
                         if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
+                                "valkyrie.typecheck.flags_member_test_domain",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
@@ -283,7 +283,7 @@ imply ValkyrieAnalyzer {
                         if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
+                                "valkyrie.typecheck.flags_member_test_domain",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
@@ -306,7 +306,7 @@ imply ValkyrieAnalyzer {
                         if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
+                                "valkyrie.typecheck.flags_combine_domain",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
@@ -329,7 +329,7 @@ imply ValkyrieAnalyzer {
                         if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
+                                "valkyrie.typecheck.flags_combine_domain",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
@@ -606,7 +606,7 @@ imply ValkyrieAnalyzer {
         if candidate_indices.length() == 0 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_UNRESOLVED_METHOD",
+                "valkyrie.typecheck.unresolved_method",
                 "",
                 [
                     DiagnosticArgument { name: "receiver", value: receiver_type },
@@ -709,7 +709,7 @@ imply ValkyrieAnalyzer {
                 else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_AMBIGUOUS_METHOD",
+                        "valkyrie.typecheck.ambiguous_method",
                         "",
                         [
                             DiagnosticArgument { name: "receiver", value: receiver_type },
@@ -731,7 +731,7 @@ imply ValkyrieAnalyzer {
         if selected < 0 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_METHOD_CALL_ARGS",
+                "valkyrie.typecheck.method_call_args",
                 "",
                 [
                     DiagnosticArgument { name: "receiver", value: receiver_type },
@@ -830,7 +830,7 @@ imply ValkyrieAnalyzer {
             if !valkyrie_is_integer_type(argument_types⁅0⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_FLAGS_BITS_SOURCE",
+                    "valkyrie.typecheck.flags_bits_source",
                     "",
                     [DiagnosticArgument { name: "actual", value: argument_types⁅0⁆ }],
                     self._current_module,
@@ -849,7 +849,7 @@ imply ValkyrieAnalyzer {
                         if literal_value < 0 || (literal_value | valid_mask) != valid_mask {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE",
+                                "valkyrie.typecheck.flags_bits_out_of_range",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: prefix_last },
@@ -980,7 +980,7 @@ imply ValkyrieAnalyzer {
                 else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL",
+                        "valkyrie.typecheck.ambiguous_associated_call",
                         "",
                         [
                             DiagnosticArgument { name: "prefix", value: call_prefix },
@@ -1002,7 +1002,7 @@ imply ValkyrieAnalyzer {
         if selected < 0 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS",
+                "valkyrie.typecheck.associated_call_args",
                 "",
                 [
                     DiagnosticArgument { name: "prefix", value: call_prefix },

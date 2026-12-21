@@ -145,9 +145,9 @@ imply ValLexCursor {
             }
         }
         if quote == '\u0027' {
-            return Fail(val_lex_error("VAL_LEX_CHARACTER_TERMINATOR", start, self.position, start_line, start_col))
+            return Fail(val_lex_error("valkyrie.parse.lex_character_terminator", start, self.position, start_line, start_col))
         }
-        return Fail(val_lex_error("VAL_LEX_STRING_TERMINATOR", start, self.position, start_line, start_col))
+        return Fail(val_lex_error("valkyrie.parse.lex_string_terminator", start, self.position, start_line, start_col))
     }
 }
 
@@ -201,7 +201,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                 }
             }
             if depth > 0 {
-                return Fail(val_lex_error("VAL_LEX_BLOCK_COMMENT", start, cursor.position, start_line, start_col))
+                return Fail(val_lex_error("valkyrie.parse.lex_block_comment", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -309,7 +309,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                 }
             }
             if !closed {
-                return Fail(val_lex_error("VAL_LEX_BACKTICK", start, cursor.position, start_line, start_col))
+                return Fail(val_lex_error("valkyrie.parse.lex_backtick", start, cursor.position, start_line, start_col))
             }
             tokens.push(new_val_token(Identifier, builder.build(), start, cursor.position, start_line, start_col))
             continue
@@ -578,7 +578,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
-        return Fail(val_lex_error("VAL_LEX_UNKNOWN", start, cursor.position, start_line, start_col))
+        return Fail(val_lex_error("valkyrie.parse.lex_unknown", start, cursor.position, start_line, start_col))
     }
 
     tokens.push(eof_val_token(cursor.position, cursor.line, cursor.column))

@@ -58,7 +58,7 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
         return failed_compile_result(compile_error_with_owner(
             Parse,
             "nyar.language.valkyrie",
-            "VAL_PARSE_NO_SOURCES",
+            "valkyrie.parse.no_sources",
             "",
             [],
             "",
@@ -178,20 +178,20 @@ micro valkyrie_run_frontend_with_locale(
     let references: [LocaleReference] = valkyrie_collect_locale_references(units, frontend.parsed_modules)
     let validation: LocaleValidation = locale_validate(resources, language, references)
     if !validation.ok {
-        let mut code: utf8 = "VAL_LOCALE_INVALID"
+        let mut code: utf8 = "valkyrie.locale.invalid"
         let mut arguments: [DiagnosticArgument] = [
             DiagnosticArgument { name: "language", value: language }
         ]
         if validation.conflicts.length() > 0 {
-            code = "VAL_LOCALE_KEY_CONFLICT"
+            code = "valkyrie.locale.key_conflict"
             arguments = [DiagnosticArgument { name: "key", value: validation.conflicts⁅0⁆.key }]
         }
         else if validation.missing_keys.length() > 0 {
-            code = "VAL_LOCALE_MISSING_KEY"
+            code = "valkyrie.locale.missing_key"
             arguments = [DiagnosticArgument { name: "key", value: validation.missing_keys⁅0⁆ }]
         }
         else if validation.argument_errors.length() > 0 {
-            code = "VAL_LOCALE_ARGUMENT_ERROR"
+            code = "valkyrie.locale.argument_error"
             arguments = [DiagnosticArgument { name: "detail", value: validation.argument_errors⁅0⁆ }]
         }
         return failed_compile_result(compile_error_with_owner(
@@ -244,13 +244,13 @@ micro valkyrie_merge_mir_types(modules: [MirModule]) -> [MirTypeDecl] {
 micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompileResult {
     if request.host_abi.length() > 0 && request.host_abi != "node-api" {
         return failed_compile_result(compile_error_with_owner(
-            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_UNSUPPORTED", "",
+            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_unsupported", "",
             [DiagnosticArgument { name: "host_abi", value: request.host_abi }], "",
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
     if request.host_abi == "node-api" && request.target != "x86_64-pc-windows-msvc" {
         return failed_compile_result(compile_error_with_owner(
-            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_MISMATCH", "",
+            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_mismatch", "",
             [DiagnosticArgument { name: "target", value: request.target }], "",
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
@@ -265,7 +265,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
     }
     if target.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
-            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_MISMATCH", "",
+            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_mismatch", "",
             [DiagnosticArgument { name: "host_abi", value: request.host_abi }], "",
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
@@ -280,7 +280,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             let other: ValkyriePackageInput = request.packages⁅previous⁆
             if other.id == entry.id || other.name == entry.name {
                 return failed_compile_result(compile_error_with_owner(
-                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_PACKAGE_COLLISION", "",
+                    Parse, "nyar.language.valkyrie", "valkyrie.compile.package_collision", "",
                     [DiagnosticArgument { name: "package", value: entry.name }], "",
                     ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
             }
@@ -295,7 +295,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             }
             if candidate == request.packages.length() {
                 return failed_compile_result(compile_error_with_owner(
-                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_PACKAGE_DEPENDENCY_MISSING", "",
+                    Parse, "nyar.language.valkyrie", "valkyrie.compile.package_dependency_missing", "",
                     [DiagnosticArgument { name: "dependency_id", value: dependency_id }], "",
                     ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
             }
@@ -310,7 +310,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             let source: ValkyrieFrozenSource = entry.units⁅source_index⁆
             if digest_hex_text(digest_sha256(source.source.bytes())) != source.sha256 {
                 return failed_compile_result(compile_error_with_owner(
-                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_SOURCE_DIGEST_MISMATCH", "",
+                    Parse, "nyar.language.valkyrie", "valkyrie.compile.source_digest_mismatch", "",
                     [DiagnosticArgument { name: "path", value: source.relative_path }], source.path,
                     ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
             }
@@ -321,7 +321,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
     }
     if !root_found || root_name.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
-            Parse, "nyar.language.valkyrie", "VAL_COMPILE_ROOT_PACKAGE_MISSING", "",
+            Parse, "nyar.language.valkyrie", "valkyrie.compile.root_package_missing", "",
             [DiagnosticArgument { name: "root_package_id", value: request.root_package_id }], "",
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
@@ -349,7 +349,7 @@ micro compile_valkyrie_project_for_product(
             error: compile_error_with_owner(
                 Target,
                 "nyar.language.valkyrie",
-                "VAL_TARGET_UNSUPPORTED",
+                "valkyrie.target.unsupported",
                 "",
                 [DiagnosticArgument { name: "target", value: target }],
                 "",
@@ -387,7 +387,7 @@ micro compile_valkyrie_project_for_product(
             return failed_compile_result(compile_error_with_owner(
                 Emit,
                 "nyar.language.valkyrie",
-                "VAL_EMIT_NO_ENTRY",
+                "valkyrie.emit.no_entry",
                 "",
                 [DiagnosticArgument { name: "target", value: target }],
                 "",
@@ -437,7 +437,7 @@ micro compile_valkyrie_project_for_product(
                 return failed_compile_result(compile_error_with_owner(
                     Emit,
                     "nyar.language.valkyrie",
-                    "VAL_EMIT_LOWERING",
+                    "valkyrie.emit.lowering",
                     "",
                     [DiagnosticArgument { name: "detail", value: detail }],
                     "",
@@ -452,7 +452,7 @@ micro compile_valkyrie_project_for_product(
         error: compile_error_with_owner(
             Emit,
             "nyar.language.valkyrie",
-            "VAL_EMIT_UNIMPLEMENTED",
+            "valkyrie.emit.unimplemented",
             "",
             [DiagnosticArgument { name: "target", value: target }],
             "",

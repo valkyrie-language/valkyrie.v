@@ -12,7 +12,7 @@ imply ValkyrieAnalyzer {
             if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_BINARY_LOGICAL",
+                    "valkyrie.typecheck.binary_logical",
                     "",
                     [
                         DiagnosticArgument { name: "left", value: left_type },
@@ -32,7 +32,7 @@ imply ValkyrieAnalyzer {
                 }
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_BINARY_FLAGS_EQ",
+                    "valkyrie.typecheck.binary_flags_eq",
                     "",
                     [DiagnosticArgument { name: "type", value: left_type }],
                     self._current_module,
@@ -44,7 +44,7 @@ imply ValkyrieAnalyzer {
             if common.length() == 0 {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_BINARY_COMPARE",
+                    "valkyrie.typecheck.binary_compare",
                     "",
                     [
                         DiagnosticArgument { name: "left", value: left_type },
@@ -69,7 +69,7 @@ imply ValkyrieAnalyzer {
             }
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_BINARY_CONCAT",
+                "valkyrie.typecheck.binary_concat",
                 "",
                 [
                     DiagnosticArgument { name: "left", value: left_type },
@@ -105,7 +105,7 @@ imply ValkyrieAnalyzer {
         }
         self.fail_at_with_arguments(
             Typecheck,
-            "VAL_TYPECHECK_BINARY_OPERANDS",
+            "valkyrie.typecheck.binary_operands",
             "",
             [
                 DiagnosticArgument { name: "left", value: left_type },
@@ -163,7 +163,7 @@ imply ValkyrieAnalyzer {
                         if selected >= 0 {
                             self.fail_at_with_arguments(
                                 Typecheck,
-                                "VAL_TYPECHECK_AMBIGUOUS_OPERATOR",
+                                "valkyrie.typecheck.ambiguous_operator",
                                 "",
                                 [
                                     DiagnosticArgument { name: "op", value: op_text },
@@ -235,7 +235,7 @@ imply ValkyrieAnalyzer {
                 if unified.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_ARRAY_LITERAL",
+                        "valkyrie.typecheck.array_literal",
                         "",
                         [
                             DiagnosticArgument { name: "first", value: element_type },

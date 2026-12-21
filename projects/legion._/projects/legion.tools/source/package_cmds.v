@@ -613,14 +613,14 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
                     let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_error", [
                         DiagnosticArgument { name: "threshold", value: "{lint.error_lines}" }
                     ], language)
-                    std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
+                    std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
                     lint_failed = true
                 }
                 else if line_count > lint.warn_lines {
                     let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_warning", [
                         DiagnosticArgument { name: "threshold", value: "{lint.warn_lines}" }
                     ], language)
-                    std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
+                    std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
                 }
             }
             units.push(ValkyrieSourceUnit {

@@ -272,7 +272,7 @@ imply ValkyrieParser {
                     }
                     continue
                 }
-                self.fail_with_arguments(self.current(), "VAL_PARSE_EXTRA_CLOSING_BRACE", [])
+                self.fail_with_arguments(self.current(), "valkyrie.parse.extra_closing_brace", [])
                 break
             }
 
@@ -291,14 +291,14 @@ imply ValkyrieParser {
 
             if self.at_end() {
                 if attrs.length() > 0 {
-                    self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_MISSING_DECL", [])
+                    self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_missing_decl", [])
                 }
                 break
             }
 
             let tok: ValToken = self.current()
             if !val_token_is_identifier(tok) {
-                self.fail_with_arguments(tok, "VAL_PARSE_DECL_KEYWORD", [])
+                self.fail_with_arguments(tok, "valkyrie.parse.decl_keyword", [])
                 break
             }
 
@@ -355,7 +355,7 @@ imply ValkyrieParser {
                 self.advance()
                 let attr_name: ValToken = self.current()
                 if !val_token_is_identifier(attr_name) {
-                    self.fail_with_arguments(attr_name, "VAL_PARSE_ATTRIBUTE_DECL", [])
+                    self.fail_with_arguments(attr_name, "valkyrie.parse.attribute_decl", [])
                     break
                 }
                 self.advance()
@@ -363,14 +363,14 @@ imply ValkyrieParser {
                 continue
             }
 
-            self.fail_with_arguments(tok, "VAL_UNSUPPORTED_DECL", [
+            self.fail_with_arguments(tok, "valkyrie.parse.unsupported_decl", [
                 DiagnosticArgument { name: "word", value: word }
             ])
             break
         }
 
         if !self._failed && self._namespace_depth > 0 {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_NAMESPACE_CLOSE", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.namespace_close", [])
         }
 
         return ValkyrieModule {
@@ -407,7 +407,7 @@ imply ValkyrieParser {
                 }
                 let name_tok: ValToken = self.current()
                 if !val_token_is_identifier(name_tok) {
-                    self.fail_with_arguments(name_tok, "VAL_PARSE_ATTRIBUTE_NAME", [])
+                    self.fail_with_arguments(name_tok, "valkyrie.parse.attribute_name", [])
                     return attrs
                 }
                 self.advance()
@@ -436,7 +436,7 @@ imply ValkyrieParser {
                                     args = val_push(args, value_text)
                                 }
                                 else if val_token_is_symbol(value_tok) && value_tok.text != "-" {
-                                    self.fail_with_arguments(value_tok, "VAL_PARSE_ATTRIBUTE_ARG", [])
+                                    self.fail_with_arguments(value_tok, "valkyrie.parse.attribute_arg", [])
                                     return attrs
                                 }
                                 else {
@@ -459,7 +459,7 @@ imply ValkyrieParser {
                             }
                         }
                         else if val_token_is_symbol(arg_tok) && arg_tok.text != "-" {
-                            self.fail_with_arguments(arg_tok, "VAL_PARSE_ATTRIBUTE_ARG", [])
+                            self.fail_with_arguments(arg_tok, "valkyrie.parse.attribute_arg", [])
                             return attrs
                         }
                         else {
@@ -482,13 +482,13 @@ imply ValkyrieParser {
                                 close_found = true
                             }
                             else {
-                                self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR", [])
+                                self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_arg_separator", [])
                                 return attrs
                             }
                         }
                     }
                     if !close_found && !self._failed {
-                        self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN", [])
+                        self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_close_paren", [])
                         return attrs
                     }
                 }
@@ -504,7 +504,7 @@ imply ValkyrieParser {
                     running = false
                     continue
                 }
-                self.fail_with_arguments(self.current(), "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET", [])
+                self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_close_bracket", [])
                 return attrs
             }
             if attrs.length() == 0 && open_tok.span.start == 0 {
@@ -517,7 +517,7 @@ imply ValkyrieParser {
     micro parse_path_text(mut self) -> utf8 {
         let first: ValToken = self.current()
         if !val_token_is_identifier(first) {
-            self.fail_with_arguments(first, "VAL_PARSE_PATH", [])
+            self.fail_with_arguments(first, "valkyrie.parse.path", [])
             return ""
         }
         self.advance()
@@ -566,7 +566,7 @@ imply ValkyrieParser {
             else {
                 let tok: ValToken = self.current()
                 if !val_token_is_identifier(tok) {
-                    self.fail_with_arguments(tok, "VAL_PARSE_USING_BINDING", [])
+                    self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                     return
                 }
                 self.advance()
@@ -577,7 +577,7 @@ imply ValkyrieParser {
                     running = false
                 }
                 else {
-                    self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_BRACE", [])
+                    self.fail_with_arguments(self.current(), "valkyrie.parse.using_separator_brace", [])
                     return
                 }
             }
@@ -612,7 +612,7 @@ imply ValkyrieParser {
                 else {
                     let tok: ValToken = self.current()
                     if !val_token_is_identifier(tok) {
-                        self.fail_with_arguments(tok, "VAL_PARSE_USING_BINDING", [])
+                        self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
                     bindings = val_push(bindings, tok.text)
@@ -624,13 +624,13 @@ imply ValkyrieParser {
                         running = false
                     }
                     else {
-                        self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_BRACE", [])
+                        self.fail_with_arguments(self.current(), "valkyrie.parse.using_separator_brace", [])
                         return
                     }
                 }
             }
             if before == self._cursor && !self._failed {
-                self.fail_with_arguments(self.current(), "VAL_PARSE_USING_EMPTY", [])
+                self.fail_with_arguments(self.current(), "valkyrie.parse.using_empty", [])
                 return
             }
         }
@@ -650,7 +650,7 @@ imply ValkyrieParser {
                 else {
                     let tok: ValToken = self.current()
                     if !val_token_is_identifier(tok) {
-                        self.fail_with_arguments(tok, "VAL_PARSE_USING_BINDING", [])
+                        self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
                     bindings = val_push(bindings, tok.text)
@@ -662,7 +662,7 @@ imply ValkyrieParser {
                         running = false
                     }
                     else {
-                        self.fail_with_arguments(self.current(), "VAL_PARSE_USING_SEPARATOR_PAREN", [])
+                        self.fail_with_arguments(self.current(), "valkyrie.parse.using_separator_paren", [])
                         return
                     }
                 }
@@ -674,7 +674,7 @@ imply ValkyrieParser {
             self.advance()
             let alias_tok: ValToken = self.current()
             if !val_token_is_identifier(alias_tok) {
-                self.fail_with_arguments(alias_tok, "VAL_PARSE_USING_ALIAS", [])
+                self.fail_with_arguments(alias_tok, "valkyrie.parse.using_alias", [])
                 return
             }
             alias = alias_tok.text

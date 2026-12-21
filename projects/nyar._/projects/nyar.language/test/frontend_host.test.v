@@ -158,7 +158,7 @@ micro `enum match exhaustiveness rejects added variant unless else present`() {
     }
     let missing: utf8 = "enums Action \{\n    Start\n    Stop\n    Pause\n\}\nmicro run(a: Action) -> i32 \{\n    match a \{\n        case Start:\n            return 17\n        case Stop:\n            return 41\n    \}\n\}\n"
     let rejected: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing)])
-    if rejected.success || rejected.error.code != "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE" {
+    if rejected.success || rejected.error.code != "valkyrie.typecheck.match_non_exhaustive" {
         panic("added enum variant must report non-exhaustive match")
     }
     let fallback: utf8 = "enums Action \{\n    Start\n    Stop\n    Pause\n\}\nmicro run(a: Action) -> i32 \{\n    match a \{\n        case Start:\n            return 17\n        case Stop:\n            return 41\n        else:\n            return 0\n    \}\n\}\n"
@@ -204,37 +204,37 @@ micro `flags members combine and reject cross type`() {
     }
     let cross_domain: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad(p: Permission) -> bool \{ return p.contains(Other::One) \}\n"
     let domain_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross_domain)])
-    if domain_result.success || domain_result.error.code != "VAL_TYPECHECK_FLAGS_DOMAIN" {
+    if domain_result.success || domain_result.error.code != "valkyrie.typecheck.flags_domain" {
         panic("cross-domain flags member test must fail with stable code")
     }
     let ordered: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission, q: Permission) -> bool \{ return p < q \}\n"
     let ordered_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ordered)])
-    if ordered_result.success || ordered_result.error.code != "VAL_TYPECHECK_BINARY" {
+    if ordered_result.success || ordered_result.error.code != "valkyrie.typecheck.binary" {
         panic("flags ordering comparison must fail with stable code")
     }
     let matched: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission) -> i32 \{\n    match p \{\n        case Read:\n            return 1\n        else:\n            return 0\n    \}\n\}\n"
     let matched_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(matched)])
-    if matched_result.success || matched_result.error.code != "VAL_TYPECHECK_FLAGS_MATCH" {
+    if matched_result.success || matched_result.error.code != "valkyrie.typecheck.flags_match" {
         panic("flags variant match must fail with stable code")
     }
     let out_of_range: utf8 = "flags Permission \{\n    Read = 1\n\}\nmicro bad() -> Permission? \{ return Permission.from_bits(2) \}\n"
     let range_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(out_of_range)])
-    if range_result.success || range_result.error.code != "VAL_TYPECHECK_FLAGS_OUT_OF_RANGE" {
+    if range_result.success || range_result.error.code != "valkyrie.typecheck.flags_out_of_range" {
         panic("flags from_bits literal with undeclared bit must fail with stable code")
     }
     let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
     let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
-    if invalid_result.success || invalid_result.error.code != "VAL_TYPECHECK_FLAGS_VALUE" {
+    if invalid_result.success || invalid_result.error.code != "valkyrie.typecheck.flags_value" {
         panic("unknown flags value expression must fail with stable code")
     }
     let duplicate_member: utf8 = "flags Permission \{\n    Read = 1\n    Read = 2\n\}\n"
     let duplicate_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(duplicate_member)])
-    if duplicate_result.success || duplicate_result.error.code != "VAL_TYPECHECK_FLAGS_DUPLICATE" {
+    if duplicate_result.success || duplicate_result.error.code != "valkyrie.typecheck.flags_duplicate" {
         panic("duplicate flags member must fail with stable code")
     }
     let duplicate_bit: utf8 = "flags Permission \{\n    Read = 1\n    Write = 1\n\}\n"
     let bit_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(duplicate_bit)])
-    if bit_result.success || bit_result.error.code != "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT" {
+    if bit_result.success || bit_result.error.code != "valkyrie.typecheck.flags_duplicate_bit" {
         panic("duplicate single-bit flags value must fail with stable code")
     }
 }
@@ -288,12 +288,12 @@ micro `semantic lint reports candidates and keeps small guards quiet`() {
 [test]
 micro `diagnostic localization keeps machine identity and falls back`() {
     let diagnostic: ValkyrieDiagnostic = new_valkyrie_diagnostic(
-        "host_probe.v", "VAL_TYPECHECK_UNDEFINED", "未定义的标识符：missing",
+        "host_probe.v", "valkyrie.typecheck.undefined", "未定义的标识符：missing",
         0, 7, 1, 1)
     let entries: [DiagnosticMessageEntry] = [
         DiagnosticMessageEntry {
             owner: "std.data.text.valkyrie",
-            code: "VAL_TYPECHECK_UNDEFINED",
+            code: "valkyrie.typecheck.undefined",
             language: "en-US",
             template: "undefined identifier: \{0\}"
         }
@@ -304,7 +304,7 @@ micro `diagnostic localization keeps machine identity and falls back`() {
     let error: ValkyrieCompileError = compile_error_with_owner(
         Typecheck,
         "std.data.text.valkyrie",
-        "VAL_TYPECHECK_UNDEFINED",
+        "valkyrie.typecheck.undefined",
         "",
         arguments,
         "host_probe.v",
@@ -315,11 +315,11 @@ micro `diagnostic localization keeps machine identity and falls back`() {
     if !rendered.contains("undefined identifier: missing") {
         panic("localized template must render structured argument")
     }
-    if !rendered.contains("VAL_TYPECHECK_UNDEFINED") {
+    if !rendered.contains("valkyrie.typecheck.undefined") {
         panic("localized diagnostic must keep stable code")
     }
     let fallback: utf8 = format_compile_error_localized(error, entries, "zh-CN")
-    if !fallback.contains("VAL_TYPECHECK_UNDEFINED") || !fallback.contains("missing") {
+    if !fallback.contains("valkyrie.typecheck.undefined") || !fallback.contains("missing") {
         panic("missing translation must keep code and arguments")
     }
     let nested: utf8 = apply_diagnostic_template("\{0\}，期望 \{1\}", [
@@ -345,7 +345,7 @@ micro `assignment mismatch emits structured locale arguments`() {
     if result.success {
         panic("assignment type mismatch must fail")
     }
-    if result.error.code != "VAL_TYPECHECK_ASSIGNMENT_MISMATCH" {
+    if result.error.code != "valkyrie.typecheck.assignment_mismatch" {
         panic("assignment mismatch must use its own stable code")
     }
     if result.error.message.length() != 0 || result.error.arguments.length() != 2 {
@@ -368,7 +368,7 @@ micro `assignment mismatch emits structured locale arguments`() {
 micro `assignment family diagnostics split into distinct structured codes`() {
     let init_source: utf8 = """micro f() -> unit \{\n    let x: i32 = \"a\"\n\}\n"""
     let init_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(init_source)])
-    if init_result.success || init_result.error.code != "VAL_TYPECHECK_INITIALIZATION_MISMATCH" {
+    if init_result.success || init_result.error.code != "valkyrie.typecheck.initialization_mismatch" {
         panic("initialization mismatch must use its own stable code")
     }
     if init_result.error.message.length() != 0 || init_result.error.arguments.length() != 2 {
@@ -380,7 +380,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     }
     let numeric_source: utf8 = "micro f() -> unit \{\n    let mut x: bool = false\n    x += 1\n\}\n"
     let numeric_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(numeric_source)])
-    if numeric_result.success || numeric_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET" {
+    if numeric_result.success || numeric_result.error.code != "valkyrie.typecheck.compound_assignment_numeric_target" {
         panic("non-numeric compound target must use its own stable code")
     }
     if numeric_result.error.arguments.length() != 1 || numeric_result.error.arguments⁅0⁆.name != "target" {
@@ -388,7 +388,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     }
     let compound_source: utf8 = """micro f() -> unit \{\n    let mut x: i32 = 1\n    x += \"a\"\n\}\n"""
     let compound_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(compound_source)])
-    if compound_result.success || compound_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" {
+    if compound_result.success || compound_result.error.code != "valkyrie.typecheck.compound_assignment_mismatch" {
         panic("compound mismatch must use its own stable code")
     }
     let compound_en: utf8 = format_compile_error_localized(compound_result.error, test_locale_entries(), "en-US")
@@ -401,7 +401,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
 micro `return and condition diagnostics carry structured locale arguments`() {
     let ret_source: utf8 = """micro f() -> i32 \{\n    return \"a\"\n\}\n"""
     let ret_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ret_source)])
-    if ret_result.success || ret_result.error.code != "VAL_TYPECHECK_RETURN_MISMATCH" {
+    if ret_result.success || ret_result.error.code != "valkyrie.typecheck.return_mismatch" {
         panic("return mismatch must use its own stable code")
     }
     if ret_result.error.arguments.length() != 2 || ret_result.error.message.length() != 0 {
@@ -413,7 +413,7 @@ micro `return and condition diagnostics carry structured locale arguments`() {
     }
     let cond_source: utf8 = "micro f() -> unit \{\n    if 1 \{\n    \}\n\}\n"
     let cond_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cond_source)])
-    if cond_result.success || cond_result.error.code != "VAL_TYPECHECK_IF_CONDITION" {
+    if cond_result.success || cond_result.error.code != "valkyrie.typecheck.if_condition" {
         panic("if condition must use its own stable code")
     }
     let cond_zh: utf8 = format_compile_error_localized(cond_result.error, test_locale_entries(), "zh-CN")
@@ -422,12 +422,12 @@ micro `return and condition diagnostics carry structured locale arguments`() {
     }
     let missing_source: utf8 = "micro f() -> i32 \{\n    return\n\}\n"
     let missing_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(missing_source)])
-    if missing_result.success || missing_result.error.code != "VAL_TYPECHECK_RETURN_MISSING" {
+    if missing_result.success || missing_result.error.code != "valkyrie.typecheck.return_missing" {
         panic("missing return value must use its own stable code")
     }
     let break_source: utf8 = "micro f() -> unit \{\n    break\n\}\n"
     let break_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(break_source)])
-    if break_result.success || break_result.error.code != "VAL_TYPECHECK_BREAK" {
+    if break_result.success || break_result.error.code != "valkyrie.typecheck.break" {
         panic("break outside loop must use its own stable code")
     }
     let break_en: utf8 = format_compile_error_localized(break_result.error, test_locale_entries(), "en-US")
@@ -440,8 +440,8 @@ micro `return and condition diagnostics carry structured locale arguments`() {
 micro `parser diagnostics carry stable codes without pre-rendered messages`() {
     let source: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1: \{ return 10 \}\n        else:\n            return 0\n    \}\n\}\n"
     let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
-    if result.success || result.error.code != "VAL_PARSE_MATCH" {
-        panic("braced match arm must report VAL_PARSE_MATCH")
+    if result.success || result.error.code != "valkyrie.parse.match" {
+        panic("braced match arm must report valkyrie.parse.match")
     }
     if result.error.message.length() != 0 {
         panic("parser diagnostic must not pre-render natural language")
@@ -500,13 +500,13 @@ micro `locale positional slots allow unused and repeated references`() {
 micro `match arms reject braced statement wrappers`() {
     let braced_case: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1: \{ return 10 \}\n        else:\n            return 0\n    \}\n\}\n"
     let rejected_case: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(braced_case)])
-    if rejected_case.success || rejected_case.error.code != "VAL_PARSE_MATCH" {
-        panic("braced case arm must fail with VAL_PARSE_MATCH")
+    if rejected_case.success || rejected_case.error.code != "valkyrie.parse.match" {
+        panic("braced case arm must fail with valkyrie.parse.match")
     }
     let braced_else: utf8 = "micro bad(x: i32) -> i32 \{\n    match x \{\n        case 1:\n            return 10\n        else: \{ let y: i32 = 1; return y \}\n    \}\n\}\n"
     let rejected_else: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(braced_else)])
-    if rejected_else.success || rejected_else.error.code != "VAL_PARSE_MATCH" {
-        panic("braced else arm must fail with VAL_PARSE_MATCH")
+    if rejected_else.success || rejected_else.error.code != "valkyrie.parse.match" {
+        panic("braced else arm must fail with valkyrie.parse.match")
     }
     let direct: utf8 = "structure Pair \{\n    a: i32\n    b: i32\n\}\nmicro pick(x: i32) -> Pair \{\n    match x \{\n        case 1:\n            Pair \{ a: 1, b: 2 \}\n        else:\n            Pair \{ a: 3, b: 4 \}\n    \}\n\}\n"
     let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(direct)])
@@ -551,14 +551,54 @@ micro `identity equality operators parse and lower`() {
 # 测试用最小 locale 条目：内容与 locale/<language>.von 资源一致，不依赖编译器内置表。
 micro test_locale_entries() -> [DiagnosticMessageEntry] {
     return [
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH", language: "zh-CN", template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}" },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH", language: "en-US", template: "Cannot assign \{1\} to a value of type \{0\}." },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_INITIALIZATION_MISMATCH", language: "zh-CN", template: "初始化类型不匹配：期望 \{0\}，实际 \{1\}" },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH", language: "en-US", template: "Compound assignment type mismatch: \{0\} and \{1\}." },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_RETURN_MISMATCH", language: "en-US", template: "Return type mismatch: expected \{0\}, found \{1\}." },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_IF_CONDITION", language: "zh-CN", template: "if 条件必须是 bool，实际 \{0\}" },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_BREAK", language: "en-US", template: "break is only allowed inside a loop." },
-        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "VAL_PARSE_MATCH", language: "zh-CN", template: "match 分支禁止用裸语句块包裹，直接写分支内容" },
-        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "VAL_PARSE_MATCH", language: "en-US", template: "A match arm must not be wrapped in a bare statement block; write the arm body directly." }
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.assignment_mismatch", language: "zh-CN", template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.assignment_mismatch", language: "en-US", template: "Cannot assign \{1\} to a value of type \{0\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.initialization_mismatch", language: "zh-CN", template: "初始化类型不匹配：期望 \{0\}，实际 \{1\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.compound_assignment_mismatch", language: "en-US", template: "Compound assignment type mismatch: \{0\} and \{1\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.return_mismatch", language: "en-US", template: "Return type mismatch: expected \{0\}, found \{1\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.if_condition", language: "zh-CN", template: "if 条件必须是 bool，实际 \{0\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.break", language: "en-US", template: "break is only allowed inside a loop." },
+        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "valkyrie.parse.match", language: "zh-CN", template: "match 分支禁止用裸语句块包裹，直接写分支内容" },
+        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "valkyrie.parse.match", language: "en-US", template: "A match arm must not be wrapped in a bare statement block; write the arm body directly." }
     ]
+}
+
+[test]
+micro `dotted locale references accept direct and parameterized forms`() {
+    let source: utf8 =
+        "micro direct() -> utf8 \{ return §valkyrie.parse.no_sources \}\n" ++
+        "micro parameterized(expected: utf8, actual: utf8) -> utf8 \{ return §valkyrie.typecheck.assignment_mismatch(expected, actual) \}\n"
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "en-US",
+            key: "valkyrie.parse.no_sources",
+            template: "No sources.",
+            path: "en.von"
+        },
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "en-US",
+            key: "valkyrie.typecheck.assignment_mismatch",
+            template: "Cannot assign \{1\} to a value of type \{0\}.",
+            path: "en.von"
+        }
+    ]
+    let result: ValkyrieCompileResult = valkyrie_run_frontend_with_locale([host_unit(source)], resources, "en-US")
+    if !result.success {
+        panic("dotted locale references must validate: " ++ result.error.code)
+    }
+    let missing: [LocaleResource] = [
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "en-US",
+            key: "valkyrie.parse.no_sources",
+            template: "No sources.",
+            path: "en.von"
+        }
+    ]
+    let missing_result: ValkyrieCompileResult = valkyrie_run_frontend_with_locale([host_unit(source)], missing, "en-US")
+    if missing_result.success || missing_result.error.code != "valkyrie.locale.missing_key" {
+        panic("missing dotted locale key must fail with dotted code")
+    }
 }

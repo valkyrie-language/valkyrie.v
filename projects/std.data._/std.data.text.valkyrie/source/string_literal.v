@@ -178,7 +178,7 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
             continue
         }
         if index + 1 >= stop {
-            return val_decode_error("VAL_LEX_STRING_ESCAPE", "escape is missing a following character", base + index, base + stop)
+            return val_decode_error("valkyrie.parse.lex_string_escape", "escape is missing a following character", base + index, base + stop)
         }
         let esc: char = chars⁅index + 1⁆
         let mut handled: bool = true
@@ -223,16 +223,16 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
                 while end < stop && end < digits_start + 4 as usize && val_hex_digit_value(chars⁅end⁆) >= 0 {
                     end = end + 1
                 }
-                return val_decode_error("VAL_LEX_INVALID_UNICODE_ESCAPE", "invalid unicode escape: exactly four hexadecimal digits are required", base + index, base + end)
+                return val_decode_error("valkyrie.parse.lex_invalid_unicode_escape", "invalid unicode escape: exactly four hexadecimal digits are required", base + index, base + end)
             }
             let digits_end: usize = digits_start + 4 as usize
             if value >= 0xD800 && value <= 0xDBFF {
                 if digits_end + 6 as usize > stop || chars⁅digits_end⁆ != '\\' || chars⁅digits_end + 1⁆ != 'u' {
-                    return val_decode_error("VAL_LEX_UNICODE_SURROGATE", "isolated high surrogate escape requires an adjacent low surrogate", base + index, base + digits_end)
+                    return val_decode_error("valkyrie.parse.lex_unicode_surrogate", "isolated high surrogate escape requires an adjacent low surrogate", base + index, base + digits_end)
                 }
                 let low: i32 = val_parse_four_hex(chars, digits_end + 2 as usize, stop)
                 if low < 0 || low < 0xDC00 || low > 0xDFFF {
-                    return val_decode_error("VAL_LEX_UNICODE_SURROGATE", "high surrogate escape must be followed by a low surrogate", base + index, base + digits_end + 6 as usize)
+                    return val_decode_error("valkyrie.parse.lex_unicode_surrogate", "high surrogate escape must be followed by a low surrogate", base + index, base + digits_end + 6 as usize)
                 }
                 let scalar: u32 = (0x10000 as u32)
                     + (((value - 0xD800) as u32) << 10)
@@ -242,7 +242,7 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
                 continue
             }
             if value >= 0xDC00 && value <= 0xDFFF {
-                return val_decode_error("VAL_LEX_UNICODE_SURROGATE", "isolated low surrogate escape is not a Unicode scalar", base + index, base + digits_end)
+                return val_decode_error("valkyrie.parse.lex_unicode_surrogate", "isolated low surrogate escape is not a Unicode scalar", base + index, base + digits_end)
             }
             builder.append((value as u32) as char)
             index = digits_end
@@ -252,7 +252,7 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
             handled = false
         }
         if !handled {
-            return val_decode_error("VAL_LEX_UNKNOWN_ESCAPE", "unknown escape sequence", base + index, base + index + 2 as usize)
+            return val_decode_error("valkyrie.parse.lex_unknown_escape", "unknown escape sequence", base + index, base + index + 2 as usize)
         }
         index = index + 2 as usize
     }
@@ -275,7 +275,7 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
         let ch: char = chars⁅index⁆
         if ch != '\\' {
             if (ch as u32) > 0x7F as u32 {
-                return val_decode_error("VAL_LEX_BYTE_LITERAL", "byte literal content must be ASCII", base + index, base + index + 1)
+                return val_decode_error("valkyrie.parse.lex_byte_literal", "byte literal content must be ASCII", base + index, base + index + 1)
             }
             builder.append(ch)
             count = count + 1
@@ -283,7 +283,7 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
             continue
         }
         if index + 1 >= stop {
-            return val_decode_error("VAL_LEX_CHARACTER_ESCAPE", "byte escape is missing a following character", base + index, base + stop)
+            return val_decode_error("valkyrie.parse.lex_character_escape", "byte escape is missing a following character", base + index, base + stop)
         }
         let esc: char = chars⁅index + 1⁆
         if esc == 'n' {
@@ -326,7 +326,7 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
             if digits_start + 2 as usize > stop
                 || val_hex_digit_value(chars⁅digits_start⁆) < 0
                 || val_hex_digit_value(chars⁅digits_start + 1⁆) < 0 {
-                return val_decode_error("VAL_LEX_UNKNOWN_ESCAPE", "byte hex escape requires exactly two hexadecimal digits", base + index, base + index + 2 as usize)
+                return val_decode_error("valkyrie.parse.lex_unknown_escape", "byte hex escape requires exactly two hexadecimal digits", base + index, base + index + 2 as usize)
             }
             let byte_value: i32 = val_hex_digit_value(chars⁅digits_start⁆) * 16 + val_hex_digit_value(chars⁅digits_start + 1⁆)
             builder.append((byte_value as u32) as char)
@@ -334,11 +334,11 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
             index = digits_start + 2 as usize
         }
         else {
-            return val_decode_error("VAL_LEX_UNKNOWN_ESCAPE", "unknown byte escape sequence", base + index, base + index + 2 as usize)
+            return val_decode_error("valkyrie.parse.lex_unknown_escape", "unknown byte escape sequence", base + index, base + index + 2 as usize)
         }
     }
     if count != 1 {
-        return val_decode_error("VAL_LEX_BYTE_LITERAL", "byte literal must encode exactly one byte", base, base + stop)
+        return val_decode_error("valkyrie.parse.lex_byte_literal", "byte literal must encode exactly one byte", base, base + stop)
     }
     return Fine(builder.build())
 }
@@ -354,13 +354,13 @@ micro val_decode_quoted_token(raw: utf8, base: usize) -> ValkyrieParseResult<utf
                 return Fine(content)
             }
             if capture.quote_prefix == "b" {
-                return val_decode_error("VAL_LEX_STRING_ESCAPE", "byte literal is not text", capture.span.start, capture.span.stop)
+                return val_decode_error("valkyrie.parse.lex_string_escape", "byte literal is not text", capture.span.start, capture.span.stop)
             }
             if capture.quote_prefix.length() > 0 {
-                return val_decode_error("VAL_LEX_UNKNOWN_PREFIX", "unknown quote prefix", base, base + capture.content_start)
+                return val_decode_error("valkyrie.parse.lex_unknown_prefix", "unknown quote prefix", base, base + capture.content_start)
             }
             return val_decode_cooked_text(content, base + capture.content_start)
         case None:
-            return val_decode_error("VAL_LEX_STRING_TERMINATOR", "incomplete quoted capture", base, base + raw.length())
+            return val_decode_error("valkyrie.parse.lex_string_terminator", "incomplete quoted capture", base, base + raw.length())
     }
 }

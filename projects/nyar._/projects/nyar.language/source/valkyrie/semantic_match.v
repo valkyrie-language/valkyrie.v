@@ -16,7 +16,7 @@ imply ValkyrieAnalyzer {
         if self.flags_type_exists(scrutinee_type) {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_FLAGS_MATCH",
+                "valkyrie.typecheck.flags_match",
                 "",
                 [DiagnosticArgument { name: "type", value: scrutinee_type }],
                 self._current_module,
@@ -27,7 +27,7 @@ imply ValkyrieAnalyzer {
         if arms.length() == 0 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_MATCH_EMPTY",
+                "valkyrie.typecheck.match_empty",
                 "",
                 [],
                 self._current_module,
@@ -45,7 +45,7 @@ imply ValkyrieAnalyzer {
             if arm_id < 0 || arm_id as usize >= module.match_arms.length() {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM",
+                    "valkyrie.typecheck.match_unknown_arm",
                     "",
                     [],
                     self._current_module,
@@ -59,7 +59,7 @@ imply ValkyrieAnalyzer {
                 if index + 1 != arms.length() {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST",
+                        "valkyrie.typecheck.match_else_not_last",
                         "",
                         [],
                         self._current_module,
@@ -73,7 +73,7 @@ imply ValkyrieAnalyzer {
                 if arm.pattern as usize >= module.patterns.length() {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN",
+                        "valkyrie.typecheck.match_unknown_pattern",
                         "",
                         [],
                         self._current_module,
@@ -94,7 +94,7 @@ imply ValkyrieAnalyzer {
                     if !valkyrie_type_is_bool(guard_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_MATCH_GUARD",
+                            "valkyrie.typecheck.match_guard",
                             "",
                             [DiagnosticArgument { name: "actual", value: guard_type }],
                             self._current_module,
@@ -125,7 +125,7 @@ imply ValkyrieAnalyzer {
                 if result_type != body_type && unified.length() == 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_MATCH_ARMS",
+                        "valkyrie.typecheck.match_arms",
                         "",
                         [
                             DiagnosticArgument { name: "first", value: result_type },
@@ -153,7 +153,7 @@ imply ValkyrieAnalyzer {
                 if valkan_text_list_index(covered, enum_variants⁅enum_variant_index⁆) < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "valkyrie.typecheck.match_non_exhaustive",
                         "",
                         [DiagnosticArgument { name: "variant", value: enum_variants⁅enum_variant_index⁆ }],
                         self._current_module,
@@ -169,7 +169,7 @@ imply ValkyrieAnalyzer {
                 if valkan_text_list_index(covered, unite_variants⁅unite_variant_index⁆.name) < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "valkyrie.typecheck.match_non_exhaustive",
                         "",
                         [DiagnosticArgument { name: "variant", value: unite_variants⁅unite_variant_index⁆.name }],
                         self._current_module,
@@ -221,7 +221,7 @@ imply ValkyrieAnalyzer {
                 if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_PATTERN_LITERAL",
+                        "valkyrie.typecheck.pattern_literal",
                         "",
                         [
                             DiagnosticArgument { name: "literal", value: pattern.text },
@@ -240,7 +240,7 @@ imply ValkyrieAnalyzer {
             if !val_pattern_is_variant_name(pattern) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING",
+                    "valkyrie.typecheck.pattern_variant_binding",
                     "",
                     [DiagnosticArgument { name: "variant", value: pattern.text }],
                     self._current_module,
@@ -251,7 +251,7 @@ imply ValkyrieAnalyzer {
             if !self.enum_has_variant(base_type, pattern.text) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                    "valkyrie.typecheck.pattern_unknown_variant",
                     "",
                     [
                         DiagnosticArgument { name: "type", value: base_type },
@@ -270,7 +270,7 @@ imply ValkyrieAnalyzer {
         if !self.unite_has_variant(base_type, pattern.text) {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                "valkyrie.typecheck.pattern_unknown_variant",
                 "",
                 [
                     DiagnosticArgument { name: "type", value: scrutinee_type },
@@ -285,7 +285,7 @@ imply ValkyrieAnalyzer {
         if !layout.ok {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_PATTERN",
+                "valkyrie.typecheck.pattern",
                 "",
                 [DiagnosticArgument { name: "detail", value: layout.message }],
                 self._current_module,

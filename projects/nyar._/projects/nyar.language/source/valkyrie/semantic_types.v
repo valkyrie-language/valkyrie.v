@@ -582,7 +582,7 @@ imply ValkyrieAnalyzer {
             if p_ty.length() == 0 {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_MISSING_PARAM_TYPE",
+                    "valkyrie.typecheck.missing_param_type",
                     "",
                     [DiagnosticArgument { name: "param", value: param.name.name }],
                     module_index,
@@ -593,7 +593,7 @@ imply ValkyrieAnalyzer {
             if !self.type_is_known(p_ty) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE",
+                    "valkyrie.typecheck.unknown_param_type",
                     "",
                     [DiagnosticArgument { name: "type", value: p_ty }],
                     module_index,
@@ -611,7 +611,7 @@ imply ValkyrieAnalyzer {
         if !self.type_is_known(self._current_return_type) {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE",
+                "valkyrie.typecheck.unknown_return_type",
                 "",
                 [DiagnosticArgument { name: "type", value: self._current_return_type }],
                 module_index,
@@ -629,7 +629,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_RETURN_MISMATCH",
+                    "valkyrie.typecheck.return_mismatch",
                     "",
                     [
                         DiagnosticArgument { name: "expected", value: self._current_return_type },
@@ -649,7 +649,7 @@ imply ValkyrieAnalyzer {
             if !is_host_declaration {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_MISSING_RETURN",
+                    "valkyrie.typecheck.missing_return",
                     "",
                     [DiagnosticArgument { name: "function", value: function_decl.name.name }],
                     module_index,
@@ -697,7 +697,7 @@ imply ValkyrieAnalyzer {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at_with_arguments(
                     Typecheck,
-                    "VAL_TYPECHECK_RETURN_MISMATCH",
+                    "valkyrie.typecheck.return_mismatch",
                     "",
                     [
                         DiagnosticArgument { name: "expected", value: self._current_return_type },

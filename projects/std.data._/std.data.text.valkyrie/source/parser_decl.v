@@ -11,7 +11,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_UNITE_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.unite_name", [])
             return
         }
         self.advance()
@@ -19,7 +19,7 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        if !self.expect_symbol("\{", "VAL_PARSE_UNITE_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.unite_open") {
             return
         }
         let mut variants: ArrayList<ValkyrieVariant> = ArrayList::new(8)
@@ -38,7 +38,7 @@ imply ValkyrieParser {
             }
             let v_name: ValToken = self.current()
             if !val_token_is_identifier(v_name) {
-                self.fail_with_arguments(v_name, "VAL_PARSE_UNITE_VARIANT_NAME", [])
+                self.fail_with_arguments(v_name, "valkyrie.parse.unite_variant_name", [])
                 return
             }
             self.advance()
@@ -49,7 +49,7 @@ imply ValkyrieParser {
                 while !self._failed && !self.at_end() && !self.is_symbol("\}") {
                     let f_name: ValToken = self.current()
                     if !val_token_is_identifier(f_name) {
-                        self.fail_with_arguments(f_name, "VAL_PARSE_UNITE_FIELD_NAME", [])
+                        self.fail_with_arguments(f_name, "valkyrie.parse.unite_field_name", [])
                         return
                     }
                     self.advance()
@@ -65,7 +65,7 @@ imply ValkyrieParser {
                         span: ValkyrieSpan { start: f_name.span.start, stop: self.previous_stop() }
                     })
                 }
-                if !self.expect_symbol("\}", "VAL_PARSE_UNITE_FIELD_CLOSE") {
+                if !self.expect_symbol("\}", "valkyrie.parse.unite_field_close") {
                     return
                 }
             }
@@ -86,7 +86,7 @@ imply ValkyrieParser {
                         break
                     }
                 }
-                if !self.expect_symbol(")", "VAL_PARSE_UNITE_VARIANT_CLOSE") {
+                if !self.expect_symbol(")", "valkyrie.parse.unite_variant_close") {
                     return
                 }
             }
@@ -101,7 +101,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && variants.length() == 0 {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_UNITE_EMPTY", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.unite_empty", [])
             return
         }
         self._unites.push(ValkyrieUnite {
@@ -118,11 +118,11 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_ENUM_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.enum_name", [])
             return
         }
         self.advance()
-        if !self.expect_symbol("\{", "VAL_PARSE_ENUM_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.enum_open") {
             return
         }
         let mut variants: ArrayList<utf8> = ArrayList::new(8)
@@ -133,7 +133,7 @@ imply ValkyrieParser {
             }
             let tok: ValToken = self.current()
             if !val_token_is_identifier(tok) {
-                self.fail_with_arguments(tok, "VAL_PARSE_ENUM_VARIANT", [])
+                self.fail_with_arguments(tok, "valkyrie.parse.enum_variant", [])
                 return
             }
             variants.push(tok.text)
@@ -142,7 +142,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && variants.length() == 0 {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_ENUM_EMPTY", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.enum_empty", [])
             return
         }
         self._enums.push(ValkyrieEnum {
@@ -158,11 +158,11 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_FLAGS_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.flags_name", [])
             return
         }
         self.advance()
-        if !self.expect_symbol("\{", "VAL_PARSE_FLAGS_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.flags_open") {
             return
         }
         let mut members: ArrayList<ValkyrieFlagMember> = ArrayList::new(8)
@@ -173,7 +173,7 @@ imply ValkyrieParser {
             }
             let member_tok: ValToken = self.current()
             if !val_token_is_identifier(member_tok) {
-                self.fail_with_arguments(member_tok, "VAL_PARSE_FLAGS_MEMBER", [])
+                self.fail_with_arguments(member_tok, "valkyrie.parse.flags_member", [])
                 return
             }
             self.advance()
@@ -193,7 +193,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         if !self._failed && members.length() == 0 {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_FLAGS_EMPTY", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.flags_empty", [])
             return
         }
         self._flags.push(ValkyrieFlags {
@@ -209,7 +209,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_CONSTANT_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.constant_name", [])
             return
         }
         self.advance()
@@ -229,7 +229,7 @@ imply ValkyrieParser {
             }
         }
         if !has_type && !has_init {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_CONSTANT_VALUE", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.constant_value", [])
             return
         }
         self.consume_symbol(";")
@@ -250,7 +250,7 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_TRAIT_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.trait_name", [])
             return
         }
         self.advance()
@@ -275,7 +275,7 @@ imply ValkyrieParser {
                 self.advance()
             }
         }
-        if !self.expect_symbol("\{", "VAL_PARSE_TRAIT_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.trait_open") {
             return
         }
         let mut owner_text: utf8 = name_tok.text
@@ -337,7 +337,7 @@ imply ValkyrieParser {
                 continue
             }
             let bad: ValToken = self.current()
-            self.fail_with_arguments(bad, "VAL_PARSE_TRAIT_BODY", [])
+            self.fail_with_arguments(bad, "valkyrie.parse.trait_body", [])
             return
         }
         self._traits.push(ValkyrieTrait {
@@ -355,7 +355,7 @@ imply ValkyrieParser {
         let target_tok: ValToken = self.current()
         let tuple_owner: bool = val_token_is_symbol(target_tok) && target_tok.text == "("
         if !val_token_is_identifier(target_tok) && !tuple_owner {
-            self.fail_with_arguments(target_tok, "VAL_PARSE_IMPLY_NAME", [])
+            self.fail_with_arguments(target_tok, "valkyrie.parse.imply_name", [])
             return
         }
         let owner_start: usize = target_tok.span.start
@@ -428,7 +428,7 @@ imply ValkyrieParser {
         }
         let mut assoc_names: [utf8] = []
         let mut assoc_types: [utf8] = []
-        if !self.expect_symbol("\{", "VAL_PARSE_IMPLY_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.imply_open") {
             return
         }
         while !self._failed && !self.at_end() {
@@ -481,7 +481,7 @@ imply ValkyrieParser {
                 continue
             }
             let bad: ValToken = self.current()
-            self.fail_with_arguments(bad, "VAL_PARSE_IMPLY_BODY", [])
+            self.fail_with_arguments(bad, "valkyrie.parse.imply_body", [])
             return
         }
         let mut trait_name_index: usize = 0
@@ -502,18 +502,18 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_TYPE_ALIAS_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.type_alias_name", [])
             return
         }
         self.advance()
         let ignored_params: [utf8] = self.parse_type_parameters()
         if !self.consume_symbol("=") {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_TYPE_ALIAS_EQUALS", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.type_alias_equals", [])
             return
         }
         let target: utf8 = self.collect_type_text(true)
         if target.length() == 0 && !self._failed {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_TYPE_ALIAS_TARGET", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.type_alias_target", [])
             return
         }
         self.consume_symbol(";")
@@ -538,7 +538,7 @@ imply ValkyrieParser {
     # ── 语句与块 ────────────────────────────────────────────────
 
     micro parse_block(mut self) -> i32 {
-        if !self.expect_symbol("\{", "VAL_PARSE_BLOCK_OPEN") {
+        if !self.expect_symbol("\{", "valkyrie.parse.block_open") {
             return -1
         }
         return self.parse_block_after_open()
@@ -776,7 +776,7 @@ imply ValkyrieParser {
             stmt_ids.push(sid)
         }
         if !self._failed {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_BLOCK_CLOSE", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.block_close", [])
         }
         return -1
     }
@@ -799,7 +799,7 @@ imply ValkyrieParser {
         }
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_LET_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.let_name", [])
             return -1
         }
         self.advance()
@@ -809,7 +809,7 @@ imply ValkyrieParser {
             has_type = true
             ty = self.collect_type_text(true)
             if ty.length() == 0 && !self._failed {
-                self.fail_with_arguments(self.current(), "VAL_PARSE_LET_TYPE", [])
+                self.fail_with_arguments(self.current(), "valkyrie.parse.let_type", [])
                 return -1
             }
         }
@@ -823,7 +823,7 @@ imply ValkyrieParser {
             }
         }
         if !has_type && !has_init {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_LET_VALUE", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.let_value", [])
             return -1
         }
         self.consume_symbol(";")
@@ -908,12 +908,12 @@ imply ValkyrieParser {
         self.advance()
         let name_tok: ValToken = self.current()
         if !val_token_is_identifier(name_tok) {
-            self.fail_with_arguments(name_tok, "VAL_PARSE_LOOP_NAME", [])
+            self.fail_with_arguments(name_tok, "valkyrie.parse.loop_name", [])
             return -1
         }
         self.advance()
         if !self.is_word("in") {
-            self.fail_with_arguments(self.current(), "VAL_PARSE_LOOP_IN", [])
+            self.fail_with_arguments(self.current(), "valkyrie.parse.loop_in", [])
             return -1
         }
         self.advance()

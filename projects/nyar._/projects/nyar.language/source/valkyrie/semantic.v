@@ -580,7 +580,7 @@ imply ValkyrieAnalyzer {
                     if existing >= 0 {
                         self.fail_at_with_arguments(
                             Bind,
-                            "VAL_BIND_DUPLICATE_FUNCTION",
+                            "valkyrie.bind.duplicate_function",
                             "",
                             [DiagnosticArgument { name: "name", value: symbol_name }],
                             module_index,
@@ -775,7 +775,7 @@ imply ValkyrieAnalyzer {
             if !self.import_target_exists(normalized) {
                 self.fail_at_with_arguments(
                     Bind,
-                    "VAL_BIND_MISSING_DEPENDENCY",
+                    "valkyrie.bind.missing_dependency",
                     "",
                     [DiagnosticArgument { name: "path", value: item.path }],
                     module_index,
@@ -826,7 +826,7 @@ imply ValkyrieAnalyzer {
                     if !self.types_compatible(declared, init_type, constant.init) {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH",
+                            "valkyrie.typecheck.constant_initialization_mismatch",
                             "",
                             [
                                 DiagnosticArgument { name: "expected", value: declared },
@@ -873,7 +873,7 @@ imply ValkyrieAnalyzer {
                 if field.ty.length() > 0 && !self.type_is_known(field.ty) {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE",
+                        "valkyrie.typecheck.unknown_field_type",
                         "",
                         [DiagnosticArgument { name: "type", value: field.ty }],
                         module_index,
@@ -895,7 +895,7 @@ imply ValkyrieAnalyzer {
                     if item.variants⁅previous⁆ == item.variants⁅variant_index⁆ {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_ENUM_DUPLICATE",
+                            "valkyrie.typecheck.enum_duplicate",
                             "",
                             [
                                 DiagnosticArgument { name: "enum", value: item.name.name },
@@ -930,7 +930,7 @@ imply ValkyrieAnalyzer {
                     let attr_span: ValkyrieSpan = variant.attributes⁅constructor_attr as usize⁆.span
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_CONSTRUCTOR_ATTR",
+                        "valkyrie.typecheck.constructor_attr",
                         "",
                         [DiagnosticArgument { name: "variant", value: item.name.name ++ "." ++ variant.name }],
                         module_index,
@@ -953,7 +953,7 @@ imply ValkyrieAnalyzer {
                     if item.members⁅previous⁆.name == member.name {
                         self.fail_at_with_arguments(
                             Typecheck,
-                            "VAL_TYPECHECK_FLAGS_DUPLICATE",
+                            "valkyrie.typecheck.flags_duplicate",
                             "",
                             [
                                 DiagnosticArgument { name: "flags", value: item.name.name },
@@ -969,7 +969,7 @@ imply ValkyrieAnalyzer {
                 if member.value_expr < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_FLAGS_VALUE_MISSING",
+                        "valkyrie.typecheck.flags_value_missing",
                         "",
                         [
                             DiagnosticArgument { name: "flags", value: item.name.name },
@@ -984,7 +984,7 @@ imply ValkyrieAnalyzer {
                 if value < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
-                        "VAL_TYPECHECK_FLAGS_VALUE_INVALID",
+                        "valkyrie.typecheck.flags_value_invalid",
                         "",
                         [
                             DiagnosticArgument { name: "flags", value: item.name.name },
@@ -1004,7 +1004,7 @@ imply ValkyrieAnalyzer {
                             if previous_value == value {
                                 self.fail_at_with_arguments(
                                     Typecheck,
-                                    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT",
+                                    "valkyrie.typecheck.flags_duplicate_bit",
                                     "",
                                     [
                                         DiagnosticArgument { name: "flags", value: item.name.name },

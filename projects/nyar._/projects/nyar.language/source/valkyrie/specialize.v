@@ -412,7 +412,7 @@ imply ValkyrieAnalyzer {
         if self._specialization_count >= 4096 {
             self.fail_at_with_arguments(
                 Typecheck,
-                "VAL_TYPECHECK_SPECIALIZATION_LIMIT",
+                "valkyrie.typecheck.specialization_limit",
                 "",
                 [DiagnosticArgument { name: "symbol", value: chosen.symbol }],
                 self._current_module,

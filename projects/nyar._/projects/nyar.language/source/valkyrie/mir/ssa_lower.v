@@ -311,7 +311,7 @@ imply MirLowerer {
                 self.close_block(ReturnVoid, span)
             }
             else {
-                self.fail_code("VAL_MIR_MISSING_RETURN", [
+                self.fail_code("valkyrie.mir.missing_return", [
                     DiagnosticArgument { name: "function", value: function.symbol }
                 ])
                 self.close_block(Unreachable, span)
@@ -350,7 +350,7 @@ imply MirLowerer {
 
     micro lower_block_statements(mut self, block_id: i32) -> unit {
         if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
-            self.fail_code("VAL_MIR_UNKNOWN_BLOCK", [])
+            self.fail_code("valkyrie.mir.unknown_block", [])
             return
         }
         let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
@@ -381,7 +381,7 @@ imply MirLowerer {
 
     micro lower_statement(mut self, stmt_id: i32) -> unit {
         if stmt_id < 0 || stmt_id as usize >= self._hir.statements.length() {
-            self.fail_code("VAL_MIR_UNKNOWN_STATEMENT", [])
+            self.fail_code("valkyrie.mir.unknown_statement", [])
             return
         }
         let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
@@ -425,7 +425,7 @@ imply MirLowerer {
                             return
                         }
                         if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("VAL_MIR_COMPOUND_FIELD_ASSIGN", [
+                            self.fail_code("valkyrie.mir.compound_field_assign", [
                                 DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
                             ])
                             return
@@ -445,7 +445,7 @@ imply MirLowerer {
                             return
                         }
                         if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("VAL_MIR_COMPOUND_POINTER_ASSIGN", [
+                            self.fail_code("valkyrie.mir.compound_pointer_assign", [
                                 DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
                             ])
                             return
@@ -468,7 +468,7 @@ imply MirLowerer {
                             return
                         }
                         if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("VAL_MIR_COMPOUND_INDEX_ASSIGN", [
+                            self.fail_code("valkyrie.mir.compound_index_assign", [
                                 DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
                             ])
                             return
@@ -480,7 +480,7 @@ imply MirLowerer {
                             cardinal: cardinal
                         }, target_expr.ty, stmt.span)
                     else:
-                        self.fail_code("VAL_MIR_INVALID_ASSIGN_TARGET", [])
+                        self.fail_code("valkyrie.mir.invalid_assign_target", [])
                 }
             case Expr { expr }:
                 let ignored: u32 = self.lower_expr(expr)
@@ -502,14 +502,14 @@ imply MirLowerer {
                 self.lower_loop_in_statement(name, iterable, body, stmt.span)
             case Break:
                 if self._loop_exits.length() == 0 {
-                    self.fail_code("VAL_MIR_BREAK_OUTSIDE_LOOP", [])
+                    self.fail_code("valkyrie.mir.break_outside_loop", [])
                     return
                 }
                 let exit_id: u32 = self._loop_exits⁅self._loop_exits.length() - 1⁆
                 self.close_block(Jump { target: exit_id }, stmt.span)
             case Continue:
                 if self._loop_headers.length() == 0 {
-                    self.fail_code("VAL_MIR_CONTINUE_OUTSIDE_LOOP", [])
+                    self.fail_code("valkyrie.mir.continue_outside_loop", [])
                     return
                 }
                 let header_id: u32 = self._loop_headers⁅self._loop_headers.length() - 1⁆
