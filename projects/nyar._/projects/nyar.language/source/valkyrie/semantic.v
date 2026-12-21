@@ -19,6 +19,7 @@ class ValkyrieAnalyzer {
     _symbol_next: ArrayList<i64>
     _symbol_full_index: ValkyrieNameTable
     _symbol_full_next: ArrayList<i64>
+    _symbol_origin_index: ValkyrieNameTable
     _annotations: ArrayList<ValkyrieModuleAnnotation>
     _failed: bool
     _error: ValkyrieCompileError
@@ -69,6 +70,7 @@ imply ValkyrieAnalyzer {
             _symbol_next: ArrayList::new(0),
             _symbol_full_index: valkan_name_table_new(0),
             _symbol_full_next: ArrayList::new(0),
+            _symbol_origin_index: valkan_name_table_new(0),
             _annotations: ArrayList::new(0),
             _failed: false,
             _error: empty_compile_error(),
@@ -417,6 +419,7 @@ imply ValkyrieAnalyzer {
         }
         let mut symbol_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
         let mut symbol_full_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut symbol_origin_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
         let mut index_cursor: usize = 0
         while index_cursor < symbol_count {
             let short_name: utf8 = self._symbols⁅index_cursor⁆.name
@@ -427,12 +430,17 @@ imply ValkyrieAnalyzer {
             let previous_full_head: i64 = valkan_name_table_find(symbol_full_index, full_name)
             full_next_list⁅index_cursor⁆ = previous_full_head
             symbol_full_index = valkan_name_table_put(symbol_full_index, full_name, index_cursor as i64)
+            let origin_key: utf8 = valkan_origin_key(
+                self._symbols⁅index_cursor⁆.module_index,
+                self._symbols⁅index_cursor⁆.function_index)
+            symbol_origin_index = valkan_name_table_put(symbol_origin_index, origin_key, index_cursor as i64)
             index_cursor = index_cursor + 1
         }
         self._symbol_index = symbol_index
         self._symbol_next = next_list
         self._symbol_full_index = symbol_full_index
         self._symbol_full_next = full_next_list
+        self._symbol_origin_index = symbol_origin_index
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {

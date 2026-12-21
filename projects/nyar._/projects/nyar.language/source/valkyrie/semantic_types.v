@@ -510,13 +510,9 @@ imply ValkyrieAnalyzer {
                 while attr_index < candidate.attributes.length() {
                     let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
                     if attr.name == "host_provider" && attr.arguments.length() > 0 && attr.arguments⁅0⁆ == contract_symbol {
-                        let mut symbol_index: usize = 0
-                        while symbol_index < self._symbols.length() {
-                            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-                            if symbol.module_index == module_index && symbol.function_index == function_index {
-                                return symbol.symbol
-                            }
-                            symbol_index = symbol_index + 1
+                        let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
+                        if provider_index >= 0 {
+                            return self._symbols⁅provider_index as usize⁆.symbol
                         }
                     }
                     attr_index = attr_index + 1

@@ -317,15 +317,8 @@ imply ValkyrieAnalyzer {
     }
 
     micro find_symbol_by_origin(self, module_index: usize, function_index: usize) -> i32 {
-        let mut index: usize = 0
-        while index < self._symbols.length() {
-            let symbol: ValkyrieFunctionSymbol = self._symbols⁅index⁆
-            if symbol.module_index == module_index && symbol.function_index == function_index {
-                return index as i32
-            }
-            index = index + 1
-        }
-        return -1
+        return valkan_name_table_find(
+            self._symbol_origin_index, valkan_origin_key(module_index, function_index)) as i32
     }
 
     micro lower_hir_expr_kind(self, module_index: usize, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {

@@ -497,6 +497,8 @@ imply ValkyrieAnalyzer {
         let previous_full_head: i64 = valkan_name_table_find(self._symbol_full_index, spec_symbol)
         self._symbol_full_next.push(previous_full_head)
         self._symbol_full_index = valkan_name_table_put(self._symbol_full_index, spec_symbol, new_symbol_index)
+        self._symbol_origin_index = valkan_name_table_put(
+            self._symbol_origin_index, valkan_origin_key(new_module_index, 0), new_symbol_index)
         return spec_symbol
     }
 

@@ -178,6 +178,11 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
     return -1
 }
 
+# 符号来源键：把 (模块序号, 函数序号) 映射为名称表键，供 O(1) 来源查询。
+micro valkan_origin_key(module_index: usize, function_index: usize) -> utf8 {
+    return "{module_index}:{function_index}"
+}
+
 # 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。
 micro valkan_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
     let mut index: usize = 0
