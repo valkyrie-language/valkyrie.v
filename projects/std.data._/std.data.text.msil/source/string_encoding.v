@@ -29,7 +29,7 @@ using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 
 micro msil_quote_char() -> utf8 {
     # Cooked strings reject `\"`; use Unicode escape for U+0022.
-    return "\u{22}"
+    return "\u0022"
 }
 
 # Render CLR `ldstr` from language UTF-8 source text → UTF-16 string heap form.

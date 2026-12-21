@@ -340,7 +340,7 @@ micro `diagnostic localization keeps machine identity and falls back`() {
 
 [test]
 micro `assignment mismatch emits structured locale arguments`() {
-    let source: utf8 = "micro f() -> unit \{\n    let x: i32 = 1\n    x = \"a\"\n\}\n"
+    let source: utf8 = """micro f() -> unit \{\n    let x: i32 = 1\n    x = \"a\"\n\}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
     if result.success {
         panic("assignment type mismatch must fail")
@@ -366,7 +366,7 @@ micro `assignment mismatch emits structured locale arguments`() {
 
 [test]
 micro `assignment family diagnostics split into distinct structured codes`() {
-    let init_source: utf8 = "micro f() -> unit \{\n    let x: i32 = \"a\"\n\}\n"
+    let init_source: utf8 = """micro f() -> unit \{\n    let x: i32 = \"a\"\n\}\n"""
     let init_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(init_source)])
     if init_result.success || init_result.error.code != "VAL_TYPECHECK_INITIALIZATION_MISMATCH" {
         panic("initialization mismatch must use its own stable code")
@@ -386,7 +386,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     if numeric_result.error.arguments.length() != 1 || numeric_result.error.arguments⁅0⁆.name != "target" {
         panic("numeric target diagnostic must carry target argument")
     }
-    let compound_source: utf8 = "micro f() -> unit \{\n    let mut x: i32 = 1\n    x += \"a\"\n\}\n"
+    let compound_source: utf8 = """micro f() -> unit \{\n    let mut x: i32 = 1\n    x += \"a\"\n\}\n"""
     let compound_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(compound_source)])
     if compound_result.success || compound_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" {
         panic("compound mismatch must use its own stable code")
@@ -399,7 +399,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
 
 [test]
 micro `return and condition diagnostics carry structured locale arguments`() {
-    let ret_source: utf8 = "micro f() -> i32 \{\n    return \"a\"\n\}\n"
+    let ret_source: utf8 = """micro f() -> i32 \{\n    return \"a\"\n\}\n"""
     let ret_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ret_source)])
     if ret_result.success || ret_result.error.code != "VAL_TYPECHECK_RETURN_MISMATCH" {
         panic("return mismatch must use its own stable code")

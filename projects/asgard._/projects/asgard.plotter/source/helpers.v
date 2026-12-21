@@ -13,9 +13,9 @@ structure ColSeriesItem {
 
 micro format_series_value(value: f64, unit: utf8) -> utf8 {
     if unit.equals("") {
-        return format("{}", value)
+        return format(r"{}", value)
     }
-    return format("{} {}", value, unit)
+    return format(r"{} {}", value, unit)
 }
 
 micro col_series_items(keys: [utf8], labels: [utf8], values: [f64], fills: [utf8], unit: utf8) -> [ColSeriesItem] {

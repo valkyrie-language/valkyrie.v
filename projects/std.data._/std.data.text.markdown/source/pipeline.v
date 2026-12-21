@@ -13,7 +13,7 @@ using document.render::{RenderResult, html_emit_fields, render_number, render_pr
 # 诊断投影：code 与说明都是 `DocumentError` 从领域变体投影出的字段，
 # 不再反解 message 文案。
 micro weave_error_to_diagnostic(error: DocumentError) -> Diagnostic {
-    return markdown_diagnostic(WeaveDocumentError { code: error.code, detail: error.message + " (node " + format("\{}", error.node_id) + ")" }, new_span(0, 0))
+    return markdown_diagnostic(WeaveDocumentError { code: error.code, detail: error.message + " (node " + format(r"{}", error.node_id) + ")" }, new_span(0, 0))
 }
 
 micro weave_emit_document(document: Document, index: DocumentIndex) -> WeaveOut {

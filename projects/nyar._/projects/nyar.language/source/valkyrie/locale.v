@@ -95,10 +95,10 @@ micro locale_template_argument_error(template: utf8, argument_count: usize) -> u
             if closed && slot_text.length() > 0 {
                 let slot: i32 = locale_parse_slot_index(slot_text)
                 if slot < 0 {
-                    return "非法的具名占位符 {" ++ slot_text ++ "}；首版只接受位置槽 {0}/{1}/..."
+                    return "非法的具名占位符 \{" ++ slot_text ++ "\}；首版只接受位置槽 \{0\}/\{1\}/..."
                 }
                 if slot as usize >= argument_count {
-                    return "位置槽 {" ++ slot_text ++ "} 越界；调用端只提供 " ++ "{argument_count}" ++ " 个参数"
+                    return "位置槽 \{" ++ slot_text ++ "\} 越界；调用端只提供 " ++ "{argument_count}" ++ " 个参数"
                 }
                 index = cursor
                 continue

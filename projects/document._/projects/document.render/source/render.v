@@ -51,5 +51,5 @@ micro render_anchor_of(index: DocumentIndex, node_id: u64) -> utf8 {
 
 # usize → 文本（编号、colspan 等）。
 micro render_number(value: usize) -> utf8 {
-    return format("{}", value)
+    return format(r"{}", value)
 }

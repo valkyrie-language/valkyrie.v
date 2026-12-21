@@ -133,13 +133,13 @@ micro lex_von(source: utf8) -> VonParseResult<[VonToken]> {
             continue
         }
 
-        if ch == '{' {
+        if ch == '\{' {
             cursor.advance()
             tokens.push(new_von_marker_token(LeftBrace, start, cursor.position))
             continue
         }
 
-        if ch == '}' {
+        if ch == '\}' {
             cursor.advance()
             tokens.push(new_von_marker_token(RightBrace, start, cursor.position))
             continue

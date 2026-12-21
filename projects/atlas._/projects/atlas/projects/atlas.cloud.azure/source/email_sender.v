@@ -24,15 +24,15 @@ imply AzureEmailSender {
     micro send(self, to: utf8, subject: utf8, body: utf8): unit {
         let mut url: utf8 = self.endpoint
         url = url.concat("/emails:send?api-version=2023-03-31")
-        let mut payload: utf8 = "{\"senderAddress\":\""
+        let mut payload: utf8 = r'{"senderAddress":"'
         payload = payload.concat(self.from_address)
-        payload = payload.concat("\",\"content\":{\"subject\":\"")
+        payload = payload.concat(r'","content":{"subject":"')
         payload = payload.concat(subject)
-        payload = payload.concat("\",\"plainText\":\"")
+        payload = payload.concat(r'","plainText":"')
         payload = payload.concat(body)
-        payload = payload.concat("\"},\"recipients\":{\"to\":[{\"address\":\"")
+        payload = payload.concat(r'"},"recipients":{"to":[{"address":"')
         payload = payload.concat(to)
-        payload = payload.concat("\"}]}}")
+        payload = payload.concat(r'"}]}}')
         let _response: utf8 = post(url, payload)
     }
 }

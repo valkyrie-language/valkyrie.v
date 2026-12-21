@@ -25,7 +25,7 @@ micro mermaid_is_text_char(ch: char) -> bool {
     if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
         return false
     }
-    if ch == '-' || ch == '>' || ch == '<' || ch == '|' || ch == '[' || ch == ']' || ch == ':' || ch == '%' || ch == '(' || ch == ')' || ch == '{' || ch == '}' {
+    if ch == '-' || ch == '>' || ch == '<' || ch == '|' || ch == '[' || ch == ']' || ch == ':' || ch == '%' || ch == '(' || ch == ')' || ch == '\{' || ch == '\}' {
         return false
     }
     return true
@@ -143,10 +143,10 @@ micro mermaid_scan(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
         } else if ch == ')' {
             tokens = push(tokens, new_data_token(RParen, start, index))
             pending = iter.next()
-        } else if ch == '{' {
+        } else if ch == '\{' {
             tokens = push(tokens, new_data_token(LBrace, start, index))
             pending = iter.next()
-        } else if ch == '}' {
+        } else if ch == '\}' {
             tokens = push(tokens, new_data_token(RBrace, start, index))
             pending = iter.next()
         } else if ch == ':' {

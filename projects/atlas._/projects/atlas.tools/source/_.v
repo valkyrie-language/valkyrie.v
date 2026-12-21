@@ -151,7 +151,7 @@ micro resolve_health_port(args: [utf8]): i32 {
 micro read_config_or_default(path: utf8): utf8 {
     let text: utf8 = std.io.read_file_text(path)
     if text.is_empty() {
-        return "listen { host: \"0.0.0.0\" port: 8080 } tls { enabled: false }"
+        return r'listen { host: "0.0.0.0" port: 8080 } tls { enabled: false }'
     }
     return text
 }

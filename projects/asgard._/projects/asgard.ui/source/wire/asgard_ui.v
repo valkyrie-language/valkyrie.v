@@ -146,8 +146,8 @@ micro read_text_parts(data: [u8], offset: i32): Result<StringRead, Utf8DecodeErr
         if kind == text_static() {
             push(parts, text.value)
         } else {
-            let open: utf8 = "{"
-            let close: utf8 = "}"
+            let open: utf8 = "\{"
+            let close: utf8 = "\}"
             push(parts, open.concat(text.value).concat(close))
         }
         i = i + 1

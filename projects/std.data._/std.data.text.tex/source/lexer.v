@@ -47,7 +47,7 @@ micro tex_is_operator(ch: char) -> bool {
     return ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '='
         || ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '<' || ch == '>'
         || ch == ',' || ch == ';' || ch == ':' || ch == '!' || ch == '?' || ch == '|'
-        || ch == '.' || ch == '\''
+        || ch == '.' || ch == '\u0027'
 }
 
 micro tex_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[DataToken<TexTokenKind>]> {
@@ -121,9 +121,9 @@ micro tex_scan(text: utf8) -> DataOutcome<[DataToken<TexTokenKind>]> {
 
         if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
             tokens = push(tokens, new_data_token(Space, start, cursor.position))
-        } else if ch == '{' {
+        } else if ch == '\{' {
             tokens = push(tokens, new_data_token(OpenBrace, start, cursor.position))
-        } else if ch == '}' {
+        } else if ch == '\}' {
             tokens = push(tokens, new_data_token(CloseBrace, start, cursor.position))
         } else if ch == '^' {
             tokens = push(tokens, new_data_token(Sup, start, cursor.position))

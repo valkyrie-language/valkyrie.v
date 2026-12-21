@@ -31,19 +31,19 @@ imply TencentSmsProvider {
 
     micro send(self, phone: utf8, template_code: utf8, sign_name: utf8): SmsResult {
         let url: utf8 = self.build_send_url()
-        let mut payload: utf8 = "{\"PhoneNumberSet\":[\"+86"
+        let mut payload: utf8 = r'{"PhoneNumberSet":["+86'
         payload = payload.concat(phone)
-        payload = payload.concat("\"],\"SmsSdkAppId\":\"")
+        payload = payload.concat(r'"],"SmsSdkAppId":"')
         payload = payload.concat(self.app_id)
-        payload = payload.concat("\",\"TemplateId\":\"")
+        payload = payload.concat(r'","TemplateId":"')
         payload = payload.concat(template_code)
-        payload = payload.concat("\"")
+        payload = payload.concat(r'"')
         if sign_name.is_empty() == false {
-            payload = payload.concat(",\"SignName\":\"")
+            payload = payload.concat(r',"SignName":"')
             payload = payload.concat(sign_name)
-            payload = payload.concat("\"")
+            payload = payload.concat(r'"')
         }
-        payload = payload.concat("}")
+        payload = payload.concat(r'}')
         let response: utf8 = post(url, payload)
         if response.contains("Ok") || response.contains("ok") {
             return SmsResult::ok("")

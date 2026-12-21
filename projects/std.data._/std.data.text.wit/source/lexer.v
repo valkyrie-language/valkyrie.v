@@ -207,7 +207,7 @@ micro lex_wit(source: utf8) -> WitParseResult<[WitToken]> {
             continue
         }
 
-        if ch == '{' || ch == '}' || ch == '(' || ch == ')' || ch == ';'
+        if ch == '\{' || ch == '\}' || ch == '(' || ch == ')' || ch == ';'
             || ch == ',' || ch == ':' || ch == '=' || ch == '<' || ch == '>'
             || ch == '*' || (ch == '_' && !cursor.peek_is_identifier_part()) {
             cursor.advance()

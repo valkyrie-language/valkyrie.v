@@ -126,7 +126,7 @@ micro test_compile_project_emits_string_constant() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[export] micro greeting() -> utf8 \{ return \"hi\" \}\n"
+        source: """[export] micro greeting() -> utf8 \{ return \"hi\" \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
     if !result.success {
@@ -142,7 +142,7 @@ micro test_compile_project_emits_string_concat() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[export] micro greeting() -> utf8 \{ return \"a\" ++ \"b\" \}\n"
+        source: """[export] micro greeting() -> utf8 \{ return \"a\" ++ \"b\" \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
     if !result.success {
@@ -174,7 +174,7 @@ micro test_compile_project_emits_native_import() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro native_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return native_pid() \}\n"
+        source: """[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro native_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return native_pid() \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
     if !result.success {
@@ -206,7 +206,7 @@ micro test_compile_project_omits_unused_external_import() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "emit_probe",
         path: "emit_probe.v",
-        source: "[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro unused_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return 42 \}\n"
+        source: """[c(\"kernel32.dll\", \"GetCurrentProcessId\")]\nmicro unused_pid() -> u32\n[export]\nmicro answer() -> u32 \{ return 42 \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
     if !result.success {
@@ -443,7 +443,7 @@ micro test_compile_project_emits_node_addon_utf8_boundary() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
         path: "node_probe.v",
-        source: "[export]\nmicro echo(text: utf8) -> utf8 \{ return text \}\n[export]\nmicro greeting() -> utf8 \{ return \"hi\" \}\n"
+        source: """[export]\nmicro echo(text: utf8) -> utf8 \{ return text \}\n[export]\nmicro greeting() -> utf8 \{ return \"hi\" \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
     if !result.success {
@@ -553,7 +553,7 @@ micro test_compile_project_emits_node_export_camel_case_projection() -> unit {
     let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
         package_name: "node_probe",
         path: "node_probe.v",
-        source: "[export]\nmicro move_zeroes(x: i64) -> i64 \{ return x + 1 \}\n[export(case: \"snake_case\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a + b \}\n"
+        source: """[export]\nmicro move_zeroes(x: i64) -> i64 \{ return x + 1 \}\n[export(case: \"snake_case\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a + b \}\n"""
     }
     let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
     if !result.success {

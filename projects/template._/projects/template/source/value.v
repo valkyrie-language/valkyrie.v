@@ -212,7 +212,7 @@ micro template_stringify(value: TemplateValue) -> utf8 {
             }
             return output + "]"
         case ObjectValue(payload):
-            let mut output: utf8 = "{"
+            let mut output: utf8 = "\{"
             let mut index: usize = 0
             while index < payload.length() {
                 if index > 0 {
@@ -224,7 +224,7 @@ micro template_stringify(value: TemplateValue) -> utf8 {
                 output = output + template_stringify_json(field.value)
                 index = index + 1
             }
-            return output + "}"
+            return output + "\}"
     }
 }
 

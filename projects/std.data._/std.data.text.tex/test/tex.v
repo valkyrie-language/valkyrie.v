@@ -56,7 +56,7 @@ micro snapshot_greek_row() -> unit {
 
 [test]
 micro unclosed_group_keeps_value_with_diagnostic() -> unit {
-    let outcome: DataOutcome<MathNode> = tex_parse_text("\\frac{1")
+    let outcome: DataOutcome<MathNode> = tex_parse_text("\\frac\{1")
     let diagnostics: [Diagnostic] = data_outcome_diagnostics(outcome)
     if diagnostics.length() == 0 {
         panic("unclosed group reports a diagnostic")

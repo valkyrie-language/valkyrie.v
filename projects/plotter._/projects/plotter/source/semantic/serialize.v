@@ -33,17 +33,17 @@ micro geom_kind_name(kind: i32) -> utf8 {
 }
 
 micro geom_layer_json(layer: GeomLayer) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("kind") + ":"
     body = body + json_string(geom_kind_name(layer.kind)) + ","
     body = body + json_string("bins") + ":" + i64_text(layer.bins as i64) + ","
     body = body + json_string("intercept") + ":" + plotter_num(layer.intercept)
-    body = body + "}"
+    body = body + "\}"
     return body
 }
 
 micro column_json(column: Column) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("name") + ":" + json_string(column.name) + ","
     body = body + json_string("is_numeric") + ":" + json_bool(column.is_numeric) + ","
     body = body + json_string("length") + ":"
@@ -52,7 +52,7 @@ micro column_json(column: Column) -> utf8 {
     } else {
         body = body + i64_text(column.labels.length() as i64)
     }
-    body = body + "}"
+    body = body + "\}"
     return body
 }
 
@@ -85,36 +85,36 @@ micro columns_json(spec: PlotSpec) -> utf8 {
 }
 
 micro aes_json(spec: PlotSpec) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("x") + ":" + json_string(spec.aes.x) + ","
     body = body + json_string("y") + ":" + json_string(spec.aes.y) + ","
     body = body + json_string("fill") + ":" + json_string(spec.aes.fill) + ","
     body = body + json_string("color") + ":" + json_string(spec.aes.color) + ","
     body = body + json_string("size") + ":" + json_string(spec.aes.size)
-    body = body + "}"
+    body = body + "\}"
     return body
 }
 
 micro scales_json(spec: PlotSpec) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("x_continuous") + ":" + json_bool(spec.x_continuous) + ","
     body = body + json_string("y_continuous") + ":" + json_bool(spec.y_continuous) + ","
     body = body + json_string("x_discrete") + ":" + json_bool(spec.x_discrete) + ","
     body = body + json_string("y_discrete") + ":" + json_bool(spec.y_discrete)
-    body = body + "}"
+    body = body + "\}"
     return body
 }
 
 micro data_json(spec: PlotSpec) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("row_count") + ":" + i64_text(spec.data.row_count as i64) + ","
     body = body + json_string("columns") + ":" + columns_json(spec)
-    body = body + "}"
+    body = body + "\}"
     return body
 }
 
 micro plot_spec_to_json(spec: PlotSpec) -> utf8 {
-    let mut body: utf8 = "{"
+    let mut body: utf8 = "\{"
     body = body + json_string("width") + ":" + plotter_num(spec.width) + ","
     body = body + json_string("height") + ":" + plotter_num(spec.height) + ","
     body = body + json_string("title") + ":" + json_string(spec.title) + ","
@@ -126,6 +126,6 @@ micro plot_spec_to_json(spec: PlotSpec) -> utf8 {
     body = body + json_string("scales") + ":" + scales_json(spec) + ","
     body = body + json_string("geoms") + ":" + geoms_json(spec) + ","
     body = body + json_string("data") + ":" + data_json(spec)
-    body = body + "}"
+    body = body + "\}"
     return body
 }

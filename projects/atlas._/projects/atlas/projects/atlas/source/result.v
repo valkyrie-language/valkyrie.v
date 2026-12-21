@@ -82,7 +82,7 @@ imply AtlasResult {
 micro error_body(status_code: i32, message: utf8): AtlasResult {
     return AtlasResult {
         status_code: status_code,
-        body: "{error:".concat(message).concat("}"),
+        body: "\{error:".concat(message).concat("\}"),
         content_type: "application/json"
     }
 }

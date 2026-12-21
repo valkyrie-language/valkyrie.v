@@ -570,10 +570,10 @@ micro template_single_operator_kind(c: char) -> TemplateTokenKind {
     if c == ']' {
         return BracketClose
     }
-    if c == '{' {
+    if c == '\{' {
         return BraceOpen
     }
-    if c == '}' {
+    if c == '\}' {
         return BraceClose
     }
     if c == ':' {

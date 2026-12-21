@@ -49,7 +49,7 @@ micro svg_escape_attribute(text: utf8) -> utf8 {
 }
 
 micro svg_number(value: f64) -> utf8 {
-    return format("{}", value)
+    return format(r"{}", value)
 }
 
 micro svg_text(x: f64, y: f64, content: utf8, fill: utf8, font_size: f64) -> utf8 {

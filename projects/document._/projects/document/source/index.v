@@ -55,7 +55,7 @@ micro section_number_anchor(number: SectionNumber) -> utf8 {
         if index > 0 {
             out = out + "."
         }
-        out = out + format("{}", number.parts⁅index⁆)
+        out = out + format(r"{}", number.parts⁅index⁆)
         index = index + 1
     }
     return out

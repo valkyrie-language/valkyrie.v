@@ -149,13 +149,13 @@ imply Utf8Text: Template<[utf8]> {
         let mut slot: usize = 0
         while cursor < size {
             let current: char = self.character_at_byte(cursor)
-            if current == '{' {
+            if current == '\{' {
                 if cursor + 1 >= size {
                     return Fail { error: InvalidSyntax { offset: cursor } }
                 }
 
                 let closing: char = self.character_at_byte(cursor + 1)
-                if closing != '}' {
+                if closing != '\}' {
                     return Fail { error: InvalidSyntax { offset: cursor } }
                 }
 
@@ -167,7 +167,7 @@ imply Utf8Text: Template<[utf8]> {
                 slot = slot + 1
                 cursor = cursor + 2
             }
-            else if current == '}' {
+            else if current == '\}' {
                 return Fail { error: InvalidSyntax { offset: cursor } }
             }
             else {
