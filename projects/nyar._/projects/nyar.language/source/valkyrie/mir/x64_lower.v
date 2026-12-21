@@ -48,6 +48,7 @@ class X64LowerState {
     string_count: usize
     label_count: usize
     import_symbols: ArrayList<utf8>
+    import_slots: ArrayList<usize>
     import_dlls: ArrayList<utf8>
     import_functions: ArrayList<utf8>
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
@@ -62,6 +63,7 @@ micro x64_lower_state() -> X64LowerState {
         string_count: 0,
         label_count: 0,
         import_symbols: ArrayList::new(0),
+        import_slots: ArrayList::new(0),
         import_dlls: ArrayList::new(0),
         import_functions: ArrayList::new(0),
         text_ptr_fixups: ArrayList::new(0),
@@ -71,20 +73,24 @@ micro x64_lower_state() -> X64LowerState {
 
 # 登记一条 PE 导入并按首次出现顺序分配槽号；同一 `(dll, function)` 复用已有槽。
 micro x64_lower_ensure_import(mut state: X64LowerState, symbol: utf8, dll: utf8, function: utf8) -> usize {
-    let mut index: usize = 0
-    while index < state.import_symbols.length() {
-        if state.import_symbols⁅index⁆ == symbol {
-            return index
+    let known_slot: i32 = x64_lower_import_slot(state, symbol)
+    if known_slot >= 0 {
+        return known_slot as usize
+    }
+    let mut slot: usize = 0
+    while slot < state.import_dlls.length() {
+        if state.import_dlls⁅slot⁆ == dll && state.import_functions⁅slot⁆ == function {
+            break
         }
-        if state.import_dlls⁅index⁆ == dll && state.import_functions⁅index⁆ == function {
-            return index
-        }
-        index = index + 1
+        slot = slot + 1
+    }
+    if slot == state.import_dlls.length() {
+        state.import_dlls.push(dll)
+        state.import_functions.push(function)
     }
     state.import_symbols.push(symbol)
-    state.import_dlls.push(dll)
-    state.import_functions.push(function)
-    return state.import_symbols.length() - 1
+    state.import_slots.push(slot)
+    return slot
 }
 
 # 登记 `[c("dll", "symbol")]` 外部函数：同一 MIR 符号只分配一个导入槽。
@@ -130,7 +136,7 @@ micro x64_lower_import_slot(state: X64LowerState, symbol: utf8) -> i32 {
     let mut index: usize = 0
     while index < state.import_symbols.length() {
         if state.import_symbols⁅index⁆ == symbol {
-            return index as i32
+            return state.import_slots⁅index⁆ as i32
         }
         index = index + 1
     }
@@ -1773,7 +1779,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
 micro x64_lower_finish(state: X64LowerState) -> ValkyrieX64LoweredModule {
     let mut imports: [ValkyrieX64Import] = []
     let mut import_index: usize = 0
-    while import_index < state.import_symbols.length() {
+    while import_index < state.import_dlls.length() {
         imports = x64_lower_push_import(imports, ValkyrieX64Import {
             dll: state.import_dlls⁅import_index⁆,
             function: state.import_functions⁅import_index⁆

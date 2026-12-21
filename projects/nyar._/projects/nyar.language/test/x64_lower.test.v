@@ -537,3 +537,105 @@ micro test_x64_lower_external_call_uses_import_slot() -> unit {
             panic("外部函数调用不应降低失败")
     }
 }
+
+[test]
+micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let first: MirFunction = MirFunction {
+        symbol: "native.first",
+        name: "first",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "u32",
+        entry_block: 0,
+        blocks: [],
+        value_count: 0,
+        is_exported: false,
+        attributes: [ValkyrieAttribute {
+            name: "c", arguments: ["kernel32", "GetCurrentProcessId"], span: span
+        }]
+    }
+    let second: MirFunction = MirFunction {
+        symbol: "native.second",
+        name: "second",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "u32",
+        entry_block: 0,
+        blocks: [],
+        value_count: 0,
+        is_exported: false,
+        attributes: [ValkyrieAttribute {
+            name: "c", arguments: ["kernel32", "GetCurrentProcessId"], span: span
+        }]
+    }
+    let root: MirFunction = MirFunction {
+        symbol: "root",
+        name: "root",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "u32",
+        entry_block: 0,
+        blocks: [MirBlock {
+            id: 0,
+            label: "entry",
+            instructions: [
+                MirInstruction {
+                    result: 0, ty: "u32",
+                    kind: Call { symbol: "native.first", arguments: [], return_type: "u32" },
+                    span: span
+                },
+                MirInstruction {
+                    result: 1, ty: "u32",
+                    kind: Call { symbol: "native.second", arguments: [], return_type: "u32" },
+                    span: span
+                }
+            ],
+            terminator: Return { value: 1 },
+            span: span
+        }],
+        value_count: 2,
+        is_exported: true,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test", name: "test", namespace_name: "", imports: [],
+        functions: [first, second, root], types: []
+    }
+    match mir_lower_module_x64_full(module, Win64) {
+        case Fine(lowered):
+            if lowered.imports.length() != 1 || lowered.encoded.fixups.length() != 2 {
+                panic("同一 provider 的两个符号应共用一个导入且保留两处调用")
+            }
+            let mut fixup_index: usize = 0
+            while fixup_index < lowered.encoded.fixups.length() {
+                match lowered.encoded.fixups⁅fixup_index⁆.kind {
+                    case ImportSlot { slot }:
+                        if slot != 0 {
+                            panic("两处同 provider 调用应引用同一导入槽")
+                        }
+                    else:
+                        panic("provider 调用应产生导入槽 fixup")
+                }
+                fixup_index = fixup_index + 1
+            }
+        case Fail(error):
+            panic("同一 provider 的两个符号应降低成功")
+    }
+}
+
+[test]
+micro test_x64_lower_keeps_distinct_providers_in_distinct_slots() -> unit {
+    let state: X64LowerState = x64_lower_state()
+    let first_slot: usize = x64_lower_ensure_import(state, "native.first", "kernel32.dll", "GetCurrentProcessId")
+    let second_slot: usize = x64_lower_ensure_import(state, "native.second", "kernel32.dll", "GetCurrentThreadId")
+    if first_slot != 0 || second_slot != 1 || state.import_dlls.length() != 2 {
+        panic("不同 DLL export 必须保留独立导入槽")
+    }
+    if x64_lower_import_slot(state, "native.first") != 0 || x64_lower_import_slot(state, "native.second") != 1 {
+        panic("每个 MIR symbol 必须映射到自己的 provider slot")
+    }
+}
