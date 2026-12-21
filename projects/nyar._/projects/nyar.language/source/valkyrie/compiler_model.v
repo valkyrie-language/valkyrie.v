@@ -98,6 +98,13 @@ structure ValkyrieCompileError {
     column: usize
 }
 
+structure ValkyrieCompileStats {
+    specialization_instances: usize
+    specialization_reused: usize
+    specialization_touched_nodes: usize
+    specialization_map_slots: usize
+}
+
 structure ValkyrieCompileResult {
     success: bool
     stage: CompilationStage
@@ -108,6 +115,16 @@ structure ValkyrieCompileResult {
     entry_symbol: utf8
     exported_symbols: [utf8]
     artifact: [u8]
+    stats: ValkyrieCompileStats
+}
+
+micro empty_compile_stats() -> ValkyrieCompileStats {
+    return ValkyrieCompileStats {
+        specialization_instances: 0,
+        specialization_reused: 0,
+        specialization_touched_nodes: 0,
+        specialization_map_slots: 0
+    }
 }
 
 micro empty_compile_error() -> ValkyrieCompileError {
@@ -173,7 +190,8 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
         mir_modules: [],
         entry_symbol: "",
         exported_symbols: [],
-        artifact: []
+        artifact: [],
+        stats: empty_compile_stats()
     }
 }
 

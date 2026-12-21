@@ -1094,6 +1094,21 @@ micro write_compile_plan_stats(plan: LegionCompilePlan) -> Result<usize, IoError
     return std.io.write_file_text(compile_plan_stats_path(plan.output_dir), builder.build())
 }
 
+micro backend_stats_path(output_dir: utf8) -> utf8 {
+    return path_join(output_dir, "backend-stats.txt")
+}
+
+# 编译工作量计数：特化实例、复用次数、实际触及节点与稀疏映射槽，
+# 单独落盘，不改变后端请求与结果快照格式。
+micro write_backend_stats(output_dir: utf8, stats: ValkyrieCompileStats) -> Result<usize, IoError> {
+    let mut builder: Utf8Builder = Utf8Builder::new(128)
+    append_line(builder, "specialization_instances: {stats.specialization_instances}")
+    append_line(builder, "specialization_reused: {stats.specialization_reused}")
+    append_line(builder, "specialization_touched_nodes: {stats.specialization_touched_nodes}")
+    append_line(builder, "specialization_map_slots: {stats.specialization_map_slots}")
+    return std.io.write_file_text(backend_stats_path(output_dir), builder.build())
+}
+
 micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) -> LegionBackendExecutionRequest {
     return LegionBackendExecutionRequest {
         project_dir: plan.project_dir,
@@ -1493,6 +1508,14 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     }
     if compiled.artifact.length() == 0 {
         return legion_backend_failure(legion_resource_message("legion.backend.artifact_missing", [], language))
+    }
+    match write_backend_stats(request.output_dir, compiled.stats) {
+        case Fine(written):
+            ()
+        case Fail(error):
+            return legion_backend_failure(legion_resource_message("legion.backend.artifact_write_failed", [
+                DiagnosticArgument { name: "path", value: backend_stats_path(request.output_dir) }
+            ], language))
     }
     if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
         return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid_dos", [], language))

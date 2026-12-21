@@ -122,7 +122,13 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
         mir_modules: mir_modules,
         entry_symbol: entry_symbol,
         exported_symbols: exported,
-        artifact: []
+        artifact: [],
+        stats: ValkyrieCompileStats {
+            specialization_instances: analyzer.specialization_count(),
+            specialization_reused: analyzer.specialization_reused(),
+            specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+            specialization_map_slots: analyzer.specialization_map_slots()
+        }
     }
 }
 
@@ -352,7 +358,8 @@ micro compile_valkyrie_project_for_product(
             mir_modules: frontend.mir_modules,
             entry_symbol: frontend.entry_symbol,
             exported_symbols: frontend.exported_symbols,
-            artifact: []
+            artifact: [],
+            stats: frontend.stats
         }
     }
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-pc-windows-msvc-node-api" {
@@ -422,7 +429,8 @@ micro compile_valkyrie_project_for_product(
                     mir_modules: frontend.mir_modules,
                     entry_symbol: frontend.entry_symbol,
                     exported_symbols: exports.to_array(),
-                    artifact: image.bytes
+                    artifact: image.bytes,
+                    stats: frontend.stats
                 }
             case Fail(detail):
                 return failed_compile_result(compile_error_with_owner(
@@ -455,6 +463,7 @@ micro compile_valkyrie_project_for_product(
         mir_modules: frontend.mir_modules,
         entry_symbol: frontend.entry_symbol,
         exported_symbols: frontend.exported_symbols,
-        artifact: []
+        artifact: [],
+        stats: frontend.stats
     }
 }
