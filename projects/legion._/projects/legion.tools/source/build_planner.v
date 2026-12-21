@@ -9,7 +9,7 @@ using std.text::{Utf8Builder};
 using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie.{DiagnosticArgument, DiagnosticMessageEntry};
 using std.collection::{ArrayList, sort};
-using std.types::{Result};
+using std.types::{Result, Option, Some, None};
 
 structure LegionSourceClosurePlan {
     root_package_id: utf8
@@ -714,9 +714,161 @@ micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBa
     return std.io.write_file_text(backend_execution_result_snapshot_path(output_dir), builder.build())
 }
 
+micro legion_session_input_from_request(request: LegionBackendExecutionRequest) -> SessionInput {
+    let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
+    let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
+    let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
+    let mut options: ArrayList<SessionOption> = ArrayList::new(0)
+    let mut package_index: usize = 0
+    while package_index < request.packages.length() {
+        let package: ValkyriePackageInput = request.packages⁅package_index⁆
+        packages.push(package.id)
+        options.push(SessionOption { name: "package_name." ++ package.id, value: package.name })
+        let mut dep_index: usize = 0
+        while dep_index < package.dependencies.length() {
+            let dep: ValkyriePackageDependency = package.dependencies⁅dep_index⁆
+            edges.push(SessionEdge { from_package: package.id, local_name: dep.local_name, to_package: dep.target_id })
+            dep_index = dep_index + 1
+        }
+        let mut unit_index: usize = 0
+        while unit_index < package.units.length() {
+            let unit: ValkyrieFrozenSource = package.units⁅unit_index⁆
+            sources.push(SessionSource {
+                file: SessionFileId { package_id: package.id, path: unit.path },
+                version: 1,
+                text: unit.source
+            })
+            unit_index = unit_index + 1
+        }
+        package_index = package_index + 1
+    }
+    options.push(SessionOption { name: "target", value: request.canonical_target })
+    options.push(SessionOption { name: "host_abi", value: request.host_abi })
+    options.push(SessionOption { name: "product_name", value: request.product_name })
+    options.push(SessionOption { name: "preferred_entry", value: request.preferred_logical_entry })
+    return SessionInput {
+        revision: 1,
+        packages: packages.to_array(),
+        sources: sources.to_array(),
+        edges: edges.to_array(),
+        options: options.to_array()
+    }
+}
+
+micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
+    let root: utf8 = request.file.package_id
+    let package_ids: [utf8] = nyar.session_project_packages(reads, root)
+    let mut packages: ArrayList<ValkyriePackageInput> = ArrayList::new(package_ids.length())
+    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
+    let mut package_index: usize = 0
+    while package_index < package_ids.length() {
+        let id: utf8 = package_ids⁅package_index⁆
+        let name_opt: Option<utf8> = reads.option("package_name." ++ id)
+        let name: utf8 = if name_opt.is_some() { name_opt.unwrap() } else { "" }
+        let mut dependencies: ArrayList<ValkyriePackageDependency> = ArrayList::new(0)
+        let edges: [SessionEdge] = reads.package_dependencies(id)
+        let mut edge_index: usize = 0
+        while edge_index < edges.length() {
+            dependencies.push(ValkyriePackageDependency {
+                local_name: edges⁅edge_index⁆.local_name,
+                target_id: edges⁅edge_index⁆.to_package
+            })
+            edge_index = edge_index + 1
+        }
+        let files: [SessionFileId] = reads.package_files(id)
+        let mut frozen_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(files.length())
+        let mut file_index: usize = 0
+        while file_index < files.length() {
+            let file: SessionFileId = files⁅file_index⁆
+            let source_opt: Option<SessionSource> = reads.source(file)
+            if source_opt.is_some() {
+                let source: SessionSource = source_opt.unwrap()
+                let sha: utf8 = digest_hex_text(digest_sha256(source.text.bytes()))
+                frozen_units.push(ValkyrieFrozenSource {
+                    path: file.path,
+                    relative_path: file.path,
+                    sha256: sha,
+                    source: source.text
+                })
+                units.push(ValkyrieSourceUnit { package_name: name, path: file.path, source: source.text })
+            }
+            file_index = file_index + 1
+        }
+        packages.push(ValkyriePackageInput {
+            id: id,
+            name: name,
+            directory: "",
+            dependencies: dependencies.to_array(),
+            units: frozen_units.to_array()
+        })
+        package_index = package_index + 1
+    }
+    let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
+    if result.success {
+        return []
+    }
+    let error: ValkyrieCompileError = result.error
+    let mut arguments: ArrayList<SessionOption> = ArrayList::new(error.arguments.length())
+    let mut argument_index: usize = 0
+    while argument_index < error.arguments.length() {
+        arguments.push(SessionOption {
+            name: error.arguments⁅argument_index⁆.name,
+            value: error.arguments⁅argument_index⁆.value
+        })
+        argument_index = argument_index + 1
+    }
+    let location: SessionLocation = SessionLocation {
+        file: SessionFileId { package_id: root, path: error.path },
+        version: 1,
+        start: error.span.start,
+        end: error.span.stop,
+        line: error.line,
+        column: error.column
+    }
+    return [SessionDiagnostic {
+        owner: error.owner,
+        code: error.code,
+        stage: compilation_stage_text(error.stage),
+        severity: Error,
+        arguments: arguments.to_array(),
+        location: Some(location),
+        related: []
+    }]
+}
+
 micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionBackendExecutionResult {
     if !legion_valid_product_name(request.product_name) {
         return legion_backend_failure("产品名不是有效的文件基名：" ++ request.product_name)
+    }
+    # 生产路径先经 Nyar 编译会话做合法性与输入快照检查，再进入发射。
+    let mut session_workspace: SessionWorkspace = SessionWorkspace::new()
+    if !session_workspace.install(legion_session_input_from_request(request)) {
+        return legion_backend_failure("无法建立编译会话快照")
+    }
+    let mut session_service: SessionService = SessionService::new(session_workspace)
+    if !session_service.register(SessionProvider {
+        language: "valkyrie",
+        dialect: "",
+        implementation: "legion-build-check",
+        version: 1,
+        run: micro(mut reads: SessionReads, session_request: SessionRequest) -> [SessionDiagnostic] {
+            return legion_valkyrie_build_check(reads, session_request)
+        }
+    }) {
+        return legion_backend_failure("无法注册 Valkyrie 编译会话提供者")
+    }
+    let gate: SessionBuildGate = session_service.check_for_build(SessionPackageRequest {
+        language: "valkyrie",
+        dialect: "",
+        root_package_id: request.root_package_id
+    })
+    if gate.input.is_none() {
+        let diagnostics: [SessionDiagnostic] = if gate.check.value.is_some() { gate.check.value.unwrap() } else { [] }
+        if diagnostics.length() > 0 {
+            let diagnostic: SessionDiagnostic = diagnostics⁅0⁆
+            return legion_backend_failure(diagnostic.stage ++ ": " ++ diagnostic.owner ++ "/" ++ diagnostic.code)
+        }
+        return legion_backend_failure("编译会话检查未通过")
     }
     let compiled: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: request.root_package_id,
