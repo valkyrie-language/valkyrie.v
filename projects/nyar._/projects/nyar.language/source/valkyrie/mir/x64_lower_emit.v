@@ -33,7 +33,8 @@ micro x64_lower_instruction(
     value_types: [utf8],
     base: u32,
     abi: ValkyrieX64Abi,
-    value_count: u32
+    value_count: u32,
+    result_root_slot: i32
 ) -> Result<[X64Instruction], utf8> {
     let local_count: usize = locals.length()
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
@@ -63,7 +64,8 @@ micro x64_lower_instruction(
                 result_offset,
                 local_count,
                 base,
-                value_count))
+                value_count,
+                result_root_slot))
         case ConstChar { value }:
             let codepoint: u64 = match x64_lower_parse_char(value) {
                 case Fine(number):
@@ -96,7 +98,8 @@ micro x64_lower_instruction(
                     instruction.result,
                     local_count,
                     base,
-                    value_count)
+                    value_count,
+                    result_root_slot)
             }
             let operand_ty: utf8 = if (left as usize) < value_types.length() {
                 value_types⁅left as usize⁆
@@ -559,6 +562,13 @@ micro x64_lower_function(
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
             let instruction: MirInstruction = block.instructions⁅instruction_index⁆
+            let result_offset_for_root: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+            let result_root_slot: i32 = if x64_lower_type_may_track(instruction.ty) {
+                x64_lower_root_slot_index(root_offsets, result_offset_for_root)
+            }
+            else {
+                -1
+            }
             let lowered: [X64Instruction] = match x64_lower_instruction(
                 state,
                 instruction,
@@ -566,7 +576,8 @@ micro x64_lower_function(
                 value_types,
                 base,
                 abi,
-                function.value_count) {
+                function.value_count,
+                result_root_slot) {
                 case Fine(items):
                     items
                 case Fail(error):

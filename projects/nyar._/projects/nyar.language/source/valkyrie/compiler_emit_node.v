@@ -442,6 +442,7 @@ micro valkyrie_node_emit_string_param(
     slots: ValkyrieNodeImportSlots,
     wrapper_label: utf8,
     param_index: u32,
+    scratch_root: usize,
     env_offset: i32,
     argv_offset: i32,
     value_offset: i32,
@@ -472,6 +473,14 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
+    # 临时字节缓冲先发布到 wrapper 临时根槽，后续槽数组分配回收时仍存活。
+    let mut buffer_publish: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_publish_root(state, scratch_root, scratch_element, buffer_publish)
+    let mut buffer_publish_index: usize = 0
+    while buffer_publish_index < buffer_publish.length() {
+        state.encoder.push(buffer_publish⁅buffer_publish_index⁆)
+        buffer_publish_index = buffer_publish_index + 1
+    }
     # 复制 JS 字符串到连续缓冲：written 放入 scratch_index。
     state.encoder.push(XorReg { dst: Rax, src: Rax })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
@@ -524,7 +533,14 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
     state.encoder.push(Jmp { label: loop_label })
     state.encoder.push(Label { name: done_label })
-    # 连续字节已复制进槽数组；临时缓冲由托管堆在安全点统一回收。
+    # 连续字节已复制进槽数组；临时根槽切换到槽数组，再分配 Utf8Text 对象。
+    let mut array_publish: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_publish_root(state, scratch_root, scratch_array, array_publish)
+    let mut array_publish_index: usize = 0
+    while array_publish_index < array_publish.length() {
+        state.encoder.push(array_publish⁅array_publish_index⁆)
+        array_publish_index = array_publish_index + 1
+    }
     # 分配 8 字节 Utf8Text 对象并挂接数组指针。
     valkyrie_node_heap_allocate_immediate(state, slots, 8 as u32, scratch_heap)
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
@@ -643,9 +659,10 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(MovRspOffsetReg32 { offset: info_offset, src: Rdx })
     state.encoder.push(MovRspOffsetImm32 { offset: argc_offset, value: param_count })
     state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
-    # 进入 wrapper 根帧：参数槽 0..param_count-1 与返回值槽 param_count。
+    # 进入 wrapper 根帧：参数槽 0..param_count-1、返回值槽 param_count 与临时槽 param_count+1。
+    let scratch_root: usize = param_count as usize + 1
     let mut enter_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_enter_frame(state, param_count as usize + 1, enter_out)
+    x64_lower_gc_enter_frame(state, param_count as usize + 2, enter_out)
     let mut enter_index: usize = 0
     while enter_index < enter_out.length() {
         state.encoder.push(enter_out⁅enter_index⁆)
@@ -694,6 +711,7 @@ micro valkyrie_node_emit_export_wrapper(
                 slots,
                 export_item.wrapper_label,
                 param_index,
+                scratch_root,
                 env_offset,
                 argv_offset,
                 value_offset,
@@ -722,6 +740,14 @@ micro valkyrie_node_emit_export_wrapper(
             }
             state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
             state.encoder.push(Jne { label: error_label })
+        }
+        # 已转换的参数值立即发布到 wrapper 根槽：后续参数转换分配或调用重入时保持存活。
+        let mut param_publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+        x64_lower_gc_publish_root(state, param_index as usize, value_offset, param_publish_out)
+        let mut param_publish_index: usize = 0
+        while param_publish_index < param_publish_out.length() {
+            state.encoder.push(param_publish_out⁅param_publish_index⁆)
+            param_publish_index = param_publish_index + 1
         }
         param_index = param_index + 1
     }

@@ -110,7 +110,8 @@ micro x64_lower_string_literal(
     result_offset: i32,
     local_count: usize,
     base: u32,
-    value_count: u32
+    value_count: u32,
+    result_root_slot: i32
 ) -> [X64Instruction] {
     let raw: [u8] = value.bytes()
     let count: u32 = raw.length() as u32
@@ -134,6 +135,10 @@ micro x64_lower_string_literal(
         })
         index = index + 1
     }
+    # 字节数组先发布到结果根槽：分配 Utf8Text 对象若触发回收仍保持存活。
+    if result_root_slot >= 0 {
+        x64_lower_gc_publish_root(state, result_root_slot as usize, temp_array, out)
+    }
     # Utf8Text 对象：offset 0 引用字节数组。
     x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_array })
@@ -149,7 +154,8 @@ micro x64_lower_concat(
     result: u32,
     local_count: usize,
     base: u32,
-    value_count: u32
+    value_count: u32,
+    result_root_slot: i32
 ) -> Result<[X64Instruction], utf8> {
     let left_offset: i32 = x64_lower_value_offset(left, local_count, base)
     let right_offset: i32 = x64_lower_value_offset(right, local_count, base)
@@ -199,6 +205,10 @@ micro x64_lower_concat(
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_size })
     out.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
+    # 输出数组先发布到结果根槽：分配 Utf8Text 对象若触发回收仍保持存活。
+    if result_root_slot >= 0 {
+        x64_lower_gc_publish_root(state, result_root_slot as usize, temp_out_array, out)
+    }
     # 分配 Utf8Text 对象并挂接输出数组：offset 0 为引用字段。
     x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out, src: Rax })
