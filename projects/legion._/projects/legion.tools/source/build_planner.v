@@ -821,6 +821,55 @@ micro legion_session_revision_mix(hash: u64, text: utf8) -> u64 {
     return current
 }
 
+# 十六进制编码：把二进制 locale 资源包冻结进 utf8 会话源文本。
+micro legion_hex_encode(bytes: [u8]) -> utf8 {
+    let digits: [utf8] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    let mut builder: Utf8Builder = Utf8Builder::new(bytes.length() * 2 + 8)
+    let mut index: usize = 0
+    while index < bytes.length() {
+        let value: u8 = bytes⁅index⁆
+        builder.append(digits⁅(value >> 4) as usize⁆)
+        builder.append(digits⁅(value & (15 as u8)) as usize⁆)
+        index = index + 1
+    }
+    return builder.build()
+}
+
+micro legion_hex_nibble(text: utf8) -> i32 {
+    if text == "0" { return 0 }
+    if text == "1" { return 1 }
+    if text == "2" { return 2 }
+    if text == "3" { return 3 }
+    if text == "4" { return 4 }
+    if text == "5" { return 5 }
+    if text == "6" { return 6 }
+    if text == "7" { return 7 }
+    if text == "8" { return 8 }
+    if text == "9" { return 9 }
+    if text == "a" || text == "A" { return 10 }
+    if text == "b" || text == "B" { return 11 }
+    if text == "c" || text == "C" { return 12 }
+    if text == "d" || text == "D" { return 13 }
+    if text == "e" || text == "E" { return 14 }
+    if text == "f" || text == "F" { return 15 }
+    return -1
+}
+
+micro legion_hex_decode(text: utf8) -> [u8] {
+    let mut out: ArrayList<u8> = ArrayList::new(text.length() / 2)
+    let mut index: usize = 0
+    while index + 1 < text.length() {
+        let high: i32 = legion_hex_nibble(text.slice(index, 1))
+        let low: i32 = legion_hex_nibble(text.slice(index + 1, 1))
+        if high < 0 || low < 0 {
+            return out.to_array()
+        }
+        out.push(((high * 16 + low) as u8))
+        index = index + 2
+    }
+    return out.to_array()
+}
+
 micro legion_session_input_from_request(request: LegionBackendExecutionRequest) -> SessionInput {
     let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
     let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
@@ -868,7 +917,13 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
         let bundle_sha: utf8 = digest_hex_text(digest_sha256(frozen_bundle))
         revision_hash = legion_session_revision_mix(revision_hash, bundle_sha)
         options.push(SessionOption { name: "locale_bundle_sha256", value: bundle_sha })
+        sources.push(SessionSource {
+            file: SessionFileId { package_id: request.root_package_id, path: "__nyar_locale_bundle__" },
+            version: 1,
+            text: legion_hex_encode(frozen_bundle)
+        })
     }
+    options.push(SessionOption { name: "language", value: request.language })
     options.push(SessionOption { name: "target", value: request.canonical_target })
     options.push(SessionOption { name: "host_abi", value: request.host_abi })
     options.push(SessionOption { name: "product_name", value: request.product_name })
@@ -887,6 +942,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
     let package_ids: [utf8] = nyar.session_project_packages(reads, root)
     # 会话快照已冻结源文与摘要；检查阶段只收集前端输入，不重复计算摘要或重建包描述。
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
+    let mut bundle_hex: utf8 = ""
     let mut package_index: usize = 0
     while package_index < package_ids.length() {
         let id: utf8 = package_ids⁅package_index⁆
@@ -899,13 +955,36 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
             let source_opt: Option<SessionSource> = reads.source(file)
             if source_opt.is_some() {
                 let source: SessionSource = source_opt.unwrap()
-                units.push(ValkyrieSourceUnit { package_name: name, path: file.path, source: source.text })
+                if file.path == "__nyar_locale_bundle__" {
+                    bundle_hex = source.text
+                }
+                else {
+                    units.push(ValkyrieSourceUnit { package_name: name, path: file.path, source: source.text })
+                }
             }
             file_index = file_index + 1
         }
         package_index = package_index + 1
     }
-    let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
+    let language_opt: Option<utf8> = reads.option("language")
+    let language: utf8 = if language_opt.is_some() && language_opt.unwrap().length() > 0 {
+        language_opt.unwrap()
+    }
+    else {
+        "en-US"
+    }
+    let result: ValkyrieCompileResult = if bundle_hex.length() > 0 {
+        let bundle_bytes: [u8] = legion_hex_decode(bundle_hex)
+        match valkyrie_locale_bundle_decode(bundle_bytes) {
+            case Fine(resources):
+                valkyrie_run_frontend_with_locale(units.to_array(), resources, language)
+            case Fail(_):
+                valkyrie_run_frontend(units.to_array())
+        }
+    }
+    else {
+        valkyrie_run_frontend(units.to_array())
+    }
     if result.success {
         return []
     }
