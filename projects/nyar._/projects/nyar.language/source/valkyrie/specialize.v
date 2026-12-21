@@ -403,6 +403,19 @@ imply ValkyrieAnalyzer {
         if valkan_name_table_find(self._symbol_full_index, spec_symbol) >= 0 {
             return spec_symbol
         }
+        # 单次分析内的特化实例上限：防止递归泛型生成无限实例。
+        if self._specialization_count >= 4096 {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_SPECIALIZATION_LIMIT",
+                "",
+                [DiagnosticArgument { name: "symbol", value: chosen.symbol }],
+                self._current_module,
+                ValkyrieSpan { start: 0, stop: 0 }
+            )
+            return ""
+        }
+        self._specialization_count = self._specialization_count + 1
         let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
         # 实例化结果仍引用外层泛型形参时，把这些形参带入特化函数供类型检查使用。

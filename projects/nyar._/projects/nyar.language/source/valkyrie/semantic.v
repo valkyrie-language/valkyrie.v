@@ -39,6 +39,8 @@ class ValkyrieAnalyzer {
     _alias_names: [utf8]
     _alias_targets: [utf8]
     _expected_type_hint: utf8
+    # 泛型特化实例总数与上限，防止无限实例生成。
+    _specialization_count: usize
 }
 
 imply ValkyrieAnalyzer {
@@ -73,7 +75,8 @@ imply ValkyrieAnalyzer {
             _constructor_variants: [],
             _alias_names: [],
             _alias_targets: [],
-            _expected_type_hint: ""
+            _expected_type_hint: "",
+            _specialization_count: 0
         }
     }
 
