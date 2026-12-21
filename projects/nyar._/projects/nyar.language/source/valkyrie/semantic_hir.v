@@ -133,18 +133,18 @@ imply ValkyrieAnalyzer {
         }
         lowered.unites = unites.to_array()
 
-        let mut enums: ArrayList<HirEnum> = ArrayList::new(module.enum_declarations.length())
+        let mut hir_enums: ArrayList<HirEnum> = ArrayList::new(module.enum_declarations.length())
         let mut enum_index: usize = 0
         while enum_index < module.enum_declarations.length() {
             let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
-            enums.push(HirEnum {
+            hir_enums.push(HirEnum {
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 variants: item.variants
             })
             enum_index = enum_index + 1
         }
-        lowered.enum_declarations = enums.to_array()
+        lowered.enum_declarations = hir_enums.to_array()
 
         let mut flags: ArrayList<HirFlags> = ArrayList::new(module.flag_declarations.length())
         let mut flag_index: usize = 0
