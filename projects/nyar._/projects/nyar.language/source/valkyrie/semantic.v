@@ -52,6 +52,8 @@ class ValkyrieAnalyzer {
     _type_entries: [ValkyrieTypeIndexEntry]
     _type_index: ValkyrieNameTable
     _type_next: [i64]
+    # 主机合同提供者索引：合同符号 → 提供者函数符号索引。
+    _host_provider_index: ValkyrieNameTable
 }
 
 imply ValkyrieAnalyzer {
@@ -105,7 +107,8 @@ imply ValkyrieAnalyzer {
             _specialization_records: ArrayList::new(0),
             _type_entries: [],
             _type_index: valkan_name_table_new(0),
-            _type_next: []
+            _type_next: [],
+            _host_provider_index: valkan_name_table_new(0)
         }
     }
 
@@ -320,6 +323,35 @@ imply ValkyrieAnalyzer {
         self._type_index = index_table
     }
 
+    micro collect_host_providers(mut self) -> unit {
+        let mut table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut function_index: usize = 0
+            while function_index < module.functions.length() {
+                let candidate: ValkyrieFunction = module.functions⁅function_index⁆
+                let mut attr_index: usize = 0
+                while attr_index < candidate.attributes.length() {
+                    let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
+                    if attr.name == "host_provider" && attr.arguments.length() > 0 {
+                        let contract: utf8 = attr.arguments⁅0⁆
+                        if valkan_name_table_find(table, contract) < 0 {
+                            let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
+                            if provider_index >= 0 {
+                                table = valkan_name_table_put(table, contract, provider_index as i64)
+                            }
+                        }
+                    }
+                    attr_index = attr_index + 1
+                }
+                function_index = function_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._host_provider_index = table
+    }
+
     micro analyze(mut self) -> bool {
         self.collect_type_declarations()
         self.collect_constructor_variant_names()
@@ -328,6 +360,7 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return false
         }
+        self.collect_host_providers()
         self.typecheck_all()
         if self._failed {
             return false

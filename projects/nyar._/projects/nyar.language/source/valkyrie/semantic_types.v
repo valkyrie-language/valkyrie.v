@@ -424,28 +424,11 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    # 目标适配器声明的主机合同提供者：按 `host_provider(<合同符号>)` 属性匹配。
+    # 目标适配器声明的主机合同提供者：按 `host_provider(<合同符号>)` 属性索引查找。
     micro find_host_provider_symbol(self, contract_symbol: utf8) -> utf8 {
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            let mut function_index: usize = 0
-            while function_index < module.functions.length() {
-                let candidate: ValkyrieFunction = module.functions⁅function_index⁆
-                let mut attr_index: usize = 0
-                while attr_index < candidate.attributes.length() {
-                    let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
-                    if attr.name == "host_provider" && attr.arguments.length() > 0 && attr.arguments⁅0⁆ == contract_symbol {
-                        let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
-                        if provider_index >= 0 {
-                            return self._symbols⁅provider_index as usize⁆.symbol
-                        }
-                    }
-                    attr_index = attr_index + 1
-                }
-                function_index = function_index + 1
-            }
-            module_index = module_index + 1
+        let slot: i64 = valkan_name_table_find(self._host_provider_index, contract_symbol)
+        if slot >= 0 && (slot as usize) < self._symbols.length() {
+            return self._symbols⁅slot as usize⁆.symbol
         }
         return ""
     }
