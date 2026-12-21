@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -131,28 +132,33 @@ imply ValkyrieAnalyzer {
         let left_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(left_type))
         let mut selected: i32 = -1
         let mut selected_return: utf8 = ""
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, op_text)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == op_text && symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == left_base {
                     let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
                     let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
-                    let mut combined_params: [utf8] = ["Self"]
-                    let mut combined_args: [utf8] = [left_type]
+                    let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                    combined_params.push("Self")
+                    let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                    combined_args.push(left_type)
                     let mut owner_index: usize = 0
                     while owner_index < owner_params.length() {
-                        combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+                        combined_params.push(owner_params⁅owner_index⁆)
                         owner_index = owner_index + 1
                     }
                     owner_index = 0
                     while owner_index < owner_params.length() && owner_index < owner_args.length() {
-                        combined_args = valkan_push(combined_args, owner_args⁅owner_index⁆)
+                        combined_args.push(owner_args⁅owner_index⁆)
                         owner_index = owner_index + 1
                     }
-                    let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params, combined_args)
-                    let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params, combined_args)
+                    let combined_params_array: [utf8] = combined_params.to_array()
+                    let combined_args_array: [utf8] = combined_args.to_array()
+                    let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
+                    let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
                     if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
                         if selected >= 0 {
                             self.fail_at_with_arguments(
@@ -169,11 +175,11 @@ imply ValkyrieAnalyzer {
                             return ""
                         }
                         selected = symbol_index as i32
-                        selected_return = valkyrie_substitute_type(symbol.return_type, combined_params, combined_args)
+                        selected_return = valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
                     }
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         if selected < 0 {
             return ""
@@ -300,7 +306,7 @@ imply ValkyrieAnalyzer {
         }
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
-        let mut candidate_types: [utf8] = []
+        let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -314,7 +320,7 @@ imply ValkyrieAnalyzer {
                         if variant.name == normalized && variant.fields.length() == 0 {
                             matches = matches + 1
                             found_type = item.name.name
-                            candidate_types = valkan_push(candidate_types, item.name.name)
+                            candidate_types.push(item.name.name)
                         }
                         variant_index = variant_index + 1
                     }
@@ -330,7 +336,7 @@ imply ValkyrieAnalyzer {
                         if item.variants⁅variant_index⁆ == normalized {
                             matches = matches + 1
                             found_type = item.name.name
-                            candidate_types = valkan_push(candidate_types, item.name.name)
+                            candidate_types.push(item.name.name)
                         }
                         variant_index = variant_index + 1
                     }
