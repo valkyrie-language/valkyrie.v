@@ -337,9 +337,7 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
         }
         index = index + 1
     }
-    if entries.length() > 0 {
-        return entries.to_array()
-    }
+    # 源码目录资源优先；交付资源包作为补充与回退，覆盖部分语言缺文件的场景。
     index = 0
     while index < package_dirs.length() {
         let candidate: utf8 = path_join(normalize_path(package_dirs⁅index⁆), "locale.bundle")
@@ -347,8 +345,10 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
             match std.io.read_file(candidate) {
                 case Fine(bytes):
                     let bundle_entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, language)
-                    if bundle_entries.length() > 0 {
-                        return bundle_entries
+                    let mut bundle_index: usize = 0
+                    while bundle_index < bundle_entries.length() {
+                        entries.push(bundle_entries⁅bundle_index⁆)
+                        bundle_index = bundle_index + 1
                     }
                 case Fail(_):
                     ()
@@ -356,22 +356,29 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
         }
         index = index + 1
     }
-    let cwd: Result<utf8, IoError> = std.io.get_current_directory()
-    match cwd {
-        case Fine(directory):
-            let candidate: utf8 = path_join(normalize_path(directory), "locale.bundle")
-            if std.io.file_exists(candidate) {
-                match std.io.read_file(candidate) {
-                    case Fine(bytes):
-                        return valkyrie_locale_bundle_entries(bytes, language)
-                    case Fail(_):
-                        ()
+    if entries.length() == 0 {
+        let cwd: Result<utf8, IoError> = std.io.get_current_directory()
+        match cwd {
+            case Fine(directory):
+                let candidate: utf8 = path_join(normalize_path(directory), "locale.bundle")
+                if std.io.file_exists(candidate) {
+                    match std.io.read_file(candidate) {
+                        case Fine(bytes):
+                            let bundle_entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, language)
+                            let mut bundle_index: usize = 0
+                            while bundle_index < bundle_entries.length() {
+                                entries.push(bundle_entries⁅bundle_index⁆)
+                                bundle_index = bundle_index + 1
+                            }
+                        case Fail(_):
+                            ()
+                    }
                 }
-            }
-        case Fail(_):
-            ()
+            case Fail(_):
+                ()
+        }
     }
-    return []
+    return entries.to_array()
 }
 
 # 从语言包 locale/<language>.von 文本构造资源记录，供原生交付资源包编码。
