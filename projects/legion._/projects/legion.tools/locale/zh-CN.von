@@ -66,5 +66,45 @@
     "legion.publish.registry_mode":
         "publish：注册表发布",
     "legion.publish.pack_mode":
-        "publish：执行 build(验证) -> pack（产物信道）"
+        "publish：执行 build(验证) -> pack（产物信道）",
+    "legion.build.building":
+        "正在构建 {0} -> {1}...",
+    "legion.build.output_dir_failed":
+        "无法创建输出目录：{0}",
+    "legion.build.plan_snapshot_failed":
+        "写入编译计划快照失败：{0}",
+    "legion.build.request_snapshot_failed":
+        "写入后端执行请求快照失败：{0}",
+    "legion.build.result_snapshot_failed":
+        "无法记录后端结果快照：{0}",
+    "legion.build.plan_failed":
+        "生成编译计划失败：{0}",
+    "legion.build.context_failed":
+        "生成构建上下文失败：{0}",
+    "legion.build.manifest_failed":
+        "解析 legion.von 失败：{0}",
+    "legion.build.workspace_manifest_missing":
+        "找不到 legions.von，无法执行 workspace 构建。",
+    "legion.build.workspace_members_empty":
+        "legions.von 中无 members。",
+    "legion.build.workspace_manifest_failed":
+        "解析 legions.von 失败：{0}",
+    "legion.build.manifest_missing":
+        "找不到项目清单，请确认目录中存在 legion.von 或 legions.von。",
+    "legion.pack.workspace_unsupported":
+        "暂未支持直接对 workspace 执行 pack，请指定具体项目目录。",
+    "legion.pack.manifest_missing":
+        "找不到 legion.von，无法执行 pack。",
+    "legion.pack.target_missing":
+        "未找到匹配的 nuget 发布目标，target = {0}",
+    "legion.pack.version_invalid":
+        "发布版本无效，请在 legion.von 顶层 version 或 publish.version 中提供具体版本号。",
+    "legion.pack.package_id_missing":
+        "publish.package_id 不能为空。",
+    "legion.pack.nuget_unimplemented":
+        "NuGet 打包尚未在 CLR 自举产物中实现。",
+    "legion.pack.manifest_failed":
+        "解析 legion.von 失败：{0}",
+    "legion.cli.unknown_command":
+        "未知命令：{0}"
 }

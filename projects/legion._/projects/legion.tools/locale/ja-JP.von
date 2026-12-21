@@ -66,5 +66,45 @@
     "legion.publish.registry_mode":
         "publish：レジストリ公開",
     "legion.publish.pack_mode":
-        "publish：build（検証）-> pack（成果物チャネル）を実行"
+        "publish：build（検証）-> pack（成果物チャネル）を実行",
+    "legion.build.building":
+        "{0} -> {1} をビルドしています...",
+    "legion.build.output_dir_failed":
+        "出力ディレクトリを作成できません：{0}",
+    "legion.build.plan_snapshot_failed":
+        "コンパイル計画スナップショットの書き込みに失敗しました：{0}",
+    "legion.build.request_snapshot_failed":
+        "バックエンド要求スナップショットの書き込みに失敗しました：{0}",
+    "legion.build.result_snapshot_failed":
+        "バックエンド結果スナップショットを記録できません：{0}",
+    "legion.build.plan_failed":
+        "コンパイル計画の生成に失敗しました：{0}",
+    "legion.build.context_failed":
+        "ビルドコンテキストの生成に失敗しました：{0}",
+    "legion.build.manifest_failed":
+        "legion.von の解析に失敗しました：{0}",
+    "legion.build.workspace_manifest_missing":
+        "legions.von が見つからないため、ワークスペースをビルドできません。",
+    "legion.build.workspace_members_empty":
+        "legions.von にメンバーがありません。",
+    "legion.build.workspace_manifest_failed":
+        "legions.von の解析に失敗しました：{0}",
+    "legion.build.manifest_missing":
+        "プロジェクトマニフェストが見つかりません。legion.von または legions.von が必要です。",
+    "legion.pack.workspace_unsupported":
+        "ワークスペースを直接 pack することは未対応です。プロジェクトディレクトリを指定してください。",
+    "legion.pack.manifest_missing":
+        "legion.von が見つからないため pack できません。",
+    "legion.pack.target_missing":
+        "一致する NuGet 公開ターゲットが見つかりません：target = {0}",
+    "legion.pack.version_invalid":
+        "公開バージョンが無効です。legion.von の version または publish.version に具体的なバージョンを指定してください。",
+    "legion.pack.package_id_missing":
+        "publish.package_id は空にできません。",
+    "legion.pack.nuget_unimplemented":
+        "NuGet パッケージングは CLR ブートストラップ成果物では未実装です。",
+    "legion.pack.manifest_failed":
+        "legion.von の解析に失敗しました：{0}",
+    "legion.cli.unknown_command":
+        "不明なコマンド：{0}"
 }

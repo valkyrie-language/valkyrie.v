@@ -6,6 +6,7 @@ using std.data.text.von;
 using std.io;
 using std.collection;
 using std.types::{Result};
+using std.data.text.valkyrie;
 
 structure BuildRequest {
     project: utf8
@@ -235,12 +236,12 @@ micro execute_pack(request: BuildRequest) -> unit {
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
     if std.io.file_exists(workspace_manifest) && !std.io.file_exists(project_manifest) {
-        std.io.error("错误：暂未支持直接对 workspace 执行 pack，请指定具体项目目录")
+        std.io.error(legion_resource_message("legion.pack.workspace_unsupported", [], request.language))
         return
     }
 
     if !std.io.file_exists(project_manifest) {
-        std.io.error("错误：找不到 legion.von，无法执行 pack")
+        std.io.error(legion_resource_message("legion.pack.manifest_missing", [], request.language))
         return
     }
 
@@ -250,29 +251,33 @@ micro execute_pack(request: BuildRequest) -> unit {
             let requested_target: utf8 = if request.target.length() > 0 { request.target } else { "clr" }
             let selected: PublishSelection = select_publish_target(manifest, requested_target, Nuget)
             if !selected.found {
-                std.io.error("错误：未找到匹配的 nuget 发布目标，target = " ++ requested_target)
+                std.io.error(legion_resource_message("legion.pack.target_missing", [
+                    DiagnosticArgument { name: "target", value: requested_target }
+                ], request.language))
                 return
             }
 
             let publish_target: LegionPublishTarget = selected.target
             let package_version: utf8 = publish_target.version.trim()
             if package_version.length() == 0 || package_version == "workspace" {
-                std.io.error("错误：发布版本无效，请在 legion.von 顶层 version 或 publish.version 中提供具体版本号")
+                std.io.error(legion_resource_message("legion.pack.version_invalid", [], request.language))
                 return
             }
 
             let package_id: utf8 = publish_target.package_id.trim()
             if package_id.length() == 0 {
-                std.io.error("错误：publish.package_id 不能为空")
+                std.io.error(legion_resource_message("legion.pack.package_id_missing", [], request.language))
                 return
             }
 
             let output_dir: utf8 = if request.output.trim().length() > 0 { request.output.trim() } else { default_package_output_dir(project_dir) }
 
-            std.io.error("错误：NuGet 打包尚未在 CLR 自举产物中实现")
+            std.io.error(legion_resource_message("legion.pack.nuget_unimplemented", [], request.language))
             return
         case Fail(error):
-            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
+            std.io.error(legion_resource_message("legion.pack.manifest_failed", [
+                DiagnosticArgument { name: "detail", value: error.message }
+            ], request.language))
             return
     }
 }
@@ -313,7 +318,8 @@ micro try_load_workspace_auto_link(project_dir: utf8) -> WorkspaceAutoLinkResult
     }
 }
 
-micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool) -> i32 {
+micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
+    let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir)
     match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
@@ -323,7 +329,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                 target: requested_target,
                 output: output,
                 verbose: verbose,
-                language: "en-US"
+                language: effective_language
             }
 
             match legion_build_contexts(project_dir, manifest_path, manifest, request) {
@@ -331,8 +337,10 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                     let mut context_index: usize = 0
                     while context_index < contexts.length() {
                         let context: LegionBuildContext = contexts⁅context_index⁆
-                        std.io.print_line("正在构建 " ++ context.project_dir ++ " -> " ++ context.canonical_target ++ "...")
-                        std.io.print_line("[debug] before build_compile_plan")
+                        std.io.print_line(legion_resource_message("legion.build.building", [
+                            DiagnosticArgument { name: "project", value: context.project_dir },
+                            DiagnosticArgument { name: "target", value: context.canonical_target }
+                        ], context.language))
                         if context.verbose {
                             std.io.print_line("  清单：" ++ context.manifest_path)
                             std.io.print_line("  包名：" ++ context.project_name)
@@ -366,30 +374,36 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
 
                         match build_compile_plan(context, manifest) {
                             case Fine(compile_plan):
-                                std.io.print_line("[debug] build_compile_plan done, building execution_request")
                                 let execution_request: LegionBackendExecutionRequest = build_backend_execution_request(compile_plan, verbose)
-                                std.io.print_line("[debug] execution_request built, executor_mode=" ++ legion_executor_mode_text(execution_request.executor_mode))
                                 if std.io.create_directory(compile_plan.output_dir).is_some() && !std.io.directory_exists(compile_plan.output_dir) {
-                                    std.io.error("错误：无法创建输出目录 - " ++ compile_plan.output_dir)
+                                    std.io.error(legion_resource_message("legion.build.output_dir_failed", [
+                                        DiagnosticArgument { name: "path", value: compile_plan.output_dir }
+                                    ], context.language))
                                     return 1
                                 }
                                 match write_compile_plan_snapshot(compile_plan) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error("错误：写入编译计划快照失败 - " ++ compile_plan.output_dir)
+                                        std.io.error(legion_resource_message("legion.build.plan_snapshot_failed", [
+                                            DiagnosticArgument { name: "path", value: compile_plan.output_dir }
+                                        ], context.language))
                                         return 1
                                 }
                                 match write_backend_execution_request_snapshot(execution_request) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error("错误：写入后端执行请求快照失败 - " ++ execution_request.output_dir)
+                                        std.io.error(legion_resource_message("legion.build.request_snapshot_failed", [
+                                            DiagnosticArgument { name: "path", value: execution_request.output_dir }
+                                        ], context.language))
                                         return 1
                                 }
                                 let execution_result: LegionBackendExecutionResult = execute_backend_request(execution_request)
                                 match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error("无法记录后端结果快照 - " ++ execution_request.output_dir)
+                                        std.io.error(legion_resource_message("legion.build.result_snapshot_failed", [
+                                            DiagnosticArgument { name: "path", value: execution_request.output_dir }
+                                        ], context.language))
                                 }
                                 std.io.print_line("  源码闭包：" ++ "{compile_plan.source_closure.package_names.length()}" ++ " 个包，" ++ "{compile_plan.source_closure.files.length()}" ++ " 个文件")
                                 if context.verbose {
@@ -419,40 +433,46 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     return 1
                                 }
                             case Fail(error):
-                                std.io.error("错误：生成编译计划失败 - " ++ error.message)
+                                std.io.error(legion_resource_message("legion.build.plan_failed", [
+                                    DiagnosticArgument { name: "detail", value: error.message }
+                                ], context.language))
                                 return 1
                         }
                         context_index = context_index + 1
                     }
                     return 0
                 case Fail(error):
-                    std.io.error("错误：生成构建上下文失败 - " ++ error.message)
+                    std.io.error(legion_resource_message("legion.build.context_failed", [
+                        DiagnosticArgument { name: "detail", value: error.message }
+                    ], effective_language))
                     return 1
             }
         case Fail(error):
-            std.io.error("错误：解析 legion.von 失败 - " ++ error.message)
+            std.io.error(legion_resource_message("legion.build.manifest_failed", [
+                DiagnosticArgument { name: "detail", value: error.message }
+            ], effective_language))
             return 1
     }
     return 1
 }
 
-micro emit_workspace_member(member_dir: utf8, requested_target: utf8, output: utf8, verbose: bool) -> i32 {
+micro emit_workspace_member(member_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
     let nested_manifest: utf8 = path_join(member_dir, "legions.von")
     if std.io.file_exists(nested_manifest) {
-        return emit_workspace_build(member_dir, requested_target, output, verbose)
+        return emit_workspace_build(member_dir, requested_target, output, verbose, language)
     }
 
     let project_manifest: utf8 = path_join(member_dir, "legion.von")
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(member_dir, requested_target, output, verbose)
+        return emit_single_project_build(member_dir, requested_target, output, verbose, language)
     }
     return 0
 }
 
-micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool) -> i32 {
+micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
-        std.io.error("错误：找不到 legions.von，无法执行 workspace 构建")
+        std.io.error(legion_resource_message("legion.build.workspace_manifest_missing", [], language))
         return 1
     }
 
@@ -461,15 +481,14 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {
-                std.io.error("错误：legions.von 中无 members")
+                std.io.error(legion_resource_message("legion.build.workspace_members_empty", [], language))
                 return 1
             }
 
-            std.io.print_line("发现 workspace `" ++ workspace_dir ++ "`，共 " ++ "{members.length()}" ++ " 个成员")
             let mut member_index: usize = 0
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
-                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose)
+                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose, language)
                 if code != 0 {
                     return code
                 }
@@ -477,7 +496,9 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
             }
             return 0
         case Fail(error):
-            std.io.error("错误：解析 legions.von 失败 - " ++ error.message)
+            std.io.error(legion_resource_message("legion.build.workspace_manifest_failed", [
+                DiagnosticArgument { name: "detail", value: error.message }
+            ], language))
             return 1
     }
 }
@@ -514,7 +535,8 @@ micro parse_legion_request(command: LegionCommand, command_name: utf8, args: [ut
     }
 }
 
-micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool) -> i32 {
+micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
+    let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
     let project_dir: utf8 = match resolve_project_dir(project) {
         case Fine(path):
             path
@@ -526,19 +548,19 @@ micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose:
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(project_dir, target, output, verbose)
+        return emit_single_project_build(project_dir, target, output, verbose, effective_language)
     }
 
     if workspace_manifest.length() > 0 {
-        return emit_workspace_build(project_dir, target, output, verbose)
+        return emit_workspace_build(project_dir, target, output, verbose, effective_language)
     }
 
-    std.io.error("错误：找不到项目清单，请确认目录中存在 legion.von 或 legions.von")
+    std.io.error(legion_resource_message("legion.build.manifest_missing", [], effective_language))
     return 1
 }
 
 micro execute_build_from_request(request: BuildRequest) -> i32 {
-    return execute_build_from_cli(request.project, request.target, request.output, request.verbose)
+    return execute_build_from_cli(request.project, request.target, request.output, request.verbose, request.language)
 }
 
 # Node/WASM 自举 build 入口：从 legion.mjs 启动壳注入的 CLI 状态读取参数。
@@ -555,7 +577,7 @@ private micro cli_get_output(): utf8
 private micro cli_get_verbose(): bool
 
 micro build_from_cli_state() -> i32 {
-    return execute_build_from_cli(cli_get_project(), cli_get_target(), cli_get_output(), cli_get_verbose())
+    return execute_build_from_cli(cli_get_project(), cli_get_target(), cli_get_output(), cli_get_verbose(), "en-US")
 }
 
 enums LegionCommand {
@@ -653,7 +675,9 @@ micro legion(args: [utf8]) -> i32 {
         case Vendor { args }:
             execute_vendor(args)
         case Unknown { name }:
-            std.io.error("未知命令：" ++ name)
+            std.io.error(legion_resource_message("legion.cli.unknown_command", [
+                DiagnosticArgument { name: "command", value: name }
+            ], "en-US"))
             print_root_help()
             return 1
     }

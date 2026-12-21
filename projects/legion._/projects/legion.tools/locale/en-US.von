@@ -66,5 +66,45 @@
     "legion.publish.registry_mode":
         "publish: registry release",
     "legion.publish.pack_mode":
-        "publish: build (verify) -> pack (artifact channel)"
+        "publish: build (verify) -> pack (artifact channel)",
+    "legion.build.building":
+        "Building {0} -> {1}...",
+    "legion.build.output_dir_failed":
+        "Failed to create output directory: {0}",
+    "legion.build.plan_snapshot_failed":
+        "Failed to write compile plan snapshot: {0}",
+    "legion.build.request_snapshot_failed":
+        "Failed to write backend request snapshot: {0}",
+    "legion.build.result_snapshot_failed":
+        "Failed to record backend result snapshot: {0}",
+    "legion.build.plan_failed":
+        "Failed to build compile plan: {0}",
+    "legion.build.context_failed":
+        "Failed to build build context: {0}",
+    "legion.build.manifest_failed":
+        "Failed to parse legion.von: {0}",
+    "legion.build.workspace_manifest_missing":
+        "legions.von not found; cannot build workspace.",
+    "legion.build.workspace_members_empty":
+        "legions.von declares no members.",
+    "legion.build.workspace_manifest_failed":
+        "Failed to parse legions.von: {0}",
+    "legion.build.manifest_missing":
+        "Project manifest not found; expected legion.von or legions.von.",
+    "legion.pack.workspace_unsupported":
+        "Packing a workspace directly is not supported; specify a project directory.",
+    "legion.pack.manifest_missing":
+        "legion.von not found; cannot pack.",
+    "legion.pack.target_missing":
+        "No matching NuGet publish target found, target = {0}",
+    "legion.pack.version_invalid":
+        "Invalid publish version; provide a concrete version in legion.von version or publish.version.",
+    "legion.pack.package_id_missing":
+        "publish.package_id must not be empty.",
+    "legion.pack.nuget_unimplemented":
+        "NuGet packing is not implemented in the CLR bootstrap artifact yet.",
+    "legion.pack.manifest_failed":
+        "Failed to parse legion.von: {0}",
+    "legion.cli.unknown_command":
+        "Unknown command: {0}"
 }
