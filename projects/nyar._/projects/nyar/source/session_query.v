@@ -54,6 +54,7 @@ enums SessionQueryStatus {
     MissingProvider
     MissingSource
     InvalidRange
+    InvalidOutput
     Cancelled
     Stale
     Finished
