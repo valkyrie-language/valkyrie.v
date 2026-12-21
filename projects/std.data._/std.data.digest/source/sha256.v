@@ -1,5 +1,6 @@
 namespace std.data.digest;
 
+using std.collection.{ArrayList};
 # SHA-256（FIPS 180-4）。纯计算、无 host 依赖。
 #
 # 32 位字以 u32 原生承载：加法回绕、逻辑右移、循环右移都是 mod 2^32 语义，
@@ -79,12 +80,13 @@ micro digest_sha256_new() -> DigestSha256 {
 # 处理一个 64 字节块（block 恰为 64 字节由调用点保证）。
 micro sha256_compress(mut lanes: [u32], block: [u8]) -> [u32] {
     let round_constants: [u32] = sha256_round_constants()
-    let mut w: [u32] = []
+    let mut words: ArrayList<u32> = ArrayList::new(64)
     let mut fill: usize = 0
     while fill < 64 {
-        w = w.push(0 as u32)
+        words.push(0 as u32)
         fill = fill + 1
     }
+    let mut w: [u32] = words.to_array()
     let mut t: usize = 0
     while t < 16 {
         let base: usize = t * 4
@@ -143,73 +145,87 @@ micro sha256_compress(mut lanes: [u32], block: [u8]) -> [u32] {
 
 # 从 pending 头部摘出恰好一个 64 字节块，返回剩余 pending。
 micro sha256_take_block(mut pending: [u8]) -> [u8] {
-    let mut rest: [u8] = []
+    let mut rest: ArrayList<u8> = ArrayList::new(0)
     let length: usize = pending.length()
     let mut index: usize = 64
     while index < length {
-        rest = rest.push(pending⁅index⁆)
+        rest.push(pending⁅index⁆)
         index = index + 1
     }
-    return rest
+    return rest.to_array()
 }
 
 # 取 pending 前 64 字节为块（调用点保证 length >= 64）。
 micro sha256_head_block(pending: [u8]) -> [u8] {
-    let mut block: [u8] = []
+    let mut block: ArrayList<u8> = ArrayList::new(64)
     let mut index: usize = 0
     while index < 64 {
-        block = block.push(pending⁅index⁆)
+        block.push(pending⁅index⁆)
         index = index + 1
     }
-    return block
+    return block.to_array()
 }
 
 imply DigestSha256 {
     micro update(mut self, bytes: [u8]) -> unit {
         let length: usize = bytes.length()
+        let mut pending: ArrayList<u8> = ArrayList::new(64)
         let mut index: usize = 0
+        while index < self.pending.length() {
+            pending.push(self.pending⁅index⁆)
+            index = index + 1
+        }
+        index = 0
         while index < length {
-            self.pending = self.pending.push(bytes⁅index⁆)
+            pending.push(bytes⁅index⁆)
+            if pending.length() == 64 {
+                self.lanes = sha256_compress(self.lanes, pending.to_array())
+                pending = ArrayList::new(64)
+            }
             index = index + 1
         }
         self.total_bits = self.total_bits + (length as u64) * 8
-        while self.pending.length() >= 64 {
-            self.lanes = sha256_compress(self.lanes, sha256_head_block(self.pending))
-            self.pending = sha256_take_block(self.pending)
-        }
+        self.pending = pending.to_array()
     }
 
     # 读出 32 字节原始摘要。填充：0x80、清零至距块尾 8 字节、大端 64 位比特长度。
     micro finalize(mut self) -> [u8] {
         let bit_length: u64 = self.total_bits
-        self.pending = self.pending.push(0x80 as u8)
-        while self.pending.length() % 64 != 56 {
-            self.pending = self.pending.push(0 as u8)
+        let mut pending: ArrayList<u8> = ArrayList::new(128)
+        let mut index: usize = 0
+        while index < self.pending.length() {
+            pending.push(self.pending⁅index⁆)
+            index = index + 1
+        }
+        pending.push(0x80 as u8)
+        while pending.length() % 64 != 56 {
+            pending.push(0 as u8)
         }
         let mut shift: usize = 0
         while shift < 8 {
             let lane: u64 = (bit_length >> (((7 - shift) * 8) as u64)) & 0xFF
-            self.pending = self.pending.push(lane as u8)
+            pending.push(lane as u8)
             shift = shift + 1
         }
+        self.pending = pending.to_array()
         while self.pending.length() >= 64 {
             self.lanes = sha256_compress(self.lanes, sha256_head_block(self.pending))
             self.pending = sha256_take_block(self.pending)
         }
 
-        let mut out: [u8] = []
+        let mut out: ArrayList<u8> = ArrayList::new(32)
         let mut lane_index: usize = 0
         while lane_index < 8 {
             let word: u32 = self.lanes⁅lane_index⁆
             let mut byte_index: usize = 0
             while byte_index < 4 {
                 let byte: u32 = (word >> (((3 - byte_index) * 8) as u32)) & 0xFF
-                out = out.push(byte as u8)
+                out.push(byte as u8)
                 byte_index = byte_index + 1
             }
             lane_index = lane_index + 1
         }
-        return out
+        return out.to_array()
     }
 }
 
