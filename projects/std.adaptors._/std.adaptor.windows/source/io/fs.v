@@ -597,10 +597,11 @@ micro fs_commit_verified_generation(
     if primary_path.byte_length() == 0 || contains_nul(primary_path) {
         return Fail { error: io_invalid_input() }
     }
-    let has_resource: bool = resource_path.byte_length() > 0
-    if has_resource && contains_nul(resource_path) {
+    let tracks_resource: bool = resource_path.byte_length() > 0
+    if tracks_resource && contains_nul(resource_path) {
         return Fail { error: io_invalid_input() }
     }
+    let has_resource: bool = tracks_resource && resource_bytes.length() > 0
     let process_id: u32 = __get_current_process_id()
     let thread_id: u32 = __get_current_thread_id()
     let primary_stage: utf8 = primary_path ++ ".stage-{process_id}-{thread_id}"
@@ -617,7 +618,7 @@ micro fs_commit_verified_generation(
         return Fail { error: io_failed() }
     }
     let primary_existed: bool = fs_file_exists(primary_path)
-    let resource_existed: bool = has_resource && fs_file_exists(resource_path)
+    let resource_existed: bool = tracks_resource && fs_file_exists(resource_path)
     if primary_existed {
         delete_staging_file(primary_backup)
         if !move_file_overwrite(primary_path, primary_backup) {

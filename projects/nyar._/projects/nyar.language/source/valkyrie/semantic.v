@@ -169,7 +169,8 @@ imply ValkyrieAnalyzer {
             self._package_edges.push(edges⁅edge_index⁆)
             edge_index = edge_index + 1
         }
-        self._package_graph_active = unit_package_ids.length() > 0 && edges.length() > 0
+        # 只要调用方提供了包实例 ID，就视为已提供工程包图；零条边表示互不可见。
+        self._package_graph_active = unit_package_ids.length() > 0
     }
 
     micro package_edge_allows(self, from_id: utf8, to_id: utf8) -> bool {

@@ -423,7 +423,7 @@ micro compile_valkyrie_project_for_product(
             index = index + 1
         }
         if exports.length() == 0 {
-            return failed_compile_result(compile_error_with_owner(
+            return failed_compile_result_with_stats(compile_error_with_owner(
                 Emit,
                 "nyar.language.valkyrie",
                 "valkyrie.emit.no_entry",
@@ -432,7 +432,7 @@ micro compile_valkyrie_project_for_product(
                 "",
                 ValkyrieSpan { start: 0, stop: 0 },
                 1,
-                1))
+                1), frontend.stats)
         }
         let pipeline: OptimizationPipeline = optimizer_empty_pipeline()
         let optimized_module: MirModule = optimizer_apply(pipeline, MirModule {
@@ -474,7 +474,7 @@ micro compile_valkyrie_project_for_product(
                     stats: frontend.stats
                 }
             case Fail(detail):
-                return failed_compile_result(compile_error_with_owner(
+                return failed_compile_result_with_stats(compile_error_with_owner(
                     Emit,
                     "nyar.language.valkyrie",
                     "valkyrie.emit.lowering",
@@ -483,7 +483,7 @@ micro compile_valkyrie_project_for_product(
                     "",
                     ValkyrieSpan { start: 0, stop: 0 },
                     1,
-                    1))
+                    1), frontend.stats)
         }
     }
     return ValkyrieCompileResult {

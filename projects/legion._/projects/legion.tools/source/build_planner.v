@@ -1498,7 +1498,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     match std.io.commit_verified_generation(
         artifact_path,
         compiled.artifact,
-        if locale_bundle.length() > 0 { bundle_path } else { "" },
+        bundle_path,
         locale_bundle) {
         case Fine(written):
             let expected: usize = compiled.artifact.length() + locale_bundle.length()
