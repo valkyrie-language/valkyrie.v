@@ -175,14 +175,14 @@ imply ValkyrieAnalyzer {
         if hint_candidate_count == 0 && argument_ids.length() == 1 && self._expected_type_hint.length() > 0 {
             let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
             let hint_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
-            let mut scan_module: usize = 0
-            while scan_module < self._modules.length() && variant_arg_hint.length() == 0 {
-                let scan: ValkyrieModule = self._modules⁅scan_module⁆
-                let mut unite_index: usize = 0
-                while unite_index < scan.unites.length() && variant_arg_hint.length() == 0 {
-                    let item: ValkyrieUnite = scan.unites⁅unite_index⁆
+            let mut type_cursor: i64 = valkan_name_table_find(self._type_index, hint_base)
+            while type_cursor >= 0 && variant_arg_hint.length() == 0 {
+                let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor as usize⁆
+                if type_entry.kind == 1 as i32 && type_entry.name == hint_base {
+                    let scan: ValkyrieModule = self._modules⁅type_entry.module_index⁆
+                    let item: ValkyrieUnite = scan.unites⁅type_entry.decl_index⁆
                     if item.name.name == hint_base && item.type_parameters.length() == hint_args.length()
-                        && self.type_scope_allowed(scan.namespace_path, hint_base, scan_module) {
+                        && self.type_scope_allowed(scan.namespace_path, hint_base, type_entry.module_index) {
                         let mut variant_index: usize = 0
                         while variant_index < item.variants.length() {
                             let variant: ValkyrieVariant = item.variants⁅variant_index⁆
@@ -192,9 +192,8 @@ imply ValkyrieAnalyzer {
                             variant_index = variant_index + 1
                         }
                     }
-                    unite_index = unite_index + 1
                 }
-                scan_module = scan_module + 1
+                type_cursor = self._type_next⁅type_cursor as usize⁆
             }
         }
         let mut argument_types: ArrayList<utf8> = ArrayList::new(argument_ids.length())

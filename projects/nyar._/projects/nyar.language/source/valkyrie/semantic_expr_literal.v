@@ -307,30 +307,30 @@ imply ValkyrieAnalyzer {
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            let mut unite_index: usize = 0
-            while unite_index < module.unites.length() {
-                let item: ValkyrieUnite = module.unites⁅unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, module_index) {
-                    let mut variant_index: usize = 0
-                    while variant_index < item.variants.length() {
-                        let variant: ValkyrieVariant = item.variants⁅variant_index⁆
-                        if variant.name == normalized && variant.fields.length() == 0 {
-                            matches = matches + 1
-                            found_type = item.name.name
-                            candidate_types.push(item.name.name)
-                        }
-                        variant_index = variant_index + 1
+        let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, normalized)
+        while variant_cursor >= 0 {
+            let variant_entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
+            if variant_entry.name == normalized {
+                let module: ValkyrieModule = self._modules⁅variant_entry.module_index⁆
+                let item: ValkyrieUnite = module.unites⁅variant_entry.unite_index⁆
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, variant_entry.module_index) {
+                    let variant: ValkyrieVariant = item.variants⁅variant_entry.variant_index⁆
+                    if variant.name == normalized && variant.fields.length() == 0 {
+                        matches = matches + 1
+                        found_type = item.name.name
+                        candidate_types.push(item.name.name)
                     }
                 }
-                unite_index = unite_index + 1
             }
-            let mut enum_index: usize = 0
-            while enum_index < module.enum_declarations.length() {
-                let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, module_index) {
+            variant_cursor = self._variant_next⁅variant_cursor as usize⁆
+        }
+        let mut type_cursor: usize = 0
+        while type_cursor < self._type_entries.length() {
+            let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor⁆
+            if type_entry.kind == 2 as i32 {
+                let module: ValkyrieModule = self._modules⁅type_entry.module_index⁆
+                let item: ValkyrieEnum = module.enum_declarations⁅type_entry.decl_index⁆
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, type_entry.module_index) {
                     let mut variant_index: usize = 0
                     while variant_index < item.variants.length() {
                         if item.variants⁅variant_index⁆ == normalized {
@@ -341,9 +341,8 @@ imply ValkyrieAnalyzer {
                         variant_index = variant_index + 1
                     }
                 }
-                enum_index = enum_index + 1
             }
-            module_index = module_index + 1
+            type_cursor = type_cursor + 1
         }
         if matches > 1 && self._expected_type_hint.length() > 0 {
             let mut filtered: i32 = 0
