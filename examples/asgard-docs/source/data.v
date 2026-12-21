@@ -150,7 +150,7 @@ let component_docs: [ComponentDoc] = [
             { name: "block", type: "bool", default: "false", description: "块级按钮" }
         ]
         events: [
-            { name: "click", payload: "{}", description: "点击事件" }
+            { name: "click", payload: r"{}", description: "点击事件" }
         ]
         slots: [
             { name: "default", description: "按钮内容" }
@@ -207,7 +207,7 @@ let component_docs: [ComponentDoc] = [
             { name: "size", type: "string", default: "medium", description: "尺寸" }
         ]
         events: [
-            { name: "close", payload: "{}", description: "关闭事件" }
+            { name: "close", payload: r"{}", description: "关闭事件" }
         ]
         slots: [
             { name: "default", description: "内容" },
