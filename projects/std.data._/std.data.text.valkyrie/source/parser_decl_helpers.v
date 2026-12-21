@@ -59,6 +59,7 @@ imply ValkyrieParser {
         let first: ValToken = self.current()
         let mut collected: utf8 = ""
         let mut last_line: usize = first.line
+        let mut last_stop: usize = 0
         let mut depth: i32 = 0
         let mut consumed_any: bool = false
         while !self.at_end() && !self._failed {
@@ -69,13 +70,21 @@ imply ValkyrieParser {
             if val_token_is_symbol(tok) && !consumed_any && (tok.text == "&" || tok.text == "*") {
                 collected = collected ++ tok.text
                 last_line = tok.line
+                last_stop = tok.span.stop
                 consumed_any = true
                 self.advance()
                 continue
             }
             if val_token_is_symbol(tok) {
                 let symbol_text: utf8 = tok.text
-                if symbol_text == "(" || symbol_text == "[" || symbol_text == "<" || symbol_text == "⟨" {
+                if symbol_text == "<" || symbol_text == "⟨" {
+                    # 只有紧邻类型名的尖括号才是泛型实参；空白后的 `<` 属于比较运算。
+                    if depth == 0 && tok.span.start != last_stop {
+                        break
+                    }
+                    depth = depth + 1
+                }
+                else if symbol_text == "(" || symbol_text == "[" {
                     depth = depth + 1
                 }
                 else if symbol_text == ")" || symbol_text == "]" || symbol_text == ">" || symbol_text == "⟩" {
@@ -103,6 +112,7 @@ imply ValkyrieParser {
             }
             collected = collected ++ tok.text
             last_line = tok.line
+            last_stop = tok.span.stop
             consumed_any = true
             self.advance()
         }
