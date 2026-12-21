@@ -116,7 +116,7 @@ micro parse_build_request(args: [utf8]) -> BuildRequest {
         target: "",
         output: "",
         verbose: false,
-        language: "zh-CN"
+        language: "en-US"
     }
 
     let mut i: usize = 0
@@ -323,7 +323,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                 target: requested_target,
                 output: output,
                 verbose: verbose,
-                language: "zh-CN"
+                language: "en-US"
             }
 
             match legion_build_contexts(project_dir, manifest_path, manifest, request) {

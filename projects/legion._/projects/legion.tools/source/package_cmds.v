@@ -25,6 +25,7 @@ structure PackageCommandRequest {
     frozen_lockfile: bool
     skip_git_check: bool
     verbose: bool
+    language: utf8
 }
 
 micro empty_package_command_request() -> PackageCommandRequest {
@@ -41,7 +42,8 @@ micro empty_package_command_request() -> PackageCommandRequest {
         dry_run: false,
         frozen_lockfile: false,
         skip_git_check: false,
-        verbose: false
+        verbose: false,
+        language: "en-US"
     }
 }
 
@@ -119,6 +121,18 @@ micro parse_package_command_request(args: [utf8]) -> PackageCommandRequest {
         }
         if arg == "-v" || arg == "--verbose" {
             request.verbose = true
+            i = i + 1
+            continue
+        }
+        if arg == "-l" || arg == "--language" {
+            if i + 1 < args.length() {
+                request.language = args⁅i + 1⁆
+            }
+            i = i + 2
+            continue
+        }
+        if arg.starts_with("--language=") {
+            request.language = arg.slice(11, arg.length() - 11)
             i = i + 1
             continue
         }
@@ -365,7 +379,7 @@ micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], langu
 
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
     let package_dirs: [utf8] = plan.source_closure.package_dirs
-    let language: utf8 = if plan.language.length() > 0 { plan.language } else { "zh-CN" }
+    let language: utf8 = if plan.language.length() > 0 { plan.language } else { "en-US" }
     let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, language)
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(plan.source_closure.files.length())
     let mut lint_failed: bool = false
@@ -568,13 +582,13 @@ micro execute_install(args: [utf8]) -> unit {
         if !install_attempt.ok {
             std.io.error(legion_resource_message("legion.pkg.install_failed", [
                 DiagnosticArgument { name: "detail", value: install_attempt.error }
-            ], "zh-CN"))
+            ], request.language))
         } else {
             let package: Package = install_attempt.package
             std.io.print_line(legion_resource_message("legion.pkg.installed", [
                 DiagnosticArgument { name: "name", value: package.name },
                 DiagnosticArgument { name: "version", value: package.version }
-            ], "zh-CN"))
+            ], request.language))
         }
         return
     }
@@ -582,14 +596,14 @@ micro execute_install(args: [utf8]) -> unit {
     if !deps_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.dependencies_install_failed", [
             DiagnosticArgument { name: "detail", value: deps_attempt.error }
-        ], "zh-CN"))
+        ], request.language))
         return
     }
     let count: usize = deps_attempt.count
     if count == 0 {
-        std.io.print_line(legion_resource_message("legion.pkg.no_dependencies", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.no_dependencies", [], request.language))
     } else {
-        std.io.print_line(legion_resource_message("legion.pkg.dependencies_installed", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.dependencies_installed", [], request.language))
     }
 }
 
@@ -600,7 +614,7 @@ micro execute_add(args: [utf8]) -> unit {
 micro execute_remove(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error(legion_resource_message("legion.pkg.remove_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.remove_requires_name", [], request.language))
         return
     }
     let mut manager: PackageManager = match open_default_manager(request) {
@@ -614,7 +628,7 @@ micro execute_remove(args: [utf8]) -> unit {
     save_lock_file(manager.lock_file)
     std.io.print_line(legion_resource_message("legion.pkg.removed", [
         DiagnosticArgument { name: "name", value: request.package_name }
-    ], "zh-CN"))
+    ], request.language))
 }
 
 micro execute_update(args: [utf8]) -> unit {
@@ -628,7 +642,7 @@ micro execute_update(args: [utf8]) -> unit {
     }
     let package_name: utf8 = request.package_name
     if package_name.length() == 0 {
-        std.io.error(legion_resource_message("legion.pkg.update_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.update_requires_name", [], request.language))
         return
     }
     lock_remove_package(manager.lock_file, package_name)
@@ -636,14 +650,14 @@ micro execute_update(args: [utf8]) -> unit {
     if !update_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.update_failed", [
             DiagnosticArgument { name: "detail", value: update_attempt.error }
-        ], "zh-CN"))
+        ], request.language))
         return
     }
     let package: Package = update_attempt.package
     std.io.print_line(legion_resource_message("legion.pkg.updated", [
         DiagnosticArgument { name: "name", value: package.name },
         DiagnosticArgument { name: "version", value: package.version }
-    ], "zh-CN"))
+    ], request.language))
 }
 
 micro execute_search(args: [utf8]) -> unit {
@@ -658,15 +672,15 @@ micro execute_search(args: [utf8]) -> unit {
     let results: RegistryResult<[Package]> = manager_search(manager, request.query)
     match results {
         case Fine(packages):
-            print_search_results(packages)
+            print_search_results(packages, request.language)
         case Fail(error):
             std.io.error("Registry search failed: " ++ error)
     }
 }
 
-private micro print_search_results(packages: [Package]) -> unit {
+private micro print_search_results(packages: [Package], language: utf8) -> unit {
     if packages.length() == 0 {
-        std.io.print_line(legion_resource_message("legion.pkg.no_match", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.no_match", [], language))
         return
     }
     let mut i: usize = 0
@@ -680,7 +694,7 @@ private micro print_search_results(packages: [Package]) -> unit {
 micro execute_info(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error(legion_resource_message("legion.pkg.info_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.info_requires_name", [], request.language))
         return
     }
     let manager: PackageManager = match open_default_manager(request) {
@@ -694,7 +708,7 @@ micro execute_info(args: [utf8]) -> unit {
     if !info_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.query_failed", [
             DiagnosticArgument { name: "detail", value: info_attempt.error }
-        ], "zh-CN"))
+        ], request.language))
         return
     }
     let package: Package = info_attempt.package
@@ -705,7 +719,7 @@ micro execute_info(args: [utf8]) -> unit {
 
 micro execute_vendor(args: [utf8]) -> unit {
     if args.length() == 0 {
-        std.io.error(legion_resource_message("legion.vendor.usage", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.vendor.usage", [], request.language))
         return
     }
     let sub: utf8 = args⁅0⁆
@@ -724,11 +738,11 @@ micro execute_vendor(args: [utf8]) -> unit {
             std.io.print_line(legion_resource_message("legion.vendor.logged_in", [
                 DiagnosticArgument { name: "registry", value: request.registry },
                 DiagnosticArgument { name: "username", value: result.username }
-            ], "zh-CN"))
+            ], request.language))
         } else {
             std.io.error(legion_resource_message("legion.vendor.login_failed", [
                 DiagnosticArgument { name: "detail", value: result.error_message }
-            ], "zh-CN"))
+            ], request.language))
         }
         return
     }
@@ -747,5 +761,5 @@ micro execute_vendor(args: [utf8]) -> unit {
     }
     std.io.error(legion_resource_message("legion.vendor.unknown_subcommand", [
         DiagnosticArgument { name: "subcommand", value: sub }
-    ], "zh-CN"))
+    ], request.language))
 }
