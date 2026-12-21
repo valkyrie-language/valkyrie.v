@@ -4,7 +4,7 @@ using std.collection::{ArrayList};
 using std.types::{Result};
 using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
-using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
+using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative, LeaTextRelative};
 using std.data.binary.x64::{X64Label, x64_set_label};
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64::{MovMemRegReg, MovRegMemReg, LeaRegMem};
@@ -134,6 +134,7 @@ micro x64_lower_instruction(
         case Call { symbol, arguments, return_type }:
             return x64_lower_call(
                 state,
+                locals,
                 symbol,
                 arguments,
                 instruction.result,
@@ -380,7 +381,19 @@ micro x64_lower_instruction(
             cast_instructions.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(cast_instructions.to_array())
         else:
-            return Fail("MIR 降低暂不支持该指令")
+            match instruction.kind {
+                case Closure { function_name }:
+                    return Fine([
+                        LeaTextRelative { dst: Rax, label: x64_lower_function_label(function_name) },
+                        MovRspOffsetReg32 { offset: result_offset, src: Rax }
+                    ])
+                case ConstFloat { value }:
+                    return Fail("MIR 降低暂不支持浮点常量：" ++ value)
+                case Nop:
+                    return Fine([MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 }])
+                else:
+                    return Fail("MIR 降低暂不支持该指令")
+            }
     }
 }
 

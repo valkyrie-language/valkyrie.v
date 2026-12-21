@@ -179,7 +179,7 @@ imply ValkyrieAnalyzer {
             else {
                 "unit"
             }
-            let kind: HirExprKind = self.lower_hir_expr_kind(module, expr_index as i32, expr, annotation)
+            let kind: HirExprKind = self.lower_hir_expr_kind(module_index, module, expr_index as i32, expr, annotation)
             lowered.expressions = valkan_push(lowered.expressions, HirExpr {
                 kind: kind,
                 ty: ty,
@@ -278,7 +278,7 @@ imply ValkyrieAnalyzer {
         return -1
     }
 
-    micro lower_hir_expr_kind(self, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {
+    micro lower_hir_expr_kind(self, module_index: usize, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {
         match expr.kind {
             case IntegerLiteral { value }:
                 return hir_expr_integer(value)
@@ -404,6 +404,10 @@ imply ValkyrieAnalyzer {
             case Lambda { function_index }:
                 let function_count: i32 = module.functions.length() as i32
                 if function_index >= 0 && function_index < function_count {
+                    let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index as usize)
+                    if symbol_entry >= 0 {
+                        return hir_expr_lambda(self._symbols⁅symbol_entry as usize⁆.symbol)
+                    }
                     return hir_expr_lambda(module.functions⁅function_index as usize⁆.name.name)
                 }
                 return hir_expr_lambda("")
