@@ -38,6 +38,9 @@ micro `locale bundle round trips sorted resources`() {
             if decoded⁅1⁆.language != "zh-CN" || decoded⁅1⁆.template != "乙 \{0\}" {
                 panic("bundle template must round trip")
             }
+            if decoded⁅0⁆.package_name != "nyar.language" || decoded⁅1⁆.package_name != "nyar.language" {
+                panic("bundle entries must preserve resource owner package")
+            }
         case Fail(error):
             panic("locale bundle round trip failed: " ++ error)
     }
@@ -65,5 +68,45 @@ micro `locale bundle rejects corrupted checksum and filters language`() {
     let entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, "en-US")
     if entries.length() != 1 || entries⁅0⁆.code != "VAL_A" || entries⁅0⁆.template != "A" {
         panic("bundle entries must expose requested language templates")
+    }
+}
+
+[test]
+micro `locale bundle keeps owner per producing package`() {
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "nyar.language.valkyrie",
+            language: "en-US",
+            key: "VAL_TYPECHECK_UNKNOWN_TYPE",
+            template: "Unknown type {0}.",
+            path: "nyar/en.von"
+        },
+        LocaleResource {
+            package_name: "legion.tools",
+            language: "en-US",
+            key: "legion.check.failed",
+            template: "Check failed.",
+            path: "legion/en.von"
+        }
+    ]
+    let bytes: [u8] = valkyrie_locale_bundle_encode(resources)
+    let entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, "en-US")
+    if entries.length() != 2 {
+        panic("bundle entries must include every producing package")
+    }
+    let mut saw_valkyrie: bool = false
+    let mut saw_legion: bool = false
+    let mut index: usize = 0
+    while index < entries.length() {
+        if entries⁅index⁆.owner == "nyar.language.valkyrie" && entries⁅index⁆.code == "VAL_TYPECHECK_UNKNOWN_TYPE" {
+            saw_valkyrie = true
+        }
+        if entries⁅index⁆.owner == "legion.tools" && entries⁅index⁆.code == "legion.check.failed" {
+            saw_legion = true
+        }
+        index = index + 1
+    }
+    if !saw_valkyrie || !saw_legion {
+        panic("bundle entries must preserve each producing package owner")
     }
 }
