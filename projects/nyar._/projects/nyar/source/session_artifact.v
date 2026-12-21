@@ -6,6 +6,12 @@ using std.types.{Option, Some, None};
 # Source-tool output is a closed set of presentation data, not language IR.
 unite SessionArtifact {
     FormatEdits { edits: [SessionTextEdit] }
+    HighlightTokens { tokens: [SessionHighlightToken], precision: SessionHighlightPrecision }
+}
+
+enums SessionArtifactKind {
+    FormatOutput
+    HighlightOutput
 }
 
 structure SessionArtifactProvider {
@@ -67,15 +73,17 @@ imply SessionArtifactMemoTable {
 
 class SessionArtifactService {
     _workspace: SessionWorkspace
+    _kind: SessionArtifactKind
     _providers: ArrayList<SessionArtifactProvider>
     _cache: SessionArtifactMemoTable
     _provider_calls: usize
 }
 
 imply SessionArtifactService {
-    micro new(workspace: SessionWorkspace) -> Self {
+    micro new(workspace: SessionWorkspace, kind: SessionArtifactKind) -> Self {
         return SessionArtifactService {
             _workspace: workspace,
+            _kind: kind,
             _providers: ArrayList::new(0),
             _cache: SessionArtifactMemoTable::new(),
             _provider_calls: 0
@@ -139,17 +147,33 @@ imply SessionArtifactService {
         }
         self._provider_calls = self._provider_calls + 1
         let value: SessionArtifact = provider.run(reads, request)
-        match value {
-            case FormatEdits { edits }:
-                if !session_valid_edits(edits, source.unwrap().text) {
-                    return session_artifact_pending(self._workspace, self._cache, revision, InvalidOutput, None, false)
-                }
+        if !session_valid_artifact(self._kind, value, source.unwrap().text) {
+            return session_artifact_pending(self._workspace, self._cache, revision, InvalidOutput, None, false)
         }
         let memo: SessionArtifactMemo = SessionArtifactMemo {
             request: request, implementation: provider.implementation, version: provider.version,
             reads: reads.observations(), value: value
         }
         return session_artifact_pending(self._workspace, self._cache, revision, Ready, Some(memo), false)
+    }
+}
+
+micro session_valid_artifact(kind: SessionArtifactKind, value: SessionArtifact, text: utf8) -> bool {
+    match kind {
+        case FormatOutput:
+            match value {
+                case FormatEdits { edits }:
+                    return session_valid_edits(edits, text)
+                else:
+                    return false
+            }
+        case HighlightOutput:
+            match value {
+                case HighlightTokens { tokens, precision }:
+                    return session_valid_highlight(tokens, text)
+                else:
+                    return false
+            }
     }
 }
 
