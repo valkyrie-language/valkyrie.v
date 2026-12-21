@@ -996,6 +996,19 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
             if written != compiled.artifact.length() {
                 return legion_backend_failure("制品写入不完整：" ++ artifact_path)
             }
+            # 正式资源交付：随制品写出 locale 资源包，供无源码目录环境读取译文。
+            let bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
+            if bundle.length() > 0 {
+                let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
+                match std.io.write_file(bundle_path, bundle) {
+                    case Fine(bundle_written):
+                        if bundle_written != bundle.length() {
+                            return legion_backend_failure("locale 资源包写入不完整：" ++ bundle_path)
+                        }
+                    case Fail(error):
+                        return legion_backend_failure("无法写入 locale 资源包：" ++ bundle_path)
+                }
+            }
             return LegionBackendExecutionResult {
                 executor_kind: "emitter", success: true, error: "", diagnostics: [],
                 artifact_path: artifact_path,

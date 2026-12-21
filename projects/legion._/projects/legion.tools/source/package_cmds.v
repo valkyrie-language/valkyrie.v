@@ -303,7 +303,8 @@ micro valkyrie_locale_package_dir(package_dirs: [utf8]) -> utf8 {
     return ""
 }
 
-# 从语言包的 locale/<language>.von 加载整句诊断模板；缺资源返回空表，由呈现端保留错误码与参数。
+# 从语言包的 locale/<language>.von 加载整句诊断模板；无源码目录时从交付资源包
+# `locale.bundle` 读取；缺资源返回空表，由呈现端保留错误码与参数。
 micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
     let package_dir: utf8 = valkyrie_locale_package_dir(package_dirs)
     if package_dir.length() > 0 {
@@ -314,6 +315,37 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
             case Fail(_):
                 ()
         }
+    }
+    let mut index: usize = 0
+    while index < package_dirs.length() {
+        let candidate: utf8 = path_join(normalize_path(package_dirs⁅index⁆), "locale.bundle")
+        if std.io.file_exists(candidate) {
+            match std.io.read_file(candidate) {
+                case Fine(bytes):
+                    let entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, language)
+                    if entries.length() > 0 {
+                        return entries
+                    }
+                case Fail(_):
+                    ()
+            }
+        }
+        index = index + 1
+    }
+    let cwd: Result<utf8, IoError> = std.io.get_current_directory()
+    match cwd {
+        case Fine(directory):
+            let candidate: utf8 = path_join(normalize_path(directory), "locale.bundle")
+            if std.io.file_exists(candidate) {
+                match std.io.read_file(candidate) {
+                    case Fine(bytes):
+                        return valkyrie_locale_bundle_entries(bytes, language)
+                    case Fail(_):
+                        ()
+                }
+            }
+        case Fail(_):
+            ()
     }
     return []
 }
