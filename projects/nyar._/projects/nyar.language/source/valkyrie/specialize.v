@@ -385,12 +385,8 @@ imply ValkyrieAnalyzer {
         spec_symbol = spec_symbol.replace("(", "_")
         spec_symbol = spec_symbol.replace(")", "_")
         spec_symbol = spec_symbol.replace(",", "_")
-        let mut search: usize = 0
-        while search < self._symbols.length() {
-            if self._symbols⁅search⁆.symbol == spec_symbol {
-                return spec_symbol
-            }
-            search = search + 1
+        if valkan_name_table_find(self._symbol_index, spec_symbol) >= 0 {
+            return spec_symbol
         }
         let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
@@ -460,6 +456,10 @@ imply ValkyrieAnalyzer {
             is_exported: false,
             has_self: chosen.has_self
         })
+        let new_symbol_index: i64 = self._symbols.length() as i64 - 1
+        let previous_head: i64 = valkan_name_table_find(self._symbol_index, spec_symbol)
+        self._symbol_next = valkan_push(self._symbol_next, previous_head)
+        self._symbol_index = valkan_name_table_put(self._symbol_index, spec_symbol, new_symbol_index)
         return spec_symbol
     }
 

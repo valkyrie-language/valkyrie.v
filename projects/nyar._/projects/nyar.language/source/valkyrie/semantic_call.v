@@ -148,8 +148,9 @@ imply ValkyrieAnalyzer {
             valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
-        let mut hint_symbol_index: usize = 0
-        while hint_symbol_index < self._symbols.length() {
+        let mut hint_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+        while hint_symbol_cursor >= 0 {
+            let hint_symbol_index: usize = hint_symbol_cursor as usize
             let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
             if hint_symbol.name == method_name && hint_symbol.param_types.length() == argument_ids.length() + 1 {
                 let hint_owner_base: utf8 = valkyrie_method_owner_key(hint_symbol.owner_type)
@@ -159,7 +160,7 @@ imply ValkyrieAnalyzer {
                     hint_candidate_index = hint_symbol_index as i32
                 }
             }
-            hint_symbol_index = hint_symbol_index + 1
+            hint_symbol_cursor = self._symbol_next⁅hint_symbol_index⁆
         }
         let mut argument_types: [utf8] = []
         let mut index: usize = 0
@@ -413,8 +414,9 @@ imply ValkyrieAnalyzer {
             receiver_args = array_receiver_args
         }
         let mut candidate_indices: [i32] = []
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
@@ -423,13 +425,14 @@ imply ValkyrieAnalyzer {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         let mut bound_assoc_params: [utf8] = []
         let mut bound_assoc_args: [utf8] = []
         if candidate_indices.length() == 0 {
-            let mut free_symbol_index: usize = 0
-            while free_symbol_index < self._symbols.length() {
+            let mut free_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+            while free_symbol_cursor >= 0 {
+                let free_symbol_index: usize = free_symbol_cursor as usize
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅free_symbol_index⁆
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && symbol.owner_type.length() == 0 && symbol.has_self
@@ -437,7 +440,7 @@ imply ValkyrieAnalyzer {
                     && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices = valkan_push(candidate_indices, free_symbol_index as i32)
                 }
-                free_symbol_index = free_symbol_index + 1
+                free_symbol_cursor = self._symbol_next⁅free_symbol_index⁆
             }
         }
         if candidate_indices.length() == 0 {
@@ -793,8 +796,9 @@ imply ValkyrieAnalyzer {
             return return_type
         }
         let mut candidate_indices: [i32] = []
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                 let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
@@ -802,7 +806,7 @@ imply ValkyrieAnalyzer {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         let mut bound_assoc_params: [utf8] = []
         let mut bound_assoc_args: [utf8] = []

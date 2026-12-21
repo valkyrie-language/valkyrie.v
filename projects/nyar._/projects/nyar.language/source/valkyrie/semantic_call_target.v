@@ -147,8 +147,9 @@ imply ValkyrieAnalyzer {
 
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
-        let mut hint_symbol_index: usize = 0
-        while hint_symbol_index < self._symbols.length() {
+        let mut hint_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+        while hint_symbol_cursor >= 0 {
+            let hint_symbol_index: usize = hint_symbol_cursor as usize
             let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
             if hint_symbol.name == call_name && hint_symbol.param_types.length() == argument_ids.length()
                 && hint_symbol.type_parameters.length() == 0 {
@@ -163,7 +164,7 @@ imply ValkyrieAnalyzer {
                     hint_candidate_index = hint_symbol_index as i32
                 }
             }
-            hint_symbol_index = hint_symbol_index + 1
+            hint_symbol_cursor = self._symbol_next⁅hint_symbol_index⁆
         }
         # 单参数构造器变体的期望提示：由外层期望类型（如 Option<T>）推导字段实参类型，
         # 让 `Some(Struct { ... })` 内的字面量拿到具体泛型实参。
@@ -255,8 +256,9 @@ imply ValkyrieAnalyzer {
         }
 
         let mut candidate_indices: [i32] = []
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                 let allowed: bool = if call_prefix.length() > 0 {
@@ -269,7 +271,7 @@ imply ValkyrieAnalyzer {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         if candidate_indices.length() > 1 {
             # 同包定义遮蔽导入的同名函数。

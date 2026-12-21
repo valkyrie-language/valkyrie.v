@@ -10,6 +10,8 @@ class ValkyrieAnalyzer {
     _units: [ValkyrieSourceUnit]
     _modules: [ValkyrieModule]
     _symbols: [ValkyrieFunctionSymbol]
+    _symbol_index: ValkyrieNameTable
+    _symbol_next: [i64]
     _annotations: [ValkyrieModuleAnnotation]
     _failed: bool
     _error: ValkyrieCompileError
@@ -41,6 +43,8 @@ imply ValkyrieAnalyzer {
             _units: units,
             _modules: modules,
             _symbols: [],
+            _symbol_index: valkan_name_table_new(0),
+            _symbol_next: [],
             _annotations: [],
             _failed: false,
             _error: empty_compile_error(),
@@ -254,26 +258,32 @@ imply ValkyrieAnalyzer {
     }
 
     micro collect_symbols(mut self) -> unit {
-        let mut base_names: [utf8] = []
-        let mut base_counts: [i64] = []
+        # 第一遍只统计函数总数与基础符号重数；名称表取代线性查找。
+        let mut function_total: usize = 0
         let mut pre_module: usize = 0
+        while pre_module < self._modules.length() {
+            function_total = function_total + self._modules⁅pre_module⁆.functions.length()
+            pre_module = pre_module + 1
+        }
+        let mut base_counts: ValkyrieNameTable = valkan_name_table_new(function_total)
+        pre_module = 0
         while pre_module < self._modules.length() {
             let pre_functions: [ValkyrieFunction] = self._modules⁅pre_module⁆.functions
             let mut pre_function: usize = 0
             while pre_function < pre_functions.length() {
                 let base: utf8 = self.function_base_symbol(pre_module, pre_function)
-                let slot: i32 = valkan_string_list_index(base_names, base)
-                if slot >= 0 {
-                    base_counts⁅slot as usize⁆ = base_counts⁅slot as usize⁆ + 1
+                let count: i64 = valkan_name_table_find(base_counts, base)
+                if count >= 0 {
+                    base_counts = valkan_name_table_put(base_counts, base, count + 1)
                 }
                 else {
-                    base_names = valkan_push(base_names, base)
-                    base_counts = valkan_push(base_counts, 1)
+                    base_counts = valkan_name_table_put(base_counts, base, 1)
                 }
                 pre_function = pre_function + 1
             }
             pre_module = pre_module + 1
         }
+        let mut symbols: ArrayList<ValkyrieFunctionSymbol> = ArrayList::new(function_total)
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -285,13 +295,13 @@ imply ValkyrieAnalyzer {
             while function_index < module.functions.length() && !self._failed {
                 let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
                 let ns: utf8 = self.function_namespace(module_index, function_index)
-                let mut param_names: [utf8] = []
-                let mut param_types: [utf8] = []
+                let mut param_names_list: ArrayList<utf8> = ArrayList::new(function_decl.parameters.length())
+                let mut param_types_list: ArrayList<utf8> = ArrayList::new(function_decl.parameters.length())
                 let mut has_self: bool = false
                 let mut param_index: usize = 0
                 while param_index < function_decl.parameters.length() {
                     let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
-                    param_names = valkan_push(param_names, param.name.name)
+                    param_names_list.push(param.name.name)
                     let mut p_ty: utf8 = valkyrie_trim_type_text(param.ty)
                     if param.is_self {
                         has_self = true
@@ -299,43 +309,49 @@ imply ValkyrieAnalyzer {
                             p_ty = function_decl.owner_type
                         }
                     }
-                    param_types = valkan_push(param_types, p_ty)
+                    param_types_list.push(p_ty)
                     param_index = param_index + 1
                 }
+                let param_names: [utf8] = param_names_list.to_array()
+                let param_types: [utf8] = param_types_list.to_array()
                 let base_symbol: utf8 = self.function_base_symbol(module_index, function_index)
                 let mut symbol_name: utf8 = base_symbol
-                let base_slot: i32 = valkan_string_list_index(base_names, base_symbol)
-                if base_slot >= 0 && base_counts⁅base_slot as usize⁆ > 1 {
+                let base_count: i64 = valkan_name_table_find(base_counts, base_symbol)
+                let overloaded: bool = base_count > 1
+                if overloaded {
                     symbol_name = self.overload_symbol(base_symbol, param_types)
                 }
                 let is_exported: bool = hir_function_is_exported(function_decl.attributes)
-                let existing: i32 = self.find_symbol_exact(symbol_name, param_types)
-                if existing >= 0 {
-                    self.fail_at_with_arguments(
-                        Bind,
-                        "VAL_BIND_DUPLICATE_FUNCTION",
-                        "",
-                        [DiagnosticArgument { name: "name", value: symbol_name }],
-                        module_index,
-                        function_decl.span
-                    )
-                    return
+                # 只有同基础名重载才可能重复；唯一名跳过全表精确比对。
+                if overloaded {
+                    let existing: i32 = self.find_symbol_exact(symbol_name, param_types)
+                    if existing >= 0 {
+                        self.fail_at_with_arguments(
+                            Bind,
+                            "VAL_BIND_DUPLICATE_FUNCTION",
+                            "",
+                            [DiagnosticArgument { name: "name", value: symbol_name }],
+                            module_index,
+                            function_decl.span
+                        )
+                        return
+                    }
                 }
-                let mut type_params: [utf8] = []
+                let mut type_params_list: ArrayList<utf8> = ArrayList::new(function_decl.type_parameters.length())
                 let mut tp_index: usize = 0
                 while tp_index < function_decl.type_parameters.length() {
-                    type_params = valkan_push(type_params, function_decl.type_parameters⁅tp_index⁆)
+                    type_params_list.push(function_decl.type_parameters⁅tp_index⁆)
                     tp_index = tp_index + 1
                 }
                 let owner_params: [utf8] = valkyrie_owner_type_parameters(function_decl.owner_type)
                 let mut owner_param_index: usize = 0
                 while owner_param_index < owner_params.length() {
-                    if valkan_string_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {
-                        type_params = valkan_push(type_params, owner_params⁅owner_param_index⁆)
+                    if valkan_string_list_index(type_params_list.to_array(), owner_params⁅owner_param_index⁆) < 0 {
+                        type_params_list.push(owner_params⁅owner_param_index⁆)
                     }
                     owner_param_index = owner_param_index + 1
                 }
-                self._symbols = valkan_push(self._symbols, ValkyrieFunctionSymbol {
+                symbols.push(ValkyrieFunctionSymbol {
                     symbol: symbol_name,
                     package_name: self._units⁅module_index⁆.package_name,
                     namespace_name: ns,
@@ -346,7 +362,7 @@ imply ValkyrieAnalyzer {
                     param_names: param_names,
                     param_types: param_types,
                     return_type: valkyrie_trim_type_text(function_decl.return_type),
-                    type_parameters: type_params,
+                    type_parameters: type_params_list.to_array(),
                     is_private: function_decl.is_private,
                     is_exported: is_exported,
                     has_self: has_self
@@ -355,23 +371,36 @@ imply ValkyrieAnalyzer {
             }
             module_index = module_index + 1
         }
+        self._symbols = symbols.to_array()
+        let symbol_count: usize = self._symbols.length()
+        let mut next_list: ArrayList<i64> = ArrayList::new(symbol_count)
+        let mut fill_index: usize = 0
+        while fill_index < symbol_count {
+            next_list.push(-1)
+            fill_index = fill_index + 1
+        }
+        let mut next_array: [i64] = next_list.to_array()
+        let mut symbol_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut index_cursor: usize = 0
+        while index_cursor < symbol_count {
+            let name: utf8 = self._symbols⁅index_cursor⁆.symbol
+            let previous_head: i64 = valkan_name_table_find(symbol_index, name)
+            next_array⁅index_cursor⁆ = previous_head
+            symbol_index = valkan_name_table_put(symbol_index, name, index_cursor as i64)
+            index_cursor = index_cursor + 1
+        }
+        self._symbol_index = symbol_index
+        self._symbol_next = next_array
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {
-        let mut index: usize = 0
-        while index < self._symbols.length() {
-            if self._symbols⁅index⁆.symbol == symbol {
-                return index as i32
-            }
-            index = index + 1
-        }
-        return -1
+        return valkan_name_table_find(self._symbol_index, symbol) as i32
     }
 
     micro find_symbol_exact(self, symbol: utf8, param_types: [utf8]) -> i32 {
-        let mut index: usize = 0
-        while index < self._symbols.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅index⁆
+        let mut cursor: i64 = valkan_name_table_find(self._symbol_index, symbol)
+        while cursor >= 0 {
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
             if candidate.symbol == symbol && candidate.param_types.length() == param_types.length() {
                 let mut same: bool = true
                 let mut param_index: usize = 0
@@ -382,10 +411,10 @@ imply ValkyrieAnalyzer {
                     param_index = param_index + 1
                 }
                 if same {
-                    return index as i32
+                    return cursor as i32
                 }
             }
-            index = index + 1
+            cursor = self._symbol_next⁅cursor as usize⁆
         }
         return -1
     }

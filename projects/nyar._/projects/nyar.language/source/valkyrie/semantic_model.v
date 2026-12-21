@@ -66,6 +66,88 @@ structure ValkyrieBoundMap {
     args: [utf8]
 }
 
+# 简单开放寻址名称表：把符号收集里的线性查找降为均摊 O(1)。
+structure ValkyrieNameTable {
+    keys: [utf8]
+    values: [i64]
+    capacity: usize
+}
+
+micro valkan_name_hash(text: utf8) -> usize {
+    let bytes: [u8] = text.bytes()
+    let mut hash: usize = 2166136261
+    let mut index: usize = 0
+    while index < bytes.length() {
+        hash = hash ^ (bytes⁅index⁆ as usize)
+        hash = hash * 16777619
+        index = index + 1
+    }
+    return hash
+}
+
+micro valkan_name_table_new(hint: usize) -> ValkyrieNameTable {
+    let mut capacity: usize = 16
+    while capacity < hint * 2 + 8 {
+        capacity = capacity * 2
+    }
+    let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
+    let mut values: ArrayList<i64> = ArrayList::new(capacity)
+    let mut index: usize = 0
+    while index < capacity {
+        keys.push("")
+        values.push(-1)
+        index = index + 1
+    }
+    return ValkyrieNameTable {
+        keys: keys.to_array(),
+        values: values.to_array(),
+        capacity: capacity
+    }
+}
+
+micro valkan_name_table_find(table: ValkyrieNameTable, key: utf8) -> i64 {
+    let mut slot: usize = valkan_name_hash(key) % table.capacity
+    let mut probes: usize = 0
+    while probes < table.capacity {
+        let current: utf8 = table.keys⁅slot⁆
+        if current.length() == 0 {
+            return -1
+        }
+        if current == key {
+            return table.values⁅slot⁆
+        }
+        slot = (slot + 1) % table.capacity
+        probes = probes + 1
+    }
+    return -1
+}
+
+micro valkan_name_table_put(table: ValkyrieNameTable, key: utf8, value: i64) -> ValkyrieNameTable {
+    let mut slot: usize = valkan_name_hash(key) % table.capacity
+    let mut probes: usize = 0
+    while probes < table.capacity {
+        let current: utf8 = table.keys⁅slot⁆
+        if current.length() == 0 || current == key {
+            table.keys⁅slot⁆ = key
+            table.values⁅slot⁆ = value
+            return table
+        }
+        slot = (slot + 1) % table.capacity
+        probes = probes + 1
+    }
+    # 表满：容量翻倍后重新散列。
+    let mut grown: ValkyrieNameTable = valkan_name_table_new(table.capacity)
+    let mut index: usize = 0
+    while index < table.capacity {
+        let existing_key: utf8 = table.keys⁅index⁆
+        if existing_key.length() > 0 {
+            grown = valkan_name_table_put(grown, existing_key, table.values⁅index⁆)
+        }
+        index = index + 1
+    }
+    return valkan_name_table_put(grown, key, value)
+}
+
 micro valkan_push<T>(items: [T], value: T) -> [T] {
     let mut list: ArrayList<T> = ArrayList::new(items.length() + 1)
     let mut index: usize = 0
