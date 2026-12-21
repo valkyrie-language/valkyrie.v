@@ -431,14 +431,14 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
+        let base: utf8 = valkyrie_method_owner_key(resolved)
         let receiver_args: [utf8] = valkyrie_type_arguments(resolved)
         let mut property_cursor: i64 = valkan_name_table_find(self._symbol_index, property)
         while property_cursor >= 0 {
             let symbol_index: usize = property_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == property && symbol.param_types.length() == 1 {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == base && self.symbol_visible_from(symbol, self._current_module) {
                     let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
                     let mut combined_params: [utf8] = ["Self"]
@@ -487,7 +487,7 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
+        let receiver_base: utf8 = valkyrie_method_owner_key(resolved)
         let mut index_operator_name: utf8 = "[ ]"
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if expr_id >= 0 && expr_id < module.expressions.length() as i32 {
@@ -506,7 +506,7 @@ imply ValkyrieAnalyzer {
         while symbol_index < self._symbols.length() {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == index_operator_name && symbol.param_types.length() == 2 {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
                     if found >= 0 {
                         self.fail_at_with_arguments(
@@ -563,7 +563,7 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let receiver_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
+        let receiver_base: utf8 = valkyrie_method_owner_key(resolved)
         let mut set_operator_name: utf8 = "[ ]="
         if cardinal {
             set_operator_name = "⁅ ⁆="
@@ -573,7 +573,7 @@ imply ValkyrieAnalyzer {
         while symbol_index < self._symbols.length() {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == set_operator_name && symbol.param_types.length() == 3 {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
                     if found >= 0 {
                         self.fail_at_with_arguments(

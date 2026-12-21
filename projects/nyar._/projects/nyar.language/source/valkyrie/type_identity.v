@@ -131,6 +131,7 @@ micro valkyrie_type_is_tuple_type(ty: utf8) -> bool {
 }
 
 # 方法检索键：单元类型保持 `unit`，元组按 arity 归并，数组走既有 `Array` 通道。
+# 内建文本别名与标准库声明类型共用同一所有者身份（`utf8`/`string` → `Utf8Text`，`utf16` → `Utf16Text`）。
 micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
     let trimmed: utf8 = valkyrie_trim_type_text(ty)
     let arity: i32 = valkyrie_type_tuple_arity(trimmed)
@@ -140,5 +141,12 @@ micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
     if valkyrie_type_is_array_sugar(trimmed) {
         return "Array"
     }
-    return valkyrie_type_last_segment(valkyrie_type_base(trimmed))
+    let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed))
+    if base == "utf8" || base == "string" {
+        return "Utf8Text"
+    }
+    if base == "utf16" {
+        return "Utf16Text"
+    }
+    return base
 }

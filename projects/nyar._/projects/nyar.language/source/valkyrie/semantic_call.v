@@ -549,7 +549,7 @@ imply ValkyrieAnalyzer {
                             while bound_symbol_index < self._symbols.length() {
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
                                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                                    let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                     if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
                                         candidate_indices = valkan_push(candidate_indices, bound_symbol_index as i32)
                                     }
@@ -569,7 +569,7 @@ imply ValkyrieAnalyzer {
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && self.symbol_visible_from(symbol, self._current_module) {
-                    let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                     if owner_base.length() > 0 && self.trait_type_exists(owner_base) {
                         candidate_indices = valkan_push(candidate_indices, trait_symbol_index as i32)
                     }
@@ -803,7 +803,7 @@ imply ValkyrieAnalyzer {
             let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base.length() > 0 && owner_base == prefix_last && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
@@ -875,7 +875,7 @@ imply ValkyrieAnalyzer {
                             while bound_symbol_index < self._symbols.length() {
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
                                 if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
-                                    let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                     if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
                                         candidate_indices = valkan_push(candidate_indices, bound_symbol_index as i32)
                                     }

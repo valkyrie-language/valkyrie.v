@@ -128,14 +128,14 @@ imply ValkyrieAnalyzer {
         right_type: utf8
     ) -> utf8 {
         let op_text: utf8 = valkyrie_binary_operator_text(op)
-        let left_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(valkyrie_unwrap_reference(left_type)))
+        let left_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(left_type))
         let mut selected: i32 = -1
         let mut selected_return: utf8 = ""
         let mut symbol_index: usize = 0
         while symbol_index < self._symbols.length() {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == op_text && symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
-                let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
+                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == left_base {
                     let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
                     let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
