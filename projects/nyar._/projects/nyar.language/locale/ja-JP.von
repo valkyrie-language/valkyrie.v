@@ -197,8 +197,6 @@
         "locale リソースがありません：{0}",
     "valkyrie.locale.argument_error":
         "locale リソースの引数エラー：{0}",
-    "valkyrie.target.retired":
-        "ターゲット `wasm-node` は廃止されました。`wasm`（Wasm モジュールと JS グルー）または `node`（ホストプラットフォームと Node-API 拡張）を選択してください。",
     "valkyrie.target.unsupported":
         "サポートされていないビルドターゲット：{0}",
     "valkyrie.emit.unimplemented":

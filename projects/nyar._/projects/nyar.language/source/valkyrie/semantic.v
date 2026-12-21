@@ -150,13 +150,26 @@ micro valkyrie_strip_mut_prefix(ty: utf8) -> utf8 {
 
 micro valkyrie_type_base(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
-    let mut index: usize = 0
-    while index < text.length() {
-        let ch: utf8 = text.slice(index, 1)
-        if ch == "<" || ch == "⟨" {
-            return text.slice(0, index)
+    let byte_length: usize = text.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = text.byte_at(byte_index)
+        if byte == 60 {
+            return text.slice(0, scalar_index)
         }
-        index = index + 1
+        if byte == 0xE2 && byte_index + 2 < byte_length
+            && text.byte_at(byte_index + 1) == 0x9F && text.byte_at(byte_index + 2) == 0xA8 {
+            return text.slice(0, scalar_index)
+        }
+        let width: usize = text.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
     }
     return text
 }
@@ -174,58 +187,136 @@ micro valkyrie_type_arrow_index(ty: utf8) -> i32 {
 
 micro valkyrie_type_generic_first_arg(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
-    let mut start: i32 = -1
-    let mut index: usize = 0
-    while index < text.length() {
-        let ch: utf8 = text.slice(index, 1)
-        if ch == "<" || ch == "⟨" {
-            start = index as i32 + 1
+    let byte_length: usize = text.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut open_scalar: i32 = -1
+    let mut open_byte: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = text.byte_at(byte_index)
+        let is_open: bool = byte == 60
+            || (byte == 0xE2 && byte_index + 2 < byte_length
+                && text.byte_at(byte_index + 1) == 0x9F && text.byte_at(byte_index + 2) == 0xA8)
+        if is_open {
+            open_scalar = scalar_index as i32
+            open_byte = byte_index
             break
         }
-        index = index + 1
+        let width: usize = text.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
     }
-    if start < 0 {
+    if open_scalar < 0 {
         return ""
     }
+    let start_scalar: usize = open_scalar as usize + 1
     let mut depth: i32 = 0
-    let mut cursor: usize = start as usize - 1
-    let mut stop: i32 = -1
-    while cursor < text.length() {
-        let ch: utf8 = text.slice(cursor, 1)
-        if ch == "<" || ch == "⟨" || ch == "[" || ch == "(" {
+    let mut cursor_byte: usize = open_byte
+    let mut cursor_scalar: usize = open_scalar as usize
+    let mut stop_scalar: i32 = -1
+    while cursor_byte < byte_length {
+        let byte: u8 = text.byte_at(cursor_byte)
+        let is_open: bool = byte == 60 || byte == 91 || byte == 40
+            || (byte == 0xE2 && cursor_byte + 2 < byte_length
+                && text.byte_at(cursor_byte + 1) == 0x9F && text.byte_at(cursor_byte + 2) == 0xA8)
+        let is_close: bool = byte == 62 || byte == 93 || byte == 41
+            || (byte == 0xE2 && cursor_byte + 2 < byte_length
+                && text.byte_at(cursor_byte + 1) == 0x9F && text.byte_at(cursor_byte + 2) == 0xA9)
+        if is_open {
             depth = depth + 1
         }
-        else if ch == ">" || ch == "⟩" || ch == "]" || ch == ")" {
+        else if is_close {
             if depth == 1 {
-                stop = cursor as i32
+                stop_scalar = cursor_scalar as i32
                 break
             }
             depth = depth - 1
         }
-        else if ch == "," && depth == 1 {
-            stop = cursor as i32
+        else if byte == 44 && depth == 1 {
+            stop_scalar = cursor_scalar as i32
             break
         }
-        cursor = cursor + 1
+        let width: usize = text.char_width_at(cursor_byte)
+        if width == 0 {
+            cursor_byte = cursor_byte + 1
+        }
+        else {
+            cursor_byte = cursor_byte + width
+        }
+        cursor_scalar = cursor_scalar + 1
     }
-    if stop <= start {
+    if stop_scalar < 0 || stop_scalar as usize <= start_scalar {
         return ""
     }
-    return text.slice(start as usize, (stop as usize) - (start as usize)).trim()
+    return text.slice(start_scalar, stop_scalar as usize - start_scalar).trim()
 }
 
 micro valkyrie_type_last_segment(name: utf8) -> utf8 {
-    let normalized: utf8 = name.replace("::", ".")
-    let parts: [utf8] = normalized.split(".")
-    let mut index: usize = 0
-    let mut last: utf8 = normalized
-    while index < parts.length() {
-        if parts⁅index⁆.length() > 0 {
-            last = parts⁅index⁆
-        }
-        index = index + 1
+    let byte_length: usize = name.byte_length()
+    if byte_length == 0 {
+        return name
     }
-    return last
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut segment_start: usize = 0
+    let mut found: bool = false
+    let mut last_start: usize = 0
+    let mut last_count: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = name.byte_at(byte_index)
+        let mut separator: usize = 0
+        if byte == 46 {
+            separator = 1
+        }
+        else if byte == 58 && byte_index + 1 < byte_length && name.byte_at(byte_index + 1) == 58 {
+            separator = 2
+        }
+        if separator > 0 {
+            if scalar_index > segment_start {
+                found = true
+                last_start = segment_start
+                last_count = scalar_index - segment_start
+            }
+            let width: usize = name.char_width_at(byte_index)
+            let mut char_count: usize = separator
+            if width > char_count {
+                char_count = width
+            }
+            byte_index = byte_index + separator
+            scalar_index = scalar_index + char_count
+            segment_start = scalar_index
+        }
+        else {
+            let width: usize = name.char_width_at(byte_index)
+            if width == 0 {
+                byte_index = byte_index + 1
+            }
+            else {
+                byte_index = byte_index + width
+            }
+            scalar_index = scalar_index + 1
+        }
+    }
+    if scalar_index > segment_start {
+        found = true
+        last_start = segment_start
+        last_count = scalar_index - segment_start
+    }
+    if !found {
+        if name.contains("::") {
+            return name.replace("::", ".")
+        }
+        return name
+    }
+    if last_start == 0 && last_count == scalar_index {
+        return name
+    }
+    return name.slice(last_start, last_count)
 }
 
 micro valkyrie_last_separator_index(text: utf8) -> i32 {
@@ -243,64 +334,117 @@ micro valkyrie_last_separator_index(text: utf8) -> i32 {
 
 micro valkyrie_generic_inner(ty: utf8) -> utf8 {
     let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    let mut open_index: i32 = -1
-    let mut index: usize = 0
-    while index < trimmed.length() {
-        let ch: utf8 = trimmed.slice(index, 1)
-        if ch == "<" || ch == "⟨" {
-            open_index = index as i32
+    let byte_length: usize = trimmed.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut open_scalar: i32 = -1
+    let mut open_byte: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = trimmed.byte_at(byte_index)
+        let is_open: bool = byte == 60
+            || (byte == 0xE2 && byte_index + 2 < byte_length
+                && trimmed.byte_at(byte_index + 1) == 0x9F && trimmed.byte_at(byte_index + 2) == 0xA8)
+        if is_open {
+            open_scalar = scalar_index as i32
+            open_byte = byte_index
             break
         }
-        index = index + 1
+        let width: usize = trimmed.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
     }
-    if open_index < 0 {
+    if open_scalar < 0 {
         return ""
     }
     let mut depth: i32 = 0
-    let mut cursor: usize = open_index as usize
-    while cursor < trimmed.length() {
-        let ch: utf8 = trimmed.slice(cursor, 1)
-        if ch == "<" || ch == "⟨" {
+    let mut cursor_byte: usize = open_byte
+    let mut cursor_scalar: usize = open_scalar as usize
+    while cursor_byte < byte_length {
+        let byte: u8 = trimmed.byte_at(cursor_byte)
+        let is_open: bool = byte == 60
+            || (byte == 0xE2 && cursor_byte + 2 < byte_length
+                && trimmed.byte_at(cursor_byte + 1) == 0x9F && trimmed.byte_at(cursor_byte + 2) == 0xA8)
+        let is_close: bool = byte == 62
+            || (byte == 0xE2 && cursor_byte + 2 < byte_length
+                && trimmed.byte_at(cursor_byte + 1) == 0x9F && trimmed.byte_at(cursor_byte + 2) == 0xA9)
+        if is_open {
             depth = depth + 1
         }
-        else if ch == ">" || ch == "⟩" {
+        else if is_close {
             depth = depth - 1
             if depth == 0 {
-                return trimmed.slice(open_index as usize + 1, cursor - open_index as usize - 1)
+                return trimmed.slice(open_scalar as usize + 1, cursor_scalar - open_scalar as usize - 1)
             }
         }
-        cursor = cursor + 1
+        let width: usize = trimmed.char_width_at(cursor_byte)
+        if width == 0 {
+            cursor_byte = cursor_byte + 1
+        }
+        else {
+            cursor_byte = cursor_byte + width
+        }
+        cursor_scalar = cursor_scalar + 1
     }
     return ""
 }
 
 micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     let mut result: [utf8] = []
-    if inner.length() == 0 {
+    let byte_length: usize = inner.byte_length()
+    if byte_length == 0 {
         return result
     }
     let mut depth: i32 = 0
     let mut start: usize = 0
-    let mut index: usize = 0
-    while index <= inner.length() {
-        let at_end: bool = index == inner.length()
-        let ch: utf8 = if at_end { "" } else { inner.slice(index, 1) }
-        if !at_end && (ch == "<" || ch == "⟨" || ch == "(" || ch == "[") {
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = inner.byte_at(byte_index)
+        let mut is_open: bool = byte == 60 || byte == 40 || byte == 91
+        let mut is_close: bool = byte == 62 || byte == 41 || byte == 93
+        if byte == 0xE2 && byte_index + 2 < byte_length && inner.byte_at(byte_index + 1) == 0x9F {
+            let third: u8 = inner.byte_at(byte_index + 2)
+            if third == 0xA8 {
+                is_open = true
+            }
+            else if third == 0xA9 {
+                is_close = true
+            }
+        }
+        if is_open {
             depth = depth + 1
         }
-        else if !at_end && (ch == ">" || ch == "⟩" || ch == ")" || ch == "]") {
+        else if is_close {
             if depth > 0 {
                 depth = depth - 1
             }
         }
-        if at_end || (ch == "," && depth == 0) {
-            let part: utf8 = inner.slice(start, index - start).trim()
+        else if byte == 44 && depth == 0 {
+            let part: utf8 = inner.slice(start, scalar_index - start).trim()
             if part.length() > 0 {
                 result = valkan_push(result, part)
             }
-            start = index + 1
+            start = scalar_index + 1
         }
-        index = index + 1
+        let width: usize = inner.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
+    }
+    if scalar_index > start {
+        let tail: utf8 = inner.slice(start, scalar_index - start).trim()
+        if tail.length() > 0 {
+            result = valkan_push(result, tail)
+        }
     }
     return result
 }

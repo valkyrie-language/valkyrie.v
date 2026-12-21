@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
+using std.text::{Utf8Builder};
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
 
@@ -506,9 +507,6 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
         valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "zh-CN", "locale 资源参数错误：\{0\}"),
         valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "en-US", "Locale resource argument error: \{0\}."),
         valkyrie_builtin_entry("VAL_LOCALE_ARGUMENT_ERROR", "ja-JP", "locale リソースの引数エラー：\{0\}"),
-        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "zh-CN", "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）"),
-        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "en-US", "Target `wasm-node` is retired; choose `wasm` (Wasm module and JS glue) or `node` (host platform and Node-API extension)."),
-        valkyrie_builtin_entry("VAL_TARGET_RETIRED", "ja-JP", "ターゲット `wasm-node` は廃止されました。`wasm`（Wasm モジュールと JS グルー）または `node`（ホストプラットフォームと Node-API 拡張）を選択してください。"),
         valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "zh-CN", "不支持的构建目标：\{0\}"),
         valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "en-US", "Unsupported build target: \{0\}."),
         valkyrie_builtin_entry("VAL_TARGET_UNSUPPORTED", "ja-JP", "サポートされていないビルドターゲット：\{0\}"),
@@ -1038,21 +1036,46 @@ micro valkyrie_builtin_diagnostic_entries() -> [DiagnosticMessageEntry] {
 
 # ── 通用文本/类型辅助 ──────────────────────────────────────────
 
+micro valkyrie_type_is_space_byte(byte: u8) -> bool {
+    return byte == 32 || byte == 9 || byte == 10 || byte == 13
+}
+
 micro valkyrie_trim_type_text(text: utf8) -> utf8 {
-    let trimmed: utf8 = text.trim()
-    if trimmed.length() == 0 {
-        return trimmed
+    let length: usize = text.byte_length()
+    if length == 0 {
+        return text
     }
-    let mut cleaned: utf8 = ""
-    let mut index: usize = 0
-    while index < trimmed.length() {
-        let part: utf8 = trimmed.slice(index, 1)
-        if part != " " && part != "\t" && part != "\n" && part != "\r" {
-            cleaned = cleaned ++ part
+    let mut has_space: bool = false
+    let mut scan: usize = 0
+    while scan < length {
+        if valkyrie_type_is_space_byte(text.byte_at(scan)) {
+            has_space = true
+            break
         }
-        index = index + 1
+        scan = scan + 1
     }
-    return cleaned
+    if !has_space {
+        return text
+    }
+    let mut builder: Utf8Builder = Utf8Builder::new(length)
+    let mut index: usize = 0
+    while index < length {
+        let byte: u8 = text.byte_at(index)
+        if valkyrie_type_is_space_byte(byte) {
+            index = index + 1
+            continue
+        }
+        let ch: char = text.character_at_byte(index)
+        builder.append(ch)
+        let width: usize = text.char_width_at(index)
+        if width == 0 {
+            index = index + 1
+        }
+        else {
+            index = index + width
+        }
+    }
+    return builder.build()
 }
 
 micro valkyrie_type_is_unit(ty: utf8) -> bool {

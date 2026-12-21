@@ -5,6 +5,7 @@ using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
+using nyar.optimizer.{OptimizationPipeline, optimizer_apply, optimizer_empty_pipeline};
 
 # Valkyrie 编译器生产入口。
 # 前端的真实执行链：解析 → 绑定/泛型/类型 → HIR → 私有 MIR（含结构验证）。
@@ -37,9 +38,6 @@ micro valkyrie_target_is_supported(target: utf8) -> bool {
     return false
 }
 
-micro valkyrie_target_is_retired(target: utf8) -> bool {
-    return target == "wasm-node" || target == "node-wasm" || target == "wasm32-node-unknown-wasm"
-}
 
 micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
     let mut result: [utf8] = []
@@ -342,28 +340,6 @@ micro compile_valkyrie_project_for_product(
     if !frontend.success {
         return frontend
     }
-    if valkyrie_target_is_retired(target) {
-        return ValkyrieCompileResult {
-            success: false,
-            stage: Target,
-            error: compile_error_with_owner(
-                Target,
-                "nyar.language.valkyrie",
-                "VAL_TARGET_RETIRED",
-                "",
-                [],
-                "",
-                ValkyrieSpan { start: 0, stop: 0 },
-                1,
-                1),
-            parsed_modules: frontend.parsed_modules,
-            hir_modules: frontend.hir_modules,
-            mir_modules: frontend.mir_modules,
-            entry_symbol: frontend.entry_symbol,
-            exported_symbols: frontend.exported_symbols,
-            artifact: []
-        }
-    }
     if !valkyrie_target_is_supported(target) {
         return ValkyrieCompileResult {
             success: false,
@@ -417,7 +393,16 @@ micro compile_valkyrie_project_for_product(
                 1,
                 1))
         }
-        let functions: [MirFunction] = projected.to_array()
+        let pipeline: OptimizationPipeline = optimizer_empty_pipeline()
+        let optimized_module: MirModule = optimizer_apply(pipeline, MirModule {
+            package_name: product_name,
+            name: product_name,
+            namespace_name: "",
+            imports: [],
+            functions: projected.to_array(),
+            types: valkyrie_merge_mir_types(frontend.mir_modules)
+        })
+        let functions: [MirFunction] = optimized_module.functions
         let package_name: utf8 = product_name
         let node_addon: bool = target == "x86_64-pc-windows-msvc-node-api"
         let module_name: utf8 = if node_addon {
@@ -426,14 +411,7 @@ micro compile_valkyrie_project_for_product(
         else {
             if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
         }
-        let merged: MirModule = MirModule {
-            package_name: package_name,
-            name: package_name,
-            namespace_name: "",
-            imports: [],
-            functions: functions,
-            types: valkyrie_merge_mir_types(frontend.mir_modules)
-        }
+        let merged: MirModule = optimized_module
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
             valkyrie_emit_x64_node_addon(merged, Win64, module_name)
         }

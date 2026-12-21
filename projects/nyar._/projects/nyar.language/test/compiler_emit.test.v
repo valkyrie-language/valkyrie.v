@@ -695,3 +695,26 @@ micro test_compiler_emit_x64_executable_entry() -> unit {
             panic("MIR 发射可执行文件不应失败")
     }
 }
+
+[test]
+micro test_production_compile_routes_dll_and_node_through_optimizer_pipeline() -> unit {
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit {
+        package_name: "pipeline_probe",
+        path: "pipeline_probe.v",
+        source: "[export] micro answer() -> i64 \{ return 42 \}\n"
+    }
+    let dll: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
+    let node: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    if !dll.success || !node.success {
+        panic("DLL 与 Node-API 生产入口都应完成空优化管线后的发射")
+    }
+    if dll.artifact.length() < 2 || node.artifact.length() < 2 {
+        panic("两条生产入口都应返回非空 PE 制品")
+    }
+    if dll.artifact⁅0⁆ != 77 || dll.artifact⁅1⁆ != 90 {
+        panic("DLL 生产入口应返回 PE 制品")
+    }
+    if node.artifact⁅0⁆ != 77 || node.artifact⁅1⁆ != 90 {
+        panic("Node-API 生产入口应返回 PE 制品")
+    }
+}

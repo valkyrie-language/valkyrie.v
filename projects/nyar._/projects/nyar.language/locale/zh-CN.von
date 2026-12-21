@@ -197,8 +197,6 @@
         "缺少 locale 资源：{0}",
     "valkyrie.locale.argument_error":
         "locale 资源参数错误：{0}",
-    "valkyrie.target.retired":
-        "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）",
     "valkyrie.target.unsupported":
         "不支持的构建目标：{0}",
     "valkyrie.emit.unimplemented":
