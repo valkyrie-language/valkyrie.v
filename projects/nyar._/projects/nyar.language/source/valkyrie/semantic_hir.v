@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
+using std.collection::{ArrayList};
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
@@ -196,6 +197,8 @@ imply ValkyrieAnalyzer {
         }
 
         # 表达式按 AST 索引同序逐项转换，保持操作数索引一致。
+        # 使用 ArrayList 批量构造，避免逐项 valkan_push 复制整表导致 O(N²) 分配。
+        let mut expressions: ArrayList<HirExpr> = ArrayList::new(module.expressions.length())
         let mut expr_index: usize = 0
         while expr_index < module.expressions.length() {
             let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
@@ -206,26 +209,30 @@ imply ValkyrieAnalyzer {
                 "unit"
             }
             let kind: HirExprKind = self.lower_hir_expr_kind(module_index, module, expr_index as i32, expr, annotation)
-            lowered.expressions = valkan_push(lowered.expressions, HirExpr {
+            expressions.push(HirExpr {
                 kind: kind,
                 ty: ty,
                 span: expr.span
             })
             expr_index = expr_index + 1
         }
+        lowered.expressions = expressions.to_array()
 
+        let mut statements: ArrayList<HirStatement> = ArrayList::new(module.statements.length())
         let mut stmt_index: usize = 0
         while stmt_index < module.statements.length() {
             let stmt: ValkyrieStatement = module.statements⁅stmt_index⁆
             let kind: HirStmtKind = self.lower_hir_stmt_kind(module, stmt, annotation)
-            lowered.statements = valkan_push(lowered.statements, HirStatement { kind: kind, span: stmt.span })
+            statements.push(HirStatement { kind: kind, span: stmt.span })
             stmt_index = stmt_index + 1
         }
+        lowered.statements = statements.to_array()
 
+        let mut blocks: ArrayList<HirBlock> = ArrayList::new(module.blocks.length())
         let mut block_index: usize = 0
         while block_index < module.blocks.length() {
             let block: ValkyrieBlock = module.blocks⁅block_index⁆
-            lowered.blocks = valkan_push(lowered.blocks, HirBlock {
+            blocks.push(HirBlock {
                 statements: block.statements,
                 has_tail: block.has_tail,
                 tail: block.tail,
@@ -233,7 +240,9 @@ imply ValkyrieAnalyzer {
             })
             block_index = block_index + 1
         }
+        lowered.blocks = blocks.to_array()
 
+        let mut functions: ArrayList<HirFunction> = ArrayList::new(module.functions.length())
         let mut function_index: usize = 0
         while function_index < module.functions.length() {
             let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
@@ -272,7 +281,7 @@ imply ValkyrieAnalyzer {
                 param_index = param_index + 1
             }
             let return_type: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(function_decl.return_type))
-            lowered.functions = valkan_push(lowered.functions, HirFunction {
+            functions.push(HirFunction {
                 symbol: symbol_name,
                 name: function_decl.name.name,
                 package_name: self._units⁅module_index⁆.package_name,
@@ -289,6 +298,7 @@ imply ValkyrieAnalyzer {
             })
             function_index = function_index + 1
         }
+        lowered.functions = functions.to_array()
         return lowered
     }
 
