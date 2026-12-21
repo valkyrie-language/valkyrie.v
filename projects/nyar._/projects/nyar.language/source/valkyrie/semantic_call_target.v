@@ -165,6 +165,33 @@ imply ValkyrieAnalyzer {
             }
             hint_symbol_index = hint_symbol_index + 1
         }
+        # 单参数构造器变体的期望提示：由外层期望类型（如 Option<T>）推导字段实参类型，
+        # 让 `Some(Struct { ... })` 内的字面量拿到具体泛型实参。
+        let mut variant_arg_hint: utf8 = ""
+        if hint_candidate_count == 0 && argument_ids.length() == 1 && self._expected_type_hint.length() > 0 {
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+            let hint_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
+            let mut scan_module: usize = 0
+            while scan_module < self._modules.length() && variant_arg_hint.length() == 0 {
+                let scan: ValkyrieModule = self._modules⁅scan_module⁆
+                let mut unite_index: usize = 0
+                while unite_index < scan.unites.length() && variant_arg_hint.length() == 0 {
+                    let item: ValkyrieUnite = scan.unites⁅unite_index⁆
+                    if item.name.name == hint_base && item.type_parameters.length() == hint_args.length() {
+                        let mut variant_index: usize = 0
+                        while variant_index < item.variants.length() {
+                            let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                            if variant.name == call_name && variant.fields.length() == 1 {
+                                variant_arg_hint = valkyrie_substitute_type(variant.fields⁅0⁆.ty, item.type_parameters, hint_args)
+                            }
+                            variant_index = variant_index + 1
+                        }
+                    }
+                    unite_index = unite_index + 1
+                }
+                scan_module = scan_module + 1
+            }
+        }
         let mut argument_types: [utf8] = []
         let mut index: usize = 0
         while index < argument_ids.length() && !self._failed {
@@ -175,6 +202,9 @@ imply ValkyrieAnalyzer {
                 if expected_hint.length() > 0 {
                     self._expected_type_hint = expected_hint
                 }
+            }
+            else if variant_arg_hint.length() > 0 {
+                self._expected_type_hint = variant_arg_hint
             }
             let arg_type: utf8 = self.check_expr(argument_ids⁅index⁆)
             self._expected_type_hint = saved_arg_hint
