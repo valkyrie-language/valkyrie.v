@@ -1443,37 +1443,12 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
             DiagnosticArgument { name: "product", value: request.product_name }
         ], language))
     }
-    # 生产路径先经 Nyar 编译会话做合法性与输入快照检查，再进入发射。
-    # 资源包只采集一次：会话快照、编译请求与交付文件必须消费同一份冻结资源。
+    # 冻结输入快照只建立一次；语言检查与发射由同一编译请求单次完成，
+    # 不再先跑一遍会话前端再重复编译。
     let locale_bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
     let mut session_workspace: SessionWorkspace = SessionWorkspace::new()
     if !session_workspace.install(legion_session_input_from_request(request, locale_bundle)) {
         return legion_backend_failure(legion_resource_message("legion.backend.session_snapshot_failed", [], language))
-    }
-    let mut session_service: SessionService = SessionService::new(session_workspace)
-    if !session_service.register(SessionProvider {
-        language: "valkyrie",
-        dialect: "",
-        implementation: "legion-build-check",
-        version: 1,
-        run: micro(mut reads: SessionReads, session_request: SessionRequest) -> [SessionDiagnostic] {
-            return legion_valkyrie_build_check(reads, session_request)
-        }
-    }) {
-        return legion_backend_failure(legion_resource_message("legion.backend.session_provider_failed", [], language))
-    }
-    let gate: SessionBuildGate = session_service.check_for_build(SessionPackageRequest {
-        language: "valkyrie",
-        dialect: "",
-        root_package_id: request.root_package_id
-    })
-    if gate.input.is_none() {
-        let diagnostics: [SessionDiagnostic] = if gate.check.value.is_some() { gate.check.value.unwrap() } else { [] }
-        if diagnostics.length() > 0 {
-            let diagnostic: SessionDiagnostic = diagnostics⁅0⁆
-            return legion_backend_failure(diagnostic.stage ++ ": " ++ diagnostic.owner ++ "/" ++ diagnostic.code)
-        }
-        return legion_backend_failure(legion_resource_message("legion.backend.session_check_failed", [], language))
     }
     let compiled: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: request.root_package_id,
