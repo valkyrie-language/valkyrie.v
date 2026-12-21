@@ -205,7 +205,7 @@ imply ValkyrieSpecializeClone {
             case FloatLiteral { value }:
                 kind = FloatLiteral { value: value }
             case StringLiteral { value, quote, quote_prefix, template }:
-                kind = StringLiteral { value: value, quote: quote, quote_prefix: prefix, template: template }
+                kind = StringLiteral { value: value, quote: quote, quote_prefix: quote_prefix, template: template }
             case BoolLiteral { value }:
                 kind = BoolLiteral { value: value }
             case UnitLiteral:
