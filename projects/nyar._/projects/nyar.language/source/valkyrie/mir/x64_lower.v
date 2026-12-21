@@ -1611,6 +1611,10 @@ micro x64_lower_function(
         param_index = param_index + 1
     }
 
+    if function.blocks⁅0⁆.id != function.entry_block {
+        state.encoder.push(Jmp { label: x64_lower_block_label(function.symbol, function.entry_block) })
+    }
+
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
         let block: MirBlock = function.blocks⁅block_index⁆

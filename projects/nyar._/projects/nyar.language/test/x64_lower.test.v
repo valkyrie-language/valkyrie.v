@@ -1,7 +1,7 @@
 namespace nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie::{ValkyrieSpan, ValkyrieAttribute};
-using std.data.binary.x64::{EncodedModule, x64_apply_fixups};
+using std.data.binary.x64::{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset};
 
 # V 侧 MIR → x86-64 首个可运行子集合同：常量返回、栈槽、内部调用与错误闭合。
 
@@ -87,6 +87,80 @@ micro test_x64_lower_constant_return() -> unit {
             }
         case Fail(error):
             panic("常量返回降低不应失败")
+    }
+}
+
+[test]
+micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordered() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let function: MirFunction = MirFunction {
+        symbol: "entry_order",
+        name: "entry_order",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 1,
+        blocks: [
+            MirBlock {
+                id: 0,
+                label: "not_entry",
+                instructions: [
+                    MirInstruction { result: 0, ty: "i64", kind: ConstInt { value: "7" }, span: span }
+                ],
+                terminator: Return { value: 0 },
+                span: span
+            },
+            MirBlock {
+                id: 1,
+                label: "entry",
+                instructions: [
+                    MirInstruction { result: 1, ty: "i64", kind: ConstInt { value: "42" }, span: span }
+                ],
+                terminator: Return { value: 1 },
+                span: span
+            }
+        ],
+        value_count: 2,
+        is_exported: false,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test",
+        name: "test",
+        namespace_name: "",
+        imports: [],
+        functions: [function],
+        types: []
+    }
+    match mir_lower_module_x64(module, Win64) {
+        case Fine(encoded):
+            let entry_offset: i32 = x64_label_offset(encoded.labels, "fn:entry_order#b1")
+            let non_entry_offset: i32 = x64_label_offset(encoded.labels, "fn:entry_order#b0")
+            if entry_offset < 0 || non_entry_offset < 0 {
+                panic("乱序 MIR 块必须保留两个基本块标签")
+            }
+            if encoded.fixups.length() == 0 {
+                panic("函数入口必须跳转到声明的 entry_block")
+            }
+            let mut found_entry_jump: bool = false
+            let mut fixup_index: usize = 0
+            while fixup_index < encoded.fixups.length() {
+                match encoded.fixups⁅fixup_index⁆.kind {
+                    case TextRelative { label }:
+                        if label == "fn:entry_order#b1" {
+                            found_entry_jump = true
+                        }
+                    else:
+                        ()
+                }
+                fixup_index = fixup_index + 1
+            }
+            if !found_entry_jump {
+                panic("函数序言必须以 rel32 跳到声明的入口块，而不是数组首块")
+            }
+        case Fail(error):
+            panic("乱序 MIR 入口块应成功降低")
     }
 }
 
