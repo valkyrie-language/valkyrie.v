@@ -116,5 +116,25 @@
     "legion.build.canonical_target_invalid":
         "无效的规范目标：{0}",
     "legion.build.target_undeclared":
-        "manifest 未声明请求的构建目标：{0}"
+        "manifest 未声明请求的构建目标：{0}",
+    "legion.backend.invalid_product_name":
+        "产品名不是有效的文件基名：{0}",
+    "legion.backend.session_snapshot_failed":
+        "无法建立编译会话快照。",
+    "legion.backend.session_provider_failed":
+        "无法注册 Valkyrie 编译会话提供者。",
+    "legion.backend.session_check_failed":
+        "编译会话检查未通过。",
+    "legion.backend.artifact_missing":
+        "编译器未返回制品。",
+    "legion.backend.artifact_invalid_dos":
+        "编译器返回的 Windows 制品没有有效的 DOS 文件头。",
+    "legion.backend.artifact_incomplete":
+        "制品写入不完整：{0}",
+    "legion.backend.locale_bundle_incomplete":
+        "locale 资源包写入不完整：{0}",
+    "legion.backend.locale_bundle_write_failed":
+        "无法写入 locale 资源包：{0}",
+    "legion.backend.artifact_write_failed":
+        "无法写入制品：{0}"
 }

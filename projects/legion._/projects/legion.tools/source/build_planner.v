@@ -1018,13 +1018,16 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
 }
 
 micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionBackendExecutionResult {
+    let language: utf8 = if request.language.length() > 0 { request.language } else { "en-US" }
     if !legion_valid_product_name(request.product_name) {
-        return legion_backend_failure("产品名不是有效的文件基名：" ++ request.product_name)
+        return legion_backend_failure(legion_resource_message("legion.backend.invalid_product_name", [
+            DiagnosticArgument { name: "product", value: request.product_name }
+        ], language))
     }
     # 生产路径先经 Nyar 编译会话做合法性与输入快照检查，再进入发射。
     let mut session_workspace: SessionWorkspace = SessionWorkspace::new()
     if !session_workspace.install(legion_session_input_from_request(request)) {
-        return legion_backend_failure("无法建立编译会话快照")
+        return legion_backend_failure(legion_resource_message("legion.backend.session_snapshot_failed", [], language))
     }
     let mut session_service: SessionService = SessionService::new(session_workspace)
     if !session_service.register(SessionProvider {
@@ -1036,7 +1039,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
             return legion_valkyrie_build_check(reads, session_request)
         }
     }) {
-        return legion_backend_failure("无法注册 Valkyrie 编译会话提供者")
+        return legion_backend_failure(legion_resource_message("legion.backend.session_provider_failed", [], language))
     }
     let gate: SessionBuildGate = session_service.check_for_build(SessionPackageRequest {
         language: "valkyrie",
@@ -1049,7 +1052,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
             let diagnostic: SessionDiagnostic = diagnostics⁅0⁆
             return legion_backend_failure(diagnostic.stage ++ ": " ++ diagnostic.owner ++ "/" ++ diagnostic.code)
         }
-        return legion_backend_failure("编译会话检查未通过")
+        return legion_backend_failure(legion_resource_message("legion.backend.session_check_failed", [], language))
     }
     let compiled: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: request.root_package_id,
@@ -1071,10 +1074,10 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         }
     }
     if compiled.artifact.length() == 0 {
-        return legion_backend_failure("编译器未返回制品")
+        return legion_backend_failure(legion_resource_message("legion.backend.artifact_missing", [], language))
     }
     if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
-        return legion_backend_failure("编译器返回的 Windows 制品没有有效的 DOS 文件头")
+        return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid_dos", [], language))
     }
     let suffix: utf8 = if request.host_abi == "node-api" { ".win32-x64-msvc.node" } else { ".dll" }
     let artifact_path: utf8 = path_join(request.output_dir, request.product_name ++ suffix)
@@ -1082,7 +1085,9 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     match std.io.commit_verified_file(artifact_path, compiled.artifact) {
         case Fine(written):
             if written != compiled.artifact.length() {
-                return legion_backend_failure("制品写入不完整：" ++ artifact_path)
+                return legion_backend_failure(legion_resource_message("legion.backend.artifact_incomplete", [
+                    DiagnosticArgument { name: "path", value: artifact_path }
+                ], language))
             }
             # 正式资源交付：随制品写出 locale 资源包，供无源码目录环境读取译文。
             let bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
@@ -1091,10 +1096,14 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
                 match std.io.write_file(bundle_path, bundle) {
                     case Fine(bundle_written):
                         if bundle_written != bundle.length() {
-                            return legion_backend_failure("locale 资源包写入不完整：" ++ bundle_path)
+                            return legion_backend_failure(legion_resource_message("legion.backend.locale_bundle_incomplete", [
+                                DiagnosticArgument { name: "path", value: bundle_path }
+                            ], language))
                         }
                     case Fail(error):
-                        return legion_backend_failure("无法写入 locale 资源包：" ++ bundle_path)
+                        return legion_backend_failure(legion_resource_message("legion.backend.locale_bundle_write_failed", [
+                            DiagnosticArgument { name: "path", value: bundle_path }
+                        ], language))
                 }
             }
             return LegionBackendExecutionResult {
@@ -1103,7 +1112,9 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
                 artifact_sha256: artifact_sha256
             }
         case Fail(error):
-            return legion_backend_failure("无法写入制品：" ++ artifact_path)
+            return legion_backend_failure(legion_resource_message("legion.backend.artifact_write_failed", [
+                DiagnosticArgument { name: "path", value: artifact_path }
+            ], language))
     }
 }
 

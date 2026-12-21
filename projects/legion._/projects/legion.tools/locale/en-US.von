@@ -116,5 +116,25 @@
     "legion.build.canonical_target_invalid":
         "Invalid canonical target: {0}",
     "legion.build.target_undeclared":
-        "Manifest does not declare the requested build target: {0}"
+        "Manifest does not declare the requested build target: {0}",
+    "legion.backend.invalid_product_name":
+        "Product name is not a valid file base name: {0}",
+    "legion.backend.session_snapshot_failed":
+        "Failed to create compile session snapshot.",
+    "legion.backend.session_provider_failed":
+        "Failed to register Valkyrie compile session provider.",
+    "legion.backend.session_check_failed":
+        "Compile session check failed.",
+    "legion.backend.artifact_missing":
+        "Compiler returned no artifact.",
+    "legion.backend.artifact_invalid_dos":
+        "Compiler returned a Windows artifact without a valid DOS header.",
+    "legion.backend.artifact_incomplete":
+        "Artifact write incomplete: {0}",
+    "legion.backend.locale_bundle_incomplete":
+        "Locale bundle write incomplete: {0}",
+    "legion.backend.locale_bundle_write_failed":
+        "Failed to write locale bundle: {0}",
+    "legion.backend.artifact_write_failed":
+        "Failed to write artifact: {0}"
 }

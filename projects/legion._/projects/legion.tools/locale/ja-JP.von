@@ -116,5 +116,25 @@
     "legion.build.canonical_target_invalid":
         "無効な正規ターゲットです：{0}",
     "legion.build.target_undeclared":
-        "マニフェストが要求されたビルドターゲットを宣言していません：{0}"
+        "マニフェストが要求されたビルドターゲットを宣言していません：{0}",
+    "legion.backend.invalid_product_name":
+        "製品名が有効なファイルベース名ではありません：{0}",
+    "legion.backend.session_snapshot_failed":
+        "コンパイルセッションのスナップショットを作成できません。",
+    "legion.backend.session_provider_failed":
+        "Valkyrie コンパイルセッションプロバイダーを登録できません。",
+    "legion.backend.session_check_failed":
+        "コンパイルセッションチェックに失敗しました。",
+    "legion.backend.artifact_missing":
+        "コンパイラが成果物を返しませんでした。",
+    "legion.backend.artifact_invalid_dos":
+        "コンパイラが返した Windows 成果物に有効な DOS ヘッダーがありません。",
+    "legion.backend.artifact_incomplete":
+        "成果物の書き込みが不完全です：{0}",
+    "legion.backend.locale_bundle_incomplete":
+        "locale リソースバンドルの書き込みが不完全です：{0}",
+    "legion.backend.locale_bundle_write_failed":
+        "locale リソースバンドルを書き込めません：{0}",
+    "legion.backend.artifact_write_failed":
+        "成果物を書き込めません：{0}"
 }
