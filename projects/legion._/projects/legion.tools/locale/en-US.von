@@ -1,0 +1,70 @@
+{
+    "legion.lint.file_lines_error":
+        "File exceeds {0} lines (error threshold).",
+    "legion.lint.file_lines_warning":
+        "File exceeds {0} lines (warning threshold).",
+    "legion.check.failed":
+        "Check failed.",
+    "legion.check.passed":
+        "Checked {0}: {1} files.",
+    "legion.check.plan_failed":
+        "Failed to build compile plan: {0}",
+    "legion.check.context_failed":
+        "Failed to build build context: {0}",
+    "legion.check.parse_project_manifest_failed":
+        "Failed to parse project manifest: {0}",
+    "legion.check.missing_workspace_manifest":
+        "Workspace manifest not found.",
+    "legion.check.empty_workspace_members":
+        "Workspace manifest declares no members.",
+    "legion.check.parse_workspace_manifest_failed":
+        "Failed to parse workspace manifest: {0}",
+    "legion.check.missing_manifest":
+        "Project manifest not found.",
+    "legion.check.completed":
+        "Check completed.",
+    "legion.pkg.install_failed":
+        "Package install failed: {0}",
+    "legion.pkg.installed":
+        "Installed {0}@{1}",
+    "legion.pkg.dependencies_install_failed":
+        "Dependency install failed: {0}",
+    "legion.pkg.no_dependencies":
+        "No dependencies to install.",
+    "legion.pkg.dependencies_installed":
+        "Dependencies installed.",
+    "legion.pkg.remove_requires_name":
+        "remove requires a package name.",
+    "legion.pkg.removed":
+        "Removed {0}.",
+    "legion.pkg.update_requires_name":
+        "update requires a package name.",
+    "legion.pkg.update_failed":
+        "Package update failed: {0}",
+    "legion.pkg.updated":
+        "Updated {0}@{1}",
+    "legion.pkg.no_match":
+        "No matching packages.",
+    "legion.pkg.info_requires_name":
+        "info requires a package name.",
+    "legion.pkg.query_failed":
+        "Package query failed: {0}",
+    "legion.vendor.usage":
+        "Usage: legion vendor <login|whoami|list|logout> [options]",
+    "legion.vendor.logged_in":
+        "Logged in to {0} as {1}.",
+    "legion.vendor.login_failed":
+        "Vendor login failed: {0}",
+    "legion.vendor.unknown_subcommand":
+        "Unknown vendor subcommand: {0}",
+    "legion.pkg.registry_publish_unsupported":
+        "Registry publishing requires a verified distribution provider.",
+    "legion.pkg.search_failed":
+        "Registry search failed: {0}",
+    "legion.vendor.local_registry_no_credentials":
+        "vendor {0}: local registry requires no stored credentials.",
+    "legion.publish.registry_mode":
+        "publish: registry release",
+    "legion.publish.pack_mode":
+        "publish: build (verify) -> pack (artifact channel)"
+}

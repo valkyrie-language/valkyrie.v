@@ -13,9 +13,10 @@ using std.data.text.valkyrie;
 #   u32 entry_count
 #   u32 checksum（前面全部字节的 32 位 FNV-1a 截断）
 #   entry_count 条：u32 language_len + language 字节
+#                   u32 package_len + package 字节（资源产出包，决定诊断 owner）
 #                   u32 key_len + key 字节
 #                   u32 template_len + template 字节
-# 条目按 language、key 字节序确定性排序；解码端拒绝截断、越界与校验和错误。
+# 条目按 language、package、key 字节序确定性排序；解码端拒绝截断、越界与校验和错误。
 
 micro valkyrie_locale_text_less(left: utf8, right: utf8) -> bool {
     let left_length: usize = left.byte_length()
@@ -38,6 +39,9 @@ micro valkyrie_locale_text_less(left: utf8, right: utf8) -> bool {
 micro valkyrie_locale_resource_before(left: LocaleResource, right: LocaleResource) -> bool {
     if left.language != right.language {
         return valkyrie_locale_text_less(left.language, right.language)
+    }
+    if left.package_name != right.package_name {
+        return valkyrie_locale_text_less(left.package_name, right.package_name)
     }
     return valkyrie_locale_text_less(left.key, right.key)
 }
@@ -112,6 +116,7 @@ micro valkyrie_locale_bundle_encode(resources: [LocaleResource]) -> [u8] {
     while index < sorted.length() {
         let resource: LocaleResource = sorted⁅index⁆
         valkyrie_locale_bundle_push_text(out, resource.language)
+        valkyrie_locale_bundle_push_text(out, resource.package_name)
         valkyrie_locale_bundle_push_text(out, resource.key)
         valkyrie_locale_bundle_push_text(out, resource.template)
         index = index + 1
@@ -181,6 +186,16 @@ micro valkyrie_locale_bundle_decode(bytes: [u8]) -> Result<[LocaleResource], utf
         if offset + 4 > bytes.length() - 4 {
             return Fail("locale 资源包条目被截断")
         }
+        let package_length: usize = valkyrie_locale_bundle_read_u32(bytes, offset) as usize
+        let package_start: usize = offset + 4
+        if package_start + package_length > bytes.length() - 4 {
+            return Fail("locale 资源包产出包字段越界")
+        }
+        let package_name: utf8 = valkyrie_locale_bundle_read_text(bytes, offset)
+        offset = package_start + package_length
+        if offset + 4 > bytes.length() - 4 {
+            return Fail("locale 资源包条目被截断")
+        }
         let key_length: usize = valkyrie_locale_bundle_read_u32(bytes, offset) as usize
         let key_start: usize = offset + 4
         if key_start + key_length > bytes.length() - 4 {
@@ -199,7 +214,7 @@ micro valkyrie_locale_bundle_decode(bytes: [u8]) -> Result<[LocaleResource], utf
         let template: utf8 = valkyrie_locale_bundle_read_text(bytes, offset)
         offset = template_start + template_length
         resources.push(LocaleResource {
-            package_name: "nyar.language",
+            package_name: package_name,
             language: language,
             key: key,
             template: template,
@@ -222,8 +237,14 @@ micro valkyrie_locale_bundle_entries(bytes: [u8], language: utf8) -> [Diagnostic
             while index < resources.length() {
                 let resource: LocaleResource = resources⁅index⁆
                 if resource.language == language {
+                    let owner: utf8 = if resource.package_name == "nyar.language" {
+                        "nyar.language.valkyrie"
+                    }
+                    else {
+                        resource.package_name
+                    }
                     entries.push(DiagnosticMessageEntry {
-                        owner: "nyar.language.valkyrie",
+                        owner: owner,
                         code: resource.key,
                         language: resource.language,
                         template: resource.template

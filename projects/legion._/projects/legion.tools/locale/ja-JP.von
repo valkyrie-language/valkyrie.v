@@ -1,0 +1,70 @@
+{
+    "legion.lint.file_lines_error":
+        "ファイル行数が {0} 行を超えています（エラーしきい値）。",
+    "legion.lint.file_lines_warning":
+        "ファイル行数が {0} 行を超えています（警告しきい値）。",
+    "legion.check.failed":
+        "チェックに失敗しました。",
+    "legion.check.passed":
+        "チェック完了 {0}：{1} ファイル。",
+    "legion.check.plan_failed":
+        "コンパイル計画の生成に失敗しました：{0}",
+    "legion.check.context_failed":
+        "ビルドコンテキストの生成に失敗しました：{0}",
+    "legion.check.parse_project_manifest_failed":
+        "プロジェクトマニフェストの解析に失敗しました：{0}",
+    "legion.check.missing_workspace_manifest":
+        "ワークスペースマニフェストが見つかりません。",
+    "legion.check.empty_workspace_members":
+        "ワークスペースマニフェストにメンバーがありません。",
+    "legion.check.parse_workspace_manifest_failed":
+        "ワークスペースマニフェストの解析に失敗しました：{0}",
+    "legion.check.missing_manifest":
+        "プロジェクトマニフェストが見つかりません。",
+    "legion.check.completed":
+        "チェックが完了しました。",
+    "legion.pkg.install_failed":
+        "パッケージのインストールに失敗しました：{0}",
+    "legion.pkg.installed":
+        "{0}@{1} をインストールしました",
+    "legion.pkg.dependencies_install_failed":
+        "依存関係のインストールに失敗しました：{0}",
+    "legion.pkg.no_dependencies":
+        "インストールする依存関係はありません。",
+    "legion.pkg.dependencies_installed":
+        "依存関係をインストールしました。",
+    "legion.pkg.remove_requires_name":
+        "remove にはパッケージ名が必要です。",
+    "legion.pkg.removed":
+        "{0} を削除しました。",
+    "legion.pkg.update_requires_name":
+        "update にはパッケージ名が必要です。",
+    "legion.pkg.update_failed":
+        "パッケージの更新に失敗しました：{0}",
+    "legion.pkg.updated":
+        "{0}@{1} を更新しました",
+    "legion.pkg.no_match":
+        "一致するパッケージはありません。",
+    "legion.pkg.info_requires_name":
+        "info にはパッケージ名が必要です。",
+    "legion.pkg.query_failed":
+        "パッケージの問い合わせに失敗しました：{0}",
+    "legion.vendor.usage":
+        "使い方：legion vendor <login|whoami|list|logout> [オプション]",
+    "legion.vendor.logged_in":
+        "{0} に {1} としてログインしました。",
+    "legion.vendor.login_failed":
+        "ベンダーログインに失敗しました：{0}",
+    "legion.vendor.unknown_subcommand":
+        "不明な vendor サブコマンド：{0}",
+    "legion.pkg.registry_publish_unsupported":
+        "レジストリ公開には検証済みの配布プロバイダーが必要です。",
+    "legion.pkg.search_failed":
+        "レジストリ検索に失敗しました：{0}",
+    "legion.vendor.local_registry_no_credentials":
+        "vendor {0}：ローカルレジストリには保存済み資格情報は不要です。",
+    "legion.publish.registry_mode":
+        "publish：レジストリ公開",
+    "legion.publish.pack_mode":
+        "publish：build（検証）-> pack（成果物チャネル）を実行"
+}

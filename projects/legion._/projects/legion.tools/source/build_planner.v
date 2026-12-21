@@ -1135,7 +1135,7 @@ micro legion_bind_build_diagnostic(packages: [ValkyriePackageInput], error: Valk
 }
 
 micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, package_dirs: [utf8], language: utf8) -> utf8 {
-    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, language)
+    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries(package_dirs, language)
     return format_compile_error_localized(result.diagnostic, entries, language)
 }
 

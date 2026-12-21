@@ -1,0 +1,70 @@
+{
+    "legion.lint.file_lines_error":
+        "文件行数超过 {0} 行（错误阈值）。",
+    "legion.lint.file_lines_warning":
+        "文件行数超过 {0} 行（警告阈值）。",
+    "legion.check.failed":
+        "检查失败。",
+    "legion.check.passed":
+        "已检查 {0}：{1} 个文件。",
+    "legion.check.plan_failed":
+        "生成编译计划失败：{0}",
+    "legion.check.context_failed":
+        "生成构建上下文失败：{0}",
+    "legion.check.parse_project_manifest_failed":
+        "解析项目清单失败：{0}",
+    "legion.check.missing_workspace_manifest":
+        "找不到工作区清单。",
+    "legion.check.empty_workspace_members":
+        "工作区清单未声明成员。",
+    "legion.check.parse_workspace_manifest_failed":
+        "解析工作区清单失败：{0}",
+    "legion.check.missing_manifest":
+        "找不到项目清单。",
+    "legion.check.completed":
+        "检查完成。",
+    "legion.pkg.install_failed":
+        "安装包失败：{0}",
+    "legion.pkg.installed":
+        "已安装 {0}@{1}",
+    "legion.pkg.dependencies_install_failed":
+        "安装依赖失败：{0}",
+    "legion.pkg.no_dependencies":
+        "没有需要安装的依赖。",
+    "legion.pkg.dependencies_installed":
+        "依赖已安装。",
+    "legion.pkg.remove_requires_name":
+        "remove 需要提供包名。",
+    "legion.pkg.removed":
+        "已移除 {0}。",
+    "legion.pkg.update_requires_name":
+        "update 需要提供包名。",
+    "legion.pkg.update_failed":
+        "更新包失败：{0}",
+    "legion.pkg.updated":
+        "已更新 {0}@{1}",
+    "legion.pkg.no_match":
+        "没有匹配的包。",
+    "legion.pkg.info_requires_name":
+        "info 需要提供包名。",
+    "legion.pkg.query_failed":
+        "查询包失败：{0}",
+    "legion.vendor.usage":
+        "用法：legion vendor <login|whoami|list|logout> [选项]",
+    "legion.vendor.logged_in":
+        "已登录 {0}，用户 {1}。",
+    "legion.vendor.login_failed":
+        "登录失败：{0}",
+    "legion.vendor.unknown_subcommand":
+        "未知的 vendor 子命令：{0}",
+    "legion.pkg.registry_publish_unsupported":
+        "注册表发布需要已验证的分发提供者。",
+    "legion.pkg.search_failed":
+        "注册表搜索失败：{0}",
+    "legion.vendor.local_registry_no_credentials":
+        "vendor {0}：本地注册表无需持久化凭证。",
+    "legion.publish.registry_mode":
+        "publish：注册表发布",
+    "legion.publish.pack_mode":
+        "publish：执行 build(验证) -> pack（产物信道）"
+}

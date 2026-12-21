@@ -291,11 +291,11 @@ micro args_has_flag(args: [utf8], flag: utf8) -> bool {
 
 micro execute_publish(request: BuildRequest, registry_mode: bool) -> unit {
     if registry_mode {
-        std.io.print_line("publish：注册表发布")
-        execute_registry_publish()
+        std.io.print_line(legion_resource_message("legion.publish.registry_mode", [], request.language))
+        execute_registry_publish(request.language)
         return
     }
-    std.io.print_line("publish：执行 build(验证) -> pack（产物信道）")
+    std.io.print_line(legion_resource_message("legion.publish.pack_mode", [], request.language))
     execute_pack(request)
 }
 
