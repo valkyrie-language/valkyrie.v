@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 
 # Locale Space：独立于 Name Space 与 Type Space 的资源空间。
@@ -113,7 +114,7 @@ micro locale_template_argument_error(template: utf8, argument_count: usize) -> u
 
 # 返回模板中 `{name}` 占位符的首次出现顺序（去重）。
 micro locale_template_placeholders(template: utf8) -> [utf8] {
-    let mut names: [utf8] = []
+    let mut names: ArrayList<utf8> = ArrayList::new(4)
     let length: usize = template.length()
     let mut index: usize = 0
     while index < length {
@@ -136,8 +137,8 @@ micro locale_template_placeholders(template: utf8) -> [utf8] {
                 cursor = cursor + 1
             }
             if closed && name.length() > 0 {
-                if !valkan_string_list_contains(names, name) {
-                    names = valkan_push(names, name)
+                if valkan_text_list_index(names, name) < 0 {
+                    names.push(name)
                 }
                 index = cursor
                 continue
@@ -145,12 +146,12 @@ micro locale_template_placeholders(template: utf8) -> [utf8] {
         }
         index = index + 1
     }
-    return names
+    return names.to_array()
 }
 
 # 模板中通过 `{§a.b}` 间接引用的资源键，供可达性裁剪计算传递闭包。
 micro locale_template_resource_refs(template: utf8) -> [utf8] {
-    let mut keys: [utf8] = []
+    let mut keys: ArrayList<utf8> = ArrayList::new(2)
     let length: usize = template.length()
     let mut index: usize = 0
     while index < length {
@@ -174,8 +175,8 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
             }
             if closed && inner_text.starts_with("§") {
                 let key: utf8 = locale_normalize_key(inner_text)
-                if key.length() > 0 && !valkan_string_list_contains(keys, key) {
-                    keys = valkan_push(keys, key)
+                if key.length() > 0 && valkan_text_list_index(keys, key) < 0 {
+                    keys.push(key)
                 }
                 index = cursor
                 continue
@@ -183,11 +184,11 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
         }
         index = index + 1
     }
-    return keys
+    return keys.to_array()
 }
 
 micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] {
-    let mut conflicts: [LocaleConflict] = []
+    let mut conflicts: ArrayList<LocaleConflict> = ArrayList::new(0)
     let mut index: usize = 0
     while index < resources.length() {
         let current: LocaleResource = resources⁅index⁆
@@ -196,7 +197,7 @@ micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] 
         while earlier < index {
             let previous: LocaleResource = resources⁅earlier⁆
             if previous.language == current.language && locale_normalize_key(previous.key) == current_key {
-                conflicts = valkan_push(conflicts, LocaleConflict {
+                conflicts.push(LocaleConflict {
                     language: current.language,
                     key: current_key,
                     first_path: previous.path,
@@ -207,7 +208,7 @@ micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] 
         }
         index = index + 1
     }
-    return conflicts
+    return conflicts.to_array()
 }
 
 micro locale_find_template(resources: [LocaleResource], language: utf8, key: utf8) -> utf8 {
@@ -238,8 +239,8 @@ micro locale_validate(
     references: [LocaleReference]
 ) -> LocaleValidation {
     let conflicts: [LocaleConflict] = locale_collect_conflicts(resources)
-    let mut missing_keys: [utf8] = []
-    let mut argument_errors: [utf8] = []
+    let mut missing_keys: ArrayList<utf8> = ArrayList::new(0)
+    let mut argument_errors: ArrayList<utf8> = ArrayList::new(0)
     let mut index: usize = 0
     while index < references.length() {
         let reference: LocaleReference = references⁅index⁆
@@ -250,14 +251,14 @@ micro locale_validate(
         let key: utf8 = locale_normalize_key(reference.key)
         let template: utf8 = locale_lookup_template(resources, language, key)
         if template.length() == 0 {
-            if !valkan_string_list_contains(missing_keys, key) {
-                missing_keys = valkan_push(missing_keys, key)
+            if valkan_text_list_index(missing_keys, key) < 0 {
+                missing_keys.push(key)
             }
         }
         else {
             let template_error: utf8 = locale_template_argument_error(template, reference.argument_count)
             if template_error.length() > 0 {
-                argument_errors = valkan_push(argument_errors, reference.path ++ ": " ++ key ++ ": " ++ template_error)
+                argument_errors.push(reference.path ++ ": " ++ key ++ ": " ++ template_error)
             }
         }
         index = index + 1
@@ -265,8 +266,8 @@ micro locale_validate(
     return LocaleValidation {
         ok: conflicts.length() == 0 && missing_keys.length() == 0 && argument_errors.length() == 0,
         conflicts: conflicts,
-        missing_keys: missing_keys,
-        argument_errors: argument_errors
+        missing_keys: missing_keys.to_array(),
+        argument_errors: argument_errors.to_array()
     }
 }
 
@@ -281,8 +282,9 @@ micro locale_prune_resources(
     if keep_all_public {
         return resources
     }
-    let mut reachable: [utf8] = []
-    let mut queue: [utf8] = []
+    let mut reachable: ArrayList<utf8> = ArrayList::new(0)
+    let mut reachable_index: ValkyrieNameTable = valkan_name_table_new(resources.length() + roots.length())
+    let mut queue: ArrayList<utf8> = ArrayList::new(0)
     let mut root_index: usize = 0
     while root_index < roots.length() {
         let root: LocaleReference = roots⁅root_index⁆
@@ -290,9 +292,10 @@ micro locale_prune_resources(
             return resources
         }
         let key: utf8 = locale_normalize_key(root.key)
-        if key.length() > 0 && !valkan_string_list_contains(reachable, key) {
-            reachable = valkan_push(reachable, key)
-            queue = valkan_push(queue, key)
+        if key.length() > 0 && valkan_name_table_find(reachable_index, key) < 0 {
+            reachable.push(key)
+            reachable_index = valkan_name_table_put(reachable_index, key, 1)
+            queue.push(key)
         }
         root_index = root_index + 1
     }
@@ -304,22 +307,23 @@ micro locale_prune_resources(
         let mut ref_index: usize = 0
         while ref_index < referenced.length() {
             let key: utf8 = referenced⁅ref_index⁆
-            if !valkan_string_list_contains(reachable, key) {
-                reachable = valkan_push(reachable, key)
-                queue = valkan_push(queue, key)
+            if valkan_name_table_find(reachable_index, key) < 0 {
+                reachable.push(key)
+                reachable_index = valkan_name_table_put(reachable_index, key, 1)
+                queue.push(key)
             }
             ref_index = ref_index + 1
         }
         cursor = cursor + 1
     }
-    let mut kept: [LocaleResource] = []
+    let mut kept: ArrayList<LocaleResource> = ArrayList::new(0)
     let mut resource_index: usize = 0
     while resource_index < resources.length() {
         let resource: LocaleResource = resources⁅resource_index⁆
-        if valkan_string_list_contains(reachable, locale_normalize_key(resource.key)) {
-            kept = valkan_push(kept, resource)
+        if valkan_name_table_find(reachable_index, locale_normalize_key(resource.key)) >= 0 {
+            kept.push(resource)
         }
         resource_index = resource_index + 1
     }
-    return kept
+    return kept.to_array()
 }
