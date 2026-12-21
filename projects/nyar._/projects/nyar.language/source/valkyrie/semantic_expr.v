@@ -298,6 +298,37 @@ imply ValkyrieAnalyzer {
                 }
                 self.set_expr_type(expr_id, field_type)
                 return field_type
+            case Deref { value, mutable }:
+                let pointer_type: utf8 = valkyrie_trim_type_text(self.check_expr(value))
+                if self._failed {
+                    return ""
+                }
+                if !valkyrie_type_is_raw_pointer(pointer_type) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_DEREF",
+                        "",
+                        [DiagnosticArgument { name: "type", value: pointer_type }],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let pointer_prefix: utf8 = pointer_type.slice(0, 1)
+                if mutable && pointer_prefix == "◇" {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_DEREF_MUTABLE",
+                        "",
+                        [DiagnosticArgument { name: "type", value: pointer_type }],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let pointee_type: utf8 = valkyrie_trim_type_text(pointer_type.slice(1, pointer_type.length() - 1))
+                self.set_expr_type(expr_id, pointee_type)
+                return pointee_type
             case Index { object, index, cardinal }:
                 let object_type: utf8 = self.check_expr(object)
                 if self._failed {
@@ -357,8 +388,14 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let value_castable: bool = valkyrie_is_numeric_type(value_type) || valkyrie_type_is_char(value_type)
-                let target_castable: bool = valkyrie_is_numeric_type(target_type) || valkyrie_type_is_char(target_type)
+                let value_castable: bool = valkyrie_is_numeric_type(value_type)
+                    || valkyrie_type_is_char(value_type)
+                    || valkyrie_type_is_raw_pointer(value_type)
+                    || valkyrie_trim_type_text(value_type) == "any"
+                let target_castable: bool = valkyrie_is_numeric_type(target_type)
+                    || valkyrie_type_is_char(target_type)
+                    || valkyrie_type_is_raw_pointer(target_type)
+                    || target_type == "any"
                 if !value_castable || !target_castable {
                     self.fail_at_with_arguments(
                         Typecheck,

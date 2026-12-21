@@ -7,6 +7,16 @@ using std.data.text.valkyrie;
 # - 类型比较基于归一化后的结构文本，不依赖未归一化的显示拼写。
 # - 元组类型按元素个数组装方法检索键，使 `(T,)` 实现可匹配 `(i64,)` 接收者。
 
+# 原始指针类型：`◇T` 只读、`◆T` 可变。
+micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
+    let trimmed: utf8 = valkyrie_trim_type_text(ty)
+    if trimmed.length() < 2 {
+        return false
+    }
+    let prefix: utf8 = trimmed.slice(0, 1)
+    return prefix == "◇" || prefix == "◆"
+}
+
 micro valkyrie_type_has_top_level_comma(inner: utf8) -> bool {
     let length: usize = inner.length()
     let mut depth: i32 = 0

@@ -330,6 +330,8 @@ imply ValkyrieAnalyzer {
                 return local.ty
             case Field { object, field }:
                 return self.check_expr(target_id)
+            case Deref { value, mutable }:
+                return self.check_expr(target_id)
             case Index { object, index, cardinal }:
                 let object_type: utf8 = self.check_expr(object)
                 if self._failed {

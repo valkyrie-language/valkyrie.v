@@ -63,6 +63,12 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(FieldGet { object: object_value, field: field }, expr_type, span)
+            case Deref { value, mutable }:
+                let pointer_value: u32 = self.lower_expr(value)
+                if self._failed {
+                    return 0
+                }
+                return self.emit(PointerLoad { pointer: pointer_value }, expr_type, span)
             case Index { object, index, cardinal }:
                 let object_value: u32 = self.lower_expr(object)
                 if self._failed {

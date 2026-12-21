@@ -19,6 +19,10 @@
         "未知の変換先型：{0}",
     "valkyrie.typecheck.cast":
         "サポートされていない型変換：{0} as {1}",
+    "valkyrie.typecheck.deref":
+        "ポインタ以外の型 {0} を参照解除できません。",
+    "valkyrie.typecheck.deref_mutable":
+        "読み取り専用の生ポインタ {0} では .◆ アクセスを使用できません。",
     "valkyrie.typecheck.return_value_in_unit":
         "unit 関数は unit 以外の値を返せません：{0}",
     "valkyrie.typecheck.return_mismatch":
@@ -429,6 +433,8 @@
         "フィールド代入は複合演算をサポートしません：{0}",
     "valkyrie.mir.compound_index_assign":
         "インデックス代入は複合演算をサポートしません：{0}",
+    "valkyrie.mir.compound_pointer_assign":
+        "ポインタ書き込みは複合演算をサポートしません：{0}",
     "valkyrie.mir.invalid_assign_target":
         "代入先はローカル変数またはフィールドでなければなりません。",
     "valkyrie.mir.break_outside_loop":
@@ -449,6 +455,8 @@
         "MIR フィールド参照の参照が範囲外です：{0}",
     "valkyrie.mir.field_set_out_of_range":
         "MIR フィールド書き込みの参照が範囲外です：{0}",
+    "valkyrie.mir.pointer_ref_out_of_range":
+        "MIR ポインタ参照の参照が範囲外です：{0}",
     "valkyrie.mir.index_get_out_of_range":
         "MIR インデックス参照の参照が範囲外です：{0}",
     "valkyrie.mir.index_set_out_of_range":

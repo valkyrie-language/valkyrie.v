@@ -8,6 +8,7 @@ using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, Mov
 using std.data.binary.x64::{X64Label, x64_set_label};
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64::{MovMemRegReg, MovRegMemReg, LeaRegMem};
+using std.data.binary.x64::{MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg};
 using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
 using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
 using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, Ret};
@@ -186,6 +187,77 @@ micro x64_lower_instruction(
                 MovMemRegReg { base: Rax, offset: field_offset, src: Rcx },
                 MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 }
             ])
+        case PointerLoad { pointer }:
+            let pointer_ty: utf8 = if (pointer as usize) < value_types.length() {
+                value_types⁅pointer as usize⁆
+            }
+            else {
+                ""
+            }
+            let pointee: utf8 = x64_lower_pointer_pointee(pointer_ty)
+            if pointee.length() == 0 {
+                return Fail("MIR 指针解引用需要 ◇T/◆T 接收者：" ++ pointer_ty)
+            }
+            let width: i32 = x64_lower_pointee_width(pointee)
+            let pointer_offset: i32 = x64_lower_value_offset(pointer, local_count, base)
+            let mut load_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            load_out.push(MovRegRspOffset { dst: Rax, offset: pointer_offset })
+            if width == 1 {
+                load_out.push(MovzxRegMem8 { dst: Rax, base: Rax, offset: 0 })
+            }
+            else if width == 2 {
+                load_out.push(MovzxRegMem16 { dst: Rax, base: Rax, offset: 0 })
+            }
+            else if width == 4 {
+                load_out.push(MovzxRegMem32 { dst: Rax, base: Rax, offset: 0 })
+            }
+            else {
+                load_out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
+            }
+            if x64_lower_pointee_signed(pointee) {
+                if width == 1 {
+                    load_out.push(SignExtend8)
+                }
+                else if width == 2 {
+                    load_out.push(SignExtend16)
+                }
+                else if width == 4 {
+                    load_out.push(SignExtend32)
+                }
+            }
+            load_out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(load_out.to_array())
+        case PointerStore { pointer, value }:
+            let pointer_ty: utf8 = if (pointer as usize) < value_types.length() {
+                value_types⁅pointer as usize⁆
+            }
+            else {
+                ""
+            }
+            if !pointer_ty.starts_with("◆") {
+                return Fail("MIR 指针写入需要可变指针 ◆T 接收者：" ++ pointer_ty)
+            }
+            let pointee: utf8 = x64_lower_pointer_pointee(pointer_ty)
+            let width: i32 = x64_lower_pointee_width(pointee)
+            let pointer_offset: i32 = x64_lower_value_offset(pointer, local_count, base)
+            let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
+            let mut store_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            store_out.push(MovRegRspOffset { dst: Rax, offset: pointer_offset })
+            store_out.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
+            if width == 1 {
+                store_out.push(MovMem8Reg { base: Rax, offset: 0, src: Rcx })
+            }
+            else if width == 2 {
+                store_out.push(MovMem16Reg { base: Rax, offset: 0, src: Rcx })
+            }
+            else if width == 4 {
+                store_out.push(MovMem32Reg { base: Rax, offset: 0, src: Rcx })
+            }
+            else {
+                store_out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
+            }
+            store_out.push(MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 })
+            return Fine(store_out.to_array())
         case StructNew { type_name, field_names, field_values }:
             return x64_lower_struct_new(
                 state,
@@ -288,7 +360,8 @@ micro x64_lower_instruction(
                 MovRspOffsetReg32 { offset: result_offset, src: Rax }
             ])
         case Cast { value, ty }:
-            if ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
+            let pointer_target: bool = ty.starts_with("◇") || ty.starts_with("◆") || ty == "any"
+            if !pointer_target && ty != "i8" && ty != "i16" && ty != "i32" && ty != "i64"
                 && ty != "u8" && ty != "u16" && ty != "u32" && ty != "u64"
                 && ty != "isize" && ty != "usize" && ty != "bool" && ty != "char" {
                 return Fail("MIR 降低暂不支持该转换目标：" ++ ty)

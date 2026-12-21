@@ -19,6 +19,10 @@
         "未知转换目标类型：{0}",
     "valkyrie.typecheck.cast":
         "不支持的类型转换：{0} as {1}",
+    "valkyrie.typecheck.deref":
+        "不能解引用非指针类型：{0}",
+    "valkyrie.typecheck.deref_mutable":
+        "只读原始指针不能使用 .◆ 访问：{0}",
     "valkyrie.typecheck.return_value_in_unit":
         "unit 函数不能返回非 unit 值：实际 {0}",
     "valkyrie.typecheck.return_mismatch":
@@ -429,6 +433,8 @@
         "字段赋值不支持复合运算：{0}",
     "valkyrie.mir.compound_index_assign":
         "索引赋值不支持复合运算：{0}",
+    "valkyrie.mir.compound_pointer_assign":
+        "指针写入不支持复合运算：{0}",
     "valkyrie.mir.invalid_assign_target":
         "赋值目标必须是局部变量或字段",
     "valkyrie.mir.break_outside_loop":
@@ -449,6 +455,8 @@
         "MIR 字段访问引用越界：{0}",
     "valkyrie.mir.field_set_out_of_range":
         "MIR 字段写入引用越界：{0}",
+    "valkyrie.mir.pointer_ref_out_of_range":
+        "MIR 指针访存引用越界：{0}",
     "valkyrie.mir.index_get_out_of_range":
         "MIR 索引访问引用越界：{0}",
     "valkyrie.mir.index_set_out_of_range":

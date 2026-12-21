@@ -224,6 +224,8 @@ imply ValkyrieSpecializeClone {
                 kind = Call { callee: self.map_expr(callee), arguments: self.map_expr_list(arguments) }
             case Field { object, field }:
                 kind = Field { object: self.map_expr(object), field: field }
+            case Deref { value, mutable }:
+                kind = Deref { value: self.map_expr(value), mutable: mutable }
             case Index { object, index, cardinal }:
                 kind = Index { object: self.map_expr(object), index: self.map_expr(index), cardinal: cardinal }
             case Cast { value, ty }:

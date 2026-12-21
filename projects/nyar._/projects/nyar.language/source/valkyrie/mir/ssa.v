@@ -76,6 +76,10 @@ unite MirInstructionKind {
     [constructor]
     FieldSet { object: u32, field: utf8, value: u32 }
     [constructor]
+    PointerLoad { pointer: u32 }
+    [constructor]
+    PointerStore { pointer: u32, value: u32 }
+    [constructor]
     ArrayGet { object: u32, index: u32, cardinal: bool }
     [constructor]
     ArraySet { object: u32, index: u32, value: u32, cardinal: bool }
@@ -270,6 +274,14 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
                 case FieldSet { object, field, value }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
                         return mir_verify_function_failure("VAL_MIR_FIELD_SET_OUT_OF_RANGE", function.symbol)
+                    }
+                case PointerLoad { pointer }:
+                    if !mir_has_value_ref(pointer, function.value_count) {
+                        return mir_verify_function_failure("VAL_MIR_POINTER_REF_OUT_OF_RANGE", function.symbol)
+                    }
+                case PointerStore { pointer, value }:
+                    if !mir_has_value_ref(pointer, function.value_count) || !mir_has_value_ref(value, function.value_count) {
+                        return mir_verify_function_failure("VAL_MIR_POINTER_REF_OUT_OF_RANGE", function.symbol)
                     }
                 case ArrayGet { object, index, cardinal }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(index, function.value_count) {

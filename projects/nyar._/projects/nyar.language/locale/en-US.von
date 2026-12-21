@@ -19,6 +19,10 @@
         "Unknown cast target type: {0}.",
     "valkyrie.typecheck.cast":
         "Unsupported cast from {0} to {1}.",
+    "valkyrie.typecheck.deref":
+        "Cannot dereference non-pointer type {0}.",
+    "valkyrie.typecheck.deref_mutable":
+        "Read-only raw pointer {0} cannot use .◆ access.",
     "valkyrie.typecheck.return_value_in_unit":
         "A unit function cannot return a non-unit value, found {0}.",
     "valkyrie.typecheck.return_mismatch":
@@ -429,6 +433,8 @@
         "Field assignment does not support compound operators: {0}.",
     "valkyrie.mir.compound_index_assign":
         "Index assignment does not support compound operators: {0}.",
+    "valkyrie.mir.compound_pointer_assign":
+        "Pointer store does not support compound operators: {0}.",
     "valkyrie.mir.invalid_assign_target":
         "Assignment target must be a local variable or field.",
     "valkyrie.mir.break_outside_loop":
@@ -449,6 +455,8 @@
         "MIR field access reference is out of range: {0}.",
     "valkyrie.mir.field_set_out_of_range":
         "MIR field write reference is out of range: {0}.",
+    "valkyrie.mir.pointer_ref_out_of_range":
+        "MIR pointer access reference is out of range: {0}.",
     "valkyrie.mir.index_get_out_of_range":
         "MIR index access reference is out of range: {0}.",
     "valkyrie.mir.index_set_out_of_range":

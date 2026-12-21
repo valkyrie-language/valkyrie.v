@@ -105,6 +105,8 @@ unite HirExprKind {
     [constructor]
     Field { object: i32, field: utf8 }
     [constructor]
+    Deref { value: i32, mutable: bool }
+    [constructor]
     Index { object: i32, index: i32, cardinal: bool }
     [constructor]
     Cast { value: i32, ty: utf8 }
@@ -283,6 +285,10 @@ micro hir_expr_call(symbol: utf8, callee_text: utf8, arguments: [i32]) -> HirExp
 
 micro hir_expr_field(object: i32, field: utf8) -> HirExprKind {
     return Field { object: object, field: field }
+}
+
+micro hir_expr_deref(value: i32, mutable: bool) -> HirExprKind {
+    return Deref { value: value, mutable: mutable }
 }
 
 micro hir_expr_index(object: i32, index: i32, cardinal: bool) -> HirExprKind {

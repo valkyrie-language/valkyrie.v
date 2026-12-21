@@ -262,6 +262,8 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.typecheck.unknown_type" { return "VAL_TYPECHECK_UNKNOWN_TYPE" }
     if key == "valkyrie.typecheck.unknown_cast_type" { return "VAL_TYPECHECK_UNKNOWN_CAST_TYPE" }
     if key == "valkyrie.typecheck.cast" { return "VAL_TYPECHECK_CAST" }
+    if key == "valkyrie.typecheck.deref" { return "VAL_TYPECHECK_DEREF" }
+    if key == "valkyrie.typecheck.deref_mutable" { return "VAL_TYPECHECK_DEREF_MUTABLE" }
     if key == "valkyrie.typecheck.return_value_in_unit" { return "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT" }
     if key == "valkyrie.typecheck.return_mismatch" { return "VAL_TYPECHECK_RETURN_MISMATCH" }
     if key == "valkyrie.typecheck.return_missing" { return "VAL_TYPECHECK_RETURN_MISSING" }
@@ -467,6 +469,7 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.mir.unknown_statement" { return "VAL_MIR_UNKNOWN_STATEMENT" }
     if key == "valkyrie.mir.compound_field_assign" { return "VAL_MIR_COMPOUND_FIELD_ASSIGN" }
     if key == "valkyrie.mir.compound_index_assign" { return "VAL_MIR_COMPOUND_INDEX_ASSIGN" }
+    if key == "valkyrie.mir.compound_pointer_assign" { return "VAL_MIR_COMPOUND_POINTER_ASSIGN" }
     if key == "valkyrie.mir.invalid_assign_target" { return "VAL_MIR_INVALID_ASSIGN_TARGET" }
     if key == "valkyrie.mir.break_outside_loop" { return "VAL_MIR_BREAK_OUTSIDE_LOOP" }
     if key == "valkyrie.mir.continue_outside_loop" { return "VAL_MIR_CONTINUE_OUTSIDE_LOOP" }
@@ -477,6 +480,7 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.mir.call_argument_out_of_range" { return "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE" }
     if key == "valkyrie.mir.field_get_out_of_range" { return "VAL_MIR_FIELD_GET_OUT_OF_RANGE" }
     if key == "valkyrie.mir.field_set_out_of_range" { return "VAL_MIR_FIELD_SET_OUT_OF_RANGE" }
+    if key == "valkyrie.mir.pointer_ref_out_of_range" { return "VAL_MIR_POINTER_REF_OUT_OF_RANGE" }
     if key == "valkyrie.mir.index_get_out_of_range" { return "VAL_MIR_INDEX_GET_OUT_OF_RANGE" }
     if key == "valkyrie.mir.index_set_out_of_range" { return "VAL_MIR_INDEX_SET_OUT_OF_RANGE" }
     if key == "valkyrie.mir.struct_new_out_of_range" { return "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE" }

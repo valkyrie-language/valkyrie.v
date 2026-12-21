@@ -283,6 +283,8 @@ unite ValkyrieExprKind {
     [constructor]
     Field { object: i32, field: utf8 }
     [constructor]
+    Deref { value: i32, mutable: bool }
+    [constructor]
     Index { object: i32, index: i32, cardinal: bool }
     [constructor]
     Cast { value: i32, ty: utf8 }

@@ -376,6 +376,7 @@ imply MirLowerer {
                 }
             case Assign { target, op, value }:
                 let target_expr: HirExpr = self._hir.expressions⁅target as usize⁆
+                let assign_rhs: i32 = value
                 match target_expr.kind {
                     case Name { path }:
                         let rhs: u32 = self.lower_expr(value)
@@ -409,6 +410,25 @@ imply MirLowerer {
                         let stored: u32 = self.emit(FieldSet {
                             object: object_value,
                             field: field,
+                            value: rhs
+                        }, target_expr.ty, stmt.span)
+                    case Deref { value, mutable }:
+                        let pointer_value: u32 = self.lower_expr(value)
+                        if self._failed {
+                            return
+                        }
+                        let rhs: u32 = self.lower_expr(assign_rhs)
+                        if self._failed {
+                            return
+                        }
+                        if !valkyrie_assign_operator_is_plain(op) {
+                            self.fail_code("VAL_MIR_COMPOUND_POINTER_ASSIGN", [
+                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
+                            ])
+                            return
+                        }
+                        let stored: u32 = self.emit(PointerStore {
+                            pointer: pointer_value,
                             value: rhs
                         }, target_expr.ty, stmt.span)
                     case Index { object, index, cardinal }:

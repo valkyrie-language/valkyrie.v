@@ -354,6 +354,8 @@ imply ValkyrieAnalyzer {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
                 return hir_expr_field(object, field)
+            case Deref { value, mutable }:
+                return hir_expr_deref(value, mutable)
             case Index { object, index, cardinal }:
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let mut args: [i32] = []
