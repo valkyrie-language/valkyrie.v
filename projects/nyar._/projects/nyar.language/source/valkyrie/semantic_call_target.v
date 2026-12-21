@@ -485,6 +485,7 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     self.variant_prefix_allows(call_prefix, item)
+                        && self.type_scope_allowed(module.namespace_path, item.name.name, module_index)
                 }
                 if allowed {
                     let mut variant_index: usize = 0
