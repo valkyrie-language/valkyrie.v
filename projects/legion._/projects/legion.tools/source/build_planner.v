@@ -252,12 +252,12 @@ micro legion_workspace_cache_find(keys: ArrayList<utf8>, key: utf8) -> i32 {
     return -1
 }
 
-micro legion_workspace_manifest_cached(cache: LegionWorkspaceCache, path: utf8) -> VonParseResult<LegionWorkspaceManifest> {
+micro legion_workspace_manifest_cached(cache: LegionWorkspaceCache, path: utf8, language: utf8) -> VonParseResult<LegionWorkspaceManifest> {
     let found: i32 = legion_workspace_cache_find(cache.workspace_paths, path)
     if found >= 0 {
         return Fine(cache.workspace_manifests.get(found as usize + 1).unwrap())
     }
-    match legion_read_workspace_manifest(path) {
+    match legion_read_workspace_manifest(path, language) {
         case Fine(manifest):
             cache.workspace_paths.push(path)
             cache.workspace_manifests.push(manifest)
@@ -272,7 +272,8 @@ micro legion_project_manifest_cached(
     path: utf8,
     auto_core: bool,
     auto_std: bool,
-    auto_default: bool
+    auto_default: bool,
+    language: utf8
 ) -> VonParseResult<LegionProjectManifest> {
     let mut key: utf8 = path
     if auto_core {
@@ -288,7 +289,7 @@ micro legion_project_manifest_cached(
     if found >= 0 {
         return Fine(cache.project_manifests.get(found as usize + 1).unwrap())
     }
-    match legion_read_project_manifest(path, auto_core, auto_std, auto_default) {
+    match legion_read_project_manifest(path, auto_core, auto_std, auto_default, language) {
         case Fine(manifest):
             cache.project_paths.push(key)
             cache.project_manifests.push(manifest)
@@ -300,17 +301,17 @@ micro legion_project_manifest_cached(
 
 # Walk one workspace's members; descend into nested `legions.von` workspaces
 # (e.g. `projects/nyar._` → `projects/nyar`) so deps like `nyar` resolve.
-micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_name: utf8, cache: LegionWorkspaceCache) -> utf8 {
+micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_name: utf8, cache: LegionWorkspaceCache, language: utf8) -> utf8 {
     let workspace_dir: utf8 = workspace_root_dir(workspace_manifest_path)
-    match legion_workspace_manifest_cached(cache, workspace_manifest_path) {
+    match legion_workspace_manifest_cached(cache, workspace_manifest_path, language) {
         case Fine(workspace_manifest):
             let mut member_index: usize = 0
             while member_index < workspace_manifest.members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, workspace_manifest.members⁅member_index⁆)
                 let member_manifest_path: utf8 = path_join(member_dir, "legion.von")
                 if std.io.file_exists(member_manifest_path) {
-                    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(member_dir)
-                    match legion_project_manifest_cached(cache, member_manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
+                    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(member_dir, language)
+                    match legion_project_manifest_cached(cache, member_manifest_path, auto_link.core, auto_link.std, auto_link.has_default, language) {
                         case Fine(member_manifest):
                             # Match manifest.name OR workspace member basename (seed planner
                             # alias): `projects/core` may be named `valkyrie-core` while
@@ -327,7 +328,7 @@ micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_
                 else {
                     let nested_workspace: utf8 = path_join(member_dir, "legions.von")
                     if std.io.file_exists(nested_workspace) {
-                        let nested_hit: utf8 = resolve_dependency_in_workspace(nested_workspace, dependency_name, cache)
+                        let nested_hit: utf8 = resolve_dependency_in_workspace(nested_workspace, dependency_name, cache, language)
                         if nested_hit.length() > 0 {
                             return nested_hit
                         }
@@ -345,7 +346,7 @@ micro legion_package_instance_id(directory: utf8, manifest: LegionProjectManifes
     return normalize_path(directory) ++ "|" ++ manifest.name ++ "@" ++ manifest.version ++ "#" ++ manifest.source_sha256
 }
 
-micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8, cache: LegionWorkspaceCache) -> utf8 {
+micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8, cache: LegionWorkspaceCache, language: utf8) -> utf8 {
     let cache_key: utf8 = project_dir ++ "|" ++ dependency_name
     let cached: i32 = legion_workspace_cache_find(cache.dir_keys, cache_key)
     if cached >= 0 {
@@ -353,7 +354,7 @@ micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8, cac
     }
     let mut workspace_manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     while workspace_manifest_path.length() > 0 {
-        let hit: utf8 = resolve_dependency_in_workspace(workspace_manifest_path, dependency_name, cache)
+        let hit: utf8 = resolve_dependency_in_workspace(workspace_manifest_path, dependency_name, cache, language)
         if hit.length() > 0 {
             cache.dir_keys.push(cache_key)
             cache.dir_values.push(hit)
@@ -388,7 +389,8 @@ micro collect_source_closure_recursive(
     include_test_sources: bool,
     state: SourceClosureState,
     active_dirs: [utf8],
-    cache: LegionWorkspaceCache
+    cache: LegionWorkspaceCache,
+    language: utf8
 ) -> VonParseResult<SourceClosureState> {
     let project_name: utf8 = legion_project_name(project_dir, manifest)
     let directory: utf8 = normalize_path(project_dir)
@@ -450,17 +452,17 @@ micro collect_source_closure_recursive(
     let mut dep_idx: usize = 0
     while dep_idx < dependency_names.length() {
         let dependency_name: utf8 = dependency_names⁅dep_idx⁆
-        let dependency_dir: utf8 = resolve_workspace_member_dir(project_dir, dependency_name, cache)
+        let dependency_dir: utf8 = resolve_workspace_member_dir(project_dir, dependency_name, cache, language)
         if dependency_dir.length() == 0 {
             return Fail(new_von_diagnostic("未找到依赖包目录：" ++ dependency_name, 0, 0))
         }
 
         let dependency_manifest_path: utf8 = path_join(dependency_dir, "legion.von")
-        let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(dependency_dir)
+        let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(dependency_dir, language)
         let auto_core: bool = auto_link.core
         let auto_std: bool = auto_link.std
         let auto_has_default: bool = auto_link.has_default
-        match legion_project_manifest_cached(cache, dependency_manifest_path, auto_core, auto_std, auto_has_default) {
+        match legion_project_manifest_cached(cache, dependency_manifest_path, auto_core, auto_std, auto_has_default, language) {
             case Fine(dependency_manifest):
                 let dependency_instance_id: utf8 = legion_package_instance_id(dependency_dir, dependency_manifest)
                 dependencies.push(ValkyriePackageDependency { local_name: dependency_name, target_id: dependency_instance_id })
@@ -477,7 +479,8 @@ micro collect_source_closure_recursive(
                     include_test_sources,
                     child_state,
                     active,
-                    cache) {
+                    cache,
+                    language) {
                     case Fine(updated_acc):
                         visited = updated_acc.visited_package_ids
                         package_names = updated_acc.package_names
@@ -515,16 +518,16 @@ micro collect_source_closure_recursive(
     })
 }
 
-micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_target: utf8) -> utf8 {
+micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_target: utf8, language: utf8) -> utf8 {
     let workspace_dir: utf8 = workspace_root_dir(workspace_manifest_path)
-    match legion_read_workspace_manifest(workspace_manifest_path) {
+    match legion_read_workspace_manifest(workspace_manifest_path, language) {
         case Fine(workspace_manifest):
             let mut member_index: usize = 0
             while member_index < workspace_manifest.members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, workspace_manifest.members⁅member_index⁆)
                 let member_manifest_path: utf8 = path_join(member_dir, "legion.von")
                 if std.io.file_exists(member_manifest_path) {
-                    match legion_read_project_manifest(member_manifest_path, false, false, false) {
+                    match legion_read_project_manifest(member_manifest_path, false, false, false, language) {
                         case Fine(member_manifest):
                             match member_manifest.sdk_kind {
                                 case DistributionDefault:
@@ -548,7 +551,7 @@ micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_tar
                 else {
                     let nested_workspace: utf8 = path_join(member_dir, "legions.von")
                     if std.io.file_exists(nested_workspace) {
-                        let hit: utf8 = find_default_sdk_in_workspace(nested_workspace, canonical_target)
+                        let hit: utf8 = find_default_sdk_in_workspace(nested_workspace, canonical_target, language)
                         if hit.length() > 0 {
                             return hit
                         }
@@ -562,10 +565,10 @@ micro find_default_sdk_in_workspace(workspace_manifest_path: utf8, canonical_tar
     return ""
 }
 
-micro legion_root_default_sdk(project_dir: utf8, canonical_target: utf8) -> utf8 {
+micro legion_root_default_sdk(project_dir: utf8, canonical_target: utf8, language: utf8) -> utf8 {
     let mut workspace_manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     while workspace_manifest_path.length() > 0 {
-        let hit: utf8 = find_default_sdk_in_workspace(workspace_manifest_path, canonical_target)
+        let hit: utf8 = find_default_sdk_in_workspace(workspace_manifest_path, canonical_target, language)
         if hit.length() > 0 {
             return hit
         }
@@ -597,7 +600,7 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
         files: [],
         packages: []
     }
-    let default_sdk: utf8 = legion_root_default_sdk(context.project_dir, context.canonical_target)
+    let default_sdk: utf8 = legion_root_default_sdk(context.project_dir, context.canonical_target, context.language)
     let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
     let cache: LegionWorkspaceCache = legion_workspace_cache_new()
 
@@ -607,7 +610,8 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
         context.include_test_sources,
         initial_state,
         [],
-        cache) {
+        cache,
+        context.language) {
         case Fail(error):
             return Fail(error)
         case Fine(state):

@@ -136,5 +136,13 @@
     "legion.backend.locale_bundle_write_failed":
         "无法写入 locale 资源包：{0}",
     "legion.backend.artifact_write_failed":
-        "无法写入制品：{0}"
+        "无法写入制品：{0}",
+    "legion.manifest.invalid_utf8":
+        "清单文件不是有效的 UTF-8：{0}",
+    "legion.manifest.read_failed":
+        "无法读取清单文件：{0}",
+    "legion.manifest.project_root_object":
+        "legion.von 根节点必须是对象。",
+    "legion.manifest.workspace_root_object":
+        "legions.von 根节点必须是对象。"
 }

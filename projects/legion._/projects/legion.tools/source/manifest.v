@@ -6,6 +6,7 @@ using std.data.text.von;
 using std.io;
 using std.collection;
 using std.data.digest.{digest_hex_text, digest_sha256};
+using std.data.text.valkyrie;
 
 structure LegionBuildTargetOptions {
     source_map: bool
@@ -104,7 +105,7 @@ structure WorkspaceAutoLinkResult {
     has_default: bool
 }
 
-micro legion_read_manifest_text(path: utf8) -> VonParseResult<utf8> {
+micro legion_read_manifest_text(path: utf8, language: utf8) -> VonParseResult<utf8> {
     let source: Result<utf8, IoError> = std.io.read_file_text(path)
     match source {
         case Fine(text):
@@ -112,15 +113,19 @@ micro legion_read_manifest_text(path: utf8) -> VonParseResult<utf8> {
         case Fail(error):
             match std.io.io_error_kind(error) {
                 case InvalidEncoding:
-                    return Fail(new_von_diagnostic("清单文件不是有效的 UTF-8：" ++ path, 0, 0))
+                    return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.invalid_utf8", [
+                        DiagnosticArgument { name: "path", value: path }
+                    ], language), 0, 0))
                 else:
-                    return Fail(new_von_diagnostic("无法读取清单文件：" ++ path, 0, 0))
+                    return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.read_failed", [
+                        DiagnosticArgument { name: "path", value: path }
+                    ], language), 0, 0))
             }
     }
 }
 
-micro legion_read_von_document(path: utf8) -> VonParseResult<VonValue> {
-    match legion_read_manifest_text(path) {
+micro legion_read_von_document(path: utf8, language: utf8) -> VonParseResult<VonValue> {
+    match legion_read_manifest_text(path, language) {
         case Fine(text):
             return parse_von(text)
         case Fail(error):
@@ -321,7 +326,7 @@ micro legion_parse_sdk_kind(value: utf8) -> LegionSdkKind {
     return Unknown
 }
 
-micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
+micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool, language: utf8) -> VonParseResult<LegionProjectManifest> {
     match document {
         case Object(fields):
             let auto_link_result: AutoLinkResult = legion_parse_auto_link(document, workspace_auto_core, workspace_auto_std, has_workspace_default)
@@ -347,11 +352,11 @@ micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, 
                 sdk_targets: sdk_targets
             })
         else:
-            return Fail(new_von_diagnostic("legion.von 根节点必须是对象", 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.project_root_object", [], language), 0, 0))
     }
 }
 
-micro legion_workspace_manifest_from_von(document: VonValue) -> VonParseResult<LegionWorkspaceManifest> {
+micro legion_workspace_manifest_from_von(document: VonValue, language: utf8) -> VonParseResult<LegionWorkspaceManifest> {
     match document {
         case Object(fields):
             let items: [VonValue] = von_as_array(von_find_field(document, "members"))
@@ -369,16 +374,16 @@ micro legion_workspace_manifest_from_von(document: VonValue) -> VonParseResult<L
                 members: members.to_array()
             })
         else:
-            return Fail(new_von_diagnostic("legions.von 根节点必须是对象", 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.workspace_root_object", [], language), 0, 0))
     }
 }
 
-micro legion_read_project_manifest(path: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
-    match legion_read_manifest_text(path) {
+micro legion_read_project_manifest(path: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool, language: utf8) -> VonParseResult<LegionProjectManifest> {
+    match legion_read_manifest_text(path, language) {
         case Fine(text):
             match parse_von(text) {
                 case Fine(document):
-                    return legion_project_manifest_from_von(document, digest_hex_text(digest_sha256(text.bytes())), workspace_auto_core, workspace_auto_std, has_workspace_default)
+                    return legion_project_manifest_from_von(document, digest_hex_text(digest_sha256(text.bytes())), workspace_auto_core, workspace_auto_std, has_workspace_default, language)
                 case Fail(error):
                     return Fail(error)
             }
@@ -387,10 +392,10 @@ micro legion_read_project_manifest(path: utf8, workspace_auto_core: bool, worksp
     }
 }
 
-micro legion_read_workspace_manifest(path: utf8) -> VonParseResult<LegionWorkspaceManifest> {
-    match legion_read_von_document(path) {
+micro legion_read_workspace_manifest(path: utf8, language: utf8) -> VonParseResult<LegionWorkspaceManifest> {
+    match legion_read_von_document(path, language) {
         case Fine(document):
-            return legion_workspace_manifest_from_von(document)
+            return legion_workspace_manifest_from_von(document, language)
         case Fail(error):
             return Fail(error)
     }

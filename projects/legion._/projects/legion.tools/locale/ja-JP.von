@@ -136,5 +136,13 @@
     "legion.backend.locale_bundle_write_failed":
         "locale リソースバンドルを書き込めません：{0}",
     "legion.backend.artifact_write_failed":
-        "成果物を書き込めません：{0}"
+        "成果物を書き込めません：{0}",
+    "legion.manifest.invalid_utf8":
+        "マニフェストファイルが有効な UTF-8 ではありません：{0}",
+    "legion.manifest.read_failed":
+        "マニフェストファイルを読み込めません：{0}",
+    "legion.manifest.project_root_object":
+        "legion.von のルートはオブジェクトである必要があります。",
+    "legion.manifest.workspace_root_object":
+        "legions.von のルートはオブジェクトである必要があります。"
 }

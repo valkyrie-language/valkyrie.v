@@ -136,5 +136,13 @@
     "legion.backend.locale_bundle_write_failed":
         "Failed to write locale bundle: {0}",
     "legion.backend.artifact_write_failed":
-        "Failed to write artifact: {0}"
+        "Failed to write artifact: {0}",
+    "legion.manifest.invalid_utf8":
+        "Manifest file is not valid UTF-8: {0}",
+    "legion.manifest.read_failed":
+        "Failed to read manifest file: {0}",
+    "legion.manifest.project_root_object":
+        "legion.von root must be an object.",
+    "legion.manifest.workspace_root_object":
+        "legions.von root must be an object."
 }

@@ -245,8 +245,8 @@ micro execute_pack(request: BuildRequest) -> unit {
         return
     }
 
-    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir)
-    match legion_read_project_manifest(project_manifest, auto_link.core, auto_link.std, auto_link.has_default) {
+    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, request.language)
+    match legion_read_project_manifest(project_manifest, auto_link.core, auto_link.std, auto_link.has_default, request.language) {
         case Fine(manifest):
             let requested_target: utf8 = if request.target.length() > 0 { request.target } else { "clr" }
             let selected: PublishSelection = select_publish_target(manifest, requested_target, Nuget)
@@ -305,12 +305,12 @@ micro execute_publish(request: BuildRequest, registry_mode: bool) -> unit {
 }
 
 # 尝试从项目目录向上查找 workspace legions.von，返回 workspace 级 auto_link 默认值
-micro try_load_workspace_auto_link(project_dir: utf8) -> WorkspaceAutoLinkResult {
+micro try_load_workspace_auto_link(project_dir: utf8, language: utf8) -> WorkspaceAutoLinkResult {
     let workspace_path: utf8 = find_workspace_manifest_path(project_dir)
     if workspace_path.length() == 0 {
         return WorkspaceAutoLinkResult { core: false, std: false, has_default: false }
     }
-    match legion_read_von_document(workspace_path) {
+    match legion_read_von_document(workspace_path, language) {
         case Fine(document):
             return legion_parse_workspace_auto_link(document)
         case Fail(_):
@@ -321,8 +321,8 @@ micro try_load_workspace_auto_link(project_dir: utf8) -> WorkspaceAutoLinkResult
 micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
     let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
-    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir)
-    match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
+    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, effective_language)
+    match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, effective_language) {
         case Fine(manifest):
             let request: BuildRequest = BuildRequest {
                 project: project_dir,
@@ -477,7 +477,7 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
     }
 
     let workspace_dir: utf8 = workspace_root_dir(manifest_path)
-    match legion_read_workspace_manifest(manifest_path) {
+    match legion_read_workspace_manifest(manifest_path, language) {
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {

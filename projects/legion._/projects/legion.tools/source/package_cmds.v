@@ -520,16 +520,16 @@ micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, ar
 }
 
 # 工作区成员扫描：收集所有拥有 locale 资源的包目录，供工具自身消息与语言诊断加载。
-micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8]) -> [utf8] {
+micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8], language: utf8) -> [utf8] {
     let mut dirs: [utf8] = collected
     let workspace_manifest: utf8 = path_join(directory, "legions.von")
     let project_manifest: utf8 = path_join(directory, "legion.von")
     if std.io.file_exists(workspace_manifest) {
-        match legion_read_workspace_manifest(workspace_manifest) {
+        match legion_read_workspace_manifest(workspace_manifest, language) {
             case Fine(manifest):
                 let mut index: usize = 0
                 while index < manifest.members.length() {
-                    dirs = legion_collect_locale_package_dirs(path_join(directory, manifest.members⁅index⁆), dirs)
+                    dirs = legion_collect_locale_package_dirs(path_join(directory, manifest.members⁅index⁆), dirs, language)
                     index = index + 1
                 }
             case Fail(_):
@@ -543,15 +543,15 @@ micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8]) -> 
     return dirs
 }
 
-micro legion_locale_package_dirs() -> [utf8] {
+micro legion_locale_package_dirs(language: utf8) -> [utf8] {
     let cwd: Result<utf8, IoError> = std.io.get_current_directory()
     match cwd {
         case Fine(directory):
             let manifest_path: utf8 = find_workspace_manifest_path(directory)
             if manifest_path.length() > 0 {
-                return legion_collect_locale_package_dirs(workspace_root_dir(manifest_path), [])
+                return legion_collect_locale_package_dirs(workspace_root_dir(manifest_path), [], language)
             }
-            return legion_collect_locale_package_dirs(directory, [])
+            return legion_collect_locale_package_dirs(directory, [], language)
         case Fail(_):
             return []
     }
@@ -561,7 +561,7 @@ micro legion_locale_package_dirs() -> [utf8] {
 micro legion_merged_diagnostic_entries(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
     let mut merged: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
     # 工具自身消息优先：同名 owner/code 的项目资源不得覆盖工具消息。
-    let tool_dirs: [utf8] = legion_locale_package_dirs()
+    let tool_dirs: [utf8] = legion_locale_package_dirs(language)
     if tool_dirs.length() > 0 {
         let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_dirs, language)
         let mut tool_index: usize = 0
@@ -581,7 +581,7 @@ micro legion_merged_diagnostic_entries(package_dirs: [utf8], language: utf8) -> 
 
 # 工具自身消息同样只来自 locale 资源；缺资源时保留机器码与结构化参数。
 micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
-    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(legion_locale_package_dirs(), language)
+    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(legion_locale_package_dirs(language), language)
     let owner: utf8 = if code.starts_with("legion.") { "legion.tools" } else { "nyar.language.valkyrie" }
     let template: utf8 = find_diagnostic_template(entries, owner, code, language)
     if template.length() > 0 {
@@ -669,8 +669,8 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
 
 micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: bool, language: utf8, lint: LegionLintOptions) -> bool {
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
-    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir)
-    match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default) {
+    let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, language)
+    match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, language) {
         case Fine(manifest):
             let request: BuildRequest = BuildRequest {
                 project: project_dir,
@@ -719,7 +719,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
         return false
     }
     let workspace_dir: utf8 = workspace_root_dir(manifest_path)
-    match legion_read_workspace_manifest(manifest_path) {
+    match legion_read_workspace_manifest(manifest_path, language) {
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {
