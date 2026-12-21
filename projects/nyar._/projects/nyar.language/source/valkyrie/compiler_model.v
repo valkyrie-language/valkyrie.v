@@ -84,6 +84,8 @@ structure ValkyrieCompileRequest {
     packages: [ValkyriePackageInput]
     # 原生交付资源包：编码后的 locale 资源，空表示不嵌入资源节。
     locale_bundle: [u8]
+    # 源文已由会话快照冻结并校验摘要时为真：跳过逐源重复 SHA-256。
+    frozen_sources: bool
 }
 
 structure ValkyrieCompileError {
