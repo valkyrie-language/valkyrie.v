@@ -11,7 +11,7 @@ using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
     micro flags_hir_members(self, module: ValkyrieModule, flags_decl: ValkyrieFlags) -> [HirFlagMember] {
-        let mut members: [HirFlagMember] = []
+        let mut members: ArrayList<HirFlagMember> = ArrayList::new(flags_decl.members.length())
         let mut index: usize = 0
         while index < flags_decl.members.length() {
             let member: ValkyrieFlagMember = flags_decl.members⁅index⁆
@@ -22,13 +22,13 @@ imply ValkyrieAnalyzer {
                     value = evaluated
                 }
             }
-            members = valkan_push(members, HirFlagMember {
+            members.push(HirFlagMember {
                 name: member.name,
                 value: "{value}"
             })
             index = index + 1
         }
-        return members
+        return members.to_array()
     }
 
     micro enum_declaration_variants(self, type_name: utf8) -> [utf8] {
@@ -255,18 +255,18 @@ imply ValkyrieAnalyzer {
                         binding_types: []
                     }
                 }
-                let mut names: [utf8] = []
-                let mut types: [utf8] = []
+                let mut names: ArrayList<utf8> = ArrayList::new(fields.length())
+                let mut types: ArrayList<utf8> = ArrayList::new(fields.length())
                 let mut index: usize = 0
                 while index < fields.length() {
-                    names = valkan_push(names, fields⁅index⁆.name)
-                    types = valkan_push(types, valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
+                    names.push(fields⁅index⁆.name)
+                    types.push(valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
                     index = index + 1
                 }
-                return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
+                return ValkyriePatternLayout { ok: true, message: "", field_names: names.to_array(), binding_types: types.to_array() }
             case VariantRecord:
-                let mut names: [utf8] = []
-                let mut types: [utf8] = []
+                let mut names: ArrayList<utf8> = ArrayList::new(pattern.bindings.length())
+                let mut types: ArrayList<utf8> = ArrayList::new(pattern.bindings.length())
                 let mut index: usize = 0
                 while index < pattern.bindings.length() {
                     let binding_name: utf8 = pattern.bindings⁅index⁆
@@ -292,11 +292,11 @@ imply ValkyrieAnalyzer {
                             binding_types: []
                         }
                     }
-                    names = valkan_push(names, field_name)
-                    types = valkan_push(types, valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
+                    names.push(field_name)
+                    types.push(valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
                     index = index + 1
                 }
-                return ValkyriePatternLayout { ok: true, message: "", field_names: names, binding_types: types }
+                return ValkyriePatternLayout { ok: true, message: "", field_names: names.to_array(), binding_types: types.to_array() }
             case Literal:
                 return ValkyriePatternLayout { ok: true, message: "", field_names: [], binding_types: [] }
         }
@@ -610,17 +610,17 @@ imply ValkyrieAnalyzer {
         if function_decl.owner_type.length() > 0 && valkyrie_type_is_self(self._current_return_type) {
             self._current_return_type = function_decl.owner_type
         }
-        let mut type_params: [utf8] = []
+        let mut type_params: ArrayList<utf8> = ArrayList::new(function_decl.type_parameters.length() + 2)
         let mut tp_index: usize = 0
         while tp_index < function_decl.type_parameters.length() {
-            type_params = valkan_push(type_params, function_decl.type_parameters⁅tp_index⁆)
+            type_params.push(function_decl.type_parameters⁅tp_index⁆)
             tp_index = tp_index + 1
         }
         let owner_params: [utf8] = valkyrie_owner_type_parameters(function_decl.owner_type)
         let mut owner_param_index: usize = 0
         while owner_param_index < owner_params.length() {
-            if valkan_string_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {
-                type_params = valkan_push(type_params, owner_params⁅owner_param_index⁆)
+            if valkan_text_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {
+                type_params.push(owner_params⁅owner_param_index⁆)
             }
             owner_param_index = owner_param_index + 1
         }
@@ -635,8 +635,8 @@ imply ValkyrieAnalyzer {
                     if trait_decl.name.name == owner_base_name {
                         let mut ai: usize = 0
                         while ai < trait_decl.assoc_names.length() {
-                            if valkan_string_list_index(type_params, trait_decl.assoc_names⁅ai⁆) < 0 {
-                                type_params = valkan_push(type_params, trait_decl.assoc_names⁅ai⁆)
+                            if valkan_text_list_index(type_params, trait_decl.assoc_names⁅ai⁆) < 0 {
+                                type_params.push(trait_decl.assoc_names⁅ai⁆)
                             }
                             ai = ai + 1
                         }
@@ -649,8 +649,8 @@ imply ValkyrieAnalyzer {
                     if valkyrie_method_owner_key(impl_item.owner_type) == owner_base_name {
                         let mut ai: usize = 0
                         while ai < impl_item.assoc_names.length() {
-                            if valkan_string_list_index(type_params, impl_item.assoc_names⁅ai⁆) < 0 {
-                                type_params = valkan_push(type_params, impl_item.assoc_names⁅ai⁆)
+                            if valkan_text_list_index(type_params, impl_item.assoc_names⁅ai⁆) < 0 {
+                                type_params.push(impl_item.assoc_names⁅ai⁆)
                             }
                             ai = ai + 1
                         }
@@ -660,7 +660,7 @@ imply ValkyrieAnalyzer {
                 scan_module = scan_module + 1
             }
         }
-        self._current_type_parameters = type_params
+        self._current_type_parameters = type_params.to_array()
         self._current_locals = ArrayList::new(0)
         self._current_loop_depth = 0
         self._current_has_return = false

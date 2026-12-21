@@ -178,6 +178,18 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
     return -1
 }
 
+# 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。
+micro valkan_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < items.length() {
+        if items.get(index + 1).unwrap() == value {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
 # 把局部变量快照数组还原为可变容器：块作用域退出时恢复外层绑定。
 micro valkan_locals_from_array(items: [ValkyrieLocal]) -> ArrayList<ValkyrieLocal> {
     let mut result: ArrayList<ValkyrieLocal> = ArrayList::new(items.length())
