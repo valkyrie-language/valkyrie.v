@@ -415,7 +415,7 @@ imply ValkyrieAnalyzer {
         return ""
     }
 
-    micro zero_arg_property_type(self, raw_type: utf8, property: utf8) -> utf8 {
+    micro zero_arg_property_type(self, expr_id: i32, object_id: i32, raw_type: utf8, property: utf8) -> utf8 {
         let unwrapped: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(raw_type))
         let mut resolved: utf8 = unwrapped
         let mut alias_guard: i32 = 0
@@ -431,8 +431,9 @@ imply ValkyrieAnalyzer {
         }
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
         let receiver_args: [utf8] = valkyrie_type_arguments(resolved)
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut property_cursor: i64 = valkan_name_table_find(self._symbol_index, property)
+        while property_cursor >= 0 {
+            let symbol_index: usize = property_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == property && symbol.param_types.length() == 1 {
                 let owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(symbol.owner_type))
@@ -450,10 +451,22 @@ imply ValkyrieAnalyzer {
                         combined_args = valkan_push(combined_args, receiver_args⁅owner_index⁆)
                         owner_index = owner_index + 1
                     }
-                    return valkyrie_substitute_type(symbol.return_type, combined_params, combined_args)
+                    let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params, combined_args)
+                    let mut property_target: utf8 = self.resolve_target_symbol(symbol)
+                    let specialized_property: utf8 = self.specialize_method_target(symbol, resolved)
+                    if specialized_property.length() > 0 {
+                        property_target = specialized_property
+                    }
+                    if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
+                        self._call_symbols⁅expr_id as usize⁆ = property_target
+                    }
+                    if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
+                        self._method_receivers⁅expr_id as usize⁆ = object_id
+                    }
+                    return property_return
                 }
             }
-            symbol_index = symbol_index + 1
+            property_cursor = self._symbol_next⁅symbol_index⁆
         }
         return ""
     }

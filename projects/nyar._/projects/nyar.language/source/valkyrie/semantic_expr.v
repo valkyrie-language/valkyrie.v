@@ -289,7 +289,7 @@ imply ValkyrieAnalyzer {
                     field_type = self.tuple_field_type(object_type, field)
                 }
                 if field_type.length() == 0 {
-                    field_type = self.zero_arg_property_type(object_type, field)
+                    field_type = self.zero_arg_property_type(expr_id, object_id, object_type, field)
                 }
                 if field_type.length() == 0 {
                     self.fail_at_with_arguments(

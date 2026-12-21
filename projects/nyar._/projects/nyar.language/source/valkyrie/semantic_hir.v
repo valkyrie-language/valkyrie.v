@@ -357,6 +357,12 @@ imply ValkyrieAnalyzer {
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
+                # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
+                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                    let mut receiver_arguments: [i32] = []
+                    receiver_arguments = valkan_push(receiver_arguments, object)
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, field, receiver_arguments)
+                }
                 return hir_expr_field(object, field)
             case Deref { value, mutable }:
                 return hir_expr_deref(value, mutable)

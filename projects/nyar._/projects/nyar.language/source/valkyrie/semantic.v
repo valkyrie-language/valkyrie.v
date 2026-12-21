@@ -12,6 +12,8 @@ class ValkyrieAnalyzer {
     _symbols: [ValkyrieFunctionSymbol]
     _symbol_index: ValkyrieNameTable
     _symbol_next: [i64]
+    _symbol_full_index: ValkyrieNameTable
+    _symbol_full_next: [i64]
     _annotations: [ValkyrieModuleAnnotation]
     _failed: bool
     _error: ValkyrieCompileError
@@ -45,6 +47,8 @@ imply ValkyrieAnalyzer {
             _symbols: [],
             _symbol_index: valkan_name_table_new(0),
             _symbol_next: [],
+            _symbol_full_index: valkan_name_table_new(0),
+            _symbol_full_next: [],
             _annotations: [],
             _failed: false,
             _error: empty_compile_error(),
@@ -380,25 +384,33 @@ imply ValkyrieAnalyzer {
             fill_index = fill_index + 1
         }
         let mut next_array: [i64] = next_list.to_array()
+        let mut full_next_array: [i64] = next_list.to_array()
         let mut symbol_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut symbol_full_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
         let mut index_cursor: usize = 0
         while index_cursor < symbol_count {
-            let name: utf8 = self._symbols⁅index_cursor⁆.symbol
-            let previous_head: i64 = valkan_name_table_find(symbol_index, name)
+            let short_name: utf8 = self._symbols⁅index_cursor⁆.name
+            let previous_head: i64 = valkan_name_table_find(symbol_index, short_name)
             next_array⁅index_cursor⁆ = previous_head
-            symbol_index = valkan_name_table_put(symbol_index, name, index_cursor as i64)
+            symbol_index = valkan_name_table_put(symbol_index, short_name, index_cursor as i64)
+            let full_name: utf8 = self._symbols⁅index_cursor⁆.symbol
+            let previous_full_head: i64 = valkan_name_table_find(symbol_full_index, full_name)
+            full_next_array⁅index_cursor⁆ = previous_full_head
+            symbol_full_index = valkan_name_table_put(symbol_full_index, full_name, index_cursor as i64)
             index_cursor = index_cursor + 1
         }
         self._symbol_index = symbol_index
         self._symbol_next = next_array
+        self._symbol_full_index = symbol_full_index
+        self._symbol_full_next = full_next_array
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {
-        return valkan_name_table_find(self._symbol_index, symbol) as i32
+        return valkan_name_table_find(self._symbol_full_index, symbol) as i32
     }
 
     micro find_symbol_exact(self, symbol: utf8, param_types: [utf8]) -> i32 {
-        let mut cursor: i64 = valkan_name_table_find(self._symbol_index, symbol)
+        let mut cursor: i64 = valkan_name_table_find(self._symbol_full_index, symbol)
         while cursor >= 0 {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
             if candidate.symbol == symbol && candidate.param_types.length() == param_types.length() {
@@ -414,7 +426,7 @@ imply ValkyrieAnalyzer {
                     return cursor as i32
                 }
             }
-            cursor = self._symbol_next⁅cursor as usize⁆
+            cursor = self._symbol_full_next⁅cursor as usize⁆
         }
         return -1
     }

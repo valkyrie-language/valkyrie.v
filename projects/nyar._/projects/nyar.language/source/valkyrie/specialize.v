@@ -385,7 +385,7 @@ imply ValkyrieAnalyzer {
         spec_symbol = spec_symbol.replace("(", "_")
         spec_symbol = spec_symbol.replace(")", "_")
         spec_symbol = spec_symbol.replace(",", "_")
-        if valkan_name_table_find(self._symbol_index, spec_symbol) >= 0 {
+        if valkan_name_table_find(self._symbol_full_index, spec_symbol) >= 0 {
             return spec_symbol
         }
         let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
@@ -457,9 +457,12 @@ imply ValkyrieAnalyzer {
             has_self: chosen.has_self
         })
         let new_symbol_index: i64 = self._symbols.length() as i64 - 1
-        let previous_head: i64 = valkan_name_table_find(self._symbol_index, spec_symbol)
+        let previous_head: i64 = valkan_name_table_find(self._symbol_index, new_name)
         self._symbol_next = valkan_push(self._symbol_next, previous_head)
-        self._symbol_index = valkan_name_table_put(self._symbol_index, spec_symbol, new_symbol_index)
+        self._symbol_index = valkan_name_table_put(self._symbol_index, new_name, new_symbol_index)
+        let previous_full_head: i64 = valkan_name_table_find(self._symbol_full_index, spec_symbol)
+        self._symbol_full_next = valkan_push(self._symbol_full_next, previous_full_head)
+        self._symbol_full_index = valkan_name_table_put(self._symbol_full_index, spec_symbol, new_symbol_index)
         return spec_symbol
     }
 
