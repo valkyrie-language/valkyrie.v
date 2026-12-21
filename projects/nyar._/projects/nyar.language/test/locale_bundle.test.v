@@ -1,0 +1,69 @@
+namespace nyar.language.valkyrie.test;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie;
+
+# E 线资源包编解码、排序确定性、校验和拒绝与按语言条目提取。
+
+[test]
+micro `locale bundle round trips sorted resources`() {
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "zh-CN",
+            key: "VAL_B",
+            template: "乙 \{0\}",
+            path: "zh.von"
+        },
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "en-US",
+            key: "VAL_A",
+            template: "A \{0\}",
+            path: "en.von"
+        }
+    ]
+    let bytes: [u8] = valkyrie_locale_bundle_encode(resources)
+    if bytes.length() < 20 || bytes⁅0⁆ != 78 {
+        panic("locale bundle header must carry NYARLOC1 magic")
+    }
+    match valkyrie_locale_bundle_decode(bytes) {
+        case Fine(decoded):
+            if decoded.length() != 2 {
+                panic("decoded bundle must contain both resources")
+            }
+            if decoded⁅0⁆.language != "en-US" || decoded⁅0⁆.key != "VAL_A" {
+                panic("bundle entries must be sorted by language and key")
+            }
+            if decoded⁅1⁆.language != "zh-CN" || decoded⁅1⁆.template != "乙 \{0\}" {
+                panic("bundle template must round trip")
+            }
+        case Fail(error):
+            panic("locale bundle round trip failed: " ++ error)
+    }
+}
+
+[test]
+micro `locale bundle rejects corrupted checksum and filters language`() {
+    let resources: [LocaleResource] = [
+        LocaleResource {
+            package_name: "nyar.language",
+            language: "en-US",
+            key: "VAL_A",
+            template: "A",
+            path: "en.von"
+        }
+    ]
+    let bytes: [u8] = valkyrie_locale_bundle_encode(resources)
+    let corrupted: [u8] = bytes ++ [0 as u8]
+    match valkyrie_locale_bundle_decode(corrupted) {
+        case Fine(_):
+            panic("corrupted bundle must be rejected")
+        case Fail(_):
+            ()
+    }
+    let entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, "en-US")
+    if entries.length() != 1 || entries⁅0⁆.code != "VAL_A" || entries⁅0⁆.template != "A" {
+        panic("bundle entries must expose requested language templates")
+    }
+}
