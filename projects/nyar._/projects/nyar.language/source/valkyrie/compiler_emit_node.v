@@ -202,6 +202,21 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
     }
 }
 
+# 宿主桥统一堆分配入口：HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, [size_offset])。
+micro valkyrie_node_heap_allocate(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    size_offset: i32,
+    heap_offset: i32
+) -> unit {
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: size_offset })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+}
+
 # 释放宿主桥为一次调用建立的临时堆缓冲：HeapFree(hHeap, 0, pointer)。
 micro valkyrie_node_heap_free(
     state: X64LowerState,
@@ -258,12 +273,7 @@ micro valkyrie_node_emit_array_param(
     state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
     # HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, bytes)
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_value })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    valkyrie_node_heap_allocate(state, slots, scratch_value, scratch_heap)
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
@@ -433,10 +443,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
     state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_value })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    valkyrie_node_heap_allocate(state, slots, scratch_value, scratch_heap)
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
