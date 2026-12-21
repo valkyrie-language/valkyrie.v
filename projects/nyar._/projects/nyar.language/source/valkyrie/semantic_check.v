@@ -396,14 +396,13 @@ imply ValkyrieAnalyzer {
             return true
         }
         if self._current_owner_type.length() > 0 {
+            let owner_key: utf8 = valkyrie_method_owner_key(self._current_owner_type)
             if valkyrie_type_is_self(valkyrie_trim_type_text(exp_norm))
-                && valkyrie_type_last_segment(valkyrie_type_base(self._current_owner_type))
-                    == valkyrie_type_last_segment(valkyrie_type_base(act_norm)) {
+                && owner_key == valkyrie_method_owner_key(act_norm) {
                 return true
             }
             if valkyrie_type_is_self(valkyrie_trim_type_text(act_norm))
-                && valkyrie_type_last_segment(valkyrie_type_base(self._current_owner_type))
-                    == valkyrie_type_last_segment(valkyrie_type_base(exp_norm)) {
+                && owner_key == valkyrie_method_owner_key(exp_norm) {
                 return true
             }
         }
