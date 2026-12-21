@@ -69,6 +69,18 @@ structure ValkyrieBoundMap {
     args: [utf8]
 }
 
+# 泛型特化证据记录：实例符号、来源符号、泛型实参与约束证据、候选实现。
+structure ValkyrieSpecializationRecord {
+    symbol: utf8
+    source_symbol: utf8
+    owner_params: [utf8]
+    owner_args: [utf8]
+    receiver_type: utf8
+    type_parameters: [utf8]
+    constraints: [utf8]
+    candidate_symbol: utf8
+}
+
 # 简单开放寻址名称表：把符号收集里的线性查找降为均摊 O(1)。
 structure ValkyrieNameTable {
     keys: [utf8]

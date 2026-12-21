@@ -46,6 +46,8 @@ class ValkyrieAnalyzer {
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
     _specialization_count: usize
     _specialization_reused: usize
+    # 特化证据链：每个新实例记录来源、泛型实参、约束与候选实现。
+    _specialization_records: ArrayList<ValkyrieSpecializationRecord>
 }
 
 imply ValkyrieAnalyzer {
@@ -95,7 +97,8 @@ imply ValkyrieAnalyzer {
             _alias_targets: ArrayList::new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
-            _specialization_reused: 0
+            _specialization_reused: 0,
+            _specialization_records: ArrayList::new(0)
         }
     }
 
@@ -126,6 +129,10 @@ imply ValkyrieAnalyzer {
 
     micro specialization_count(self) -> usize {
         return self._specialization_count
+    }
+
+    micro specialization_records(self) -> [ValkyrieSpecializationRecord] {
+        return self._specialization_records.to_array()
     }
 
     micro specialization_reused(self) -> usize {
