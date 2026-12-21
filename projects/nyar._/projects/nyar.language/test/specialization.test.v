@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie;
+using std.text::{Utf8Builder};
 using nyar.language.valkyrie;
 
 # B 线正反例：泛型约束 Hash 解析、SwissSet<utf8> 元素哈希与自定义 Hash 实现。
@@ -47,7 +48,8 @@ micro probe() -> bool {
 # 特化工作量只由被特化函数实际触及的节点决定，不随同模块无关函数体放大。
 [test]
 micro `specialization workload ignores unrelated module size`() {
-    let mut source: utf8 = r'''trait Mark { micro mark(self) -> i64 }
+    let mut builder: Utf8Builder = Utf8Builder::new(4096)
+    builder.append(r'''trait Mark { micro mark(self) -> i64 }
 structure Item { value: i64 }
 imply Item: Mark { micro mark(self) -> i64 { return self.value } }
 micro identity<T>(x: T) -> T where T: Mark { return x }
@@ -60,13 +62,14 @@ micro probe(x: i64) -> i64 {
 }
 micro padding(x: i64) -> i64 {
     let mut y: i64 = x
-'''
+''')
     let mut padding: usize = 0
     while padding < 500 {
-        source = source ++ "    y = y + 1\n"
+        builder.append("    y = y + 1\n")
         padding = padding + 1
     }
-    source = source ++ "    return y\n\}\n"
+    builder.append("    return y\n}\n")
+    let source: utf8 = builder.build()
     let unit: ValkyrieSourceUnit = specialization_unit(source)
     let mut parsed: [ValkyrieModule] = []
     match parse_valkyrie(unit.path, unit.source) {
