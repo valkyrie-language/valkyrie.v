@@ -1450,6 +1450,22 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     if !session_workspace.install(legion_session_input_from_request(request, locale_bundle)) {
         return legion_backend_failure(legion_resource_message("legion.backend.session_snapshot_failed", [], language))
     }
+    let snapshot_opt: Option<SessionInput> = session_workspace.snapshot()
+    if snapshot_opt.is_none() {
+        return legion_backend_failure(legion_resource_message("legion.backend.session_check_failed", [], language))
+    }
+    let snapshot: SessionInput = snapshot_opt.unwrap()
+    let mut root_in_snapshot: bool = false
+    let mut snapshot_package_index: usize = 0
+    while snapshot_package_index < snapshot.packages.length() {
+        if snapshot.packages⁅snapshot_package_index⁆ == request.root_package_id {
+            root_in_snapshot = true
+        }
+        snapshot_package_index = snapshot_package_index + 1
+    }
+    if !root_in_snapshot {
+        return legion_backend_failure(legion_resource_message("legion.backend.session_check_failed", [], language))
+    }
     let compiled: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: request.root_package_id,
         product_name: request.product_name,
