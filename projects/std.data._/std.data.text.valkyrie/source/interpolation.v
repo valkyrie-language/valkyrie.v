@@ -93,8 +93,8 @@ imply ValkyrieParser {
         return -1
     }
 
-    micro parse_interpolation_expression(mut self, start_pos: usize, stop_pos: usize, fallback_span: ValkyrieSpan) -> i32 {
-        let substring: utf8 = self._source.slice(start_pos, stop_pos - start_pos)
+    micro parse_interpolation_expression(mut self, expr_text: utf8, start_pos: usize, stop_pos: usize, fallback_span: ValkyrieSpan) -> i32 {
+        let substring: utf8 = expr_text
         let lex_result: ValkyrieParseResult<[ValToken]> = lex_valkyrie(substring)
         let sub_tokens: [ValToken] = match lex_result {
             case Fine(tokens):
@@ -150,9 +150,8 @@ imply ValkyrieParser {
         return expr
     }
 
-    micro push_decoded_segment(mut self, start: usize, stop: usize, quote: char) -> i32 {
-        let segment_raw: utf8 = self._source.slice(start, stop - start)
-        match val_decode_cooked_text(segment_raw, start) {
+    micro push_decoded_segment(mut self, start: usize, stop: usize, segment_text: utf8, quote: char) -> i32 {
+        match val_decode_cooked_text(segment_text, start) {
             case Fine(value):
                 return self.push_expression(
                     StringLiteral { value: value, quote: quote, quote_prefix: "", template: true },
@@ -177,8 +176,9 @@ imply ValkyrieParser {
             return -1
         }
         let raw_content_length: usize = capture.content_stop - capture.content_start
-        # capture 的偏移是相对 token 文本的，切片与诊断定位都必须先加上 token 自身的绝对起点。
-        let content: utf8 = self._source.slice(tok.span.start + capture.content_start, raw_content_length)
+        # 正文一律从 token 自带的局部文本提取：整源 Utf8Text.slice 会先全量数标量，
+        # 每个字面量重扫全文件是 O(N×K) 热点。诊断与 span 仍使用绝对坐标。
+        let content: utf8 = raw.slice(capture.content_start, raw_content_length)
         if capture.quote_prefix == "r" {
             return self.push_expression(
                 StringLiteral { value: content, quote: capture.quote, quote_prefix: "r", template: false },
@@ -246,14 +246,14 @@ imply ValkyrieParser {
             }
             if ch == '\{' {
                 if index > segment_start {
-                    let text_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + index, capture.quote)
+                    let text_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + index, content.slice(segment_start, index - segment_start), capture.quote)
                     if self._failed {
                         return -1
                     }
                     segments.push(text_expr)
                 }
                 let close: i32 = self.scan_interpolation_close(chars, index + 1 as usize, content_length)
-                let expr_id: i32 = self.parse_interpolation_expression(inner_start + index + 1 as usize, inner_start + close as usize, tok.span)
+                let expr_id: i32 = self.parse_interpolation_expression(content.slice(index + 1 as usize, close as usize - index - 1 as usize), inner_start + index + 1 as usize, inner_start + close as usize, tok.span)
                 if self._failed {
                     return -1
                 }
@@ -268,7 +268,7 @@ imply ValkyrieParser {
             index = index + 1 as usize
         }
         if segment_start < content_length {
-            let tail_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + content_length, capture.quote)
+            let tail_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + content_length, content.slice(segment_start, content_length - segment_start), capture.quote)
             if self._failed {
                 return -1
             }

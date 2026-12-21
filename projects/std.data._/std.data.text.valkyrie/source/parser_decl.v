@@ -357,6 +357,8 @@ imply ValkyrieParser {
             return
         }
         let owner_start: usize = target_tok.span.start
+        # owner_type 用 token 文本拼接重建：整源 slice 每次都要全量数标量，声明密集文件是热点。
+        let mut owner_text: utf8 = target_tok.text
         if !tuple_owner {
             self.advance()
         }
@@ -377,9 +379,10 @@ imply ValkyrieParser {
                 }
             }
             owner_stop = self.current().span.stop
+            owner_text = owner_text ++ self.current().text
             self.advance()
         }
-        let owner_type: utf8 = self._source.slice(owner_start, owner_stop - owner_start).trim()
+        let owner_type: utf8 = owner_text.trim()
         # 收集 trait 约束列表 `: TraitA + TraitB<T>`，直到 impl 体左大括号。
         let mut trait_text: utf8 = ""
         if self.consume_symbol(":") {
