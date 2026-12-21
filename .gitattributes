@@ -33,3 +33,8 @@
 
 # Do not normalize on commit.
 *.pdf -text
+
+# Multiline raw string fixtures embed source text byte-for-byte: pin LF.
+projects/nyar._/projects/nyar.language/test/binding.test.v text eol=lf
+projects/nyar._/projects/nyar.language/test/frontend_host.test.v text eol=lf
+projects/nyar._/projects/nyar.language/test/interpolation.test.v text eol=lf
