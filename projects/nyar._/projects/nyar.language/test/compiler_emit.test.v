@@ -335,6 +335,9 @@ micro test_compile_request_rejects_undeclared_package_dependency() -> unit {
     if result.success {
         panic("undeclared package dependency must not resolve cross package symbol")
     }
+    if result.error.code != "valkyrie.bind.missing_dependency" {
+        panic("undeclared package dependency must fail at bind import validation: " ++ result.error.code)
+    }
 }
 
 [test]
