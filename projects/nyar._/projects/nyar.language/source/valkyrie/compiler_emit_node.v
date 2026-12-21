@@ -217,6 +217,39 @@ micro valkyrie_node_heap_allocate(
     state.encoder.push(CallImport { slot: slots.heap_alloc })
 }
 
+# 立即数大小的宿主桥堆分配：用于 8 字节文本对象。
+micro valkyrie_node_heap_allocate_immediate(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    bytes: u32,
+    heap_offset: i32
+) -> unit {
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegImm32 { reg: R8, imm: bytes })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+}
+
+# 计数 + 固定尾字节（`len + 1`）的宿主桥堆分配。
+micro valkyrie_node_heap_allocate_count_plus(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    count_offset: i32,
+    extra: u32,
+    heap_offset: i32
+) -> unit {
+    state.encoder.push(CallImport { slot: slots.heap_get_process })
+    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: count_offset })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: extra })
+    state.encoder.push(AddRegReg { dst: R8, src: Rax })
+    state.encoder.push(CallImport { slot: slots.heap_alloc })
+}
+
 # 释放宿主桥为一次调用建立的临时堆缓冲：HeapFree(hHeap, 0, pointer)。
 micro valkyrie_node_heap_free(
     state: X64LowerState,
@@ -411,14 +444,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Jne { label: error_label })
     # 分配临时连续字节缓冲（len + 1）。
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
-    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
-    state.encoder.push(AddRegReg { dst: R8, src: Rax })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    valkyrie_node_heap_allocate_count_plus(state, slots, scratch_count, 1 as u32, scratch_heap)
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_element, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
@@ -477,10 +503,7 @@ micro valkyrie_node_emit_string_param(
     # 连续字节已复制进槽数组，释放临时字节缓冲。
     valkyrie_node_heap_free(state, slots, scratch_heap, scratch_element)
     # 分配 8 字节 Utf8Text 对象并挂接数组指针。
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegImm32 { reg: R8, imm: 8 as u32 })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    valkyrie_node_heap_allocate_immediate(state, slots, 8 as u32, scratch_heap)
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_array })
@@ -512,14 +535,7 @@ micro valkyrie_node_emit_string_return(
     state.encoder.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_count, src: Rcx })
     # 分配连续字节缓冲（len + 1）。
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: scratch_heap, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: scratch_count })
-    state.encoder.push(MovRegImm32 { reg: Rax, imm: 1 as u32 })
-    state.encoder.push(AddRegReg { dst: R8, src: Rax })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    valkyrie_node_heap_allocate_count_plus(state, slots, scratch_count, 1 as u32, scratch_heap)
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Je { label: error_label })
