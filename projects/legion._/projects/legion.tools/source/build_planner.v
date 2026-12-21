@@ -954,6 +954,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
     let package_ids: [utf8] = nyar.session_project_packages(reads, root)
     # 会话快照已冻结源文与摘要；检查阶段只收集前端输入，不重复计算摘要或重建包描述。
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
+    let mut unit_packages: ArrayList<utf8> = ArrayList::new(0)
     let mut bundle_hex: utf8 = ""
     let mut package_index: usize = 0
     while package_index < package_ids.length() {
@@ -972,6 +973,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
                 }
                 else {
                     units.push(ValkyrieSourceUnit { package_name: name, path: file.path, source: source.text })
+                    unit_packages.push(id)
                 }
             }
             file_index = file_index + 1
@@ -990,8 +992,16 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
         match valkyrie_locale_bundle_decode(bundle_bytes) {
             case Fine(resources):
                 valkyrie_run_frontend_with_locale(units.to_array(), resources, language)
-            case Fail(_):
-                valkyrie_run_frontend(units.to_array())
+            case Fail(detail):
+                return [SessionDiagnostic {
+                    owner: "nyar.language.valkyrie",
+                    code: "VAL_LOCALE_BUNDLE_INVALID",
+                    stage: "locale",
+                    severity: Error,
+                    arguments: [SessionOption { name: "detail", value: detail }],
+                    location: None,
+                    related: []
+                }]
         }
     }
     else {
@@ -1001,6 +1011,14 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
         return []
     }
     let error: ValkyrieCompileError = result.error
+    let mut error_package_id: utf8 = root
+    let mut owner_scan: usize = 0
+    while owner_scan < units.length() {
+        if units⁅owner_scan⁆.path == error.path && owner_scan < unit_packages.length() {
+            error_package_id = unit_packages⁅owner_scan⁆
+        }
+        owner_scan = owner_scan + 1
+    }
     let mut arguments: ArrayList<SessionOption> = ArrayList::new(error.arguments.length())
     let mut argument_index: usize = 0
     while argument_index < error.arguments.length() {
@@ -1011,7 +1029,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
         argument_index = argument_index + 1
     }
     let location: SessionLocation = SessionLocation {
-        file: SessionFileId { package_id: root, path: error.path },
+        file: SessionFileId { package_id: error_package_id, path: error.path },
         version: 1,
         start: error.span.start,
         end: error.span.stop,
