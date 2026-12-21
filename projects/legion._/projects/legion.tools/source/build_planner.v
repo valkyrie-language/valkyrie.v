@@ -33,12 +33,18 @@ structure LegionPlanStats {
     source_file_reads: usize
 }
 
-structure SourceClosureState {
-    visited_package_ids: [utf8]
-    package_names: [utf8]
-    package_dirs: [utf8]
-    files: [utf8]
-    packages: [ValkyriePackageInput]
+# 源闭包累积状态：一次构建内原地追加并在结尾统一冻结，
+# 避免每个包都复制已收集的数组（O(P²)/O(F²) 前缀重建）。
+class SourceClosureState {
+    visited_package_ids: ArrayList<utf8>
+    visited_table: LegionTextTable
+    package_names: ArrayList<utf8>
+    name_table: LegionTextTable
+    package_dirs: ArrayList<utf8>
+    dir_table: LegionTextTable
+    files: ArrayList<utf8>
+    file_table: LegionTextTable
+    packages: ArrayList<ValkyriePackageInput>
 }
 
 structure LegionCompilePlan {
@@ -738,7 +744,7 @@ micro collect_source_closure_recursive(
     state: SourceClosureState,
     active_dirs: [utf8],
     language: utf8
-) -> VonParseResult<SourceClosureState> {
+) -> VonParseResult<bool> {
     let project_name: utf8 = legion_project_name(project_dir, manifest)
     let directory: utf8 = normalize_path(project_dir)
     let instance_id: utf8 = legion_package_instance_id(project_dir, manifest)
@@ -747,14 +753,20 @@ micro collect_source_closure_recursive(
             DiagnosticArgument { name: "directory", value: directory }
         ], language), 0, 0))
     }
-    if text_list_contains(state.visited_package_ids, instance_id) {
-        return Fine(state)
+    if legion_text_table_find(state.visited_table, instance_id) >= 0 {
+        return Fine(true)
     }
 
-    let mut visited: [utf8] = push_unique_text(state.visited_package_ids, instance_id)
-    let mut package_names: [utf8] = push_unique_text(state.package_names, project_name)
-    let mut package_dirs: [utf8] = push_unique_text(state.package_dirs, directory)
-    let mut collected_packages: [ValkyriePackageInput] = state.packages
+    state.visited_package_ids.push(instance_id)
+    legion_text_table_put(state.visited_table, instance_id, state.visited_package_ids.length() as i64)
+    if legion_text_table_find(state.name_table, project_name) < 0 {
+        state.package_names.push(project_name)
+        legion_text_table_put(state.name_table, project_name, state.package_names.length() as i64)
+    }
+    if legion_text_table_find(state.dir_table, directory) < 0 {
+        state.package_dirs.push(directory)
+        legion_text_table_put(state.dir_table, directory, state.package_dirs.length() as i64)
+    }
     let mut package_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(0)
 
     let project_files: [utf8] = match collect_project_source_files(project_dir, include_test_sources, language) {
@@ -762,12 +774,6 @@ micro collect_source_closure_recursive(
             entries
         case Fail(error):
             return Fail(error)
-    }
-    let mut files_list: ArrayList<utf8> = ArrayList::new(state.files.length() + project_files.length())
-    let mut existing_file_index: usize = 0
-    while existing_file_index < state.files.length() {
-        files_list.push(state.files⁅existing_file_index⁆)
-        existing_file_index = existing_file_index + 1
     }
     let mut file_idx: usize = 0
     while file_idx < project_files.length() {
@@ -778,8 +784,9 @@ micro collect_source_closure_recursive(
                 DiagnosticArgument { name: "path", value: path }
             ], language), 0, 0))
         }
-        if !files_list.contains(path) {
-            files_list.push(path)
+        if legion_text_table_find(state.file_table, path) < 0 {
+            state.files.push(path)
+            legion_text_table_put(state.file_table, path, state.files.length() as i64)
         }
         match std.io.read_file_text(path) {
             case Fine(source):
@@ -797,7 +804,6 @@ micro collect_source_closure_recursive(
         }
         file_idx = file_idx + 1
     }
-    let mut files: [utf8] = files_list.to_array()
 
     let mut dependency_names: [utf8] = legion_dependency_names(manifest, project_name)
     sort_texts(dependency_names)
@@ -822,27 +828,16 @@ micro collect_source_closure_recursive(
             case Fine(dependency_manifest):
                 let dependency_instance_id: utf8 = legion_package_instance_id(dependency_dir, dependency_manifest)
                 dependencies.push(ValkyriePackageDependency { local_name: dependency_name, target_id: dependency_instance_id })
-                let child_state: SourceClosureState = SourceClosureState {
-                    visited_package_ids: visited,
-                    package_names: package_names,
-                    package_dirs: package_dirs,
-                    files: files,
-                    packages: collected_packages
-                }
                 match collect_source_closure_recursive(
                     index,
                     dependency_dir,
                     dependency_manifest,
                     include_test_sources,
-                    child_state,
+                    state,
                     active,
                     language) {
-                    case Fine(updated_acc):
-                        visited = updated_acc.visited_package_ids
-                        package_names = updated_acc.package_names
-                        package_dirs = updated_acc.package_dirs
-                        files = updated_acc.files
-                        collected_packages = updated_acc.packages
+                    case Fine(visited_dependency):
+                        ()
                     case Fail(error):
                         return Fail(error)
                 }
@@ -852,26 +847,14 @@ micro collect_source_closure_recursive(
         dep_idx = dep_idx + 1
     }
 
-    let mut packages: ArrayList<ValkyriePackageInput> = ArrayList::new(collected_packages.length() + 1)
-    let mut old_index: usize = 0
-    while old_index < collected_packages.length() {
-        packages.push(collected_packages⁅old_index⁆)
-        old_index = old_index + 1
-    }
-    packages.push(ValkyriePackageInput {
+    state.packages.push(ValkyriePackageInput {
         id: instance_id,
         name: project_name,
         directory: directory,
         dependencies: dependencies.to_array(),
         units: package_units.to_array()
     })
-    return Fine(SourceClosureState {
-        visited_package_ids: visited,
-        package_names: package_names,
-        package_dirs: package_dirs,
-        files: files,
-        packages: packages.to_array()
-    })
+    return Fine(true)
 }
 
 micro legion_find_default_sdk_in_workspace_cached(
@@ -954,12 +937,16 @@ micro legion_root_default_sdk(
 }
 
 micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionSourceClosurePlan> {
-    let initial_state: SourceClosureState = SourceClosureState {
-        visited_package_ids: [],
-        package_names: [],
-        package_dirs: [],
-        files: [],
-        packages: []
+    let state: SourceClosureState = SourceClosureState {
+        visited_package_ids: ArrayList::new(0),
+        visited_table: legion_text_table_new(16),
+        package_names: ArrayList::new(16),
+        name_table: legion_text_table_new(16),
+        package_dirs: ArrayList::new(16),
+        dir_table: legion_text_table_new(16),
+        files: ArrayList::new(256),
+        file_table: legion_text_table_new(256),
+        packages: ArrayList::new(16)
     }
     let mut index: LegionWorkspaceIndex = legion_workspace_index_new()
     let default_sdk: utf8 = legion_root_default_sdk(index, context.project_dir, context.canonical_target, context.language)
@@ -970,19 +957,20 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
         context.project_dir,
         effective_manifest,
         context.include_test_sources,
-        initial_state,
+        state,
         [],
         context.language) {
         case Fail(error):
             return Fail(error)
-        case Fine(state):
-            sort_texts(state.files)
+        case Fine(ok):
+            let mut files: [utf8] = state.files.to_array()
+            sort_texts(files)
             return Fine(LegionSourceClosurePlan {
                 root_package_id: legion_package_instance_id(context.project_dir, effective_manifest),
-                package_names: state.package_names,
-                package_dirs: state.package_dirs,
-                files: state.files,
-                packages: state.packages,
+                package_names: state.package_names.to_array(),
+                package_dirs: state.package_dirs.to_array(),
+                files: files,
+                packages: state.packages.to_array(),
                 stats: legion_plan_stats_from_index(index)
             })
     }
