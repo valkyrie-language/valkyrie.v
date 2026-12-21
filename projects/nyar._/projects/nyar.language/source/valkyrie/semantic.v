@@ -46,6 +46,11 @@ class ValkyrieAnalyzer {
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
     _specialization_count: usize
     _specialization_reused: usize
+    # 特化实例身份索引：声明身份与完整类型实参 → 已生成符号下标。
+    _specialization_index: ValkyrieNameTable
+    # 特化工作量计数：实际触及的 AST 节点数与稀疏映射槽总数。
+    _specialization_touched_nodes: usize
+    _specialization_map_slots: usize
     # 特化证据链：每个新实例记录来源、泛型实参、约束与候选实现。
     _specialization_records: ArrayList<ValkyrieSpecializationRecord>
     # 类型声明索引：短名链式查找结构体/联合/枚举/flags/trait 声明。
@@ -112,6 +117,9 @@ imply ValkyrieAnalyzer {
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0,
+            _specialization_index: valkan_name_table_new(0),
+            _specialization_touched_nodes: 0,
+            _specialization_map_slots: 0,
             _specialization_records: ArrayList::new(0),
             _type_entries: [],
             _type_index: valkan_name_table_new(0),
@@ -161,6 +169,14 @@ imply ValkyrieAnalyzer {
 
     micro specialization_reused(self) -> usize {
         return self._specialization_reused
+    }
+
+    micro specialization_touched_nodes(self) -> usize {
+        return self._specialization_touched_nodes
+    }
+
+    micro specialization_map_slots(self) -> usize {
+        return self._specialization_map_slots
     }
 
     # 结构化诊断：message 留空，由诊断呈现层按 owner/code 与参数渲染本地化文案。
