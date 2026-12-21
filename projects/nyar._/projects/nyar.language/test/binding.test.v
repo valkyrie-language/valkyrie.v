@@ -85,6 +85,58 @@ micro `zero arg property style merges with call style`() {
 }
 
 [test]
+micro `cross file type requires explicit import`() {
+    let declared: ValkyrieSourceUnit = binding_unit(
+        "sample",
+        "sample/widget.v",
+        "namespace sample;\nstructure Widget \{ value: i64 \}\n")
+    let missing: ValkyrieCompileResult = valkyrie_run_frontend([
+        declared,
+        binding_unit(
+            "sample",
+            "sample/caller.v",
+            "namespace sample;\nmicro run() -> i64 \{\n" ++
+            "    let item: Widget = Widget \{ value: 1 \}\n" ++
+            "    return item.value\n\}\n")
+    ])
+    if missing.success {
+        panic("cross file type without import must be rejected")
+    }
+    let imported: ValkyrieCompileResult = valkyrie_run_frontend([
+        declared,
+        binding_unit(
+            "sample",
+            "sample/caller.v",
+            "namespace sample;\nusing sample::\{Widget\};\nmicro run() -> i64 \{\n" ++
+            "    let item: Widget = Widget \{ value: 1 \}\n" ++
+            "    return item.value\n\}\n")
+    ])
+    if !imported.success {
+        panic("explicit type import must resolve cross file type: " ++ imported.error.code)
+    }
+}
+
+[test]
+micro `diagnostic keeps original file and line`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        binding_unit(
+            "sample",
+            "sample/good.v",
+            "namespace sample;\nmicro ok() -> i64 \{ return 1 \}\n"),
+        binding_unit(
+            "sample",
+            "sample/bad.v",
+            "namespace sample;\nmicro broken() -> i64 \{\n    return missing_value\n\}\n")
+    ])
+    if result.success {
+        panic("undefined name must fail")
+    }
+    if result.error.path != "sample/bad.v" || result.error.line != 3 {
+        panic("diagnostic must keep original file and line")
+    }
+}
+
+[test]
 micro `cast followed by comparison parses`() {
     let source: utf8 =
         "micro run(x: i64) -> bool \{\n" ++

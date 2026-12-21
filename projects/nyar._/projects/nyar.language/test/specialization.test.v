@@ -1,7 +1,6 @@
 namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie;
-using std.collection::{ArrayList};
 using nyar.language.valkyrie;
 
 # B 线正反例：泛型约束 Hash 解析、SwissSet<utf8> 元素哈希与自定义 Hash 实现。
