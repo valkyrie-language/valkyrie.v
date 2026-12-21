@@ -396,7 +396,7 @@ imply ValkyrieAnalyzer {
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, base, module_index) {
+            if !self.type_scope_allowed(module.namespace_path, resolved, module_index) {
                 module_index = module_index + 1
                 continue
             }
@@ -660,7 +660,7 @@ imply ValkyrieAnalyzer {
         return left_path.length() > 0 && left_path == self._units⁅right_module⁆.path
     }
 
-    # 类型名可见性：同文件声明或本文件显式导入的命名空间；绑定导入需引入该类型名。
+    # 类型名可见性：同文件声明、显式限定路径或本文件显式导入的命名空间；绑定导入需引入该类型名。
     micro type_scope_allowed(self, item_ns: utf8, type_name: utf8, module_index: usize) -> bool {
         if self.same_file_scope(module_index, self._current_module) {
             return true
@@ -668,6 +668,12 @@ imply ValkyrieAnalyzer {
         let normalized_ns: utf8 = item_ns.replace("::", ".")
         if normalized_ns.length() == 0 {
             return false
+        }
+        let normalized_type: utf8 = type_name.replace("::", ".")
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized_type))
+        # 显式限定路径（`std::operator::Cardinal`）直接指向声明命名空间，无需文件导入。
+        if normalized_type.length() > base.length() && normalized_type == normalized_ns ++ "." ++ base {
+            return true
         }
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         let mut index: usize = 0
@@ -678,7 +684,7 @@ imply ValkyrieAnalyzer {
                 if item.glob || item.bindings.length() == 0 {
                     return true
                 }
-                if valkan_string_list_contains(item.bindings, type_name) {
+                if valkan_string_list_contains(item.bindings, base) {
                     return true
                 }
             }
@@ -719,29 +725,11 @@ imply ValkyrieAnalyzer {
         let module: ValkyrieModule = self._modules⁅module_index⁆
         let current_ns: utf8 = self.module_namespace(module_index)
         if prefix == current_ns && current_ns.length() > 0 {
-            # 同 namespace 限定名同样只在同文件或本文件显式导入时可见。
-            if self.same_file_scope(symbol.module_index, module_index) {
-                return true
-            }
-            let mut index: usize = 0
-            while index < module.imports.length() {
-                let item: ValkyrieImport = module.imports⁅index⁆
-                let normalized: utf8 = item.path.replace("::", ".")
-                if normalized == current_ns
-                    && self.symbol_target_matches(symbol, normalized)
-                    && self.import_allows_symbol_name(item, symbol.name)
-                    && self.symbol_visible_from(symbol, module_index) {
-                    return true
-                }
-                index = index + 1
-            }
-            return false
+            return true
         }
+        # 显式限定路径直接指向声明命名空间/包，按导出可见性判定。
         if self.symbol_target_matches(symbol, prefix) {
-            if self.same_file_scope(symbol.module_index, module_index) {
-                return true
-            }
-            return self.symbol_visible_from(symbol, module_index) && self.module_imports_target(module, prefix, symbol.name)
+            return self.symbol_visible_from(symbol, module_index)
         }
         let mut index: usize = 0
         while index < module.imports.length() {
@@ -756,19 +744,6 @@ imply ValkyrieAnalyzer {
                 if self.symbol_visible_from(symbol, module_index) {
                     return true
                 }
-            }
-            index = index + 1
-        }
-        return false
-    }
-
-    micro module_imports_target(self, module: ValkyrieModule, target: utf8, name: utf8) -> bool {
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let item: ValkyrieImport = module.imports⁅index⁆
-            let normalized: utf8 = item.path.replace("::", ".")
-            if normalized == target && self.import_allows_symbol_name(item, name) {
-                return true
             }
             index = index + 1
         }
