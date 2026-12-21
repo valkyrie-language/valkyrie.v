@@ -444,7 +444,9 @@ micro x64_lower_terminator(
 }
 
 micro x64_lower_max_call_args(function: MirFunction) -> usize {
-    let mut max_args: usize = 0
+    # 至少 6 个参数槽：托管堆 allocate 需要 6 个参数（4 寄存器 + 2 栈参数），
+    # 预留 shadow space 之后的栈参数区，避免覆盖局部槽。
+    let mut max_args: usize = 6
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
         let block: MirBlock = function.blocks⁅block_index⁆

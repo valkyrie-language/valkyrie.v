@@ -80,6 +80,22 @@ micro x64_lower_state() -> X64LowerState {
     }
 }
 
+# 在 `.rdata` 追加 qword 序列并登记标签：用于托管堆引用偏移表等只读描述数据。
+micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: [u64]) -> unit {
+    let offset: u32 = state.rdata.length() as u32
+    x64_set_label(state.rdata_labels, label, offset)
+    let mut index: usize = 0
+    while index < values.length() {
+        let value: u64 = values⁅index⁆
+        let mut byte_index: usize = 0
+        while byte_index < 8 {
+            state.rdata.push(((value >> ((byte_index * 8) as u64)) & (0xFF as u64)) as u8)
+            byte_index = byte_index + 1
+        }
+        index = index + 1
+    }
+}
+
 # 在可写 `.data` 节追加 8 字节零初始化全局槽并返回其节内偏移。
 # 同名槽幂等复用，避免同一全局句柄被重复分配。
 micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {

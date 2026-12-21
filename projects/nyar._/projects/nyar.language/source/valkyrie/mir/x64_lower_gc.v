@@ -115,6 +115,31 @@ micro x64_lower_gc_publish_root(
     out.push(CallImport { slot: set_slot })
 }
 
+# 类型文本是否需要在根帧中追踪：标量、函数值不追踪；文本、数组、元组、结构、
+# 枚举、类与指针按对象引用处理（静态 rdata 地址会被运行时拒绝且不改变根槽）。
+micro x64_lower_type_is_reference(ty: utf8) -> bool {
+    let text: utf8 = ty.trim()
+    if text.length() == 0 {
+        return false
+    }
+    if text == "unit" || text == "void" || text == "bool" || text == "char" {
+        return false
+    }
+    if text == "f32" || text == "f64" || text == "int" || text == "uint" || text == "float" {
+        return false
+    }
+    if text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "isize" {
+        return false
+    }
+    if text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" {
+        return false
+    }
+    if text.starts_with("micro(") || text.starts_with("fn(") {
+        return false
+    }
+    return true
+}
+
 # 在栈上写一个 `RegionV0` 描述符：`bytes` 为区域字节数，`reference_offsets` 为
 # 偏移数组标签（空串表示无引用），`reference_count` 为引用字数量。
 micro x64_lower_gc_write_region(
@@ -135,6 +160,79 @@ micro x64_lower_gc_write_region(
     out.push(MovRspOffsetReg32 { offset: desc_offset + 8, src: Rax })
     out.push(MovRegImm32 { reg: Rax, imm: reference_count })
     out.push(MovRspOffsetReg32 { offset: desc_offset + 16, src: Rax })
+}
+
+# 动态大小区域的描述符：`bytes_offset` 指向保存区域字节数的栈槽。
+micro x64_lower_gc_write_region_dynamic(
+    desc_offset: i32,
+    bytes_offset: i32,
+    reference_offsets_label: utf8,
+    reference_count: u32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    out.push(MovRegRspOffset { dst: Rax, offset: bytes_offset })
+    out.push(MovRspOffsetReg32 { offset: desc_offset, src: Rax })
+    if reference_offsets_label.length() > 0 {
+        out.push(LeaRipRelative { dst: Rax, label: reference_offsets_label })
+    }
+    else {
+        out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    }
+    out.push(MovRspOffsetReg32 { offset: desc_offset + 8, src: Rax })
+    out.push(MovRegImm32 { reg: Rax, imm: reference_count })
+    out.push(MovRspOffsetReg32 { offset: desc_offset + 16, src: Rax })
+}
+
+# 固定大小对象分配：描述符在栈上构造后调用托管堆。
+# `desc_offset` 需要 3 个连续 qword 临时槽。
+micro x64_lower_gc_allocate_fixed(
+    state: X64LowerState,
+    alignment: u32,
+    bytes: u32,
+    reference_offsets_label: utf8,
+    reference_count: u32,
+    desc_offset: i32,
+    out_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    x64_lower_gc_write_region(desc_offset, bytes, reference_offsets_label, reference_count, out)
+    x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
+}
+
+# 动态大小对象分配：大小来自栈槽 `size_offset`。
+micro x64_lower_gc_allocate_dynamic(
+    state: X64LowerState,
+    alignment: u32,
+    size_offset: i32,
+    reference_offsets_label: utf8,
+    reference_count: u32,
+    desc_offset: i32,
+    out_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    x64_lower_gc_write_region_dynamic(desc_offset, size_offset, reference_offsets_label, reference_count, out)
+    x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
+}
+
+# 重复元素区域分配：前缀（数组头）固定 `prefix_bytes`，元素区域每项 8 字节，
+# 个数来自栈槽 `count_offset`；`prefix_desc_offset`/`element_desc_offset` 各需 3 个连续槽。
+micro x64_lower_gc_allocate_repeated(
+    state: X64LowerState,
+    alignment: u32,
+    prefix_bytes: u32,
+    prefix_refs_label: utf8,
+    prefix_ref_count: u32,
+    element_refs_label: utf8,
+    element_ref_count: u32,
+    count_offset: i32,
+    prefix_desc_offset: i32,
+    element_desc_offset: i32,
+    out_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    x64_lower_gc_write_region(prefix_desc_offset, prefix_bytes, prefix_refs_label, prefix_ref_count, out)
+    x64_lower_gc_write_region(element_desc_offset, 8 as u32, element_refs_label, element_ref_count, out)
+    x64_lower_gc_allocate(state, alignment, prefix_desc_offset, element_desc_offset, count_offset, out_offset, out)
 }
 
 # 统一分配入口：按 prefix 区域与可选重复 element 区域调用托管堆分配。
