@@ -61,6 +61,19 @@ assert.notEqual(hash(artifact(two)), oldHash);
 check([[artifact(one), '35'], [artifact(two), '24']]);
 check([[artifact(two), '24'], [artifact(one), '35']]);
 
+// A 线隔离反例：同 namespace 跨文件调用必须显式导入且导入目标必须匹配。
+const mainPath = join(app, 'source', 'main.v');
+const validMain = readFileSync(mainPath, 'utf8');
+writeFileSync(mainPath, 'namespace sample;\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
+rmSync(resultPath(one), {force: true});
+assert.equal(buildApi(one), 1n, 'missing import must reject cross file call');
+assert.equal(hash(artifact(one)), oldHash, 'failed visibility check must keep previous artifact');
+writeFileSync(mainPath, 'namespace sample;\nusing math.{other};\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
+rmSync(resultPath(one), {force: true});
+assert.equal(buildApi(one), 1n, 'unrelated import must reject cross file call');
+assert.equal(hash(artifact(one)), oldHash, 'failed wrong import must keep previous artifact');
+writeFileSync(mainPath, validMain);
+
 let cliHash;
 if (cliPath) {
     const run = buildCli();
