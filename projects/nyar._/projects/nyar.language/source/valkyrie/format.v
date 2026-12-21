@@ -168,7 +168,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
         }
         # 标识符紧邻引号是前缀捕获（`r`、`b` 等），与定界串一起按原文保留。
         let mut quote_index: i32 = -1
-        if ch == '"' || ch == '\'' {
+        if ch == '"' || ch == '\u0027' {
             quote_index = index as i32
         }
         else if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
@@ -182,7 +182,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
                     break
                 }
             }
-            if cursor < length && (chars⁅cursor⁆ == '"' || chars⁅cursor⁆ == '\'') {
+            if cursor < length && (chars⁅cursor⁆ == '"' || chars⁅cursor⁆ == '\u0027') {
                 quote_index = cursor as i32
             }
         }

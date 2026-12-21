@@ -41,7 +41,7 @@ let _posts: list = [
         slug: "awsl-component-guide"
         title: "AWSL 组件开发完全指南"
         excerpt: "从零开始学习 AWSL Widget 的开发，包括 props、事件、插槽、样式作用域等核心概念。"
-        content: "AWSL 是 Asgard 的组件模板语言，每个 .awsl 文件定义一个 Widget。\n\n## 基本结构\n\n一个 AWSL 组件由三部分组成：\n\n1. `<widget>` — 模板\n2. `<script>` — 逻辑\n3. `<style>` — 样式\n\n## Props\n\n通过 `prop` 关键字声明组件属性：\n\n```\nprop title: string = \"\"\nprop count: i32 = 0\n```\n\n## 事件\n\n使用 `on:click` 等指令绑定事件，用 `emit()` 触发自定义事件。\n\n## 插槽\n\n`<slot />` 定义默认插槽，`<slot name=\"footer\" />` 定义命名插槽。"
+        content: """AWSL 是 Asgard 的组件模板语言，每个 .awsl 文件定义一个 Widget。\n\n## 基本结构\n\n一个 AWSL 组件由三部分组成：\n\n1. `<widget>` — 模板\n2. `<script>` — 逻辑\n3. `<style>` — 样式\n\n## Props\n\n通过 `prop` 关键字声明组件属性：\n\n```\nprop title: string = \"\"\nprop count: i32 = 0\n```\n\n## 事件\n\n使用 `on:click` 等指令绑定事件，用 `emit()` 触发自定义事件。\n\n## 插槽\n\n`<slot />` 定义默认插槽，`<slot name=\"footer\" />` 定义命名插槽。"""
         author: "Asgard 团队"
         date: "2027-02-05"
         tags: ["awsl", "组件", "教程"]
@@ -52,7 +52,7 @@ let _posts: list = [
         slug: "ssr-ssg-isp"
         title: "SSR vs SSG vs ISR：如何选择渲染模式？"
         excerpt: "深入对比三种服务端渲染策略的优缺点，以及 Asgard 中的最佳实践。"
-        content: "选择正确的渲染模式对性能和用户体验至关重要。\n\n## SSR（服务端渲染）\n\n每次请求时在服务器生成 HTML。适合个性化内容、实时数据。\n\n## SSG（静态站点生成）\n\n构建时生成 HTML。适合博客、文档等不常变化的内容。\n\n## ISR（增量静态再生成）\n\n结合 SSG 的性能和 SSR 的时效性。设置 revalidate 时间，后台重新生成。\n\n## Asgard 中的配置\n\n在 asgard.config.v 中按路由设置渲染模式：\n\n```\nroutes: [\n  { path: \"/\", mode: \"ssg\" },\n  { path: \"/dashboard\", mode: \"ssr\" },\n  { path: \"/products\", mode: \"isr\", revalidate: 3600 }\n]\n```"
+        content: """选择正确的渲染模式对性能和用户体验至关重要。\n\n## SSR（服务端渲染）\n\n每次请求时在服务器生成 HTML。适合个性化内容、实时数据。\n\n## SSG（静态站点生成）\n\n构建时生成 HTML。适合博客、文档等不常变化的内容。\n\n## ISR（增量静态再生成）\n\n结合 SSG 的性能和 SSR 的时效性。设置 revalidate 时间，后台重新生成。\n\n## Asgard 中的配置\n\n在 asgard.config.v 中按路由设置渲染模式：\n\n```\nroutes: [\n  \{ path: \"/\", mode: \"ssg\" \},\n  \{ path: \"/dashboard\", mode: \"ssr\" \},\n  \{ path: \"/products\", mode: \"isr\", revalidate: 3600 \}\n]\n```"""
         author: "Asgard 团队"
         date: "2027-02-10"
         tags: ["ssr", "ssg", "isr", "性能"]
