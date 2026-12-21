@@ -333,17 +333,22 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
     let compiled: ValkyrieCompileResult = compile_valkyrie_project_for_product(
-        target, request.product_name, root_name, request.preferred_entry, units.to_array())
+        target, request.product_name, root_name, request.preferred_entry, units.to_array(), request.locale_bundle)
     return compiled
 }
 
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     let product_name: utf8 = if units.length() > 0 { units⁅0⁆.package_name } else { "module" }
-    return compile_valkyrie_project_for_product(target, product_name, "", "", units)
+    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [])
 }
 
 micro compile_valkyrie_project_for_product(
-    target: utf8, product_name: utf8, root_package_name: utf8, preferred_entry: utf8, units: [ValkyrieSourceUnit]
+    target: utf8,
+    product_name: utf8,
+    root_package_name: utf8,
+    preferred_entry: utf8,
+    units: [ValkyrieSourceUnit],
+    locale_bundle: [u8]
 ) -> ValkyrieCompileResult {
     let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
     if !frontend.success {
@@ -423,10 +428,10 @@ micro compile_valkyrie_project_for_product(
         }
         let merged: MirModule = optimized_module
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
-            valkyrie_emit_x64_node_addon(merged, Win64, module_name, request.locale_bundle)
+            valkyrie_emit_x64_node_addon(merged, Win64, module_name, locale_bundle)
         }
         else {
-            valkyrie_emit_x64_dll(merged, Win64, module_name, request.locale_bundle)
+            valkyrie_emit_x64_dll(merged, Win64, module_name, locale_bundle)
         }
         match emitted {
             case Fine(image):
