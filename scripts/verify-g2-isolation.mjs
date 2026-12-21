@@ -106,6 +106,7 @@ const localeBundlePath = join(runDir, 'locale.bundle');
 if (existsSync(localeBundlePath)) {
     const bundleBytes = readFileSync(localeBundlePath);
     assert.ok(bundleBytes.length >= 20 && bundleBytes.subarray(0, 8).toString('latin1') === 'NYARLOC1', 'locale.bundle must start with NYARLOC1 header');
+    assert.equal(bundleBytes.readUInt32LE(8), 2, 'locale.bundle must use version 2 entry layout');
     assert.ok(readFileSync(g2Path).includes(Buffer.from('NYARLOC1', 'latin1')), 'G2 artifact must embed the locale resource bundle');
 }
 const provenance = `isolated build loaded ${resolve(g1Path)} -> ${g2Path}`;
