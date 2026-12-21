@@ -13,17 +13,6 @@ using nyar.optimizer.{OptimizationPipeline, optimizer_apply, optimizer_empty_pip
 # 前端的真实执行链：解析 → 绑定/泛型/类型 → HIR → 私有 MIR（含结构验证）。
 # 目标校验与机器发射单列；发射尚未实现时明确返回首个失败阶段，不伪造成功。
 
-micro valkyrie_push_item<T>(items: [T], value: T) -> [T] {
-    let mut list: ArrayList<T> = ArrayList::new(items.length() + 1)
-    let mut index: usize = 0
-    while index < items.length() {
-        list.push(items⁅index⁆)
-        index = index + 1
-    }
-    list.push(value)
-    return list.to_array()
-}
-
 micro valkyrie_target_is_supported(target: utf8) -> bool {
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-unknown-linux-gnu" {
         return true
@@ -42,15 +31,15 @@ micro valkyrie_target_is_supported(target: utf8) -> bool {
 
 
 micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(0)
     let mut index: usize = 0
     while index < symbols.length() {
         if symbols⁅index⁆.is_exported {
-            result = valkyrie_push_item(result, symbols⁅index⁆.symbol)
+            result.push(symbols⁅index⁆.symbol)
         }
         index = index + 1
     }
-    return result
+    return result.to_array()
 }
 
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
@@ -67,13 +56,13 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
             1))
     }
 
-    let mut parsed_modules: [ValkyrieModule] = []
+    let mut parsed_modules_list: ArrayList<ValkyrieModule> = ArrayList::new(units.length())
     let mut unit_index: usize = 0
     while unit_index < units.length() {
         let unit: ValkyrieSourceUnit = units⁅unit_index⁆
         match parse_valkyrie(unit.path, unit.source) {
             case Fine(module):
-                parsed_modules = valkyrie_push_item(parsed_modules, module)
+                parsed_modules_list.push(module)
             case Fail(diagnostic):
                 let error: ValkyrieCompileError = compile_error_with_owner(
                     Parse,
@@ -90,13 +79,14 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
         unit_index = unit_index + 1
     }
 
+    let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
     if !analyzer.analyze() {
         return failed_compile_result(analyzer.error())
     }
 
     let hir_modules: [HirModule] = analyzer.build_hir_modules()
-    let mut mir_modules: [MirModule] = []
+    let mut mir_modules_list: ArrayList<MirModule> = ArrayList::new(hir_modules.length())
     let mut hir_index: usize = 0
     while hir_index < hir_modules.length() {
         let outcome: MirLowerOutcome = mir_lower_hir_module(hir_modules⁅hir_index⁆)
@@ -116,10 +106,11 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
                 position.column)
             return failed_compile_result(error)
         }
-        mir_modules = valkyrie_push_item(mir_modules, outcome.module)
+        mir_modules_list.push(outcome.module)
         hir_index = hir_index + 1
     }
 
+    let mir_modules: [MirModule] = mir_modules_list.to_array()
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
     let entry_symbol: utf8 = if exported.length() > 0 { exported⁅0⁆ } else { "" }
     return ValkyrieCompileResult {
@@ -139,7 +130,7 @@ micro valkyrie_collect_locale_references(
     units: [ValkyrieSourceUnit],
     modules: [ValkyrieModule]
 ) -> [LocaleReference] {
-    let mut references: [LocaleReference] = []
+    let mut references: ArrayList<LocaleReference> = ArrayList::new(0)
     let mut module_index: usize = 0
     while module_index < modules.length() {
         let module: ValkyrieModule = modules⁅module_index⁆
@@ -148,7 +139,7 @@ micro valkyrie_collect_locale_references(
         while expr_index < module.expressions.length() {
             match module.expressions⁅expr_index⁆.kind {
                 case LocaleRef { key, arguments }:
-                    references = valkyrie_push_item(references, LocaleReference {
+                    references.push(LocaleReference {
                         key: key,
                         argument_count: arguments.length(),
                         dynamic: false,
@@ -161,7 +152,7 @@ micro valkyrie_collect_locale_references(
         }
         module_index = module_index + 1
     }
-    return references
+    return references.to_array()
 }
 
 # 带 Locale Space 校验的前端入口：资源键、参数数量与冲突按独立空间检查，
@@ -209,34 +200,34 @@ micro valkyrie_run_frontend_with_locale(
 }
 
 micro valkyrie_merge_mir_functions(modules: [MirModule]) -> [MirFunction] {
-    let mut functions: [MirFunction] = []
+    let mut functions: ArrayList<MirFunction> = ArrayList::new(0)
     let mut module_index: usize = 0
     while module_index < modules.length() {
         let module: MirModule = modules⁅module_index⁆
         let mut function_index: usize = 0
         while function_index < module.functions.length() {
-            functions = valkyrie_push_item(functions, module.functions⁅function_index⁆)
+            functions.push(module.functions⁅function_index⁆)
             function_index = function_index + 1
         }
         module_index = module_index + 1
     }
-    return functions
+    return functions.to_array()
 }
 
 # 合并各模块的类型声明，供机器发射按结构名解析字段布局。
 micro valkyrie_merge_mir_types(modules: [MirModule]) -> [MirTypeDecl] {
-    let mut types: [MirTypeDecl] = []
+    let mut types: ArrayList<MirTypeDecl> = ArrayList::new(0)
     let mut module_index: usize = 0
     while module_index < modules.length() {
         let module: MirModule = modules⁅module_index⁆
         let mut type_index: usize = 0
         while type_index < module.types.length() {
-            types = valkyrie_push_item(types, module.types⁅type_index⁆)
+            types.push(module.types⁅type_index⁆)
             type_index = type_index + 1
         }
         module_index = module_index + 1
     }
-    return types
+    return types.to_array()
 }
 
 # 完整编译入口：前端通过后依次校验目标、进入机器发射与制品提交。

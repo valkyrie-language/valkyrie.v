@@ -13,8 +13,8 @@ imply ValkyrieAnalyzer {
         let mut found_fields: [ValkyrieField] = []
         let mut found_params: [utf8] = []
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
-        let mut candidate_fields: [[ValkyrieField]] = []
-        let mut candidate_params: [[utf8]] = []
+        let mut candidate_fields: ArrayList<[ValkyrieField]> = ArrayList::new(4)
+        let mut candidate_params: ArrayList<[utf8]> = ArrayList::new(4)
         let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, variant_name)
         while variant_cursor >= 0 {
             let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
@@ -29,8 +29,8 @@ imply ValkyrieAnalyzer {
                         found_fields = variant.fields
                         found_params = item.type_parameters
                         candidate_types.push(item.name.name)
-                        candidate_fields = valkan_push(candidate_fields, variant.fields)
-                        candidate_params = valkan_push(candidate_params, item.type_parameters)
+                        candidate_fields.push(variant.fields)
+                        candidate_params.push(item.type_parameters)
                     }
                 }
             }

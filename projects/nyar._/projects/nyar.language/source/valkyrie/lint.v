@@ -147,17 +147,16 @@ micro valkyrie_lint_block(
     block_id: i32,
     path: utf8,
     source: utf8,
-    findings: [ValkyrieLintFinding]
-) -> [ValkyrieLintFinding] {
+    mut findings: ArrayList<ValkyrieLintFinding>
+) -> unit {
     if block_id < 0 || block_id as usize >= module.blocks.length() {
-        return findings
+        return
     }
     let block: ValkyrieBlock = module.blocks⁅block_id as usize⁆
     let mut names: ArrayList<utf8> = ArrayList::new(0)
     let mut literals: ArrayList<utf8> = ArrayList::new(0)
     let mut spans: ArrayList<ValkyrieSpan> = ArrayList::new(0)
     let mut reported: ArrayList<utf8> = ArrayList::new(0)
-    let mut result: [ValkyrieLintFinding] = findings
     let mut index: usize = 0
     while index < block.statements.length() {
         let stmt_id: i32 = block.statements⁅index⁆
@@ -181,7 +180,7 @@ micro valkyrie_lint_block(
                         reported.push(name)
                         let span: ValkyrieSpan = valkyrie_lint_span_for_name(module, names, spans, name)
                         let position: TextPosition = valkyrie_position_at(source, span.start)
-                        result = valkan_push(result, ValkyrieLintFinding {
+                        findings.push(ValkyrieLintFinding {
                             rule: "valkyrie.prefer-match",
                             severity: "warning",
                             path: path,
@@ -196,23 +195,22 @@ micro valkyrie_lint_block(
                         })
                     }
                 }
-                result = valkyrie_lint_block(module, then_block, path, source, result)
+                valkyrie_lint_block(module, then_block, path, source, findings)
                 if has_else && else_block >= 0 {
-                    result = valkyrie_lint_block(module, else_block, path, source, result)
+                    valkyrie_lint_block(module, else_block, path, source, findings)
                 }
             case While { condition, body }:
                 let ignored_condition: i32 = condition
-                result = valkyrie_lint_block(module, body, path, source, result)
+                valkyrie_lint_block(module, body, path, source, findings)
             case LoopIn { name, iterable, body }:
                 let ignored_name: utf8 = name
                 let ignored_iterable: i32 = iterable
-                result = valkyrie_lint_block(module, body, path, source, result)
+                valkyrie_lint_block(module, body, path, source, findings)
             else:
                 ()
         }
         index = index + 1
     }
-    return result
 }
 
 micro valkyrie_lint_single_bit_mask(text: utf8) -> bool {
@@ -392,20 +390,14 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
 }
 
 micro valkyrie_lint_module(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
-    let mut findings: [ValkyrieLintFinding] = []
+    let mut collected: ArrayList<ValkyrieLintFinding> = ArrayList::new(0)
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
         if function_decl.has_body {
-            findings = valkyrie_lint_block(module, function_decl.body_block, path, source, findings)
+            valkyrie_lint_block(module, function_decl.body_block, path, source, collected)
         }
         function_index = function_index + 1
-    }
-    let mut collected: ArrayList<ValkyrieLintFinding> = ArrayList::new(findings.length())
-    let mut existing_index: usize = 0
-    while existing_index < findings.length() {
-        collected.push(findings⁅existing_index⁆)
-        existing_index = existing_index + 1
     }
     let flag_findings: [ValkyrieLintFinding] = valkyrie_lint_raw_flags_findings(module, path, source)
     let mut flag_index: usize = 0

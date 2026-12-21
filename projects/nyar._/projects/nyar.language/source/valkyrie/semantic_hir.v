@@ -211,7 +211,7 @@ imply ValkyrieAnalyzer {
         lowered.match_arms = match_arms.to_array()
 
         # 表达式按 AST 索引同序逐项转换，保持操作数索引一致。
-        # 使用 ArrayList 批量构造，避免逐项 valkan_push 复制整表导致 O(N²) 分配。
+        # 使用 ArrayList 批量构造，避免逐项数组拼接复制整表导致 O(N²) 分配。
         let mut expressions: ArrayList<HirExpr> = ArrayList::new(module.expressions.length())
         let mut expr_index: usize = 0
         while expr_index < module.expressions.length() {

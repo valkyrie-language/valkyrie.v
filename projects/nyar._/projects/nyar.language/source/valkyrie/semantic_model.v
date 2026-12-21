@@ -186,11 +186,6 @@ micro valkan_name_table_put(table: ValkyrieNameTable, key: utf8, value: i64) -> 
     return valkan_name_table_put(grown, key, value)
 }
 
-# 单次分配追加：直接走数组拼接，避免 ArrayList 容器与 to_array 的双重复制分配。
-micro valkan_push<T>(items: [T], value: T) -> [T] {
-    return items ++ [value]
-}
-
 micro valkan_string_list_contains(items: [utf8], value: utf8) -> bool {
     let mut index: usize = 0
     while index < items.length() {
