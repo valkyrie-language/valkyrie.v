@@ -762,49 +762,24 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
 micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
     let root: utf8 = request.file.package_id
     let package_ids: [utf8] = nyar.session_project_packages(reads, root)
-    let mut packages: ArrayList<ValkyriePackageInput> = ArrayList::new(package_ids.length())
+    # 会话快照已冻结源文与摘要；检查阶段只收集前端输入，不重复计算摘要或重建包描述。
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
     let mut package_index: usize = 0
     while package_index < package_ids.length() {
         let id: utf8 = package_ids⁅package_index⁆
         let name_opt: Option<utf8> = reads.option("package_name." ++ id)
         let name: utf8 = if name_opt.is_some() { name_opt.unwrap() } else { "" }
-        let mut dependencies: ArrayList<ValkyriePackageDependency> = ArrayList::new(0)
-        let edges: [SessionEdge] = reads.package_dependencies(id)
-        let mut edge_index: usize = 0
-        while edge_index < edges.length() {
-            dependencies.push(ValkyriePackageDependency {
-                local_name: edges⁅edge_index⁆.local_name,
-                target_id: edges⁅edge_index⁆.to_package
-            })
-            edge_index = edge_index + 1
-        }
         let files: [SessionFileId] = reads.package_files(id)
-        let mut frozen_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(files.length())
         let mut file_index: usize = 0
         while file_index < files.length() {
             let file: SessionFileId = files⁅file_index⁆
             let source_opt: Option<SessionSource> = reads.source(file)
             if source_opt.is_some() {
                 let source: SessionSource = source_opt.unwrap()
-                let sha: utf8 = digest_hex_text(digest_sha256(source.text.bytes()))
-                frozen_units.push(ValkyrieFrozenSource {
-                    path: file.path,
-                    relative_path: file.path,
-                    sha256: sha,
-                    source: source.text
-                })
                 units.push(ValkyrieSourceUnit { package_name: name, path: file.path, source: source.text })
             }
             file_index = file_index + 1
         }
-        packages.push(ValkyriePackageInput {
-            id: id,
-            name: name,
-            directory: "",
-            dependencies: dependencies.to_array(),
-            units: frozen_units.to_array()
-        })
         package_index = package_index + 1
     }
     let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
