@@ -55,9 +55,21 @@ imply ValkyrieAnalyzer {
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let field: ValkyrieField = item.fields⁅field_index⁆
+                let mut field_ty: utf8 = valkyrie_trim_type_text(field.ty)
+                let mut alias_guard: i32 = 0
+                while alias_guard < 8 {
+                    let alias: utf8 = self.valkyrie_alias_target(field_ty)
+                    if alias.length() > 0 {
+                        field_ty = alias
+                        alias_guard = alias_guard + 1
+                    }
+                    else {
+                        break
+                    }
+                }
                 fields = valkan_push(fields, HirField {
                     name: field.name,
-                    ty: valkyrie_trim_type_text(field.ty),
+                    ty: field_ty,
                     is_mutable: field.is_mutable
                 })
                 field_index = field_index + 1
@@ -83,9 +95,21 @@ imply ValkyrieAnalyzer {
                 let mut field_index: usize = 0
                 while field_index < variant.fields.length() {
                     let field: ValkyrieField = variant.fields⁅field_index⁆
+                    let mut field_ty: utf8 = valkyrie_trim_type_text(field.ty)
+                    let mut alias_guard: i32 = 0
+                    while alias_guard < 8 {
+                        let alias: utf8 = self.valkyrie_alias_target(field_ty)
+                        if alias.length() > 0 {
+                            field_ty = alias
+                            alias_guard = alias_guard + 1
+                        }
+                        else {
+                            break
+                        }
+                    }
                     fields = valkan_push(fields, HirField {
                         name: field.name,
-                        ty: valkyrie_trim_type_text(field.ty),
+                        ty: field_ty,
                         is_mutable: field.is_mutable
                     })
                     field_index = field_index + 1
