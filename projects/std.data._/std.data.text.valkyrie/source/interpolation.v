@@ -177,14 +177,15 @@ imply ValkyrieParser {
             return -1
         }
         let raw_content_length: usize = capture.content_stop - capture.content_start
-        let content: utf8 = self._source.slice(capture.content_start, raw_content_length)
+        # capture 的偏移是相对 token 文本的，切片与诊断定位都必须先加上 token 自身的绝对起点。
+        let content: utf8 = self._source.slice(tok.span.start + capture.content_start, raw_content_length)
         if capture.quote_prefix == "r" {
             return self.push_expression(
                 StringLiteral { value: content, quote: capture.quote, quote_prefix: "r", template: false },
                 tok.span)
         }
         if capture.quote_prefix == "b" {
-            match val_decode_byte_text(content, capture.content_start) {
+            match val_decode_byte_text(content, tok.span.start + capture.content_start) {
                 case Fine(decoded_byte):
                     let byte_expr: i32 = self.push_expression(
                         StringLiteral { value: decoded_byte, quote: capture.quote, quote_prefix: "b", template: false },
@@ -197,8 +198,8 @@ imply ValkyrieParser {
         }
         let chars: [char] = val_lex_cursor_new(content).chars
         let content_length: usize = chars.length()
-        let inner_start: usize = capture.content_start
-        let inner_stop: usize = capture.content_stop
+        let inner_start: usize = tok.span.start + capture.content_start
+        let inner_stop: usize = tok.span.start + capture.content_stop
         let mut has_interpolation: bool = false
         let mut scan: usize = 0 as usize
         while scan < content_length {
