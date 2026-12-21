@@ -571,7 +571,7 @@ imply ValkyrieAnalyzer {
         if base == "isize" {
             return "i64"
         }
-        let alias_slot: i32 = valkan_string_list_index(self._alias_names, base)
+        let alias_slot: i32 = valkan_text_list_index(self._alias_names, base)
         let alias_index: usize = alias_slot as usize
         if alias_slot >= 0 && alias_index < self._alias_targets.length() {
             let target: utf8 = self._alias_targets⁅alias_index⁆

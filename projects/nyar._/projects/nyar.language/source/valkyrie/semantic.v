@@ -19,7 +19,7 @@ class ValkyrieAnalyzer {
     _symbol_next: ArrayList<i64>
     _symbol_full_index: ValkyrieNameTable
     _symbol_full_next: ArrayList<i64>
-    _annotations: [ValkyrieModuleAnnotation]
+    _annotations: ArrayList<ValkyrieModuleAnnotation>
     _failed: bool
     _error: ValkyrieCompileError
     _current_module: usize
@@ -36,11 +36,11 @@ class ValkyrieAnalyzer {
     _variant_names: [utf8]
     _pattern_types: [utf8]
     _method_receivers: [i32]
-    _constant_names: [utf8]
-    _constant_types: [utf8]
-    _constructor_variants: [utf8]
-    _alias_names: [utf8]
-    _alias_targets: [utf8]
+    _constant_names: ArrayList<utf8>
+    _constant_types: ArrayList<utf8>
+    _constructor_variants: ArrayList<utf8>
+    _alias_names: ArrayList<utf8>
+    _alias_targets: ArrayList<utf8>
     _expected_type_hint: utf8
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
     _specialization_count: usize
@@ -69,7 +69,7 @@ imply ValkyrieAnalyzer {
             _symbol_next: ArrayList::new(0),
             _symbol_full_index: valkan_name_table_new(0),
             _symbol_full_next: ArrayList::new(0),
-            _annotations: [],
+            _annotations: ArrayList::new(0),
             _failed: false,
             _error: empty_compile_error(),
             _current_module: 0,
@@ -86,11 +86,11 @@ imply ValkyrieAnalyzer {
             _variant_names: [],
             _pattern_types: [],
             _method_receivers: [],
-            _constant_names: [],
-            _constant_types: [],
-            _constructor_variants: [],
-            _alias_names: [],
-            _alias_targets: [],
+            _constant_names: ArrayList::new(0),
+            _constant_types: ArrayList::new(0),
+            _constructor_variants: ArrayList::new(0),
+            _alias_names: ArrayList::new(0),
+            _alias_targets: ArrayList::new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0
@@ -119,7 +119,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro annotations(self) -> [ValkyrieModuleAnnotation] {
-        return self._annotations
+        return self._annotations.to_array()
     }
 
     micro specialization_count(self) -> usize {
@@ -165,7 +165,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro collect_constructor_variant_names(mut self) -> unit {
-        let mut names: [utf8] = []
+        let mut names: ArrayList<utf8> = ArrayList::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -175,8 +175,8 @@ imply ValkyrieAnalyzer {
                 let mut variant_index: usize = 0
                 while variant_index < item.variants.length() {
                     let variant: ValkyrieVariant = item.variants⁅variant_index⁆
-                    if self.variant_has_constructor(variant) && valkan_string_list_index(names, variant.name) < 0 {
-                        names = valkan_push(names, variant.name)
+                    if self.variant_has_constructor(variant) && valkan_text_list_index(names, variant.name) < 0 {
+                        names.push(variant.name)
                     }
                     variant_index = variant_index + 1
                 }
@@ -188,8 +188,8 @@ imply ValkyrieAnalyzer {
     }
 
     micro collect_alias_targets(mut self) -> unit {
-        let mut names: [utf8] = []
-        let mut targets: [utf8] = []
+        let mut names: ArrayList<utf8> = ArrayList::new(0)
+        let mut targets: ArrayList<utf8> = ArrayList::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -200,10 +200,10 @@ imply ValkyrieAnalyzer {
                     let alias_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(item.name.name))
                     let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
                     if alias_name.length() > 0 && target.length() > 0 && target != alias_name {
-                        let slot: i32 = valkan_string_list_index(names, alias_name)
+                        let slot: i32 = valkan_text_list_index(names, alias_name)
                         if slot < 0 {
-                            names = valkan_push(names, alias_name)
-                            targets = valkan_push(targets, target)
+                            names.push(alias_name)
+                            targets.push(target)
                         }
                     }
                 }
@@ -566,8 +566,8 @@ imply ValkyrieAnalyzer {
     # ── 类型检查阶段 ──────────────────────────────────────────
 
     micro typecheck_all(mut self) -> unit {
-        self._constant_names = []
-        self._constant_types = []
+        self._constant_names = ArrayList::new(0)
+        self._constant_types = ArrayList::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -616,8 +616,8 @@ imply ValkyrieAnalyzer {
                 }
                 let ns: utf8 = self.module_namespace(module_index)
                 let full_name: utf8 = if ns.length() > 0 { ns ++ "." ++ constant.name.name } else { constant.name.name }
-                self._constant_names = valkan_push(self._constant_names, full_name)
-                self._constant_types = valkan_push(self._constant_types, declared)
+                self._constant_names.push(full_name)
+                self._constant_types.push(declared)
                 constant_index = constant_index + 1
             }
             let mut function_index: usize = 0
@@ -625,7 +625,7 @@ imply ValkyrieAnalyzer {
                 self.check_function(module_index, function_index)
                 function_index = function_index + 1
             }
-            self._annotations = valkan_push(self._annotations, ValkyrieModuleAnnotation {
+            self._annotations.push(ValkyrieModuleAnnotation {
                 expr_types: self._expr_types,
                 call_symbols: self._call_symbols,
                 variant_types: self._variant_types,
