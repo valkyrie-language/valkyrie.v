@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "generation": "x86_64-pc-windows-msvc-node-api-bdaeb4f6da3acaec1cf2e25fb3d1f1481860ccb89191953f7666d0918901caff",
+  "files": [
+    {
+      "name": "compile-evidence.txt",
+      "sha256": "b6c637b6818c566df9af788aa27ce283793a27a9bccf2c521366a1c13d49c4b1"
+    },
+    {
+      "name": "legion.win32-x64-msvc.node",
+      "sha256": "bb47528eb05458fa2d2730a55e2c1f9b26e9e02a5b53daa4fbac77444b7d6f45"
+    },
+    {
+      "name": "run-contracts.txt",
+      "sha256": "7db1105391dcdd464362d37ca0c921564da4b1ed38a27b01b95da42c2a15198b"
+    }
+  ]
+}
