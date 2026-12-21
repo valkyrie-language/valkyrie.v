@@ -92,12 +92,13 @@ micro digest_sha512_new() -> DigestSha512 {
 # 处理一个 128 字节块（block 恰为 128 字节由调用点保证）。
 micro sha512_compress(mut lanes: [u64], block: [u8]) -> [u64] {
     let round_constants: [u64] = sha512_round_constants()
-    let mut w: [u64] = []
+    let mut words: ArrayList<u64> = ArrayList::new(80)
     let mut fill: usize = 0
     while fill < 80 {
-        w = w.push(0 as u64)
+        words.push(0 as u64)
         fill = fill + 1
     }
+    let mut w: [u64] = words.to_array()
     let mut t: usize = 0
     while t < 16 {
         let base: usize = t * 8
@@ -161,79 +162,93 @@ micro sha512_compress(mut lanes: [u64], block: [u8]) -> [u64] {
 
 # 从 pending 头部摘出恰好一个 128 字节块，返回剩余 pending。
 micro sha512_take_block(pending: [u8]) -> [u8] {
-    let mut rest: [u8] = []
+    let mut rest: ArrayList<u8> = ArrayList::new(0)
     let length: usize = pending.length()
     let mut index: usize = 128
     while index < length {
-        rest = rest.push(pending⁅index⁆)
+        rest.push(pending⁅index⁆)
         index = index + 1
     }
-    return rest
+    return rest.to_array()
 }
 
 # 取 pending 前 128 字节为块（调用点保证 length >= 128）。
 micro sha512_head_block(pending: [u8]) -> [u8] {
-    let mut block: [u8] = []
+    let mut block: ArrayList<u8> = ArrayList::new(128)
     let mut index: usize = 0
     while index < 128 {
-        block = block.push(pending⁅index⁆)
+        block.push(pending⁅index⁆)
         index = index + 1
     }
-    return block
+    return block.to_array()
 }
 
 imply DigestSha512 {
     micro update(mut self, bytes: [u8]) -> unit {
         let length: usize = bytes.length()
+        let mut pending: ArrayList<u8> = ArrayList::new(128)
         let mut index: usize = 0
+        while index < self.pending.length() {
+            pending.push(self.pending⁅index⁆)
+            index = index + 1
+        }
+        index = 0
         while index < length {
-            self.pending = self.pending.push(bytes⁅index⁆)
+            pending.push(bytes⁅index⁆)
+            if pending.length() == 128 {
+                self.lanes = sha512_compress(self.lanes, pending.to_array())
+                pending = ArrayList::new(128)
+            }
             index = index + 1
         }
         self.total_bits = self.total_bits + (length as u64) * 8
-        while self.pending.length() >= 128 {
-            self.lanes = sha512_compress(self.lanes, sha512_head_block(self.pending))
-            self.pending = sha512_take_block(self.pending)
-        }
+        self.pending = pending.to_array()
     }
 
     # 读出 64 字节原始摘要。填充：0x80、清零至距块尾 16 字节、128 位大端比特
     # 长度（高 64 位恒 0，低 64 位为累计的 `total_bits`）。
     micro finalize(mut self) -> [u8] {
         let bit_length: u64 = self.total_bits
-        self.pending = self.pending.push(0x80 as u8)
-        while self.pending.length() % 128 != 112 {
-            self.pending = self.pending.push(0 as u8)
+        let mut pending: ArrayList<u8> = ArrayList::new(256)
+        let mut index: usize = 0
+        while index < self.pending.length() {
+            pending.push(self.pending⁅index⁆)
+            index = index + 1
+        }
+        pending.push(0x80 as u8)
+        while pending.length() % 128 != 112 {
+            pending.push(0 as u8)
         }
         let mut shift: usize = 0
         while shift < 8 {
-            self.pending = self.pending.push(0 as u8)
+            pending.push(0 as u8)
             shift = shift + 1
         }
         shift = 0
         while shift < 8 {
             let lane: u64 = (bit_length >> (((7 - shift) * 8) as u64)) & 0xFF
-            self.pending = self.pending.push(lane as u8)
+            pending.push(lane as u8)
             shift = shift + 1
         }
+        self.pending = pending.to_array()
         while self.pending.length() >= 128 {
             self.lanes = sha512_compress(self.lanes, sha512_head_block(self.pending))
             self.pending = sha512_take_block(self.pending)
         }
 
-        let mut out: [u8] = []
+        let mut out: ArrayList<u8> = ArrayList::new(64)
         let mut lane_index: usize = 0
         while lane_index < 8 {
             let word: u64 = self.lanes⁅lane_index⁆
             let mut byte_index: usize = 0
             while byte_index < 8 {
                 let byte: u64 = (word >> (((7 - byte_index) * 8) as u64)) & 0xFF
-                out = out.push(byte as u8)
+                out.push(byte as u8)
                 byte_index = byte_index + 1
             }
             lane_index = lane_index + 1
         }
-        return out
+        return out.to_array()
     }
 }
 
