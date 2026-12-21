@@ -656,6 +656,33 @@ imply ValkyrieAnalyzer {
         return left_path.length() > 0 && left_path == self._units⁅right_module⁆.path
     }
 
+    # 类型名可见性：同文件声明或本文件显式导入的命名空间；绑定导入需引入该类型名。
+    micro type_scope_allowed(self, item_ns: utf8, type_name: utf8, module_index: usize) -> bool {
+        if self.same_file_scope(module_index, self._current_module) {
+            return true
+        }
+        let normalized_ns: utf8 = item_ns.replace("::", ".")
+        if normalized_ns.length() == 0 {
+            return false
+        }
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        let mut index: usize = 0
+        while index < module.imports.length() {
+            let item: ValkyrieImport = module.imports⁅index⁆
+            let normalized_path: utf8 = item.path.replace("::", ".")
+            if normalized_path == normalized_ns {
+                if item.glob || item.bindings.length() == 0 {
+                    return true
+                }
+                if valkan_string_list_contains(item.bindings, type_name) {
+                    return true
+                }
+            }
+            index = index + 1
+        }
+        return false
+    }
+
     # 导入项是否把该名称引入当前文件：glob 或整命名空间导入引入全部名称，绑定导入只引入列名。
     micro import_allows_symbol_name(self, item: ValkyrieImport, name: utf8) -> bool {
         if item.glob || item.bindings.length() == 0 {

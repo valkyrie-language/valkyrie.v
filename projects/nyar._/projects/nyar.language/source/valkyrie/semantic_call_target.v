@@ -180,7 +180,8 @@ imply ValkyrieAnalyzer {
                 let mut unite_index: usize = 0
                 while unite_index < scan.unites.length() && variant_arg_hint.length() == 0 {
                     let item: ValkyrieUnite = scan.unites⁅unite_index⁆
-                    if item.name.name == hint_base && item.type_parameters.length() == hint_args.length() {
+                    if item.name.name == hint_base && item.type_parameters.length() == hint_args.length()
+                        && self.type_scope_allowed(scan.namespace_path, hint_base, scan_module) {
                         let mut variant_index: usize = 0
                         while variant_index < item.variants.length() {
                             let variant: ValkyrieVariant = item.variants⁅variant_index⁆
