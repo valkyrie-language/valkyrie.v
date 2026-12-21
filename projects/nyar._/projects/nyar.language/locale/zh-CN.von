@@ -1,497 +1,497 @@
 {
-    "valkyrie.typecheck.initialization_mismatch":
+    "VAL_TYPECHECK_INITIALIZATION_MISMATCH":
         "初始化类型不匹配：期望 {0}，实际 {1}",
-    "valkyrie.typecheck.assignment_mismatch":
+    "VAL_TYPECHECK_ASSIGNMENT_MISMATCH":
         "赋值类型不匹配：期望 {0}，实际 {1}",
-    "valkyrie.typecheck.compound_assignment_numeric_target":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET":
         "复合赋值需要数值左值：{0}",
-    "valkyrie.typecheck.compound_assignment_mismatch":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH":
         "复合赋值类型不匹配：{0} 与 {1}",
-    "valkyrie.typecheck.invalid_assignment_target":
+    "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET":
         "赋值目标无效",
-    "valkyrie.typecheck.assignment_target_not_lvalue":
+    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE":
         "赋值目标必须是局部变量或字段",
-    "valkyrie.typecheck.constant_initialization_mismatch":
+    "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH":
         "常量初始化类型不匹配：期望 {0}，实际 {1}",
-    "valkyrie.typecheck.unknown_type":
+    "VAL_TYPECHECK_UNKNOWN_TYPE":
         "未知类型标注：{0}",
-    "valkyrie.typecheck.unknown_cast_type":
+    "VAL_TYPECHECK_UNKNOWN_CAST_TYPE":
         "未知转换目标类型：{0}",
-    "valkyrie.typecheck.cast":
+    "VAL_TYPECHECK_CAST":
         "不支持的类型转换：{0} as {1}",
-    "valkyrie.typecheck.deref":
+    "VAL_TYPECHECK_DEREF":
         "不能解引用非指针类型：{0}",
-    "valkyrie.typecheck.deref_mutable":
+    "VAL_TYPECHECK_DEREF_MUTABLE":
         "只读原始指针不能使用 .◆ 访问：{0}",
-    "valkyrie.typecheck.return_value_in_unit":
+    "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT":
         "unit 函数不能返回非 unit 值：实际 {0}",
-    "valkyrie.typecheck.return_mismatch":
+    "VAL_TYPECHECK_RETURN_MISMATCH":
         "返回值类型不匹配：期望 {0}，实际 {1}",
-    "valkyrie.typecheck.return_missing":
+    "VAL_TYPECHECK_RETURN_MISSING":
         "非 unit 函数必须返回值：期望 {0}",
-    "valkyrie.typecheck.if_condition":
+    "VAL_TYPECHECK_IF_CONDITION":
         "if 条件必须是 bool，实际 {0}",
-    "valkyrie.typecheck.while_condition":
+    "VAL_TYPECHECK_WHILE_CONDITION":
         "while 条件必须是 bool，实际 {0}",
-    "valkyrie.typecheck.undefined_local":
+    "VAL_TYPECHECK_UNDEFINED_LOCAL":
         "未定义的局部变量：{0}",
-    "valkyrie.typecheck.undefined_identifier":
+    "VAL_TYPECHECK_UNDEFINED":
         "未定义的标识符：{0}",
-    "valkyrie.typecheck.immutable_binding":
+    "VAL_TYPECHECK_IMMUTABLE":
         "不可变绑定不能赋值：{0}",
-    "valkyrie.typecheck.break_outside_loop":
+    "VAL_TYPECHECK_BREAK":
         "break 位于循环之外",
-    "valkyrie.typecheck.continue_outside_loop":
+    "VAL_TYPECHECK_CONTINUE":
         "continue 位于循环之外",
-    "valkyrie.typecheck.unknown_statement":
+    "VAL_TYPECHECK_STATEMENT":
         "未知语句",
-    "valkyrie.typecheck.unknown_expression":
+    "VAL_TYPECHECK_EXPR":
         "未知表达式",
-    "valkyrie.typecheck.index_not_integer":
+    "VAL_TYPECHECK_INDEX_NOT_INTEGER":
         "索引必须是整数，实际 {0}",
-    "valkyrie.typecheck.index_not_indexable":
+    "VAL_TYPECHECK_INDEX_NOT_INDEXABLE":
         "类型不可索引：{0}",
-    "valkyrie.typecheck.flags_member_missing":
+    "VAL_TYPECHECK_FLAGS_MEMBER":
         "flags 类型 {0} 不存在成员 {1}",
-    "valkyrie.typecheck.enum_variant_missing":
+    "VAL_TYPECHECK_ENUM_VARIANT":
         "枚举 {0} 不存在变体 {1}",
-    "valkyrie.typecheck.unary_negate":
+    "VAL_TYPECHECK_UNARY_NEGATE":
         "负号需要数值操作数，实际 {0}",
-    "valkyrie.typecheck.unary_logical_not":
+    "VAL_TYPECHECK_UNARY_LOGICAL_NOT":
         "逻辑非需要 bool，实际 {0}",
-    "valkyrie.typecheck.field_missing":
+    "VAL_TYPECHECK_FIELD_MISSING":
         "类型 {0} 上不存在字段 {1}",
-    "valkyrie.typecheck.missing_expression":
+    "VAL_TYPECHECK_MISSING":
         "缺少表达式",
-    "valkyrie.typecheck.flags_match":
+    "VAL_TYPECHECK_FLAGS_MATCH":
         "flags 类型不支持按变体穷举 match：{0}",
-    "valkyrie.typecheck.match_empty":
+    "VAL_TYPECHECK_MATCH_EMPTY":
         "match 至少需要一个分支",
-    "valkyrie.typecheck.match_unknown_arm":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM":
         "未知 match 分支",
-    "valkyrie.typecheck.match_else_not_last":
+    "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST":
         "match 的 else 分支必须位于最后",
-    "valkyrie.typecheck.match_unknown_pattern":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN":
         "未知 match 模式",
-    "valkyrie.typecheck.match_guard":
+    "VAL_TYPECHECK_MATCH_GUARD":
         "match 分支守卫必须是 bool，实际 {0}",
-    "valkyrie.typecheck.match_arms_mismatch":
+    "VAL_TYPECHECK_MATCH_ARMS":
         "match 分支类型不一致：{0} 与 {1}",
-    "valkyrie.typecheck.match_non_exhaustive":
+    "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE":
         "match 未覆盖变体：{0}",
-    "valkyrie.typecheck.pattern_literal_mismatch":
+    "VAL_TYPECHECK_PATTERN_LITERAL":
         "字面量模式类型不匹配：{0} 与 {1}",
-    "valkyrie.typecheck.pattern_variant_binding":
+    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING":
         "枚举变体不接受绑定：{0}",
-    "valkyrie.typecheck.pattern_unknown_variant":
+    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT":
         "类型 {0} 不存在变体 {1}",
-    "valkyrie.typecheck.pattern_invalid":
+    "VAL_TYPECHECK_PATTERN":
         "模式绑定布局无效：{0}",
-    "valkyrie.typecheck.if_expression_condition":
+    "VAL_TYPECHECK_IF_EXPR_CONDITION":
         "if 表达式条件必须是 bool，实际 {0}",
-    "valkyrie.typecheck.if_expression_missing_else":
+    "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE":
         "if 表达式缺少 else 分支",
-    "valkyrie.typecheck.if_expression_branch_mismatch":
+    "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH":
         "if 分支类型不一致：{0} 与 {1}",
-    "valkyrie.bind.duplicate_function":
+    "VAL_BIND_DUPLICATE_FUNCTION":
         "重复的函数声明：{0}",
-    "valkyrie.bind.missing_dependency":
+    "VAL_BIND_MISSING_DEPENDENCY":
         "未找到依赖包或命名空间：{0}",
-    "valkyrie.typecheck.unknown_field_type":
+    "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE":
         "未知字段类型：{0}",
-    "valkyrie.typecheck.unknown_parameter_type":
+    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE":
         "未知参数类型：{0}",
-    "valkyrie.typecheck.unknown_return_type":
+    "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE":
         "未知返回类型：{0}",
-    "valkyrie.typecheck.duplicate_enum_variant":
+    "VAL_TYPECHECK_ENUM_DUPLICATE":
         "枚举 {0} 存在重复变体：{1}",
-    "valkyrie.typecheck.constructor_attribute":
+    "VAL_TYPECHECK_CONSTRUCTOR_ATTR":
         "[constructor] 只能标注具名字段变体：{0}",
-    "valkyrie.typecheck.duplicate_flags_member":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE":
         "flags {0} 存在重复成员：{1}",
-    "valkyrie.typecheck.flags_value_missing":
+    "VAL_TYPECHECK_FLAGS_VALUE_MISSING":
         "flags 成员需要显式位值：{0}.{1}",
-    "valkyrie.typecheck.flags_value_invalid":
+    "VAL_TYPECHECK_FLAGS_VALUE_INVALID":
         "flags 位值无效：{0}.{1}",
-    "valkyrie.typecheck.duplicate_flags_bit":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT":
         "flags 单比特位值重复：{0}.{1}",
-    "valkyrie.typecheck.missing_parameter_type":
+    "VAL_TYPECHECK_MISSING_PARAM_TYPE":
         "参数缺少类型标注：{0}",
-    "valkyrie.typecheck.missing_return":
+    "VAL_TYPECHECK_MISSING_RETURN":
         "非 unit 函数缺少 return：{0}",
-    "valkyrie.typecheck.unknown_block":
+    "VAL_TYPECHECK_BLOCK":
         "未知代码块",
-    "valkyrie.typecheck.binary_logical":
+    "VAL_TYPECHECK_BINARY_LOGICAL":
         "逻辑运算需要 bool 操作数，实际 {0} 与 {1}",
-    "valkyrie.typecheck.binary_flags_equality":
+    "VAL_TYPECHECK_BINARY_FLAGS_EQ":
         "flags 只支持相等比较：{0}",
-    "valkyrie.typecheck.binary_comparison_mismatch":
+    "VAL_TYPECHECK_BINARY_COMPARE":
         "比较运算类型不匹配：{0} 与 {1}",
-    "valkyrie.typecheck.binary_concat":
+    "VAL_TYPECHECK_BINARY_CONCAT":
         "拼接运算需要相同文本或数组类型，实际 {0} 与 {1}",
-    "valkyrie.typecheck.binary_operands_mismatch":
+    "VAL_TYPECHECK_BINARY_OPERANDS":
         "二元运算类型不匹配：{0} {1} {2}",
-    "valkyrie.typecheck.ambiguous_custom_operator":
+    "VAL_TYPECHECK_AMBIGUOUS_OPERATOR":
         "自定义运算符存在歧义：{0} on {1}",
-    "valkyrie.typecheck.array_literal_mismatch":
+    "VAL_TYPECHECK_ARRAY_LITERAL":
         "数组元素类型不一致：{0} 与 {1}",
-    "valkyrie.typecheck.variant_field_count":
+    "VAL_TYPECHECK_VARIANT_FIELD_COUNT":
         "变体构造字段数量不匹配：{0}",
-    "valkyrie.typecheck.variant_missing_field":
+    "VAL_TYPECHECK_VARIANT_MISSING_FIELD":
         "变体 {0} 缺少字段 {1}",
-    "valkyrie.typecheck.variant_unknown_field":
+    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD":
         "变体 {0} 不存在字段 {1}",
-    "valkyrie.typecheck.variant_field_type":
+    "VAL_TYPECHECK_VARIANT_FIELD_TYPE":
         "变体字段类型不匹配：{0} 期望 {1}，实际 {2}",
-    "valkyrie.typecheck.variant_generic_conflict":
+    "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT":
         "变体构造泛型参数与期望类型冲突：{0}",
-    "valkyrie.typecheck.variant_generic_inference":
+    "VAL_TYPECHECK_VARIANT_GENERIC_INFER":
         "无法推断变体构造的泛型参数：{0}",
-    "valkyrie.typecheck.unknown_structure_type":
+    "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE":
         "未知结构类型：{0}",
-    "valkyrie.typecheck.struct_field_type":
+    "VAL_TYPECHECK_STRUCT_FIELD_TYPE":
         "结构字段类型不匹配：{0} 期望 {1}，实际 {2}",
-    "valkyrie.typecheck.ambiguous_index":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX":
         "索引运算存在歧义：{0}",
-    "valkyrie.typecheck.ambiguous_index_write":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE":
         "索引写入存在歧义：{0}",
-    "valkyrie.typecheck.flags_member_test_domain":
+    "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN":
         "flags 成员测试跨域：{0} 与 {1}",
-    "valkyrie.typecheck.flags_combine_domain":
+    "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN":
         "flags 组合跨域：{0} 与 {1}",
-    "valkyrie.typecheck.unresolved_method":
+    "VAL_TYPECHECK_UNRESOLVED_METHOD":
         "未解析的方法调用：{0}.{1}",
-    "valkyrie.typecheck.ambiguous_method":
+    "VAL_TYPECHECK_AMBIGUOUS_METHOD":
         "方法调用存在歧义：{0}.{1}",
-    "valkyrie.typecheck.method_call_args":
+    "VAL_TYPECHECK_METHOD_CALL_ARGS":
         "方法调用参数不匹配：{0}.{1}",
-    "valkyrie.typecheck.flags_bits_source":
+    "VAL_TYPECHECK_FLAGS_BITS_SOURCE":
         "flags 位值来源必须是整数：{0}",
-    "valkyrie.typecheck.flags_bits_out_of_range":
+    "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE":
         "flags 位值包含未声明位：{0} 位值 {1}",
-    "valkyrie.typecheck.ambiguous_associated_call":
+    "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL":
         "关联调用存在歧义：{0}.{1}",
-    "valkyrie.typecheck.associated_call_args":
+    "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS":
         "关联调用参数不匹配：{0}.{1}",
-    "valkyrie.typecheck.function_value_call_arity":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY":
         "函数值调用参数数量不匹配：{0}",
-    "valkyrie.typecheck.function_value_call_args":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS":
         "函数值调用参数不匹配：{0}",
-    "valkyrie.typecheck.invalid_call_target":
+    "VAL_TYPECHECK_CALL_TARGET_INVALID":
         "调用目标必须是函数名或限定路径",
-    "valkyrie.typecheck.unresolved_call":
+    "VAL_TYPECHECK_UNRESOLVED_CALL":
         "未解析的调用：{0}",
-    "valkyrie.typecheck.ambiguous_call":
+    "VAL_TYPECHECK_AMBIGUOUS_CALL":
         "重载调用存在歧义：{0}",
-    "valkyrie.typecheck.call_args_mismatch":
+    "VAL_TYPECHECK_CALL_ARGS":
         "调用参数不匹配：{0}",
-    "valkyrie.typecheck.ambiguous_variant_construction":
+    "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION":
         "变体构造存在歧义：{0}",
-    "valkyrie.typecheck.variant_construction_arity":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY":
         "变体构造参数数量不匹配：{0}",
-    "valkyrie.typecheck.variant_construction_args":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS":
         "变体构造参数类型不匹配：{0}",
-    "valkyrie.parse.no_sources":
+    "VAL_PARSE_NO_SOURCES":
         "没有可编译的 Valkyrie 源文件",
-    "valkyrie.locale.invalid":
+    "VAL_LOCALE_INVALID":
         "locale 资源校验失败",
-    "valkyrie.locale.key_conflict":
+    "VAL_LOCALE_KEY_CONFLICT":
         "locale 资源键冲突：{0}",
-    "valkyrie.locale.missing_key":
+    "VAL_LOCALE_MISSING_KEY":
         "缺少 locale 资源：{0}",
-    "valkyrie.locale.argument_error":
+    "VAL_LOCALE_ARGUMENT_ERROR":
         "locale 资源参数错误：{0}",
-    "valkyrie.target.unsupported":
+    "VAL_TARGET_UNSUPPORTED":
         "不支持的构建目标：{0}",
-    "valkyrie.emit.unimplemented":
+    "VAL_EMIT_UNIMPLEMENTED":
         "Valkyrie 编译器尚未实现该目标的机器发射与制品提交：{0}",
-    "valkyrie.emit.lowering_failed":
+    "VAL_EMIT_LOWERING":
         "Valkyrie 编译器无法降低该模块的 MIR：{0}",
-    "valkyrie.emit.missing_entry":
+    "VAL_EMIT_NO_ENTRY":
         "目标 {0} 没有可发射的导出入口函数",
-    "valkyrie.lex.string_escape":
+    "VAL_LEX_STRING_ESCAPE":
         "字符串转义缺少后续字符",
-    "valkyrie.lex.string_terminator":
+    "VAL_LEX_STRING_TERMINATOR":
         "字符串缺少结束引号",
-    "valkyrie.lex.triple_character_terminator":
+    "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR":
         "字符字面量缺少结束三单引号",
-    "valkyrie.lex.character_escape":
+    "VAL_LEX_CHARACTER_ESCAPE":
         "字符字面量转义缺少后续字符",
-    "valkyrie.lex.character_terminator":
+    "VAL_LEX_CHARACTER_TERMINATOR":
         "字符字面量缺少结束单引号",
-    "valkyrie.lex.block_comment":
+    "VAL_LEX_BLOCK_COMMENT":
         "块注释缺少结束标记 #>",
-    "valkyrie.lex.backtick":
+    "VAL_LEX_BACKTICK":
         "反引号标识符缺少结束反引号",
-    "valkyrie.lex.raw_string":
+    "VAL_LEX_RAW_STRING":
         "raw 字符串缺少结束引号",
-    "valkyrie.lex.unknown":
+    "VAL_LEX_UNKNOWN":
         "存在无法识别的 Valkyrie 字符",
-    "valkyrie.parse.declaration_keyword":
+    "VAL_PARSE_DECL_KEYWORD":
         "需要声明关键字",
-    "valkyrie.parse.attribute_decl_name":
+    "VAL_PARSE_ATTRIBUTE_DECL":
         "attribute 声明需要名称",
-    "valkyrie.parse.unsupported_declaration":
+    "VAL_UNSUPPORTED_DECL":
         "暂不支持的声明形式：{0}",
-    "valkyrie.parse.attribute_name":
+    "VAL_PARSE_ATTRIBUTE_NAME":
         "特性标注需要名称",
-    "valkyrie.parse.attribute_argument":
+    "VAL_PARSE_ATTRIBUTE_ARG":
         "特性参数需要文本或标识符",
-    "valkyrie.parse.path_identifier":
+    "VAL_PARSE_PATH":
         "需要路径标识符",
-    "valkyrie.parse.using_binding_identifier":
+    "VAL_PARSE_USING_BINDING":
         "using 绑定需要标识符",
-    "valkyrie.parse.using_alias_identifier":
+    "VAL_PARSE_USING_ALIAS":
         "using 别名需要标识符",
-    "valkyrie.parse.generic_parameter_identifier":
+    "VAL_PARSE_GENERIC_PARAM":
         "泛型参数需要标识符",
-    "valkyrie.parse.function_name":
+    "VAL_PARSE_FUNCTION_NAME":
         "函数声明需要函数名",
-    "valkyrie.parse.function_parameter_name":
+    "VAL_PARSE_FUNCTION_PARAM":
         "函数参数需要参数名",
-    "valkyrie.parse.structure_name":
+    "VAL_PARSE_STRUCTURE_NAME":
         "类型声明需要类型名",
-    "valkyrie.parse.structure_member":
+    "VAL_PARSE_STRUCTURE_MEMBER":
         "类型成员需要字段或方法声明",
-    "valkyrie.parse.unsupported_operator":
+    "VAL_PARSE_OPERATOR":
         "不支持的二元运算符：{0}",
-    "valkyrie.parse.field_name_required":
+    "VAL_PARSE_FIELD_NAME":
         "成员访问需要成员名",
-    "valkyrie.parse.struct_literal_field_name":
+    "VAL_PARSE_STRUCT_LITERAL_FIELD":
         "结构字面量需要字段名",
-    "valkyrie.parse.expression_expected":
+    "VAL_PARSE_EXPRESSION_EXPECTED":
         "此处需要表达式",
-    "valkyrie.parse.lambda_parameter_name":
+    "VAL_PARSE_LAMBDA_PARAM":
         "lambda 参数需要参数名",
-    "valkyrie.parse.pattern_required":
+    "VAL_PARSE_PATTERN_START":
         "match 分支需要模式",
-    "valkyrie.parse.pattern_unconsumed":
+    "VAL_PARSE_PATTERN_UNCONSUMED":
         "match 模式未消费 token",
-    "valkyrie.parse.match_body_arm":
+    "VAL_PARSE_MATCH_BODY":
         "match 体只允许 case 或 else 分支",
-    "valkyrie.parse.match_braced_arm":
+    "VAL_PARSE_MATCH":
         "match 分支禁止用裸语句块包裹，直接写分支内容",
-    "valkyrie.parse.unite_name":
+    "VAL_PARSE_UNITE_NAME":
         "unite 声明需要类型名",
-    "valkyrie.parse.unite_variant_name":
+    "VAL_PARSE_UNITE_VARIANT_NAME":
         "unite 变体需要名称",
-    "valkyrie.parse.unite_field_name":
+    "VAL_PARSE_UNITE_FIELD_NAME":
         "unite 变体字段需要名称",
-    "valkyrie.parse.enum_name":
+    "VAL_PARSE_ENUM_NAME":
         "enums 声明需要类型名",
-    "valkyrie.parse.enum_variant":
+    "VAL_PARSE_ENUM_VARIANT":
         "enums 变体需要标识符",
-    "valkyrie.parse.flags_name":
+    "VAL_PARSE_FLAGS_NAME":
         "flags 声明需要类型名",
-    "valkyrie.parse.flags_member":
+    "VAL_PARSE_FLAGS_MEMBER":
         "flags 成员需要标识符",
-    "valkyrie.parse.constant_name":
+    "VAL_PARSE_CONSTANT_NAME":
         "常量声明需要名称",
-    "valkyrie.parse.trait_name":
+    "VAL_PARSE_TRAIT_NAME":
         "trait 声明需要名称",
-    "valkyrie.parse.trait_body":
+    "VAL_PARSE_TRAIT_BODY":
         "trait 体只支持方法签名",
-    "valkyrie.parse.imply_name":
+    "VAL_PARSE_IMPLY_NAME":
         "imply 声明需要目标类型名",
-    "valkyrie.parse.imply_body":
+    "VAL_PARSE_IMPLY_BODY":
         "imply 体只支持方法声明",
-    "valkyrie.parse.type_alias_name":
+    "VAL_PARSE_TYPE_ALIAS_NAME":
         "type 声明需要类型名",
-    "valkyrie.parse.let_name":
+    "VAL_PARSE_LET_NAME":
         "let 绑定需要变量名",
-    "valkyrie.parse.loop_name":
+    "VAL_PARSE_LOOP_NAME":
         "loop 绑定需要变量名",
-    "valkyrie.parse.function_param_open":
+    "VAL_PARSE_FUNCTION_PARAM_OPEN":
         "函数参数列表缺少左括号",
-    "valkyrie.parse.function_param_close":
+    "VAL_PARSE_FUNCTION_PARAM_CLOSE":
         "函数参数列表缺少右括号",
-    "valkyrie.parse.function_body_open":
+    "VAL_PARSE_FUNCTION_BODY_OPEN":
         "函数声明缺少函数体左大括号",
-    "valkyrie.parse.positional_struct_close":
+    "VAL_PARSE_POSITIONAL_STRUCT_CLOSE":
         "位置结构缺少右括号",
-    "valkyrie.parse.extra_closing_brace":
+    "VAL_PARSE_EXTRA_CLOSING_BRACE":
         "存在多余的右大括号",
-    "valkyrie.parse.attribute_missing_declaration":
+    "VAL_PARSE_ATTRIBUTE_MISSING_DECL":
         "特性标注后缺少声明",
-    "valkyrie.parse.namespace_close":
+    "VAL_PARSE_NAMESPACE_CLOSE":
         "namespace 缺少右大括号",
-    "valkyrie.parse.attribute_arg_separator":
+    "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR":
         "特性参数后缺少逗号或右括号",
-    "valkyrie.parse.attribute_close_paren":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN":
         "特性参数缺少右括号",
-    "valkyrie.parse.attribute_close_bracket":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET":
         "特性标注缺少右方括号",
-    "valkyrie.parse.using_separator_brace":
+    "VAL_PARSE_USING_SEPARATOR_BRACE":
         "using 绑定后缺少逗号或右大括号",
-    "valkyrie.parse.using_empty":
+    "VAL_PARSE_USING_EMPTY":
         "using 绑定列表为空",
-    "valkyrie.parse.using_separator_paren":
+    "VAL_PARSE_USING_SEPARATOR_PAREN":
         "using 绑定后缺少逗号或右括号",
-    "valkyrie.parse.generic_separator":
+    "VAL_PARSE_GENERIC_SEPARATOR":
         "泛型参数后缺少逗号或结束括号",
-    "valkyrie.parse.function_default_expr":
+    "VAL_PARSE_FUNCTION_DEFAULT_EXPR":
         "参数默认值缺少表达式",
-    "valkyrie.parse.function_param_separator":
+    "VAL_PARSE_FUNCTION_PARAM_SEPARATOR":
         "函数参数后缺少逗号或右括号",
-    "valkyrie.parse.function_return_type":
+    "VAL_PARSE_FUNCTION_RETURN_TYPE":
         "返回类型缺失",
-    "valkyrie.parse.structure_positional_type":
+    "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE":
         "位置字段缺少类型",
-    "valkyrie.parse.structure_close":
+    "VAL_PARSE_STRUCTURE_CLOSE":
         "类型声明缺少右大括号",
-    "valkyrie.parse.structure_body":
+    "VAL_PARSE_STRUCTURE_BODY":
         "类型声明需要字段体",
-    "valkyrie.parse.unite_open":
+    "VAL_PARSE_UNITE_OPEN":
         "unite 声明缺少左大括号",
-    "valkyrie.parse.unite_field_close":
+    "VAL_PARSE_UNITE_FIELD_CLOSE":
         "unite 变体字段缺少右大括号",
-    "valkyrie.parse.unite_variant_close":
+    "VAL_PARSE_UNITE_VARIANT_CLOSE":
         "unite 变体缺少右括号",
-    "valkyrie.parse.enum_open":
+    "VAL_PARSE_ENUM_OPEN":
         "enums 声明缺少左大括号",
-    "valkyrie.parse.flags_open":
+    "VAL_PARSE_FLAGS_OPEN":
         "flags 声明缺少左大括号",
-    "valkyrie.parse.trait_open":
+    "VAL_PARSE_TRAIT_OPEN":
         "trait 声明缺少左大括号",
-    "valkyrie.parse.imply_open":
+    "VAL_PARSE_IMPLY_OPEN":
         "imply 声明缺少左大括号",
-    "valkyrie.parse.block_open":
+    "VAL_PARSE_BLOCK_OPEN":
         "代码块缺少左大括号",
-    "valkyrie.parse.unite_empty":
+    "VAL_PARSE_UNITE_EMPTY":
         "unite 至少需要一个变体",
-    "valkyrie.parse.enum_empty":
+    "VAL_PARSE_ENUM_EMPTY":
         "enums 至少需要一个变体",
-    "valkyrie.parse.flags_empty":
+    "VAL_PARSE_FLAGS_EMPTY":
         "flags 至少需要一个成员",
-    "valkyrie.parse.constant_value":
+    "VAL_PARSE_CONSTANT_VALUE":
         "常量声明需要类型标注或初始化表达式",
-    "valkyrie.parse.type_alias_equals":
+    "VAL_PARSE_TYPE_ALIAS_EQUALS":
         "type 别名声明需要等号",
-    "valkyrie.parse.type_alias_target":
+    "VAL_PARSE_TYPE_ALIAS_TARGET":
         "type 别名缺少目标类型",
-    "valkyrie.parse.block_close":
+    "VAL_PARSE_BLOCK_CLOSE":
         "代码块缺少右大括号",
-    "valkyrie.parse.let_type":
+    "VAL_PARSE_LET_TYPE":
         "let 类型标注缺少类型",
-    "valkyrie.parse.let_value":
+    "VAL_PARSE_LET_VALUE":
         "let 绑定需要类型标注或初始化表达式",
-    "valkyrie.parse.loop_in":
+    "VAL_PARSE_LOOP_IN":
         "loop 绑定后缺少 in",
-    "valkyrie.parse.call_close_paren":
+    "VAL_PARSE_CALL_CLOSE_PAREN":
         "函数调用缺少右括号",
-    "valkyrie.parse.index_close":
+    "VAL_PARSE_INDEX_CLOSE":
         "索引表达式缺少闭合括号",
-    "valkyrie.parse.cast_target":
+    "VAL_PARSE_CAST_TARGET":
         "as 转换缺少目标类型",
-    "valkyrie.parse.struct_literal_colon":
+    "VAL_PARSE_STRUCT_LITERAL_COLON":
         "结构字面量字段名后缺少冒号",
-    "valkyrie.parse.struct_literal_close":
+    "VAL_PARSE_STRUCT_LITERAL_CLOSE":
         "结构字面量缺少右大括号",
-    "valkyrie.parse.tuple_close":
+    "VAL_PARSE_TUPLE_CLOSE":
         "元组表达式缺少右括号",
-    "valkyrie.parse.paren_close":
+    "VAL_PARSE_PAREN_CLOSE":
         "括号表达式缺少右括号",
-    "valkyrie.parse.array_close":
+    "VAL_PARSE_ARRAY_CLOSE":
         "数组字面量缺少右方括号",
-    "valkyrie.parse.locale_key":
+    "VAL_PARSE_LOCALE_KEY":
         "locale 引用需要资源键",
-    "valkyrie.parse.locale_key_segment":
+    "VAL_PARSE_LOCALE_KEY_SEGMENT":
         "locale 资源键缺少后续段",
-    "valkyrie.parse.locale_close_paren":
+    "VAL_PARSE_LOCALE_CLOSE_PAREN":
         "locale 引用参数缺少右括号",
-    "valkyrie.parse.lambda_param_open":
+    "VAL_PARSE_LAMBDA_PARAM_OPEN":
         "lambda 参数列表缺少左括号",
-    "valkyrie.parse.lambda_param_separator":
+    "VAL_PARSE_LAMBDA_PARAM_SEPARATOR":
         "lambda 参数后缺少逗号或右括号",
-    "valkyrie.parse.lambda_param_close":
+    "VAL_PARSE_LAMBDA_PARAM_CLOSE":
         "lambda 参数列表缺少右括号",
-    "valkyrie.parse.lambda_return_type":
+    "VAL_PARSE_LAMBDA_RETURN_TYPE":
         "lambda 返回类型缺失",
-    "valkyrie.parse.lambda_body_open":
+    "VAL_PARSE_LAMBDA_BODY_OPEN":
         "lambda 缺少函数体左大括号",
-    "valkyrie.parse.match_open":
+    "VAL_PARSE_MATCH_OPEN":
         "match 表达式缺少左大括号",
-    "valkyrie.parse.match_else_colon":
+    "VAL_PARSE_MATCH_ELSE_COLON":
         "match else 分支缺少冒号",
-    "valkyrie.parse.match_case_colon":
+    "VAL_PARSE_MATCH_CASE_COLON":
         "match 分支缺少冒号",
-    "valkyrie.parse.match_close":
+    "VAL_PARSE_MATCH_CLOSE":
         "match 表达式缺少右大括号",
-    "valkyrie.mir.unknown_expression":
+    "VAL_MIR_UNKNOWN_EXPR":
         "MIR 遇到未知表达式",
-    "valkyrie.mir.missing_expression":
+    "VAL_MIR_MISSING_EXPR":
         "MIR 遇到缺失表达式",
-    "valkyrie.mir.unknown_match_arm":
+    "VAL_MIR_UNKNOWN_MATCH_ARM":
         "MIR 遇到未知 match 分支",
-    "valkyrie.mir.missing_return":
+    "VAL_MIR_MISSING_RETURN":
         "非 unit 函数缺少返回值：{0}",
-    "valkyrie.mir.unknown_block":
+    "VAL_MIR_UNKNOWN_BLOCK":
         "MIR 遇到未知代码块",
-    "valkyrie.mir.unknown_statement":
+    "VAL_MIR_UNKNOWN_STATEMENT":
         "MIR 遇到未知语句",
-    "valkyrie.mir.compound_field_assign":
+    "VAL_MIR_COMPOUND_FIELD_ASSIGN":
         "字段赋值不支持复合运算：{0}",
-    "valkyrie.mir.compound_index_assign":
+    "VAL_MIR_COMPOUND_INDEX_ASSIGN":
         "索引赋值不支持复合运算：{0}",
-    "valkyrie.mir.compound_pointer_assign":
+    "VAL_MIR_COMPOUND_POINTER_ASSIGN":
         "指针写入不支持复合运算：{0}",
-    "valkyrie.mir.invalid_assign_target":
+    "VAL_MIR_INVALID_ASSIGN_TARGET":
         "赋值目标必须是局部变量或字段",
-    "valkyrie.mir.break_outside_loop":
+    "VAL_MIR_BREAK_OUTSIDE_LOOP":
         "break 出现在循环之外",
-    "valkyrie.mir.continue_outside_loop":
+    "VAL_MIR_CONTINUE_OUTSIDE_LOOP":
         "continue 出现在循环之外",
-    "valkyrie.mir.result_out_of_range":
+    "VAL_MIR_RESULT_OUT_OF_RANGE":
         "MIR 指令结果值越界：{0}",
-    "valkyrie.mir.unary_operand_out_of_range":
+    "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE":
         "MIR 一元运算引用越界：{0}",
-    "valkyrie.mir.binary_operand_out_of_range":
+    "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE":
         "MIR 二元运算引用越界：{0}",
-    "valkyrie.mir.call_missing_symbol":
+    "VAL_MIR_CALL_MISSING_SYMBOL":
         "MIR 调用缺少目标符号：{0}",
-    "valkyrie.mir.call_argument_out_of_range":
+    "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE":
         "MIR 调用参数引用越界：{0}",
-    "valkyrie.mir.field_get_out_of_range":
+    "VAL_MIR_FIELD_GET_OUT_OF_RANGE":
         "MIR 字段访问引用越界：{0}",
-    "valkyrie.mir.field_set_out_of_range":
+    "VAL_MIR_FIELD_SET_OUT_OF_RANGE":
         "MIR 字段写入引用越界：{0}",
-    "valkyrie.mir.pointer_ref_out_of_range":
+    "VAL_MIR_POINTER_REF_OUT_OF_RANGE":
         "MIR 指针访存引用越界：{0}",
-    "valkyrie.mir.index_get_out_of_range":
+    "VAL_MIR_INDEX_GET_OUT_OF_RANGE":
         "MIR 索引访问引用越界：{0}",
-    "valkyrie.mir.index_set_out_of_range":
+    "VAL_MIR_INDEX_SET_OUT_OF_RANGE":
         "MIR 索引写入引用越界：{0}",
-    "valkyrie.mir.struct_new_out_of_range":
+    "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE":
         "MIR 结构构造引用越界：{0}",
-    "valkyrie.mir.array_literal_out_of_range":
+    "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE":
         "MIR 数组字面量引用越界：{0}",
-    "valkyrie.mir.tuple_literal_out_of_range":
+    "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE":
         "MIR 元组字面量引用越界：{0}",
-    "valkyrie.mir.variant_construct_out_of_range":
+    "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE":
         "MIR 变体构造引用越界：{0}",
-    "valkyrie.mir.variant_test_out_of_range":
+    "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE":
         "MIR 变体判定引用越界：{0}",
-    "valkyrie.mir.variant_field_out_of_range":
+    "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE":
         "MIR 变体字段引用越界：{0}",
-    "valkyrie.mir.cast_out_of_range":
+    "VAL_MIR_CAST_OUT_OF_RANGE":
         "MIR 转换引用越界：{0}",
-    "valkyrie.mir.store_local_out_of_range":
+    "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE":
         "MIR 局部写入引用越界：{0}",
-    "valkyrie.mir.return_out_of_range":
+    "VAL_MIR_RETURN_OUT_OF_RANGE":
         "MIR 返回值引用越界：{0}",
-    "valkyrie.mir.condition_out_of_range":
+    "VAL_MIR_CONDITION_OUT_OF_RANGE":
         "MIR 条件引用越界：{0}",
-    "valkyrie.mir.missing_entry_block":
+    "VAL_MIR_MISSING_ENTRY_BLOCK":
         "MIR 缺少入口块：{0}",
-    "valkyrie.mir.jump_target_missing":
+    "VAL_MIR_JUMP_TARGET_MISSING":
         "MIR 跳转目标块不存在：{0}",
-    "valkyrie.mir.cond_branch_target_missing":
+    "VAL_MIR_COND_BRANCH_TARGET_MISSING":
         "MIR 条件分支目标块不存在：{0}",
-    "valkyrie.lint.prefer_match":
+    "valkyrie.prefer-match":
         "同一绑定 {0} 对 {1} 个不同值做互斥判断，建议改用 match",
-    "valkyrie.lint.raw_flags":
+    "valkyrie.raw-flags":
         "绑定 {0} 对 {1} 个单比特掩码做裸位测试，建议改用同域 flags 类型",
-    "valkyrie.lint.raw_discriminant":
+    "valkyrie.raw-discriminant":
         "绑定 {0} 与 {1} 个裸字面量判别，建议改用领域 enums 或 unite",
     "legion.lint.file_lines_error":
         "文件行数超过上限（错误阈值 {0}）",

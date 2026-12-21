@@ -354,8 +354,8 @@ micro `assignment mismatch emits structured locale arguments`() {
     if result.error.arguments⁅0⁆.name != "expected" || result.error.arguments⁅1⁆.name != "actual" {
         panic("assignment mismatch arguments must be named expected/actual")
     }
-    let zh: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
-    let en: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    let zh: utf8 = format_compile_error_localized(result.error, test_locale_entries(), "zh-CN")
+    let en: utf8 = format_compile_error_localized(result.error, test_locale_entries(), "en-US")
     if !zh.contains("赋值类型不匹配：期望 i32，实际 utf8") {
         panic("zh-CN assignment mismatch must render from positional slots")
     }
@@ -374,7 +374,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     if init_result.error.message.length() != 0 || init_result.error.arguments.length() != 2 {
         panic("initialization mismatch must carry structured arguments")
     }
-    let init_zh: utf8 = format_compile_error_localized(init_result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    let init_zh: utf8 = format_compile_error_localized(init_result.error, test_locale_entries(), "zh-CN")
     if !init_zh.contains("初始化类型不匹配：期望 i32，实际 utf8") {
         panic("zh-CN initialization mismatch must render from positional slots")
     }
@@ -391,7 +391,7 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     if compound_result.success || compound_result.error.code != "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" {
         panic("compound mismatch must use its own stable code")
     }
-    let compound_en: utf8 = format_compile_error_localized(compound_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    let compound_en: utf8 = format_compile_error_localized(compound_result.error, test_locale_entries(), "en-US")
     if !compound_en.contains("Compound assignment type mismatch: i32 and utf8.") {
         panic("en-US compound mismatch must render from positional slots")
     }
@@ -407,7 +407,7 @@ micro `return and condition diagnostics carry structured locale arguments`() {
     if ret_result.error.arguments.length() != 2 || ret_result.error.message.length() != 0 {
         panic("return mismatch must carry structured arguments")
     }
-    let ret_en: utf8 = format_compile_error_localized(ret_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    let ret_en: utf8 = format_compile_error_localized(ret_result.error, test_locale_entries(), "en-US")
     if !ret_en.contains("Return type mismatch: expected i32, found utf8.") {
         panic("en-US return mismatch must render from positional slots")
     }
@@ -416,7 +416,7 @@ micro `return and condition diagnostics carry structured locale arguments`() {
     if cond_result.success || cond_result.error.code != "VAL_TYPECHECK_IF_CONDITION" {
         panic("if condition must use its own stable code")
     }
-    let cond_zh: utf8 = format_compile_error_localized(cond_result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
+    let cond_zh: utf8 = format_compile_error_localized(cond_result.error, test_locale_entries(), "zh-CN")
     if !cond_zh.contains("if 条件必须是 bool，实际 i32") {
         panic("zh-CN if condition must render from positional slots")
     }
@@ -430,7 +430,7 @@ micro `return and condition diagnostics carry structured locale arguments`() {
     if break_result.success || break_result.error.code != "VAL_TYPECHECK_BREAK" {
         panic("break outside loop must use its own stable code")
     }
-    let break_en: utf8 = format_compile_error_localized(break_result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    let break_en: utf8 = format_compile_error_localized(break_result.error, test_locale_entries(), "en-US")
     if !break_en.contains("break is only allowed inside a loop.") {
         panic("en-US break diagnostic must render from locale template")
     }
@@ -446,8 +446,8 @@ micro `parser diagnostics carry stable codes without pre-rendered messages`() {
     if result.error.message.length() != 0 {
         panic("parser diagnostic must not pre-render natural language")
     }
-    let zh: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "zh-CN")
-    let en: utf8 = format_compile_error_localized(result.error, valkyrie_builtin_diagnostic_entries(), "en-US")
+    let zh: utf8 = format_compile_error_localized(result.error, test_locale_entries(), "zh-CN")
+    let en: utf8 = format_compile_error_localized(result.error, test_locale_entries(), "en-US")
     if !zh.contains("match 分支禁止用裸语句块包裹") || !en.contains("must not be wrapped in a bare statement block") {
         panic("parser diagnostic must render from locale templates")
     }
@@ -546,4 +546,19 @@ micro `identity equality operators parse and lower`() {
     if !found_identity_not_equal {
         panic("identity not-equal must lower to IdentityNotEqual")
     }
+}
+
+# 测试用最小 locale 条目：内容与 locale/<language>.von 资源一致，不依赖编译器内置表。
+micro test_locale_entries() -> [DiagnosticMessageEntry] {
+    return [
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH", language: "zh-CN", template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_ASSIGNMENT_MISMATCH", language: "en-US", template: "Cannot assign \{1\} to a value of type \{0\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_INITIALIZATION_MISMATCH", language: "zh-CN", template: "初始化类型不匹配：期望 \{0\}，实际 \{1\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH", language: "en-US", template: "Compound assignment type mismatch: \{0\} and \{1\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_RETURN_MISMATCH", language: "en-US", template: "Return type mismatch: expected \{0\}, found \{1\}." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_IF_CONDITION", language: "zh-CN", template: "if 条件必须是 bool，实际 \{0\}" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_BREAK", language: "en-US", template: "break is only allowed inside a loop." },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_PARSE_MATCH", language: "zh-CN", template: "match 分支禁止用裸语句块包裹，直接写分支内容" },
+        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_PARSE_MATCH", language: "en-US", template: "A match arm must not be wrapped in a bare statement block; write the arm body directly." }
+    ]
 }

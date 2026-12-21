@@ -252,288 +252,7 @@ micro count_source_lines(source: utf8) -> usize {
     return count
 }
 
-# Locale 资源键到稳定机器错误码的关联表；消息键与机器码各自独立演进。
-micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
-    if key == "valkyrie.typecheck.initialization_mismatch" { return "VAL_TYPECHECK_INITIALIZATION_MISMATCH" }
-    if key == "valkyrie.typecheck.assignment_mismatch" { return "VAL_TYPECHECK_ASSIGNMENT_MISMATCH" }
-    if key == "valkyrie.typecheck.compound_assignment_numeric_target" { return "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET" }
-    if key == "valkyrie.typecheck.compound_assignment_mismatch" { return "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH" }
-    if key == "valkyrie.typecheck.invalid_assignment_target" { return "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET" }
-    if key == "valkyrie.typecheck.assignment_target_not_lvalue" { return "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE" }
-    if key == "valkyrie.typecheck.constant_initialization_mismatch" { return "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH" }
-    if key == "valkyrie.typecheck.unknown_type" { return "VAL_TYPECHECK_UNKNOWN_TYPE" }
-    if key == "valkyrie.typecheck.unknown_cast_type" { return "VAL_TYPECHECK_UNKNOWN_CAST_TYPE" }
-    if key == "valkyrie.typecheck.cast" { return "VAL_TYPECHECK_CAST" }
-    if key == "valkyrie.typecheck.deref" { return "VAL_TYPECHECK_DEREF" }
-    if key == "valkyrie.typecheck.deref_mutable" { return "VAL_TYPECHECK_DEREF_MUTABLE" }
-    if key == "valkyrie.typecheck.return_value_in_unit" { return "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT" }
-    if key == "valkyrie.typecheck.return_mismatch" { return "VAL_TYPECHECK_RETURN_MISMATCH" }
-    if key == "valkyrie.typecheck.return_missing" { return "VAL_TYPECHECK_RETURN_MISSING" }
-    if key == "valkyrie.typecheck.if_condition" { return "VAL_TYPECHECK_IF_CONDITION" }
-    if key == "valkyrie.typecheck.while_condition" { return "VAL_TYPECHECK_WHILE_CONDITION" }
-    if key == "valkyrie.typecheck.undefined_local" { return "VAL_TYPECHECK_UNDEFINED_LOCAL" }
-    if key == "valkyrie.typecheck.undefined_identifier" { return "VAL_TYPECHECK_UNDEFINED" }
-    if key == "valkyrie.typecheck.immutable_binding" { return "VAL_TYPECHECK_IMMUTABLE" }
-    if key == "valkyrie.typecheck.break_outside_loop" { return "VAL_TYPECHECK_BREAK" }
-    if key == "valkyrie.typecheck.continue_outside_loop" { return "VAL_TYPECHECK_CONTINUE" }
-    if key == "valkyrie.typecheck.unknown_statement" { return "VAL_TYPECHECK_STATEMENT" }
-    if key == "valkyrie.typecheck.unknown_expression" { return "VAL_TYPECHECK_EXPR" }
-    if key == "valkyrie.typecheck.index_not_integer" { return "VAL_TYPECHECK_INDEX_NOT_INTEGER" }
-    if key == "valkyrie.typecheck.index_not_indexable" { return "VAL_TYPECHECK_INDEX_NOT_INDEXABLE" }
-    if key == "valkyrie.typecheck.flags_member_missing" { return "VAL_TYPECHECK_FLAGS_MEMBER" }
-    if key == "valkyrie.typecheck.enum_variant_missing" { return "VAL_TYPECHECK_ENUM_VARIANT" }
-    if key == "valkyrie.typecheck.unary_negate" { return "VAL_TYPECHECK_UNARY_NEGATE" }
-    if key == "valkyrie.typecheck.unary_logical_not" { return "VAL_TYPECHECK_UNARY_LOGICAL_NOT" }
-    if key == "valkyrie.typecheck.field_missing" { return "VAL_TYPECHECK_FIELD_MISSING" }
-    if key == "valkyrie.typecheck.missing_expression" { return "VAL_TYPECHECK_MISSING" }
-    if key == "valkyrie.typecheck.flags_match" { return "VAL_TYPECHECK_FLAGS_MATCH" }
-    if key == "valkyrie.typecheck.match_empty" { return "VAL_TYPECHECK_MATCH_EMPTY" }
-    if key == "valkyrie.typecheck.match_unknown_arm" { return "VAL_TYPECHECK_MATCH_UNKNOWN_ARM" }
-    if key == "valkyrie.typecheck.match_else_not_last" { return "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST" }
-    if key == "valkyrie.typecheck.match_unknown_pattern" { return "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN" }
-    if key == "valkyrie.typecheck.match_guard" { return "VAL_TYPECHECK_MATCH_GUARD" }
-    if key == "valkyrie.typecheck.match_arms_mismatch" { return "VAL_TYPECHECK_MATCH_ARMS" }
-    if key == "valkyrie.typecheck.match_non_exhaustive" { return "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE" }
-    if key == "valkyrie.typecheck.pattern_literal_mismatch" { return "VAL_TYPECHECK_PATTERN_LITERAL" }
-    if key == "valkyrie.typecheck.pattern_variant_binding" { return "VAL_TYPECHECK_PATTERN_VARIANT_BINDING" }
-    if key == "valkyrie.typecheck.pattern_unknown_variant" { return "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT" }
-    if key == "valkyrie.typecheck.pattern_invalid" { return "VAL_TYPECHECK_PATTERN" }
-    if key == "valkyrie.typecheck.if_expression_condition" { return "VAL_TYPECHECK_IF_EXPR_CONDITION" }
-    if key == "valkyrie.typecheck.if_expression_missing_else" { return "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE" }
-    if key == "valkyrie.typecheck.if_expression_branch_mismatch" { return "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH" }
-    if key == "valkyrie.bind.duplicate_function" { return "VAL_BIND_DUPLICATE_FUNCTION" }
-    if key == "valkyrie.bind.missing_dependency" { return "VAL_BIND_MISSING_DEPENDENCY" }
-    if key == "valkyrie.typecheck.unknown_field_type" { return "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE" }
-    if key == "valkyrie.typecheck.unknown_parameter_type" { return "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE" }
-    if key == "valkyrie.typecheck.unknown_return_type" { return "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE" }
-    if key == "valkyrie.typecheck.duplicate_enum_variant" { return "VAL_TYPECHECK_ENUM_DUPLICATE" }
-    if key == "valkyrie.typecheck.constructor_attribute" { return "VAL_TYPECHECK_CONSTRUCTOR_ATTR" }
-    if key == "valkyrie.typecheck.duplicate_flags_member" { return "VAL_TYPECHECK_FLAGS_DUPLICATE" }
-    if key == "valkyrie.typecheck.flags_value_missing" { return "VAL_TYPECHECK_FLAGS_VALUE_MISSING" }
-    if key == "valkyrie.typecheck.flags_value_invalid" { return "VAL_TYPECHECK_FLAGS_VALUE_INVALID" }
-    if key == "valkyrie.typecheck.duplicate_flags_bit" { return "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT" }
-    if key == "valkyrie.typecheck.missing_parameter_type" { return "VAL_TYPECHECK_MISSING_PARAM_TYPE" }
-    if key == "valkyrie.typecheck.missing_return" { return "VAL_TYPECHECK_MISSING_RETURN" }
-    if key == "valkyrie.typecheck.unknown_block" { return "VAL_TYPECHECK_BLOCK" }
-    if key == "valkyrie.typecheck.binary_logical" { return "VAL_TYPECHECK_BINARY_LOGICAL" }
-    if key == "valkyrie.typecheck.binary_flags_equality" { return "VAL_TYPECHECK_BINARY_FLAGS_EQ" }
-    if key == "valkyrie.typecheck.binary_comparison_mismatch" { return "VAL_TYPECHECK_BINARY_COMPARE" }
-    if key == "valkyrie.typecheck.binary_concat" { return "VAL_TYPECHECK_BINARY_CONCAT" }
-    if key == "valkyrie.typecheck.binary_operands_mismatch" { return "VAL_TYPECHECK_BINARY_OPERANDS" }
-    if key == "valkyrie.typecheck.ambiguous_custom_operator" { return "VAL_TYPECHECK_AMBIGUOUS_OPERATOR" }
-    if key == "valkyrie.typecheck.array_literal_mismatch" { return "VAL_TYPECHECK_ARRAY_LITERAL" }
-    if key == "valkyrie.typecheck.variant_field_count" { return "VAL_TYPECHECK_VARIANT_FIELD_COUNT" }
-    if key == "valkyrie.typecheck.variant_missing_field" { return "VAL_TYPECHECK_VARIANT_MISSING_FIELD" }
-    if key == "valkyrie.typecheck.variant_unknown_field" { return "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD" }
-    if key == "valkyrie.typecheck.variant_field_type" { return "VAL_TYPECHECK_VARIANT_FIELD_TYPE" }
-    if key == "valkyrie.typecheck.variant_generic_conflict" { return "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT" }
-    if key == "valkyrie.typecheck.variant_generic_inference" { return "VAL_TYPECHECK_VARIANT_GENERIC_INFER" }
-    if key == "valkyrie.typecheck.unknown_structure_type" { return "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE" }
-    if key == "valkyrie.typecheck.struct_field_type" { return "VAL_TYPECHECK_STRUCT_FIELD_TYPE" }
-    if key == "valkyrie.typecheck.ambiguous_index" { return "VAL_TYPECHECK_AMBIGUOUS_INDEX" }
-    if key == "valkyrie.typecheck.ambiguous_index_write" { return "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE" }
-    if key == "valkyrie.typecheck.flags_member_test_domain" { return "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN" }
-    if key == "valkyrie.typecheck.flags_combine_domain" { return "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN" }
-    if key == "valkyrie.typecheck.unresolved_method" { return "VAL_TYPECHECK_UNRESOLVED_METHOD" }
-    if key == "valkyrie.typecheck.ambiguous_method" { return "VAL_TYPECHECK_AMBIGUOUS_METHOD" }
-    if key == "valkyrie.typecheck.method_call_args" { return "VAL_TYPECHECK_METHOD_CALL_ARGS" }
-    if key == "valkyrie.typecheck.flags_bits_source" { return "VAL_TYPECHECK_FLAGS_BITS_SOURCE" }
-    if key == "valkyrie.typecheck.flags_bits_out_of_range" { return "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE" }
-    if key == "valkyrie.typecheck.ambiguous_associated_call" { return "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL" }
-    if key == "valkyrie.typecheck.associated_call_args" { return "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS" }
-    if key == "valkyrie.typecheck.function_value_call_arity" { return "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY" }
-    if key == "valkyrie.typecheck.function_value_call_args" { return "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS" }
-    if key == "valkyrie.typecheck.invalid_call_target" { return "VAL_TYPECHECK_CALL_TARGET_INVALID" }
-    if key == "valkyrie.typecheck.unresolved_call" { return "VAL_TYPECHECK_UNRESOLVED_CALL" }
-    if key == "valkyrie.typecheck.ambiguous_call" { return "VAL_TYPECHECK_AMBIGUOUS_CALL" }
-    if key == "valkyrie.typecheck.call_args_mismatch" { return "VAL_TYPECHECK_CALL_ARGS" }
-    if key == "valkyrie.typecheck.ambiguous_variant_construction" { return "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION" }
-    if key == "valkyrie.typecheck.variant_construction_arity" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY" }
-    if key == "valkyrie.typecheck.variant_construction_args" { return "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS" }
-    if key == "valkyrie.parse.no_sources" { return "VAL_PARSE_NO_SOURCES" }
-    if key == "valkyrie.locale.invalid" { return "VAL_LOCALE_INVALID" }
-    if key == "valkyrie.locale.key_conflict" { return "VAL_LOCALE_KEY_CONFLICT" }
-    if key == "valkyrie.locale.missing_key" { return "VAL_LOCALE_MISSING_KEY" }
-    if key == "valkyrie.locale.argument_error" { return "VAL_LOCALE_ARGUMENT_ERROR" }
-    if key == "valkyrie.target.unsupported" { return "VAL_TARGET_UNSUPPORTED" }
-    if key == "valkyrie.emit.unimplemented" { return "VAL_EMIT_UNIMPLEMENTED" }
-    if key == "valkyrie.emit.lowering_failed" { return "VAL_EMIT_LOWERING" }
-    if key == "valkyrie.emit.missing_entry" { return "VAL_EMIT_NO_ENTRY" }
-    if key == "valkyrie.lex.string_escape" { return "VAL_LEX_STRING_ESCAPE" }
-    if key == "valkyrie.lex.string_terminator" { return "VAL_LEX_STRING_TERMINATOR" }
-    if key == "valkyrie.lex.triple_character_terminator" { return "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR" }
-    if key == "valkyrie.lex.character_escape" { return "VAL_LEX_CHARACTER_ESCAPE" }
-    if key == "valkyrie.lex.character_terminator" { return "VAL_LEX_CHARACTER_TERMINATOR" }
-    if key == "valkyrie.lex.block_comment" { return "VAL_LEX_BLOCK_COMMENT" }
-    if key == "valkyrie.lex.backtick" { return "VAL_LEX_BACKTICK" }
-    if key == "valkyrie.lex.raw_string" { return "VAL_LEX_RAW_STRING" }
-    if key == "valkyrie.lex.unknown" { return "VAL_LEX_UNKNOWN" }
-    if key == "valkyrie.parse.declaration_keyword" { return "VAL_PARSE_DECL_KEYWORD" }
-    if key == "valkyrie.parse.attribute_decl_name" { return "VAL_PARSE_ATTRIBUTE_DECL" }
-    if key == "valkyrie.parse.unsupported_declaration" { return "VAL_UNSUPPORTED_DECL" }
-    if key == "valkyrie.parse.attribute_name" { return "VAL_PARSE_ATTRIBUTE_NAME" }
-    if key == "valkyrie.parse.attribute_argument" { return "VAL_PARSE_ATTRIBUTE_ARG" }
-    if key == "valkyrie.parse.path_identifier" { return "VAL_PARSE_PATH" }
-    if key == "valkyrie.parse.using_binding_identifier" { return "VAL_PARSE_USING_BINDING" }
-    if key == "valkyrie.parse.using_alias_identifier" { return "VAL_PARSE_USING_ALIAS" }
-    if key == "valkyrie.parse.generic_parameter_identifier" { return "VAL_PARSE_GENERIC_PARAM" }
-    if key == "valkyrie.parse.function_name" { return "VAL_PARSE_FUNCTION_NAME" }
-    if key == "valkyrie.parse.function_parameter_name" { return "VAL_PARSE_FUNCTION_PARAM" }
-    if key == "valkyrie.parse.structure_name" { return "VAL_PARSE_STRUCTURE_NAME" }
-    if key == "valkyrie.parse.structure_member" { return "VAL_PARSE_STRUCTURE_MEMBER" }
-    if key == "valkyrie.parse.unsupported_operator" { return "VAL_PARSE_OPERATOR" }
-    if key == "valkyrie.parse.field_name_required" { return "VAL_PARSE_FIELD_NAME" }
-    if key == "valkyrie.parse.struct_literal_field_name" { return "VAL_PARSE_STRUCT_LITERAL_FIELD" }
-    if key == "valkyrie.parse.expression_expected" { return "VAL_PARSE_EXPRESSION_EXPECTED" }
-    if key == "valkyrie.parse.lambda_parameter_name" { return "VAL_PARSE_LAMBDA_PARAM" }
-    if key == "valkyrie.parse.pattern_required" { return "VAL_PARSE_PATTERN_START" }
-    if key == "valkyrie.parse.pattern_unconsumed" { return "VAL_PARSE_PATTERN_UNCONSUMED" }
-    if key == "valkyrie.parse.match_body_arm" { return "VAL_PARSE_MATCH_BODY" }
-    if key == "valkyrie.parse.match_braced_arm" { return "VAL_PARSE_MATCH" }
-    if key == "valkyrie.parse.unite_name" { return "VAL_PARSE_UNITE_NAME" }
-    if key == "valkyrie.parse.unite_variant_name" { return "VAL_PARSE_UNITE_VARIANT_NAME" }
-    if key == "valkyrie.parse.unite_field_name" { return "VAL_PARSE_UNITE_FIELD_NAME" }
-    if key == "valkyrie.parse.enum_name" { return "VAL_PARSE_ENUM_NAME" }
-    if key == "valkyrie.parse.enum_variant" { return "VAL_PARSE_ENUM_VARIANT" }
-    if key == "valkyrie.parse.flags_name" { return "VAL_PARSE_FLAGS_NAME" }
-    if key == "valkyrie.parse.flags_member" { return "VAL_PARSE_FLAGS_MEMBER" }
-    if key == "valkyrie.parse.constant_name" { return "VAL_PARSE_CONSTANT_NAME" }
-    if key == "valkyrie.parse.trait_name" { return "VAL_PARSE_TRAIT_NAME" }
-    if key == "valkyrie.parse.trait_body" { return "VAL_PARSE_TRAIT_BODY" }
-    if key == "valkyrie.parse.imply_name" { return "VAL_PARSE_IMPLY_NAME" }
-    if key == "valkyrie.parse.imply_body" { return "VAL_PARSE_IMPLY_BODY" }
-    if key == "valkyrie.parse.type_alias_name" { return "VAL_PARSE_TYPE_ALIAS_NAME" }
-    if key == "valkyrie.parse.let_name" { return "VAL_PARSE_LET_NAME" }
-    if key == "valkyrie.parse.loop_name" { return "VAL_PARSE_LOOP_NAME" }
-    if key == "valkyrie.parse.function_param_open" { return "VAL_PARSE_FUNCTION_PARAM_OPEN" }
-    if key == "valkyrie.parse.function_param_close" { return "VAL_PARSE_FUNCTION_PARAM_CLOSE" }
-    if key == "valkyrie.parse.function_body_open" { return "VAL_PARSE_FUNCTION_BODY_OPEN" }
-    if key == "valkyrie.parse.positional_struct_close" { return "VAL_PARSE_POSITIONAL_STRUCT_CLOSE" }
-    if key == "valkyrie.parse.extra_closing_brace" { return "VAL_PARSE_EXTRA_CLOSING_BRACE" }
-    if key == "valkyrie.parse.attribute_missing_declaration" { return "VAL_PARSE_ATTRIBUTE_MISSING_DECL" }
-    if key == "valkyrie.parse.namespace_close" { return "VAL_PARSE_NAMESPACE_CLOSE" }
-    if key == "valkyrie.parse.attribute_arg_separator" { return "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR" }
-    if key == "valkyrie.parse.attribute_close_paren" { return "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN" }
-    if key == "valkyrie.parse.attribute_close_bracket" { return "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET" }
-    if key == "valkyrie.parse.using_separator_brace" { return "VAL_PARSE_USING_SEPARATOR_BRACE" }
-    if key == "valkyrie.parse.using_empty" { return "VAL_PARSE_USING_EMPTY" }
-    if key == "valkyrie.parse.using_separator_paren" { return "VAL_PARSE_USING_SEPARATOR_PAREN" }
-    if key == "valkyrie.parse.generic_separator" { return "VAL_PARSE_GENERIC_SEPARATOR" }
-    if key == "valkyrie.parse.function_default_expr" { return "VAL_PARSE_FUNCTION_DEFAULT_EXPR" }
-    if key == "valkyrie.parse.function_param_separator" { return "VAL_PARSE_FUNCTION_PARAM_SEPARATOR" }
-    if key == "valkyrie.parse.function_return_type" { return "VAL_PARSE_FUNCTION_RETURN_TYPE" }
-    if key == "valkyrie.parse.structure_positional_type" { return "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE" }
-    if key == "valkyrie.parse.structure_close" { return "VAL_PARSE_STRUCTURE_CLOSE" }
-    if key == "valkyrie.parse.structure_body" { return "VAL_PARSE_STRUCTURE_BODY" }
-    if key == "valkyrie.parse.unite_open" { return "VAL_PARSE_UNITE_OPEN" }
-    if key == "valkyrie.parse.unite_field_close" { return "VAL_PARSE_UNITE_FIELD_CLOSE" }
-    if key == "valkyrie.parse.unite_variant_close" { return "VAL_PARSE_UNITE_VARIANT_CLOSE" }
-    if key == "valkyrie.parse.enum_open" { return "VAL_PARSE_ENUM_OPEN" }
-    if key == "valkyrie.parse.flags_open" { return "VAL_PARSE_FLAGS_OPEN" }
-    if key == "valkyrie.parse.trait_open" { return "VAL_PARSE_TRAIT_OPEN" }
-    if key == "valkyrie.parse.imply_open" { return "VAL_PARSE_IMPLY_OPEN" }
-    if key == "valkyrie.parse.block_open" { return "VAL_PARSE_BLOCK_OPEN" }
-    if key == "valkyrie.parse.unite_empty" { return "VAL_PARSE_UNITE_EMPTY" }
-    if key == "valkyrie.parse.enum_empty" { return "VAL_PARSE_ENUM_EMPTY" }
-    if key == "valkyrie.parse.flags_empty" { return "VAL_PARSE_FLAGS_EMPTY" }
-    if key == "valkyrie.parse.constant_value" { return "VAL_PARSE_CONSTANT_VALUE" }
-    if key == "valkyrie.parse.type_alias_equals" { return "VAL_PARSE_TYPE_ALIAS_EQUALS" }
-    if key == "valkyrie.parse.type_alias_target" { return "VAL_PARSE_TYPE_ALIAS_TARGET" }
-    if key == "valkyrie.parse.block_close" { return "VAL_PARSE_BLOCK_CLOSE" }
-    if key == "valkyrie.parse.let_type" { return "VAL_PARSE_LET_TYPE" }
-    if key == "valkyrie.parse.let_value" { return "VAL_PARSE_LET_VALUE" }
-    if key == "valkyrie.parse.loop_in" { return "VAL_PARSE_LOOP_IN" }
-    if key == "valkyrie.parse.call_close_paren" { return "VAL_PARSE_CALL_CLOSE_PAREN" }
-    if key == "valkyrie.parse.index_close" { return "VAL_PARSE_INDEX_CLOSE" }
-    if key == "valkyrie.parse.cast_target" { return "VAL_PARSE_CAST_TARGET" }
-    if key == "valkyrie.parse.struct_literal_colon" { return "VAL_PARSE_STRUCT_LITERAL_COLON" }
-    if key == "valkyrie.parse.struct_literal_close" { return "VAL_PARSE_STRUCT_LITERAL_CLOSE" }
-    if key == "valkyrie.parse.tuple_close" { return "VAL_PARSE_TUPLE_CLOSE" }
-    if key == "valkyrie.parse.paren_close" { return "VAL_PARSE_PAREN_CLOSE" }
-    if key == "valkyrie.parse.array_close" { return "VAL_PARSE_ARRAY_CLOSE" }
-    if key == "valkyrie.parse.locale_key" { return "VAL_PARSE_LOCALE_KEY" }
-    if key == "valkyrie.parse.locale_key_segment" { return "VAL_PARSE_LOCALE_KEY_SEGMENT" }
-    if key == "valkyrie.parse.locale_close_paren" { return "VAL_PARSE_LOCALE_CLOSE_PAREN" }
-    if key == "valkyrie.parse.lambda_param_open" { return "VAL_PARSE_LAMBDA_PARAM_OPEN" }
-    if key == "valkyrie.parse.lambda_param_separator" { return "VAL_PARSE_LAMBDA_PARAM_SEPARATOR" }
-    if key == "valkyrie.parse.lambda_param_close" { return "VAL_PARSE_LAMBDA_PARAM_CLOSE" }
-    if key == "valkyrie.parse.lambda_return_type" { return "VAL_PARSE_LAMBDA_RETURN_TYPE" }
-    if key == "valkyrie.parse.lambda_body_open" { return "VAL_PARSE_LAMBDA_BODY_OPEN" }
-    if key == "valkyrie.parse.match_open" { return "VAL_PARSE_MATCH_OPEN" }
-    if key == "valkyrie.parse.match_else_colon" { return "VAL_PARSE_MATCH_ELSE_COLON" }
-    if key == "valkyrie.parse.match_case_colon" { return "VAL_PARSE_MATCH_CASE_COLON" }
-    if key == "valkyrie.parse.match_close" { return "VAL_PARSE_MATCH_CLOSE" }
-    if key == "valkyrie.mir.unknown_expression" { return "VAL_MIR_UNKNOWN_EXPR" }
-    if key == "valkyrie.mir.missing_expression" { return "VAL_MIR_MISSING_EXPR" }
-    if key == "valkyrie.mir.unknown_match_arm" { return "VAL_MIR_UNKNOWN_MATCH_ARM" }
-    if key == "valkyrie.mir.missing_return" { return "VAL_MIR_MISSING_RETURN" }
-    if key == "valkyrie.mir.unknown_block" { return "VAL_MIR_UNKNOWN_BLOCK" }
-    if key == "valkyrie.mir.unknown_statement" { return "VAL_MIR_UNKNOWN_STATEMENT" }
-    if key == "valkyrie.mir.compound_field_assign" { return "VAL_MIR_COMPOUND_FIELD_ASSIGN" }
-    if key == "valkyrie.mir.compound_index_assign" { return "VAL_MIR_COMPOUND_INDEX_ASSIGN" }
-    if key == "valkyrie.mir.compound_pointer_assign" { return "VAL_MIR_COMPOUND_POINTER_ASSIGN" }
-    if key == "valkyrie.mir.invalid_assign_target" { return "VAL_MIR_INVALID_ASSIGN_TARGET" }
-    if key == "valkyrie.mir.break_outside_loop" { return "VAL_MIR_BREAK_OUTSIDE_LOOP" }
-    if key == "valkyrie.mir.continue_outside_loop" { return "VAL_MIR_CONTINUE_OUTSIDE_LOOP" }
-    if key == "valkyrie.mir.result_out_of_range" { return "VAL_MIR_RESULT_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.unary_operand_out_of_range" { return "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.binary_operand_out_of_range" { return "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.call_missing_symbol" { return "VAL_MIR_CALL_MISSING_SYMBOL" }
-    if key == "valkyrie.mir.call_argument_out_of_range" { return "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.field_get_out_of_range" { return "VAL_MIR_FIELD_GET_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.field_set_out_of_range" { return "VAL_MIR_FIELD_SET_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.pointer_ref_out_of_range" { return "VAL_MIR_POINTER_REF_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.index_get_out_of_range" { return "VAL_MIR_INDEX_GET_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.index_set_out_of_range" { return "VAL_MIR_INDEX_SET_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.struct_new_out_of_range" { return "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.array_literal_out_of_range" { return "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.tuple_literal_out_of_range" { return "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.variant_construct_out_of_range" { return "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.variant_test_out_of_range" { return "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.variant_field_out_of_range" { return "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.cast_out_of_range" { return "VAL_MIR_CAST_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.store_local_out_of_range" { return "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.return_out_of_range" { return "VAL_MIR_RETURN_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.condition_out_of_range" { return "VAL_MIR_CONDITION_OUT_OF_RANGE" }
-    if key == "valkyrie.mir.missing_entry_block" { return "VAL_MIR_MISSING_ENTRY_BLOCK" }
-    if key == "valkyrie.mir.jump_target_missing" { return "VAL_MIR_JUMP_TARGET_MISSING" }
-    if key == "valkyrie.mir.cond_branch_target_missing" { return "VAL_MIR_COND_BRANCH_TARGET_MISSING" }
-    if key == "valkyrie.lint.prefer_match" { return "valkyrie.prefer-match" }
-    if key == "valkyrie.lint.raw_flags" { return "valkyrie.raw-flags" }
-    if key == "valkyrie.lint.raw_discriminant" { return "valkyrie.raw-discriminant" }
-    if key == "legion.lint.file_lines_error" { return "legion.lint.file_lines_error" }
-    if key == "legion.lint.file_lines_warning" { return "legion.lint.file_lines_warning" }
-    if key == "legion.check.read_file_failed" { return "legion.check.read_file_failed" }
-    if key == "legion.check.failed" { return "legion.check.failed" }
-    if key == "legion.check.passed" { return "legion.check.passed" }
-    if key == "legion.check.plan_failed" { return "legion.check.plan_failed" }
-    if key == "legion.check.context_failed" { return "legion.check.context_failed" }
-    if key == "legion.check.parse_project_manifest_failed" { return "legion.check.parse_project_manifest_failed" }
-    if key == "legion.check.missing_workspace_manifest" { return "legion.check.missing_workspace_manifest" }
-    if key == "legion.check.empty_workspace_members" { return "legion.check.empty_workspace_members" }
-    if key == "legion.check.parse_workspace_manifest_failed" { return "legion.check.parse_workspace_manifest_failed" }
-    if key == "legion.check.missing_manifest" { return "legion.check.missing_manifest" }
-    if key == "legion.check.completed" { return "legion.check.completed" }
-    if key == "legion.pkg.install_failed" { return "legion.pkg.install_failed" }
-    if key == "legion.pkg.installed" { return "legion.pkg.installed" }
-    if key == "legion.pkg.dependencies_install_failed" { return "legion.pkg.dependencies_install_failed" }
-    if key == "legion.pkg.no_dependencies" { return "legion.pkg.no_dependencies" }
-    if key == "legion.pkg.dependencies_installed" { return "legion.pkg.dependencies_installed" }
-    if key == "legion.pkg.remove_requires_name" { return "legion.pkg.remove_requires_name" }
-    if key == "legion.pkg.removed" { return "legion.pkg.removed" }
-    if key == "legion.pkg.update_requires_name" { return "legion.pkg.update_requires_name" }
-    if key == "legion.pkg.update_failed" { return "legion.pkg.update_failed" }
-    if key == "legion.pkg.updated" { return "legion.pkg.updated" }
-    if key == "legion.pkg.no_match" { return "legion.pkg.no_match" }
-    if key == "legion.pkg.info_requires_name" { return "legion.pkg.info_requires_name" }
-    if key == "legion.pkg.query_failed" { return "legion.pkg.query_failed" }
-    if key == "legion.vendor.usage" { return "legion.vendor.usage" }
-    if key == "legion.vendor.logged_in" { return "legion.vendor.logged_in" }
-    if key == "legion.vendor.login_failed" { return "legion.vendor.login_failed" }
-    if key == "legion.vendor.unknown_subcommand" { return "legion.vendor.unknown_subcommand" }
-    return ""
-}
-
+# Locale 资源键即稳定机器错误码，不再维护键到码的反查表。
 micro diagnostic_entries_from_locale_text(source: utf8, language: utf8) -> [DiagnosticMessageEntry] {
     match parse_von(source) {
         case Fine(value):
@@ -542,11 +261,10 @@ micro diagnostic_entries_from_locale_text(source: utf8, language: utf8) -> [Diag
             let mut index: usize = 0
             while index < fields.length() {
                 let field: VonField = fields⁅index⁆
-                let code: utf8 = diagnostic_code_from_locale_key(field.name)
-                if code.length() > 0 {
+                if field.name.length() > 0 {
                     collected.push(DiagnosticMessageEntry {
                         owner: "nyar.language.valkyrie",
-                        code: code,
+                        code: field.name,
                         language: language,
                         template: von_as_text(field.value)
                     })
@@ -571,31 +289,19 @@ micro valkyrie_locale_package_dir(package_dirs: [utf8]) -> utf8 {
     return ""
 }
 
-# 从语言包的 locale/<language>.von 加载整句诊断模板；缺失或解析失败时回退到编译器内置表。
+# 从语言包的 locale/<language>.von 加载整句诊断模板；缺资源返回空表，由呈现端保留错误码与参数。
 micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
     let package_dir: utf8 = valkyrie_locale_package_dir(package_dirs)
     if package_dir.length() > 0 {
         let locale_path: utf8 = path_join(path_join(package_dir, "locale"), language ++ ".von")
         match std.io.read_file_text(locale_path) {
             case Fine(source):
-                let entries: [DiagnosticMessageEntry] = diagnostic_entries_from_locale_text(source, language)
-                if entries.length() > 0 {
-                    return entries
-                }
+                return diagnostic_entries_from_locale_text(source, language)
             case Fail(_):
                 ()
         }
     }
-    let mut fallback: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
-    let builtin: [DiagnosticMessageEntry] = valkyrie_builtin_diagnostic_entries()
-    let mut index: usize = 0
-    while index < builtin.length() {
-        if builtin⁅index⁆.language == language {
-            fallback.push(builtin⁅index⁆)
-        }
-        index = index + 1
-    }
-    return fallback.to_array()
+    return []
 }
 
 micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
@@ -606,8 +312,55 @@ micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, ar
     return ""
 }
 
-micro legion_builtin_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
-    return legion_localized_message(valkyrie_builtin_diagnostic_entries(), code, arguments, language)
+# 工作区成员扫描：收集语言包目录，供工具自身消息从 locale 资源加载。
+micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8]) -> [utf8] {
+    let mut dirs: [utf8] = collected
+    let workspace_manifest: utf8 = path_join(directory, "legions.von")
+    let project_manifest: utf8 = path_join(directory, "legion.von")
+    if std.io.file_exists(workspace_manifest) {
+        match legion_read_workspace_manifest(workspace_manifest) {
+            case Fine(manifest):
+                let mut index: usize = 0
+                while index < manifest.members.length() {
+                    dirs = legion_collect_locale_package_dirs(path_join(directory, manifest.members⁅index⁆), dirs)
+                    index = index + 1
+                }
+            case Fail(_):
+                ()
+        }
+        return dirs
+    }
+    if std.io.file_exists(project_manifest) && legion_last_path_segment(normalize_path(directory)) == "nyar.language" {
+        return push_unique_text(dirs, normalize_path(directory))
+    }
+    return dirs
+}
+
+micro legion_locale_package_dirs() -> [utf8] {
+    let cwd: Result<utf8, IoError> = std.io.get_current_directory()
+    match cwd {
+        case Fine(directory):
+            let manifest_path: utf8 = find_workspace_manifest_path(directory)
+            if manifest_path.length() > 0 {
+                return legion_collect_locale_package_dirs(workspace_root_dir(manifest_path), [])
+            }
+            return legion_collect_locale_package_dirs(directory, [])
+        case Fail(_):
+            return []
+    }
+}
+
+# 工具自身消息同样只来自 locale 资源；缺资源时保留机器码与结构化参数。
+micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
+    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(legion_locale_package_dirs(), language)
+    let template: utf8 = find_diagnostic_template(entries, "nyar.language.valkyrie", code, language)
+    if template.length() > 0 {
+        return apply_diagnostic_template(template, arguments)
+    }
+    if arguments.length() > 0 {
+        return code ++ " [" ++ format_diagnostic_arguments(arguments) ++ "]"
+    }
+    return code
 }
 
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
@@ -705,7 +458,7 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
                                     ok = false
                                 }
                             case Fail(error):
-                                std.io.error(legion_builtin_message("legion.check.plan_failed", [
+                                std.io.error(legion_resource_message("legion.check.plan_failed", [
                                     DiagnosticArgument { name: "detail", value: error.message }
                                 ], "zh-CN"))
                                 ok = false
@@ -714,13 +467,13 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
                     }
                     return ok
                 case Fail(error):
-                    std.io.error(legion_builtin_message("legion.check.context_failed", [
+                    std.io.error(legion_resource_message("legion.check.context_failed", [
                         DiagnosticArgument { name: "detail", value: error.message }
                     ], "zh-CN"))
                     return false
             }
         case Fail(error):
-            std.io.error(legion_builtin_message("legion.check.parse_project_manifest_failed", [
+            std.io.error(legion_resource_message("legion.check.parse_project_manifest_failed", [
                 DiagnosticArgument { name: "detail", value: error.message }
             ], "zh-CN"))
             return false
@@ -730,7 +483,7 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
 micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, lint: LegionLintOptions) -> bool {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
-        std.io.error(legion_builtin_message("legion.check.missing_workspace_manifest", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.check.missing_workspace_manifest", [], "zh-CN"))
         return false
     }
     let workspace_dir: utf8 = workspace_root_dir(manifest_path)
@@ -738,7 +491,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {
-                std.io.error(legion_builtin_message("legion.check.empty_workspace_members", [], "zh-CN"))
+                std.io.error(legion_resource_message("legion.check.empty_workspace_members", [], "zh-CN"))
                 return false
             }
             let mut ok: bool = true
@@ -759,7 +512,7 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
             }
             return ok
         case Fail(error):
-            std.io.error(legion_builtin_message("legion.check.parse_workspace_manifest_failed", [
+            std.io.error(legion_resource_message("legion.check.parse_workspace_manifest_failed", [
                 DiagnosticArgument { name: "detail", value: error.message }
             ], "zh-CN"))
             return false
@@ -784,11 +537,11 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions)
         ok = check_workspace(project_dir, request.target, request.verbose, lint)
     }
     else {
-        std.io.error(legion_builtin_message("legion.check.missing_manifest", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.check.missing_manifest", [], "zh-CN"))
         return 1
     }
     if ok {
-        std.io.print_line(legion_builtin_message("legion.check.completed", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.check.completed", [], "zh-CN"))
         return 0
     }
     return 1
@@ -811,12 +564,12 @@ micro execute_install(args: [utf8]) -> unit {
     if request.package_name.length() > 0 {
         let install_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, request.package_name, request.version)
         if !install_attempt.ok {
-            std.io.error(legion_builtin_message("legion.pkg.install_failed", [
+            std.io.error(legion_resource_message("legion.pkg.install_failed", [
                 DiagnosticArgument { name: "detail", value: install_attempt.error }
             ], "zh-CN"))
         } else {
             let package: Package = install_attempt.package
-            std.io.print_line(legion_builtin_message("legion.pkg.installed", [
+            std.io.print_line(legion_resource_message("legion.pkg.installed", [
                 DiagnosticArgument { name: "name", value: package.name },
                 DiagnosticArgument { name: "version", value: package.version }
             ], "zh-CN"))
@@ -825,16 +578,16 @@ micro execute_install(args: [utf8]) -> unit {
     }
     let deps_attempt: CountInstallAttempt = manager_install_dependencies_attempt(manager)
     if !deps_attempt.ok {
-        std.io.error(legion_builtin_message("legion.pkg.dependencies_install_failed", [
+        std.io.error(legion_resource_message("legion.pkg.dependencies_install_failed", [
             DiagnosticArgument { name: "detail", value: deps_attempt.error }
         ], "zh-CN"))
         return
     }
     let count: usize = deps_attempt.count
     if count == 0 {
-        std.io.print_line(legion_builtin_message("legion.pkg.no_dependencies", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.no_dependencies", [], "zh-CN"))
     } else {
-        std.io.print_line(legion_builtin_message("legion.pkg.dependencies_installed", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.dependencies_installed", [], "zh-CN"))
     }
 }
 
@@ -845,7 +598,7 @@ micro execute_add(args: [utf8]) -> unit {
 micro execute_remove(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error(legion_builtin_message("legion.pkg.remove_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.remove_requires_name", [], "zh-CN"))
         return
     }
     let mut manager: PackageManager = match open_default_manager(request) {
@@ -857,7 +610,7 @@ micro execute_remove(args: [utf8]) -> unit {
     }
     lock_remove_package(manager.lock_file, request.package_name)
     save_lock_file(manager.lock_file)
-    std.io.print_line(legion_builtin_message("legion.pkg.removed", [
+    std.io.print_line(legion_resource_message("legion.pkg.removed", [
         DiagnosticArgument { name: "name", value: request.package_name }
     ], "zh-CN"))
 }
@@ -873,19 +626,19 @@ micro execute_update(args: [utf8]) -> unit {
     }
     let package_name: utf8 = request.package_name
     if package_name.length() == 0 {
-        std.io.error(legion_builtin_message("legion.pkg.update_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.update_requires_name", [], "zh-CN"))
         return
     }
     lock_remove_package(manager.lock_file, package_name)
     let update_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, package_name, request.version)
     if !update_attempt.ok {
-        std.io.error(legion_builtin_message("legion.pkg.update_failed", [
+        std.io.error(legion_resource_message("legion.pkg.update_failed", [
             DiagnosticArgument { name: "detail", value: update_attempt.error }
         ], "zh-CN"))
         return
     }
     let package: Package = update_attempt.package
-    std.io.print_line(legion_builtin_message("legion.pkg.updated", [
+    std.io.print_line(legion_resource_message("legion.pkg.updated", [
         DiagnosticArgument { name: "name", value: package.name },
         DiagnosticArgument { name: "version", value: package.version }
     ], "zh-CN"))
@@ -911,7 +664,7 @@ micro execute_search(args: [utf8]) -> unit {
 
 private micro print_search_results(packages: [Package]) -> unit {
     if packages.length() == 0 {
-        std.io.print_line(legion_builtin_message("legion.pkg.no_match", [], "zh-CN"))
+        std.io.print_line(legion_resource_message("legion.pkg.no_match", [], "zh-CN"))
         return
     }
     let mut i: usize = 0
@@ -925,7 +678,7 @@ private micro print_search_results(packages: [Package]) -> unit {
 micro execute_info(args: [utf8]) -> unit {
     let request: PackageCommandRequest = parse_package_command_request(args)
     if request.package_name.length() == 0 {
-        std.io.error(legion_builtin_message("legion.pkg.info_requires_name", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.pkg.info_requires_name", [], "zh-CN"))
         return
     }
     let manager: PackageManager = match open_default_manager(request) {
@@ -937,7 +690,7 @@ micro execute_info(args: [utf8]) -> unit {
     }
     let info_attempt: RegistryPackageAttempt = manager_info_attempt(manager, request.package_name)
     if !info_attempt.ok {
-        std.io.error(legion_builtin_message("legion.pkg.query_failed", [
+        std.io.error(legion_resource_message("legion.pkg.query_failed", [
             DiagnosticArgument { name: "detail", value: info_attempt.error }
         ], "zh-CN"))
         return
@@ -950,7 +703,7 @@ micro execute_info(args: [utf8]) -> unit {
 
 micro execute_vendor(args: [utf8]) -> unit {
     if args.length() == 0 {
-        std.io.error(legion_builtin_message("legion.vendor.usage", [], "zh-CN"))
+        std.io.error(legion_resource_message("legion.vendor.usage", [], "zh-CN"))
         return
     }
     let sub: utf8 = args⁅0⁆
@@ -966,12 +719,12 @@ micro execute_vendor(args: [utf8]) -> unit {
     if sub == "login" {
         let result: TokenVerifyResult = manager_vendor_login(manager, request.token)
         if result.valid {
-            std.io.print_line(legion_builtin_message("legion.vendor.logged_in", [
+            std.io.print_line(legion_resource_message("legion.vendor.logged_in", [
                 DiagnosticArgument { name: "registry", value: request.registry },
                 DiagnosticArgument { name: "username", value: result.username }
             ], "zh-CN"))
         } else {
-            std.io.error(legion_builtin_message("legion.vendor.login_failed", [
+            std.io.error(legion_resource_message("legion.vendor.login_failed", [
                 DiagnosticArgument { name: "detail", value: result.error_message }
             ], "zh-CN"))
         }
@@ -990,7 +743,7 @@ micro execute_vendor(args: [utf8]) -> unit {
         std.io.print_line("vendor " ++ sub ++ "：本地注册表无需持久化凭证")
         return
     }
-    std.io.error(legion_builtin_message("legion.vendor.unknown_subcommand", [
+    std.io.error(legion_resource_message("legion.vendor.unknown_subcommand", [
         DiagnosticArgument { name: "subcommand", value: sub }
     ], "zh-CN"))
 }

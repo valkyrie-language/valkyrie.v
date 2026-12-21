@@ -1,497 +1,497 @@
 {
-    "valkyrie.typecheck.initialization_mismatch":
+    "VAL_TYPECHECK_INITIALIZATION_MISMATCH":
         "Cannot initialize a value of type {0} with {1}.",
-    "valkyrie.typecheck.assignment_mismatch":
+    "VAL_TYPECHECK_ASSIGNMENT_MISMATCH":
         "Cannot assign {1} to a value of type {0}.",
-    "valkyrie.typecheck.compound_assignment_numeric_target":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET":
         "Compound assignment requires a numeric target, found {0}.",
-    "valkyrie.typecheck.compound_assignment_mismatch":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH":
         "Compound assignment type mismatch: {0} and {1}.",
-    "valkyrie.typecheck.invalid_assignment_target":
+    "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET":
         "Invalid assignment target.",
-    "valkyrie.typecheck.assignment_target_not_lvalue":
+    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE":
         "Assignment target must be a local variable or field.",
-    "valkyrie.typecheck.constant_initialization_mismatch":
+    "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH":
         "Cannot initialize constant of type {0} with {1}.",
-    "valkyrie.typecheck.unknown_type":
+    "VAL_TYPECHECK_UNKNOWN_TYPE":
         "Unknown type annotation: {0}.",
-    "valkyrie.typecheck.unknown_cast_type":
+    "VAL_TYPECHECK_UNKNOWN_CAST_TYPE":
         "Unknown cast target type: {0}.",
-    "valkyrie.typecheck.cast":
+    "VAL_TYPECHECK_CAST":
         "Unsupported cast from {0} to {1}.",
-    "valkyrie.typecheck.deref":
+    "VAL_TYPECHECK_DEREF":
         "Cannot dereference non-pointer type {0}.",
-    "valkyrie.typecheck.deref_mutable":
+    "VAL_TYPECHECK_DEREF_MUTABLE":
         "Read-only raw pointer {0} cannot use .◆ access.",
-    "valkyrie.typecheck.return_value_in_unit":
+    "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT":
         "A unit function cannot return a non-unit value, found {0}.",
-    "valkyrie.typecheck.return_mismatch":
+    "VAL_TYPECHECK_RETURN_MISMATCH":
         "Return type mismatch: expected {0}, found {1}.",
-    "valkyrie.typecheck.return_missing":
+    "VAL_TYPECHECK_RETURN_MISSING":
         "Non-unit function must return a value of type {0}.",
-    "valkyrie.typecheck.if_condition":
+    "VAL_TYPECHECK_IF_CONDITION":
         "If condition must be bool, found {0}.",
-    "valkyrie.typecheck.while_condition":
+    "VAL_TYPECHECK_WHILE_CONDITION":
         "While condition must be bool, found {0}.",
-    "valkyrie.typecheck.undefined_local":
+    "VAL_TYPECHECK_UNDEFINED_LOCAL":
         "Undefined local variable: {0}.",
-    "valkyrie.typecheck.undefined_identifier":
+    "VAL_TYPECHECK_UNDEFINED":
         "Undefined identifier: {0}.",
-    "valkyrie.typecheck.immutable_binding":
+    "VAL_TYPECHECK_IMMUTABLE":
         "Cannot assign to immutable binding: {0}.",
-    "valkyrie.typecheck.break_outside_loop":
+    "VAL_TYPECHECK_BREAK":
         "break is only allowed inside a loop.",
-    "valkyrie.typecheck.continue_outside_loop":
+    "VAL_TYPECHECK_CONTINUE":
         "continue is only allowed inside a loop.",
-    "valkyrie.typecheck.unknown_statement":
+    "VAL_TYPECHECK_STATEMENT":
         "Unknown statement.",
-    "valkyrie.typecheck.unknown_expression":
+    "VAL_TYPECHECK_EXPR":
         "Unknown expression.",
-    "valkyrie.typecheck.index_not_integer":
+    "VAL_TYPECHECK_INDEX_NOT_INTEGER":
         "Index must be an integer, found {0}.",
-    "valkyrie.typecheck.index_not_indexable":
+    "VAL_TYPECHECK_INDEX_NOT_INDEXABLE":
         "Type is not indexable: {0}.",
-    "valkyrie.typecheck.flags_member_missing":
+    "VAL_TYPECHECK_FLAGS_MEMBER":
         "Flags type {0} has no member {1}.",
-    "valkyrie.typecheck.enum_variant_missing":
+    "VAL_TYPECHECK_ENUM_VARIANT":
         "Enum {0} has no variant {1}.",
-    "valkyrie.typecheck.unary_negate":
+    "VAL_TYPECHECK_UNARY_NEGATE":
         "Negation requires a numeric operand, found {0}.",
-    "valkyrie.typecheck.unary_logical_not":
+    "VAL_TYPECHECK_UNARY_LOGICAL_NOT":
         "Logical not requires bool, found {0}.",
-    "valkyrie.typecheck.field_missing":
+    "VAL_TYPECHECK_FIELD_MISSING":
         "Type {0} has no field {1}.",
-    "valkyrie.typecheck.missing_expression":
+    "VAL_TYPECHECK_MISSING":
         "Missing expression.",
-    "valkyrie.typecheck.flags_match":
+    "VAL_TYPECHECK_FLAGS_MATCH":
         "Flags type does not support exhaustive variant matching: {0}.",
-    "valkyrie.typecheck.match_empty":
+    "VAL_TYPECHECK_MATCH_EMPTY":
         "match requires at least one arm.",
-    "valkyrie.typecheck.match_unknown_arm":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM":
         "Unknown match arm.",
-    "valkyrie.typecheck.match_else_not_last":
+    "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST":
         "The else arm of a match must be last.",
-    "valkyrie.typecheck.match_unknown_pattern":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN":
         "Unknown match pattern.",
-    "valkyrie.typecheck.match_guard":
+    "VAL_TYPECHECK_MATCH_GUARD":
         "Match guard must be bool, found {0}.",
-    "valkyrie.typecheck.match_arms_mismatch":
+    "VAL_TYPECHECK_MATCH_ARMS":
         "Match arm type mismatch: {0} and {1}.",
-    "valkyrie.typecheck.match_non_exhaustive":
+    "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE":
         "Match does not cover variant {0}.",
-    "valkyrie.typecheck.pattern_literal_mismatch":
+    "VAL_TYPECHECK_PATTERN_LITERAL":
         "Literal pattern type mismatch: {0} and {1}.",
-    "valkyrie.typecheck.pattern_variant_binding":
+    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING":
         "Enum variant pattern does not accept bindings: {0}.",
-    "valkyrie.typecheck.pattern_unknown_variant":
+    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT":
         "Type {0} has no variant {1}.",
-    "valkyrie.typecheck.pattern_invalid":
+    "VAL_TYPECHECK_PATTERN":
         "Invalid pattern binding layout: {0}.",
-    "valkyrie.typecheck.if_expression_condition":
+    "VAL_TYPECHECK_IF_EXPR_CONDITION":
         "If expression condition must be bool, found {0}.",
-    "valkyrie.typecheck.if_expression_missing_else":
+    "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE":
         "If expression requires an else branch.",
-    "valkyrie.typecheck.if_expression_branch_mismatch":
+    "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH":
         "If branch type mismatch: {0} and {1}.",
-    "valkyrie.bind.duplicate_function":
+    "VAL_BIND_DUPLICATE_FUNCTION":
         "Duplicate function declaration: {0}.",
-    "valkyrie.bind.missing_dependency":
+    "VAL_BIND_MISSING_DEPENDENCY":
         "Missing dependency package or namespace: {0}.",
-    "valkyrie.typecheck.unknown_field_type":
+    "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE":
         "Unknown field type: {0}.",
-    "valkyrie.typecheck.unknown_parameter_type":
+    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE":
         "Unknown parameter type: {0}.",
-    "valkyrie.typecheck.unknown_return_type":
+    "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE":
         "Unknown return type: {0}.",
-    "valkyrie.typecheck.duplicate_enum_variant":
+    "VAL_TYPECHECK_ENUM_DUPLICATE":
         "Enum {0} has duplicate variant {1}.",
-    "valkyrie.typecheck.constructor_attribute":
+    "VAL_TYPECHECK_CONSTRUCTOR_ATTR":
         "[constructor] may only annotate named-field variants: {0}.",
-    "valkyrie.typecheck.duplicate_flags_member":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE":
         "Flags {0} has duplicate member {1}.",
-    "valkyrie.typecheck.flags_value_missing":
+    "VAL_TYPECHECK_FLAGS_VALUE_MISSING":
         "Flags member requires an explicit bit value: {0}.{1}",
-    "valkyrie.typecheck.flags_value_invalid":
+    "VAL_TYPECHECK_FLAGS_VALUE_INVALID":
         "Invalid flags bit value: {0}.{1}.",
-    "valkyrie.typecheck.duplicate_flags_bit":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT":
         "Duplicate single-bit flags value: {0}.{1}.",
-    "valkyrie.typecheck.missing_parameter_type":
+    "VAL_TYPECHECK_MISSING_PARAM_TYPE":
         "Parameter is missing a type annotation: {0}.",
-    "valkyrie.typecheck.missing_return":
+    "VAL_TYPECHECK_MISSING_RETURN":
         "Non-unit function is missing a return: {0}.",
-    "valkyrie.typecheck.unknown_block":
+    "VAL_TYPECHECK_BLOCK":
         "Unknown block.",
-    "valkyrie.typecheck.binary_logical":
+    "VAL_TYPECHECK_BINARY_LOGICAL":
         "Logical operator requires bool operands, found {0} and {1}.",
-    "valkyrie.typecheck.binary_flags_equality":
+    "VAL_TYPECHECK_BINARY_FLAGS_EQ":
         "Flags only support equality comparison: {0}.",
-    "valkyrie.typecheck.binary_comparison_mismatch":
+    "VAL_TYPECHECK_BINARY_COMPARE":
         "Comparison operand type mismatch: {0} and {1}.",
-    "valkyrie.typecheck.binary_concat":
+    "VAL_TYPECHECK_BINARY_CONCAT":
         "Concatenation requires matching text or array types, found {0} and {1}.",
-    "valkyrie.typecheck.binary_operands_mismatch":
+    "VAL_TYPECHECK_BINARY_OPERANDS":
         "Binary operand type mismatch: {0} {1} {2}.",
-    "valkyrie.typecheck.ambiguous_custom_operator":
+    "VAL_TYPECHECK_AMBIGUOUS_OPERATOR":
         "Ambiguous custom operator: {0} on {1}.",
-    "valkyrie.typecheck.array_literal_mismatch":
+    "VAL_TYPECHECK_ARRAY_LITERAL":
         "Array element type mismatch: {0} and {1}.",
-    "valkyrie.typecheck.variant_field_count":
+    "VAL_TYPECHECK_VARIANT_FIELD_COUNT":
         "Variant construction field count mismatch: {0}.",
-    "valkyrie.typecheck.variant_missing_field":
+    "VAL_TYPECHECK_VARIANT_MISSING_FIELD":
         "Variant {0} is missing field {1}.",
-    "valkyrie.typecheck.variant_unknown_field":
+    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD":
         "Variant {0} has no field {1}.",
-    "valkyrie.typecheck.variant_field_type":
+    "VAL_TYPECHECK_VARIANT_FIELD_TYPE":
         "Variant field type mismatch: {0} expected {1}, found {2}.",
-    "valkyrie.typecheck.variant_generic_conflict":
+    "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT":
         "Variant generic arguments conflict with expected type: {0}.",
-    "valkyrie.typecheck.variant_generic_inference":
+    "VAL_TYPECHECK_VARIANT_GENERIC_INFER":
         "Cannot infer generic arguments for variant construction: {0}.",
-    "valkyrie.typecheck.unknown_structure_type":
+    "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE":
         "Unknown struct type: {0}.",
-    "valkyrie.typecheck.struct_field_type":
+    "VAL_TYPECHECK_STRUCT_FIELD_TYPE":
         "Struct field type mismatch: {0} expected {1}, found {2}.",
-    "valkyrie.typecheck.ambiguous_index":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX":
         "Ambiguous index operation: {0}.",
-    "valkyrie.typecheck.ambiguous_index_write":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE":
         "Ambiguous index write: {0}.",
-    "valkyrie.typecheck.flags_member_test_domain":
+    "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN":
         "Flags member test crosses domains: {0} and {1}.",
-    "valkyrie.typecheck.flags_combine_domain":
+    "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN":
         "Flags combination crosses domains: {0} and {1}.",
-    "valkyrie.typecheck.unresolved_method":
+    "VAL_TYPECHECK_UNRESOLVED_METHOD":
         "Unresolved method call: {0}.{1}.",
-    "valkyrie.typecheck.ambiguous_method":
+    "VAL_TYPECHECK_AMBIGUOUS_METHOD":
         "Ambiguous method call: {0}.{1}.",
-    "valkyrie.typecheck.method_call_args":
+    "VAL_TYPECHECK_METHOD_CALL_ARGS":
         "Method call argument mismatch: {0}.{1}.",
-    "valkyrie.typecheck.flags_bits_source":
+    "VAL_TYPECHECK_FLAGS_BITS_SOURCE":
         "Flags bit value source must be an integer: {0}.",
-    "valkyrie.typecheck.flags_bits_out_of_range":
+    "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE":
         "Flags bit value contains undeclared bits: {0} value {1}.",
-    "valkyrie.typecheck.ambiguous_associated_call":
+    "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL":
         "Ambiguous associated call: {0}.{1}.",
-    "valkyrie.typecheck.associated_call_args":
+    "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS":
         "Associated call argument mismatch: {0}.{1}.",
-    "valkyrie.typecheck.function_value_call_arity":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY":
         "Function value call argument count mismatch: {0}.",
-    "valkyrie.typecheck.function_value_call_args":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS":
         "Function value call argument mismatch: {0}.",
-    "valkyrie.typecheck.invalid_call_target":
+    "VAL_TYPECHECK_CALL_TARGET_INVALID":
         "Call target must be a function name or qualified path.",
-    "valkyrie.typecheck.unresolved_call":
+    "VAL_TYPECHECK_UNRESOLVED_CALL":
         "Unresolved call: {0}.",
-    "valkyrie.typecheck.ambiguous_call":
+    "VAL_TYPECHECK_AMBIGUOUS_CALL":
         "Ambiguous overloaded call: {0}.",
-    "valkyrie.typecheck.call_args_mismatch":
+    "VAL_TYPECHECK_CALL_ARGS":
         "Call argument mismatch: {0}.",
-    "valkyrie.typecheck.ambiguous_variant_construction":
+    "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION":
         "Ambiguous variant construction: {0}.",
-    "valkyrie.typecheck.variant_construction_arity":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY":
         "Variant construction argument count mismatch: {0}.",
-    "valkyrie.typecheck.variant_construction_args":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS":
         "Variant construction argument mismatch: {0}.",
-    "valkyrie.parse.no_sources":
+    "VAL_PARSE_NO_SOURCES":
         "No Valkyrie source files to compile.",
-    "valkyrie.locale.invalid":
+    "VAL_LOCALE_INVALID":
         "Locale resource validation failed.",
-    "valkyrie.locale.key_conflict":
+    "VAL_LOCALE_KEY_CONFLICT":
         "Locale resource key conflict: {0}.",
-    "valkyrie.locale.missing_key":
+    "VAL_LOCALE_MISSING_KEY":
         "Missing locale resource: {0}.",
-    "valkyrie.locale.argument_error":
+    "VAL_LOCALE_ARGUMENT_ERROR":
         "Locale resource argument error: {0}.",
-    "valkyrie.target.unsupported":
+    "VAL_TARGET_UNSUPPORTED":
         "Unsupported build target: {0}.",
-    "valkyrie.emit.unimplemented":
+    "VAL_EMIT_UNIMPLEMENTED":
         "The Valkyrie compiler has not implemented machine emission and artifact submission for this target: {0}.",
-    "valkyrie.emit.lowering_failed":
+    "VAL_EMIT_LOWERING":
         "The Valkyrie compiler cannot lower this module's MIR: {0}.",
-    "valkyrie.emit.missing_entry":
+    "VAL_EMIT_NO_ENTRY":
         "Target {0} has no exported entry function to emit.",
-    "valkyrie.lex.string_escape":
+    "VAL_LEX_STRING_ESCAPE":
         "String escape is missing a following character.",
-    "valkyrie.lex.string_terminator":
+    "VAL_LEX_STRING_TERMINATOR":
         "String literal is missing a closing quote.",
-    "valkyrie.lex.triple_character_terminator":
+    "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR":
         "Character literal is missing the closing triple single quote.",
-    "valkyrie.lex.character_escape":
+    "VAL_LEX_CHARACTER_ESCAPE":
         "Character escape is missing a following character.",
-    "valkyrie.lex.character_terminator":
+    "VAL_LEX_CHARACTER_TERMINATOR":
         "Character literal is missing a closing single quote.",
-    "valkyrie.lex.block_comment":
+    "VAL_LEX_BLOCK_COMMENT":
         "Block comment is missing the closing marker #>.",
-    "valkyrie.lex.backtick":
+    "VAL_LEX_BACKTICK":
         "Backtick identifier is missing a closing backtick.",
-    "valkyrie.lex.raw_string":
+    "VAL_LEX_RAW_STRING":
         "Raw string literal is missing a closing quote.",
-    "valkyrie.lex.unknown":
+    "VAL_LEX_UNKNOWN":
         "Unrecognized Valkyrie character.",
-    "valkyrie.parse.declaration_keyword":
+    "VAL_PARSE_DECL_KEYWORD":
         "A declaration keyword is required.",
-    "valkyrie.parse.attribute_decl_name":
+    "VAL_PARSE_ATTRIBUTE_DECL":
         "An attribute declaration requires a name.",
-    "valkyrie.parse.unsupported_declaration":
+    "VAL_UNSUPPORTED_DECL":
         "Unsupported declaration form: {0}.",
-    "valkyrie.parse.attribute_name":
+    "VAL_PARSE_ATTRIBUTE_NAME":
         "An attribute annotation requires a name.",
-    "valkyrie.parse.attribute_argument":
+    "VAL_PARSE_ATTRIBUTE_ARG":
         "Attribute argument must be a text literal or identifier.",
-    "valkyrie.parse.path_identifier":
+    "VAL_PARSE_PATH":
         "A path identifier is required.",
-    "valkyrie.parse.using_binding_identifier":
+    "VAL_PARSE_USING_BINDING":
         "A using binding requires an identifier.",
-    "valkyrie.parse.using_alias_identifier":
+    "VAL_PARSE_USING_ALIAS":
         "A using alias requires an identifier.",
-    "valkyrie.parse.generic_parameter_identifier":
+    "VAL_PARSE_GENERIC_PARAM":
         "A generic parameter requires an identifier.",
-    "valkyrie.parse.function_name":
+    "VAL_PARSE_FUNCTION_NAME":
         "A function declaration requires a function name.",
-    "valkyrie.parse.function_parameter_name":
+    "VAL_PARSE_FUNCTION_PARAM":
         "A function parameter requires a parameter name.",
-    "valkyrie.parse.structure_name":
+    "VAL_PARSE_STRUCTURE_NAME":
         "A type declaration requires a type name.",
-    "valkyrie.parse.structure_member":
+    "VAL_PARSE_STRUCTURE_MEMBER":
         "A type member must be a field or method declaration.",
-    "valkyrie.parse.unsupported_operator":
+    "VAL_PARSE_OPERATOR":
         "Unsupported binary operator: {0}.",
-    "valkyrie.parse.field_name_required":
+    "VAL_PARSE_FIELD_NAME":
         "Member access requires a member name.",
-    "valkyrie.parse.struct_literal_field_name":
+    "VAL_PARSE_STRUCT_LITERAL_FIELD":
         "Struct literal requires a field name.",
-    "valkyrie.parse.expression_expected":
+    "VAL_PARSE_EXPRESSION_EXPECTED":
         "An expression is required here.",
-    "valkyrie.parse.lambda_parameter_name":
+    "VAL_PARSE_LAMBDA_PARAM":
         "A lambda parameter requires a parameter name.",
-    "valkyrie.parse.pattern_required":
+    "VAL_PARSE_PATTERN_START":
         "A match arm requires a pattern.",
-    "valkyrie.parse.pattern_unconsumed":
+    "VAL_PARSE_PATTERN_UNCONSUMED":
         "Match pattern left tokens unconsumed.",
-    "valkyrie.parse.match_body_arm":
+    "VAL_PARSE_MATCH_BODY":
         "A match body only allows case or else arms.",
-    "valkyrie.parse.match_braced_arm":
+    "VAL_PARSE_MATCH":
         "A match arm must not be wrapped in a bare statement block; write the arm body directly.",
-    "valkyrie.parse.unite_name":
+    "VAL_PARSE_UNITE_NAME":
         "A unite declaration requires a type name.",
-    "valkyrie.parse.unite_variant_name":
+    "VAL_PARSE_UNITE_VARIANT_NAME":
         "A unite variant requires a name.",
-    "valkyrie.parse.unite_field_name":
+    "VAL_PARSE_UNITE_FIELD_NAME":
         "A unite variant field requires a name.",
-    "valkyrie.parse.enum_name":
+    "VAL_PARSE_ENUM_NAME":
         "An enums declaration requires a type name.",
-    "valkyrie.parse.enum_variant":
+    "VAL_PARSE_ENUM_VARIANT":
         "An enums variant requires an identifier.",
-    "valkyrie.parse.flags_name":
+    "VAL_PARSE_FLAGS_NAME":
         "A flags declaration requires a type name.",
-    "valkyrie.parse.flags_member":
+    "VAL_PARSE_FLAGS_MEMBER":
         "A flags member requires an identifier.",
-    "valkyrie.parse.constant_name":
+    "VAL_PARSE_CONSTANT_NAME":
         "A constant declaration requires a name.",
-    "valkyrie.parse.trait_name":
+    "VAL_PARSE_TRAIT_NAME":
         "A trait declaration requires a name.",
-    "valkyrie.parse.trait_body":
+    "VAL_PARSE_TRAIT_BODY":
         "A trait body only supports method signatures.",
-    "valkyrie.parse.imply_name":
+    "VAL_PARSE_IMPLY_NAME":
         "An imply declaration requires a target type name.",
-    "valkyrie.parse.imply_body":
+    "VAL_PARSE_IMPLY_BODY":
         "An imply body only supports method declarations.",
-    "valkyrie.parse.type_alias_name":
+    "VAL_PARSE_TYPE_ALIAS_NAME":
         "A type declaration requires a type name.",
-    "valkyrie.parse.let_name":
+    "VAL_PARSE_LET_NAME":
         "A let binding requires a variable name.",
-    "valkyrie.parse.loop_name":
+    "VAL_PARSE_LOOP_NAME":
         "A loop binding requires a variable name.",
-    "valkyrie.parse.function_param_open":
+    "VAL_PARSE_FUNCTION_PARAM_OPEN":
         "Function parameter list is missing the opening parenthesis.",
-    "valkyrie.parse.function_param_close":
+    "VAL_PARSE_FUNCTION_PARAM_CLOSE":
         "Function parameter list is missing the closing parenthesis.",
-    "valkyrie.parse.function_body_open":
+    "VAL_PARSE_FUNCTION_BODY_OPEN":
         "Function declaration is missing the opening brace of its body.",
-    "valkyrie.parse.positional_struct_close":
+    "VAL_PARSE_POSITIONAL_STRUCT_CLOSE":
         "Positional struct is missing the closing parenthesis.",
-    "valkyrie.parse.extra_closing_brace":
+    "VAL_PARSE_EXTRA_CLOSING_BRACE":
         "Unexpected extra closing brace.",
-    "valkyrie.parse.attribute_missing_declaration":
+    "VAL_PARSE_ATTRIBUTE_MISSING_DECL":
         "An attribute annotation must be followed by a declaration.",
-    "valkyrie.parse.namespace_close":
+    "VAL_PARSE_NAMESPACE_CLOSE":
         "namespace is missing the closing brace.",
-    "valkyrie.parse.attribute_arg_separator":
+    "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR":
         "Expected a comma or closing parenthesis after attribute argument.",
-    "valkyrie.parse.attribute_close_paren":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN":
         "Attribute argument list is missing the closing parenthesis.",
-    "valkyrie.parse.attribute_close_bracket":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET":
         "Attribute annotation is missing the closing bracket.",
-    "valkyrie.parse.using_separator_brace":
+    "VAL_PARSE_USING_SEPARATOR_BRACE":
         "Expected a comma or closing brace after using binding.",
-    "valkyrie.parse.using_empty":
+    "VAL_PARSE_USING_EMPTY":
         "using binding list must not be empty.",
-    "valkyrie.parse.using_separator_paren":
+    "VAL_PARSE_USING_SEPARATOR_PAREN":
         "Expected a comma or closing parenthesis after using binding.",
-    "valkyrie.parse.generic_separator":
+    "VAL_PARSE_GENERIC_SEPARATOR":
         "Expected a comma or closing bracket after generic parameter.",
-    "valkyrie.parse.function_default_expr":
+    "VAL_PARSE_FUNCTION_DEFAULT_EXPR":
         "Parameter default value is missing an expression.",
-    "valkyrie.parse.function_param_separator":
+    "VAL_PARSE_FUNCTION_PARAM_SEPARATOR":
         "Expected a comma or closing parenthesis after function parameter.",
-    "valkyrie.parse.function_return_type":
+    "VAL_PARSE_FUNCTION_RETURN_TYPE":
         "Return type is missing.",
-    "valkyrie.parse.structure_positional_type":
+    "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE":
         "Positional field is missing a type.",
-    "valkyrie.parse.structure_close":
+    "VAL_PARSE_STRUCTURE_CLOSE":
         "Type declaration is missing the closing brace.",
-    "valkyrie.parse.structure_body":
+    "VAL_PARSE_STRUCTURE_BODY":
         "Type declaration requires a field body.",
-    "valkyrie.parse.unite_open":
+    "VAL_PARSE_UNITE_OPEN":
         "unite declaration is missing the opening brace.",
-    "valkyrie.parse.unite_field_close":
+    "VAL_PARSE_UNITE_FIELD_CLOSE":
         "unite variant field is missing the closing brace.",
-    "valkyrie.parse.unite_variant_close":
+    "VAL_PARSE_UNITE_VARIANT_CLOSE":
         "unite variant is missing the closing parenthesis.",
-    "valkyrie.parse.enum_open":
+    "VAL_PARSE_ENUM_OPEN":
         "enums declaration is missing the opening brace.",
-    "valkyrie.parse.flags_open":
+    "VAL_PARSE_FLAGS_OPEN":
         "flags declaration is missing the opening brace.",
-    "valkyrie.parse.trait_open":
+    "VAL_PARSE_TRAIT_OPEN":
         "trait declaration is missing the opening brace.",
-    "valkyrie.parse.imply_open":
+    "VAL_PARSE_IMPLY_OPEN":
         "imply declaration is missing the opening brace.",
-    "valkyrie.parse.block_open":
+    "VAL_PARSE_BLOCK_OPEN":
         "Block is missing the opening brace.",
-    "valkyrie.parse.unite_empty":
+    "VAL_PARSE_UNITE_EMPTY":
         "unite requires at least one variant.",
-    "valkyrie.parse.enum_empty":
+    "VAL_PARSE_ENUM_EMPTY":
         "enums requires at least one variant.",
-    "valkyrie.parse.flags_empty":
+    "VAL_PARSE_FLAGS_EMPTY":
         "flags requires at least one member.",
-    "valkyrie.parse.constant_value":
+    "VAL_PARSE_CONSTANT_VALUE":
         "A constant declaration requires a type annotation or initializer.",
-    "valkyrie.parse.type_alias_equals":
+    "VAL_PARSE_TYPE_ALIAS_EQUALS":
         "A type alias declaration requires an equals sign.",
-    "valkyrie.parse.type_alias_target":
+    "VAL_PARSE_TYPE_ALIAS_TARGET":
         "Type alias is missing its target type.",
-    "valkyrie.parse.block_close":
+    "VAL_PARSE_BLOCK_CLOSE":
         "Block is missing the closing brace.",
-    "valkyrie.parse.let_type":
+    "VAL_PARSE_LET_TYPE":
         "A let type annotation is missing its type.",
-    "valkyrie.parse.let_value":
+    "VAL_PARSE_LET_VALUE":
         "A let binding requires a type annotation or initializer.",
-    "valkyrie.parse.loop_in":
+    "VAL_PARSE_LOOP_IN":
         "A loop binding is missing the in keyword.",
-    "valkyrie.parse.call_close_paren":
+    "VAL_PARSE_CALL_CLOSE_PAREN":
         "Function call is missing the closing parenthesis.",
-    "valkyrie.parse.index_close":
+    "VAL_PARSE_INDEX_CLOSE":
         "Index expression is missing its closing bracket.",
-    "valkyrie.parse.cast_target":
+    "VAL_PARSE_CAST_TARGET":
         "as cast is missing its target type.",
-    "valkyrie.parse.struct_literal_colon":
+    "VAL_PARSE_STRUCT_LITERAL_COLON":
         "Struct literal field name is missing a colon.",
-    "valkyrie.parse.struct_literal_close":
+    "VAL_PARSE_STRUCT_LITERAL_CLOSE":
         "Struct literal is missing the closing brace.",
-    "valkyrie.parse.tuple_close":
+    "VAL_PARSE_TUPLE_CLOSE":
         "Tuple expression is missing the closing parenthesis.",
-    "valkyrie.parse.paren_close":
+    "VAL_PARSE_PAREN_CLOSE":
         "Parenthesized expression is missing the closing parenthesis.",
-    "valkyrie.parse.array_close":
+    "VAL_PARSE_ARRAY_CLOSE":
         "Array literal is missing the closing bracket.",
-    "valkyrie.parse.locale_key":
+    "VAL_PARSE_LOCALE_KEY":
         "A locale reference requires a resource key.",
-    "valkyrie.parse.locale_key_segment":
+    "VAL_PARSE_LOCALE_KEY_SEGMENT":
         "Locale resource key is missing a following segment.",
-    "valkyrie.parse.locale_close_paren":
+    "VAL_PARSE_LOCALE_CLOSE_PAREN":
         "Locale reference arguments are missing the closing parenthesis.",
-    "valkyrie.parse.lambda_param_open":
+    "VAL_PARSE_LAMBDA_PARAM_OPEN":
         "Lambda parameter list is missing the opening parenthesis.",
-    "valkyrie.parse.lambda_param_separator":
+    "VAL_PARSE_LAMBDA_PARAM_SEPARATOR":
         "Expected a comma or closing parenthesis after lambda parameter.",
-    "valkyrie.parse.lambda_param_close":
+    "VAL_PARSE_LAMBDA_PARAM_CLOSE":
         "Lambda parameter list is missing the closing parenthesis.",
-    "valkyrie.parse.lambda_return_type":
+    "VAL_PARSE_LAMBDA_RETURN_TYPE":
         "Lambda return type is missing.",
-    "valkyrie.parse.lambda_body_open":
+    "VAL_PARSE_LAMBDA_BODY_OPEN":
         "Lambda is missing the opening brace of its body.",
-    "valkyrie.parse.match_open":
+    "VAL_PARSE_MATCH_OPEN":
         "Match expression is missing the opening brace.",
-    "valkyrie.parse.match_else_colon":
+    "VAL_PARSE_MATCH_ELSE_COLON":
         "Match else arm is missing a colon.",
-    "valkyrie.parse.match_case_colon":
+    "VAL_PARSE_MATCH_CASE_COLON":
         "Match arm is missing a colon.",
-    "valkyrie.parse.match_close":
+    "VAL_PARSE_MATCH_CLOSE":
         "Match expression is missing the closing brace.",
-    "valkyrie.mir.unknown_expression":
+    "VAL_MIR_UNKNOWN_EXPR":
         "MIR encountered an unknown expression.",
-    "valkyrie.mir.missing_expression":
+    "VAL_MIR_MISSING_EXPR":
         "MIR encountered a missing expression.",
-    "valkyrie.mir.unknown_match_arm":
+    "VAL_MIR_UNKNOWN_MATCH_ARM":
         "MIR encountered an unknown match arm.",
-    "valkyrie.mir.missing_return":
+    "VAL_MIR_MISSING_RETURN":
         "Non-unit function is missing a return value: {0}.",
-    "valkyrie.mir.unknown_block":
+    "VAL_MIR_UNKNOWN_BLOCK":
         "MIR encountered an unknown block.",
-    "valkyrie.mir.unknown_statement":
+    "VAL_MIR_UNKNOWN_STATEMENT":
         "MIR encountered an unknown statement.",
-    "valkyrie.mir.compound_field_assign":
+    "VAL_MIR_COMPOUND_FIELD_ASSIGN":
         "Field assignment does not support compound operators: {0}.",
-    "valkyrie.mir.compound_index_assign":
+    "VAL_MIR_COMPOUND_INDEX_ASSIGN":
         "Index assignment does not support compound operators: {0}.",
-    "valkyrie.mir.compound_pointer_assign":
+    "VAL_MIR_COMPOUND_POINTER_ASSIGN":
         "Pointer store does not support compound operators: {0}.",
-    "valkyrie.mir.invalid_assign_target":
+    "VAL_MIR_INVALID_ASSIGN_TARGET":
         "Assignment target must be a local variable or field.",
-    "valkyrie.mir.break_outside_loop":
+    "VAL_MIR_BREAK_OUTSIDE_LOOP":
         "break appears outside a loop.",
-    "valkyrie.mir.continue_outside_loop":
+    "VAL_MIR_CONTINUE_OUTSIDE_LOOP":
         "continue appears outside a loop.",
-    "valkyrie.mir.result_out_of_range":
+    "VAL_MIR_RESULT_OUT_OF_RANGE":
         "MIR instruction result value is out of range: {0}.",
-    "valkyrie.mir.unary_operand_out_of_range":
+    "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE":
         "MIR unary operand reference is out of range: {0}.",
-    "valkyrie.mir.binary_operand_out_of_range":
+    "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE":
         "MIR binary operand reference is out of range: {0}.",
-    "valkyrie.mir.call_missing_symbol":
+    "VAL_MIR_CALL_MISSING_SYMBOL":
         "MIR call is missing its target symbol: {0}.",
-    "valkyrie.mir.call_argument_out_of_range":
+    "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE":
         "MIR call argument reference is out of range: {0}.",
-    "valkyrie.mir.field_get_out_of_range":
+    "VAL_MIR_FIELD_GET_OUT_OF_RANGE":
         "MIR field access reference is out of range: {0}.",
-    "valkyrie.mir.field_set_out_of_range":
+    "VAL_MIR_FIELD_SET_OUT_OF_RANGE":
         "MIR field write reference is out of range: {0}.",
-    "valkyrie.mir.pointer_ref_out_of_range":
+    "VAL_MIR_POINTER_REF_OUT_OF_RANGE":
         "MIR pointer access reference is out of range: {0}.",
-    "valkyrie.mir.index_get_out_of_range":
+    "VAL_MIR_INDEX_GET_OUT_OF_RANGE":
         "MIR index access reference is out of range: {0}.",
-    "valkyrie.mir.index_set_out_of_range":
+    "VAL_MIR_INDEX_SET_OUT_OF_RANGE":
         "MIR index write reference is out of range: {0}.",
-    "valkyrie.mir.struct_new_out_of_range":
+    "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE":
         "MIR struct construction reference is out of range: {0}.",
-    "valkyrie.mir.array_literal_out_of_range":
+    "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE":
         "MIR array literal reference is out of range: {0}.",
-    "valkyrie.mir.tuple_literal_out_of_range":
+    "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE":
         "MIR tuple literal reference is out of range: {0}.",
-    "valkyrie.mir.variant_construct_out_of_range":
+    "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE":
         "MIR variant construction reference is out of range: {0}.",
-    "valkyrie.mir.variant_test_out_of_range":
+    "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE":
         "MIR variant test reference is out of range: {0}.",
-    "valkyrie.mir.variant_field_out_of_range":
+    "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE":
         "MIR variant field reference is out of range: {0}.",
-    "valkyrie.mir.cast_out_of_range":
+    "VAL_MIR_CAST_OUT_OF_RANGE":
         "MIR cast reference is out of range: {0}.",
-    "valkyrie.mir.store_local_out_of_range":
+    "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE":
         "MIR local store reference is out of range: {0}.",
-    "valkyrie.mir.return_out_of_range":
+    "VAL_MIR_RETURN_OUT_OF_RANGE":
         "MIR return value reference is out of range: {0}.",
-    "valkyrie.mir.condition_out_of_range":
+    "VAL_MIR_CONDITION_OUT_OF_RANGE":
         "MIR condition reference is out of range: {0}.",
-    "valkyrie.mir.missing_entry_block":
+    "VAL_MIR_MISSING_ENTRY_BLOCK":
         "MIR is missing the entry block: {0}.",
-    "valkyrie.mir.jump_target_missing":
+    "VAL_MIR_JUMP_TARGET_MISSING":
         "MIR jump target block does not exist: {0}.",
-    "valkyrie.mir.cond_branch_target_missing":
+    "VAL_MIR_COND_BRANCH_TARGET_MISSING":
         "MIR conditional branch target block does not exist: {0}.",
-    "valkyrie.lint.prefer_match":
+    "valkyrie.prefer-match":
         "Binding {0} is compared against {1} distinct values; consider using match.",
-    "valkyrie.lint.raw_flags":
+    "valkyrie.raw-flags":
         "Binding {0} performs raw bit tests with {1} single-bit masks; consider using a domain flags type.",
-    "valkyrie.lint.raw_discriminant":
+    "valkyrie.raw-discriminant":
         "Binding {0} discriminates with {1} raw literals; consider a domain enums or unite type.",
     "legion.lint.file_lines_error":
         "File line count exceeds the error limit ({0}).",

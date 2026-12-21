@@ -1,497 +1,497 @@
 {
-    "valkyrie.typecheck.initialization_mismatch":
+    "VAL_TYPECHECK_INITIALIZATION_MISMATCH":
         "型 {0} の変数を型 {1} の値で初期化できません。",
-    "valkyrie.typecheck.assignment_mismatch":
+    "VAL_TYPECHECK_ASSIGNMENT_MISMATCH":
         "型 {0} の変数に型 {1} の値を代入できません。",
-    "valkyrie.typecheck.compound_assignment_numeric_target":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_NUMERIC_TARGET":
         "複合代入の左辺には数値型が必要です：{0}",
-    "valkyrie.typecheck.compound_assignment_mismatch":
+    "VAL_TYPECHECK_COMPOUND_ASSIGNMENT_MISMATCH":
         "複合代入の型が一致しません：{0} と {1}",
-    "valkyrie.typecheck.invalid_assignment_target":
+    "VAL_TYPECHECK_INVALID_ASSIGNMENT_TARGET":
         "代入先が無効です。",
-    "valkyrie.typecheck.assignment_target_not_lvalue":
+    "VAL_TYPECHECK_ASSIGNMENT_TARGET_NOT_LVALUE":
         "代入先はローカル変数またはフィールドでなければなりません。",
-    "valkyrie.typecheck.constant_initialization_mismatch":
+    "VAL_TYPECHECK_CONSTANT_INITIALIZATION_MISMATCH":
         "定数型 {0} を型 {1} の値で初期化できません。",
-    "valkyrie.typecheck.unknown_type":
+    "VAL_TYPECHECK_UNKNOWN_TYPE":
         "未知の型注釈：{0}",
-    "valkyrie.typecheck.unknown_cast_type":
+    "VAL_TYPECHECK_UNKNOWN_CAST_TYPE":
         "未知の変換先型：{0}",
-    "valkyrie.typecheck.cast":
+    "VAL_TYPECHECK_CAST":
         "サポートされていない型変換：{0} as {1}",
-    "valkyrie.typecheck.deref":
+    "VAL_TYPECHECK_DEREF":
         "ポインタ以外の型 {0} を参照解除できません。",
-    "valkyrie.typecheck.deref_mutable":
+    "VAL_TYPECHECK_DEREF_MUTABLE":
         "読み取り専用の生ポインタ {0} では .◆ アクセスを使用できません。",
-    "valkyrie.typecheck.return_value_in_unit":
+    "VAL_TYPECHECK_RETURN_VALUE_IN_UNIT":
         "unit 関数は unit 以外の値を返せません：{0}",
-    "valkyrie.typecheck.return_mismatch":
+    "VAL_TYPECHECK_RETURN_MISMATCH":
         "戻り値の型が一致しません：期待 {0}、実際 {1}",
-    "valkyrie.typecheck.return_missing":
+    "VAL_TYPECHECK_RETURN_MISSING":
         "unit 以外の関数は値を返す必要があります：期待 {0}",
-    "valkyrie.typecheck.if_condition":
+    "VAL_TYPECHECK_IF_CONDITION":
         "if 条件は bool である必要があります：{0}",
-    "valkyrie.typecheck.while_condition":
+    "VAL_TYPECHECK_WHILE_CONDITION":
         "while 条件は bool である必要があります：{0}",
-    "valkyrie.typecheck.undefined_local":
+    "VAL_TYPECHECK_UNDEFINED_LOCAL":
         "未定義のローカル変数：{0}",
-    "valkyrie.typecheck.undefined_identifier":
+    "VAL_TYPECHECK_UNDEFINED":
         "未定義の識別子：{0}",
-    "valkyrie.typecheck.immutable_binding":
+    "VAL_TYPECHECK_IMMUTABLE":
         "不変バインディングには代入できません：{0}",
-    "valkyrie.typecheck.break_outside_loop":
+    "VAL_TYPECHECK_BREAK":
         "break はループ内でのみ使用できます。",
-    "valkyrie.typecheck.continue_outside_loop":
+    "VAL_TYPECHECK_CONTINUE":
         "continue はループ内でのみ使用できます。",
-    "valkyrie.typecheck.unknown_statement":
+    "VAL_TYPECHECK_STATEMENT":
         "未知の文です。",
-    "valkyrie.typecheck.unknown_expression":
+    "VAL_TYPECHECK_EXPR":
         "未知の式です。",
-    "valkyrie.typecheck.index_not_integer":
+    "VAL_TYPECHECK_INDEX_NOT_INTEGER":
         "インデックスは整数である必要があります：{0}",
-    "valkyrie.typecheck.index_not_indexable":
+    "VAL_TYPECHECK_INDEX_NOT_INDEXABLE":
         "型はインデックス可能ではありません：{0}",
-    "valkyrie.typecheck.flags_member_missing":
+    "VAL_TYPECHECK_FLAGS_MEMBER":
         "flags 型 {0} にメンバー {1} はありません",
-    "valkyrie.typecheck.enum_variant_missing":
+    "VAL_TYPECHECK_ENUM_VARIANT":
         "列挙型 {0} に変異体 {1} はありません",
-    "valkyrie.typecheck.unary_negate":
+    "VAL_TYPECHECK_UNARY_NEGATE":
         "符号反転には数値オペランドが必要です：{0}",
-    "valkyrie.typecheck.unary_logical_not":
+    "VAL_TYPECHECK_UNARY_LOGICAL_NOT":
         "論理否定には bool が必要です：{0}",
-    "valkyrie.typecheck.field_missing":
+    "VAL_TYPECHECK_FIELD_MISSING":
         "型 {0} にフィールド {1} はありません",
-    "valkyrie.typecheck.missing_expression":
+    "VAL_TYPECHECK_MISSING":
         "式がありません。",
-    "valkyrie.typecheck.flags_match":
+    "VAL_TYPECHECK_FLAGS_MATCH":
         "flags 型は変異体による網羅的 match をサポートしません：{0}",
-    "valkyrie.typecheck.match_empty":
+    "VAL_TYPECHECK_MATCH_EMPTY":
         "match には少なくとも 1 つの分岐が必要です。",
-    "valkyrie.typecheck.match_unknown_arm":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM":
         "未知の match 分岐です。",
-    "valkyrie.typecheck.match_else_not_last":
+    "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST":
         "match の else 分岐は最後に配置する必要があります。",
-    "valkyrie.typecheck.match_unknown_pattern":
+    "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN":
         "未知の match パターンです。",
-    "valkyrie.typecheck.match_guard":
+    "VAL_TYPECHECK_MATCH_GUARD":
         "match 分岐のガードは bool である必要があります：{0}",
-    "valkyrie.typecheck.match_arms_mismatch":
+    "VAL_TYPECHECK_MATCH_ARMS":
         "match 分岐の型が一致しません：{0} と {1}",
-    "valkyrie.typecheck.match_non_exhaustive":
+    "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE":
         "match が変異体 {0} を網羅していません。",
-    "valkyrie.typecheck.pattern_literal_mismatch":
+    "VAL_TYPECHECK_PATTERN_LITERAL":
         "リテラルパターンの型が一致しません：{0} と {1}",
-    "valkyrie.typecheck.pattern_variant_binding":
+    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING":
         "列挙型変異体パターンはバインディングを受け付けません：{0}",
-    "valkyrie.typecheck.pattern_unknown_variant":
+    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT":
         "型 {0} に変異体 {1} はありません",
-    "valkyrie.typecheck.pattern_invalid":
+    "VAL_TYPECHECK_PATTERN":
         "パターンバインディングのレイアウトが無効です：{0}",
-    "valkyrie.typecheck.if_expression_condition":
+    "VAL_TYPECHECK_IF_EXPR_CONDITION":
         "if 式の条件は bool である必要があります：{0}",
-    "valkyrie.typecheck.if_expression_missing_else":
+    "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE":
         "if 式には else 分岐が必要です。",
-    "valkyrie.typecheck.if_expression_branch_mismatch":
+    "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH":
         "if 分岐の型が一致しません：{0} と {1}",
-    "valkyrie.bind.duplicate_function":
+    "VAL_BIND_DUPLICATE_FUNCTION":
         "重複した関数宣言：{0}",
-    "valkyrie.bind.missing_dependency":
+    "VAL_BIND_MISSING_DEPENDENCY":
         "依存パッケージまたは名前空間が見つかりません：{0}",
-    "valkyrie.typecheck.unknown_field_type":
+    "VAL_TYPECHECK_UNKNOWN_FIELD_TYPE":
         "未知のフィールド型：{0}",
-    "valkyrie.typecheck.unknown_parameter_type":
+    "VAL_TYPECHECK_UNKNOWN_PARAM_TYPE":
         "未知の引数型：{0}",
-    "valkyrie.typecheck.unknown_return_type":
+    "VAL_TYPECHECK_UNKNOWN_RETURN_TYPE":
         "未知の戻り値型：{0}",
-    "valkyrie.typecheck.duplicate_enum_variant":
+    "VAL_TYPECHECK_ENUM_DUPLICATE":
         "列挙型 {0} に重複した変異体 {1} があります",
-    "valkyrie.typecheck.constructor_attribute":
+    "VAL_TYPECHECK_CONSTRUCTOR_ATTR":
         "[constructor] は名前付きフィールドの変異体にのみ付けられます：{0}",
-    "valkyrie.typecheck.duplicate_flags_member":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE":
         "flags {0} に重複したメンバー {1} があります",
-    "valkyrie.typecheck.flags_value_missing":
+    "VAL_TYPECHECK_FLAGS_VALUE_MISSING":
         "flags メンバーには明示的なビット値が必要です：{0}.{1}",
-    "valkyrie.typecheck.flags_value_invalid":
+    "VAL_TYPECHECK_FLAGS_VALUE_INVALID":
         "flags のビット値が無効です：{0}.{1}",
-    "valkyrie.typecheck.duplicate_flags_bit":
+    "VAL_TYPECHECK_FLAGS_DUPLICATE_BIT":
         "flags の単一ビット値が重複しています：{0}.{1}",
-    "valkyrie.typecheck.missing_parameter_type":
+    "VAL_TYPECHECK_MISSING_PARAM_TYPE":
         "引数に型注釈がありません：{0}",
-    "valkyrie.typecheck.missing_return":
+    "VAL_TYPECHECK_MISSING_RETURN":
         "unit 以外の関数に return がありません：{0}",
-    "valkyrie.typecheck.unknown_block":
+    "VAL_TYPECHECK_BLOCK":
         "未知のブロックです。",
-    "valkyrie.typecheck.binary_logical":
+    "VAL_TYPECHECK_BINARY_LOGICAL":
         "論理演算には bool オペランドが必要です：{0} と {1}",
-    "valkyrie.typecheck.binary_flags_equality":
+    "VAL_TYPECHECK_BINARY_FLAGS_EQ":
         "flags は等値比較のみサポートします：{0}",
-    "valkyrie.typecheck.binary_comparison_mismatch":
+    "VAL_TYPECHECK_BINARY_COMPARE":
         "比較演算の型が一致しません：{0} と {1}",
-    "valkyrie.typecheck.binary_concat":
+    "VAL_TYPECHECK_BINARY_CONCAT":
         "連結演算には一致するテキスト型または配列型が必要です：{0} と {1}",
-    "valkyrie.typecheck.binary_operands_mismatch":
+    "VAL_TYPECHECK_BINARY_OPERANDS":
         "二項演算の型が一致しません：{0} {1} {2}",
-    "valkyrie.typecheck.ambiguous_custom_operator":
+    "VAL_TYPECHECK_AMBIGUOUS_OPERATOR":
         "カスタム演算子が曖昧です：{0} on {1}",
-    "valkyrie.typecheck.array_literal_mismatch":
+    "VAL_TYPECHECK_ARRAY_LITERAL":
         "配列要素の型が一致しません：{0} と {1}",
-    "valkyrie.typecheck.variant_field_count":
+    "VAL_TYPECHECK_VARIANT_FIELD_COUNT":
         "変異体構築のフィールド数が一致しません：{0}",
-    "valkyrie.typecheck.variant_missing_field":
+    "VAL_TYPECHECK_VARIANT_MISSING_FIELD":
         "変異体 {0} にフィールド {1} がありません",
-    "valkyrie.typecheck.variant_unknown_field":
+    "VAL_TYPECHECK_VARIANT_UNKNOWN_FIELD":
         "変異体 {0} にフィールド {1} はありません",
-    "valkyrie.typecheck.variant_field_type":
+    "VAL_TYPECHECK_VARIANT_FIELD_TYPE":
         "変異体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}",
-    "valkyrie.typecheck.variant_generic_conflict":
+    "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT":
         "変異体構築のジェネリック引数が期待型と競合します：{0}",
-    "valkyrie.typecheck.variant_generic_inference":
+    "VAL_TYPECHECK_VARIANT_GENERIC_INFER":
         "変異体構築のジェネリック引数を推論できません：{0}",
-    "valkyrie.typecheck.unknown_structure_type":
+    "VAL_TYPECHECK_UNKNOWN_STRUCTURE_TYPE":
         "未知の構造体型：{0}",
-    "valkyrie.typecheck.struct_field_type":
+    "VAL_TYPECHECK_STRUCT_FIELD_TYPE":
         "構造体フィールドの型が一致しません：{0} は {1} を期待、実際は {2}",
-    "valkyrie.typecheck.ambiguous_index":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX":
         "インデックス演算が曖昧です：{0}",
-    "valkyrie.typecheck.ambiguous_index_write":
+    "VAL_TYPECHECK_AMBIGUOUS_INDEX_WRITE":
         "インデックス書き込みが曖昧です：{0}",
-    "valkyrie.typecheck.flags_member_test_domain":
+    "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN":
         "flags メンバーテストがドメインを跨いでいます：{0} と {1}",
-    "valkyrie.typecheck.flags_combine_domain":
+    "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN":
         "flags の組み合わせがドメインを跨いでいます：{0} と {1}",
-    "valkyrie.typecheck.unresolved_method":
+    "VAL_TYPECHECK_UNRESOLVED_METHOD":
         "未解決のメソッド呼び出し：{0}.{1}",
-    "valkyrie.typecheck.ambiguous_method":
+    "VAL_TYPECHECK_AMBIGUOUS_METHOD":
         "メソッド呼び出しが曖昧です：{0}.{1}",
-    "valkyrie.typecheck.method_call_args":
+    "VAL_TYPECHECK_METHOD_CALL_ARGS":
         "メソッド呼び出しの引数が一致しません：{0}.{1}",
-    "valkyrie.typecheck.flags_bits_source":
+    "VAL_TYPECHECK_FLAGS_BITS_SOURCE":
         "flags のビット値のソースは整数である必要があります：{0}",
-    "valkyrie.typecheck.flags_bits_out_of_range":
+    "VAL_TYPECHECK_FLAGS_BITS_OUT_OF_RANGE":
         "flags のビット値に未宣言のビットが含まれています：{0} ビット値 {1}",
-    "valkyrie.typecheck.ambiguous_associated_call":
+    "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL":
         "関連呼び出しが曖昧です：{0}.{1}",
-    "valkyrie.typecheck.associated_call_args":
+    "VAL_TYPECHECK_ASSOCIATED_CALL_ARGS":
         "関連呼び出しの引数が一致しません：{0}.{1}",
-    "valkyrie.typecheck.function_value_call_arity":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY":
         "関数値呼び出しの引数数が一致しません：{0}",
-    "valkyrie.typecheck.function_value_call_args":
+    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS":
         "関数値呼び出しの引数が一致しません：{0}",
-    "valkyrie.typecheck.invalid_call_target":
+    "VAL_TYPECHECK_CALL_TARGET_INVALID":
         "呼び出し対象は関数名または修飾パスである必要があります。",
-    "valkyrie.typecheck.unresolved_call":
+    "VAL_TYPECHECK_UNRESOLVED_CALL":
         "未解決の呼び出し：{0}",
-    "valkyrie.typecheck.ambiguous_call":
+    "VAL_TYPECHECK_AMBIGUOUS_CALL":
         "オーバーロード呼び出しが曖昧です：{0}",
-    "valkyrie.typecheck.call_args_mismatch":
+    "VAL_TYPECHECK_CALL_ARGS":
         "呼び出しの引数が一致しません：{0}",
-    "valkyrie.typecheck.ambiguous_variant_construction":
+    "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION":
         "変異体構築が曖昧です：{0}",
-    "valkyrie.typecheck.variant_construction_arity":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY":
         "変異体構築の引数数が一致しません：{0}",
-    "valkyrie.typecheck.variant_construction_args":
+    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS":
         "変異体構築の引数が一致しません：{0}",
-    "valkyrie.parse.no_sources":
+    "VAL_PARSE_NO_SOURCES":
         "コンパイル可能な Valkyrie ソースファイルがありません。",
-    "valkyrie.locale.invalid":
+    "VAL_LOCALE_INVALID":
         "locale リソースの検証に失敗しました。",
-    "valkyrie.locale.key_conflict":
+    "VAL_LOCALE_KEY_CONFLICT":
         "locale リソースキーの競合：{0}",
-    "valkyrie.locale.missing_key":
+    "VAL_LOCALE_MISSING_KEY":
         "locale リソースがありません：{0}",
-    "valkyrie.locale.argument_error":
+    "VAL_LOCALE_ARGUMENT_ERROR":
         "locale リソースの引数エラー：{0}",
-    "valkyrie.target.unsupported":
+    "VAL_TARGET_UNSUPPORTED":
         "サポートされていないビルドターゲット：{0}",
-    "valkyrie.emit.unimplemented":
+    "VAL_EMIT_UNIMPLEMENTED":
         "Valkyrie コンパイラはこのターゲットの機械コード生成と成果物提出をまだ実装していません：{0}",
-    "valkyrie.emit.lowering_failed":
+    "VAL_EMIT_LOWERING":
         "Valkyrie コンパイラはこのモジュールの MIR を低下できません：{0}",
-    "valkyrie.emit.missing_entry":
+    "VAL_EMIT_NO_ENTRY":
         "ターゲット {0} に出力可能なエクスポート入口関数がありません。",
-    "valkyrie.lex.string_escape":
+    "VAL_LEX_STRING_ESCAPE":
         "文字列エスケープに後続文字がありません。",
-    "valkyrie.lex.string_terminator":
+    "VAL_LEX_STRING_TERMINATOR":
         "文字列リテラルに終端引用符がありません。",
-    "valkyrie.lex.triple_character_terminator":
+    "VAL_LEX_TRIPLE_CHARACTER_TERMINATOR":
         "文字リテラルに終端の三重単一引用符がありません。",
-    "valkyrie.lex.character_escape":
+    "VAL_LEX_CHARACTER_ESCAPE":
         "文字エスケープに後続文字がありません。",
-    "valkyrie.lex.character_terminator":
+    "VAL_LEX_CHARACTER_TERMINATOR":
         "文字リテラルに終端の単一引用符がありません。",
-    "valkyrie.lex.block_comment":
+    "VAL_LEX_BLOCK_COMMENT":
         "ブロックコメントに終端記号 #> がありません。",
-    "valkyrie.lex.backtick":
+    "VAL_LEX_BACKTICK":
         "バッククォート識別子に終端のバッククォートがありません。",
-    "valkyrie.lex.raw_string":
+    "VAL_LEX_RAW_STRING":
         "raw 文字列リテラルに終端引用符がありません。",
-    "valkyrie.lex.unknown":
+    "VAL_LEX_UNKNOWN":
         "認識できない Valkyrie 文字が含まれています。",
-    "valkyrie.parse.declaration_keyword":
+    "VAL_PARSE_DECL_KEYWORD":
         "宣言キーワードが必要です。",
-    "valkyrie.parse.attribute_decl_name":
+    "VAL_PARSE_ATTRIBUTE_DECL":
         "attribute 宣言には名前が必要です。",
-    "valkyrie.parse.unsupported_declaration":
+    "VAL_UNSUPPORTED_DECL":
         "未対応の宣言形式：{0}",
-    "valkyrie.parse.attribute_name":
+    "VAL_PARSE_ATTRIBUTE_NAME":
         "特性注釈には名前が必要です。",
-    "valkyrie.parse.attribute_argument":
+    "VAL_PARSE_ATTRIBUTE_ARG":
         "特性引数にはテキストまたは識別子が必要です。",
-    "valkyrie.parse.path_identifier":
+    "VAL_PARSE_PATH":
         "パス識別子が必要です。",
-    "valkyrie.parse.using_binding_identifier":
+    "VAL_PARSE_USING_BINDING":
         "using バインディングには識別子が必要です。",
-    "valkyrie.parse.using_alias_identifier":
+    "VAL_PARSE_USING_ALIAS":
         "using エイリアスには識別子が必要です。",
-    "valkyrie.parse.generic_parameter_identifier":
+    "VAL_PARSE_GENERIC_PARAM":
         "ジェネリック引数には識別子が必要です。",
-    "valkyrie.parse.function_name":
+    "VAL_PARSE_FUNCTION_NAME":
         "関数宣言には関数名が必要です。",
-    "valkyrie.parse.function_parameter_name":
+    "VAL_PARSE_FUNCTION_PARAM":
         "関数引数には引数名が必要です。",
-    "valkyrie.parse.structure_name":
+    "VAL_PARSE_STRUCTURE_NAME":
         "型宣言には型名が必要です。",
-    "valkyrie.parse.structure_member":
+    "VAL_PARSE_STRUCTURE_MEMBER":
         "型メンバーにはフィールドまたはメソッド宣言が必要です。",
-    "valkyrie.parse.unsupported_operator":
+    "VAL_PARSE_OPERATOR":
         "サポートされていない二項演算子：{0}",
-    "valkyrie.parse.field_name_required":
+    "VAL_PARSE_FIELD_NAME":
         "メンバーアクセスにはメンバー名が必要です。",
-    "valkyrie.parse.struct_literal_field_name":
+    "VAL_PARSE_STRUCT_LITERAL_FIELD":
         "構造体リテラルにはフィールド名が必要です。",
-    "valkyrie.parse.expression_expected":
+    "VAL_PARSE_EXPRESSION_EXPECTED":
         "ここには式が必要です。",
-    "valkyrie.parse.lambda_parameter_name":
+    "VAL_PARSE_LAMBDA_PARAM":
         "lambda 引数には引数名が必要です。",
-    "valkyrie.parse.pattern_required":
+    "VAL_PARSE_PATTERN_START":
         "match 分岐にはパターンが必要です。",
-    "valkyrie.parse.pattern_unconsumed":
+    "VAL_PARSE_PATTERN_UNCONSUMED":
         "match パターンがトークンを消費しきっていません。",
-    "valkyrie.parse.match_body_arm":
+    "VAL_PARSE_MATCH_BODY":
         "match 本体には case または else 分岐のみ記述できます。",
-    "valkyrie.parse.match_braced_arm":
+    "VAL_PARSE_MATCH":
         "match 分岐を裸の文ブロックで囲むことは禁止です。分岐内容を直接記述してください。",
-    "valkyrie.parse.unite_name":
+    "VAL_PARSE_UNITE_NAME":
         "unite 宣言には型名が必要です。",
-    "valkyrie.parse.unite_variant_name":
+    "VAL_PARSE_UNITE_VARIANT_NAME":
         "unite 変異体には名前が必要です。",
-    "valkyrie.parse.unite_field_name":
+    "VAL_PARSE_UNITE_FIELD_NAME":
         "unite 変異体フィールドには名前が必要です。",
-    "valkyrie.parse.enum_name":
+    "VAL_PARSE_ENUM_NAME":
         "enums 宣言には型名が必要です。",
-    "valkyrie.parse.enum_variant":
+    "VAL_PARSE_ENUM_VARIANT":
         "enums 変異体には識別子が必要です。",
-    "valkyrie.parse.flags_name":
+    "VAL_PARSE_FLAGS_NAME":
         "flags 宣言には型名が必要です。",
-    "valkyrie.parse.flags_member":
+    "VAL_PARSE_FLAGS_MEMBER":
         "flags メンバーには識別子が必要です。",
-    "valkyrie.parse.constant_name":
+    "VAL_PARSE_CONSTANT_NAME":
         "定数宣言には名前が必要です。",
-    "valkyrie.parse.trait_name":
+    "VAL_PARSE_TRAIT_NAME":
         "trait 宣言には名前が必要です。",
-    "valkyrie.parse.trait_body":
+    "VAL_PARSE_TRAIT_BODY":
         "trait 本体はメソッドシグネチャのみサポートします。",
-    "valkyrie.parse.imply_name":
+    "VAL_PARSE_IMPLY_NAME":
         "imply 宣言には対象型名が必要です。",
-    "valkyrie.parse.imply_body":
+    "VAL_PARSE_IMPLY_BODY":
         "imply 本体はメソッド宣言のみサポートします。",
-    "valkyrie.parse.type_alias_name":
+    "VAL_PARSE_TYPE_ALIAS_NAME":
         "type 宣言には型名が必要です。",
-    "valkyrie.parse.let_name":
+    "VAL_PARSE_LET_NAME":
         "let バインディングには変数名が必要です。",
-    "valkyrie.parse.loop_name":
+    "VAL_PARSE_LOOP_NAME":
         "loop バインディングには変数名が必要です。",
-    "valkyrie.parse.function_param_open":
+    "VAL_PARSE_FUNCTION_PARAM_OPEN":
         "関数引数リストに左括弧がありません。",
-    "valkyrie.parse.function_param_close":
+    "VAL_PARSE_FUNCTION_PARAM_CLOSE":
         "関数引数リストに右括弧がありません。",
-    "valkyrie.parse.function_body_open":
+    "VAL_PARSE_FUNCTION_BODY_OPEN":
         "関数宣言に関数本体の左波括弧がありません。",
-    "valkyrie.parse.positional_struct_close":
+    "VAL_PARSE_POSITIONAL_STRUCT_CLOSE":
         "位置構造体に右括弧がありません。",
-    "valkyrie.parse.extra_closing_brace":
+    "VAL_PARSE_EXTRA_CLOSING_BRACE":
         "余分な右波括弧があります。",
-    "valkyrie.parse.attribute_missing_declaration":
+    "VAL_PARSE_ATTRIBUTE_MISSING_DECL":
         "特性注釈の後に宣言がありません。",
-    "valkyrie.parse.namespace_close":
+    "VAL_PARSE_NAMESPACE_CLOSE":
         "namespace に右波括弧がありません。",
-    "valkyrie.parse.attribute_arg_separator":
+    "VAL_PARSE_ATTRIBUTE_ARG_SEPARATOR":
         "特性引数の後にカンマまたは右括弧が必要です。",
-    "valkyrie.parse.attribute_close_paren":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_PAREN":
         "特性引数リストに右括弧がありません。",
-    "valkyrie.parse.attribute_close_bracket":
+    "VAL_PARSE_ATTRIBUTE_CLOSE_BRACKET":
         "特性注釈に右角括弧がありません。",
-    "valkyrie.parse.using_separator_brace":
+    "VAL_PARSE_USING_SEPARATOR_BRACE":
         "using バインディングの後にカンマまたは右波括弧が必要です。",
-    "valkyrie.parse.using_empty":
+    "VAL_PARSE_USING_EMPTY":
         "using バインディングリストが空です。",
-    "valkyrie.parse.using_separator_paren":
+    "VAL_PARSE_USING_SEPARATOR_PAREN":
         "using バインディングの後にカンマまたは右括弧が必要です。",
-    "valkyrie.parse.generic_separator":
+    "VAL_PARSE_GENERIC_SEPARATOR":
         "ジェネリック引数の後にカンマまたは終端括弧が必要です。",
-    "valkyrie.parse.function_default_expr":
+    "VAL_PARSE_FUNCTION_DEFAULT_EXPR":
         "引数デフォルト値に式がありません。",
-    "valkyrie.parse.function_param_separator":
+    "VAL_PARSE_FUNCTION_PARAM_SEPARATOR":
         "関数引数の後にカンマまたは右括弧が必要です。",
-    "valkyrie.parse.function_return_type":
+    "VAL_PARSE_FUNCTION_RETURN_TYPE":
         "戻り値型がありません。",
-    "valkyrie.parse.structure_positional_type":
+    "VAL_PARSE_STRUCTURE_POSITIONAL_TYPE":
         "位置フィールドに型がありません。",
-    "valkyrie.parse.structure_close":
+    "VAL_PARSE_STRUCTURE_CLOSE":
         "型宣言に右波括弧がありません。",
-    "valkyrie.parse.structure_body":
+    "VAL_PARSE_STRUCTURE_BODY":
         "型宣言にはフィールド本体が必要です。",
-    "valkyrie.parse.unite_open":
+    "VAL_PARSE_UNITE_OPEN":
         "unite 宣言に左波括弧がありません。",
-    "valkyrie.parse.unite_field_close":
+    "VAL_PARSE_UNITE_FIELD_CLOSE":
         "unite 変異体フィールドに右波括弧がありません。",
-    "valkyrie.parse.unite_variant_close":
+    "VAL_PARSE_UNITE_VARIANT_CLOSE":
         "unite 変異体に右括弧がありません。",
-    "valkyrie.parse.enum_open":
+    "VAL_PARSE_ENUM_OPEN":
         "enums 宣言に左波括弧がありません。",
-    "valkyrie.parse.flags_open":
+    "VAL_PARSE_FLAGS_OPEN":
         "flags 宣言に左波括弧がありません。",
-    "valkyrie.parse.trait_open":
+    "VAL_PARSE_TRAIT_OPEN":
         "trait 宣言に左波括弧がありません。",
-    "valkyrie.parse.imply_open":
+    "VAL_PARSE_IMPLY_OPEN":
         "imply 宣言に左波括弧がありません。",
-    "valkyrie.parse.block_open":
+    "VAL_PARSE_BLOCK_OPEN":
         "ブロックに左波括弧がありません。",
-    "valkyrie.parse.unite_empty":
+    "VAL_PARSE_UNITE_EMPTY":
         "unite には少なくとも 1 つの変異体が必要です。",
-    "valkyrie.parse.enum_empty":
+    "VAL_PARSE_ENUM_EMPTY":
         "enums には少なくとも 1 つの変異体が必要です。",
-    "valkyrie.parse.flags_empty":
+    "VAL_PARSE_FLAGS_EMPTY":
         "flags には少なくとも 1 つのメンバーが必要です。",
-    "valkyrie.parse.constant_value":
+    "VAL_PARSE_CONSTANT_VALUE":
         "定数宣言には型注釈または初期化式が必要です。",
-    "valkyrie.parse.type_alias_equals":
+    "VAL_PARSE_TYPE_ALIAS_EQUALS":
         "type エイリアス宣言には等号が必要です。",
-    "valkyrie.parse.type_alias_target":
+    "VAL_PARSE_TYPE_ALIAS_TARGET":
         "type エイリアスに対象型がありません。",
-    "valkyrie.parse.block_close":
+    "VAL_PARSE_BLOCK_CLOSE":
         "ブロックに右波括弧がありません。",
-    "valkyrie.parse.let_type":
+    "VAL_PARSE_LET_TYPE":
         "let の型注釈に型がありません。",
-    "valkyrie.parse.let_value":
+    "VAL_PARSE_LET_VALUE":
         "let バインディングには型注釈または初期化式が必要です。",
-    "valkyrie.parse.loop_in":
+    "VAL_PARSE_LOOP_IN":
         "loop バインディングの後に in がありません。",
-    "valkyrie.parse.call_close_paren":
+    "VAL_PARSE_CALL_CLOSE_PAREN":
         "関数呼び出しに右括弧がありません。",
-    "valkyrie.parse.index_close":
+    "VAL_PARSE_INDEX_CLOSE":
         "インデックス式に終端括弧がありません。",
-    "valkyrie.parse.cast_target":
+    "VAL_PARSE_CAST_TARGET":
         "as 変換に対象型がありません。",
-    "valkyrie.parse.struct_literal_colon":
+    "VAL_PARSE_STRUCT_LITERAL_COLON":
         "構造体リテラルのフィールド名の後にコロンがありません。",
-    "valkyrie.parse.struct_literal_close":
+    "VAL_PARSE_STRUCT_LITERAL_CLOSE":
         "構造体リテラルに右波括弧がありません。",
-    "valkyrie.parse.tuple_close":
+    "VAL_PARSE_TUPLE_CLOSE":
         "タプル式に右括弧がありません。",
-    "valkyrie.parse.paren_close":
+    "VAL_PARSE_PAREN_CLOSE":
         "括弧式に右括弧がありません。",
-    "valkyrie.parse.array_close":
+    "VAL_PARSE_ARRAY_CLOSE":
         "配列リテラルに右角括弧がありません。",
-    "valkyrie.parse.locale_key":
+    "VAL_PARSE_LOCALE_KEY":
         "locale 参照にはリソースキーが必要です。",
-    "valkyrie.parse.locale_key_segment":
+    "VAL_PARSE_LOCALE_KEY_SEGMENT":
         "locale リソースキーに後続セグメントがありません。",
-    "valkyrie.parse.locale_close_paren":
+    "VAL_PARSE_LOCALE_CLOSE_PAREN":
         "locale 参照引数に右括弧がありません。",
-    "valkyrie.parse.lambda_param_open":
+    "VAL_PARSE_LAMBDA_PARAM_OPEN":
         "lambda 引数リストに左括弧がありません。",
-    "valkyrie.parse.lambda_param_separator":
+    "VAL_PARSE_LAMBDA_PARAM_SEPARATOR":
         "lambda 引数の後にカンマまたは右括弧が必要です。",
-    "valkyrie.parse.lambda_param_close":
+    "VAL_PARSE_LAMBDA_PARAM_CLOSE":
         "lambda 引数リストに右括弧がありません。",
-    "valkyrie.parse.lambda_return_type":
+    "VAL_PARSE_LAMBDA_RETURN_TYPE":
         "lambda の戻り値型がありません。",
-    "valkyrie.parse.lambda_body_open":
+    "VAL_PARSE_LAMBDA_BODY_OPEN":
         "lambda に本体の左波括弧がありません。",
-    "valkyrie.parse.match_open":
+    "VAL_PARSE_MATCH_OPEN":
         "match 式に左波括弧がありません。",
-    "valkyrie.parse.match_else_colon":
+    "VAL_PARSE_MATCH_ELSE_COLON":
         "match の else 分岐にコロンがありません。",
-    "valkyrie.parse.match_case_colon":
+    "VAL_PARSE_MATCH_CASE_COLON":
         "match 分岐にコロンがありません。",
-    "valkyrie.parse.match_close":
+    "VAL_PARSE_MATCH_CLOSE":
         "match 式に右波括弧がありません。",
-    "valkyrie.mir.unknown_expression":
+    "VAL_MIR_UNKNOWN_EXPR":
         "MIR で未知の式に遭遇しました。",
-    "valkyrie.mir.missing_expression":
+    "VAL_MIR_MISSING_EXPR":
         "MIR で欠落した式に遭遇しました。",
-    "valkyrie.mir.unknown_match_arm":
+    "VAL_MIR_UNKNOWN_MATCH_ARM":
         "MIR で未知の match 分岐に遭遇しました。",
-    "valkyrie.mir.missing_return":
+    "VAL_MIR_MISSING_RETURN":
         "unit 以外の関数に戻り値がありません：{0}",
-    "valkyrie.mir.unknown_block":
+    "VAL_MIR_UNKNOWN_BLOCK":
         "MIR で未知のブロックに遭遇しました。",
-    "valkyrie.mir.unknown_statement":
+    "VAL_MIR_UNKNOWN_STATEMENT":
         "MIR で未知の文に遭遇しました。",
-    "valkyrie.mir.compound_field_assign":
+    "VAL_MIR_COMPOUND_FIELD_ASSIGN":
         "フィールド代入は複合演算をサポートしません：{0}",
-    "valkyrie.mir.compound_index_assign":
+    "VAL_MIR_COMPOUND_INDEX_ASSIGN":
         "インデックス代入は複合演算をサポートしません：{0}",
-    "valkyrie.mir.compound_pointer_assign":
+    "VAL_MIR_COMPOUND_POINTER_ASSIGN":
         "ポインタ書き込みは複合演算をサポートしません：{0}",
-    "valkyrie.mir.invalid_assign_target":
+    "VAL_MIR_INVALID_ASSIGN_TARGET":
         "代入先はローカル変数またはフィールドでなければなりません。",
-    "valkyrie.mir.break_outside_loop":
+    "VAL_MIR_BREAK_OUTSIDE_LOOP":
         "break がループの外にあります。",
-    "valkyrie.mir.continue_outside_loop":
+    "VAL_MIR_CONTINUE_OUTSIDE_LOOP":
         "continue がループの外にあります。",
-    "valkyrie.mir.result_out_of_range":
+    "VAL_MIR_RESULT_OUT_OF_RANGE":
         "MIR 命令の結果値が範囲外です：{0}",
-    "valkyrie.mir.unary_operand_out_of_range":
+    "VAL_MIR_UNARY_OPERAND_OUT_OF_RANGE":
         "MIR 単項演算の参照が範囲外です：{0}",
-    "valkyrie.mir.binary_operand_out_of_range":
+    "VAL_MIR_BINARY_OPERAND_OUT_OF_RANGE":
         "MIR 二項演算の参照が範囲外です：{0}",
-    "valkyrie.mir.call_missing_symbol":
+    "VAL_MIR_CALL_MISSING_SYMBOL":
         "MIR 呼び出しにターゲットシンボルがありません：{0}",
-    "valkyrie.mir.call_argument_out_of_range":
+    "VAL_MIR_CALL_ARGUMENT_OUT_OF_RANGE":
         "MIR 呼び出し引数の参照が範囲外です：{0}",
-    "valkyrie.mir.field_get_out_of_range":
+    "VAL_MIR_FIELD_GET_OUT_OF_RANGE":
         "MIR フィールド参照の参照が範囲外です：{0}",
-    "valkyrie.mir.field_set_out_of_range":
+    "VAL_MIR_FIELD_SET_OUT_OF_RANGE":
         "MIR フィールド書き込みの参照が範囲外です：{0}",
-    "valkyrie.mir.pointer_ref_out_of_range":
+    "VAL_MIR_POINTER_REF_OUT_OF_RANGE":
         "MIR ポインタ参照の参照が範囲外です：{0}",
-    "valkyrie.mir.index_get_out_of_range":
+    "VAL_MIR_INDEX_GET_OUT_OF_RANGE":
         "MIR インデックス参照の参照が範囲外です：{0}",
-    "valkyrie.mir.index_set_out_of_range":
+    "VAL_MIR_INDEX_SET_OUT_OF_RANGE":
         "MIR インデックス書き込みの参照が範囲外です：{0}",
-    "valkyrie.mir.struct_new_out_of_range":
+    "VAL_MIR_STRUCT_NEW_OUT_OF_RANGE":
         "MIR 構造体構築の参照が範囲外です：{0}",
-    "valkyrie.mir.array_literal_out_of_range":
+    "VAL_MIR_ARRAY_LITERAL_OUT_OF_RANGE":
         "MIR 配列リテラルの参照が範囲外です：{0}",
-    "valkyrie.mir.tuple_literal_out_of_range":
+    "VAL_MIR_TUPLE_LITERAL_OUT_OF_RANGE":
         "MIR タプルリテラルの参照が範囲外です：{0}",
-    "valkyrie.mir.variant_construct_out_of_range":
+    "VAL_MIR_VARIANT_CONSTRUCT_OUT_OF_RANGE":
         "MIR 変異体構築の参照が範囲外です：{0}",
-    "valkyrie.mir.variant_test_out_of_range":
+    "VAL_MIR_VARIANT_TEST_OUT_OF_RANGE":
         "MIR 変異体判定の参照が範囲外です：{0}",
-    "valkyrie.mir.variant_field_out_of_range":
+    "VAL_MIR_VARIANT_FIELD_OUT_OF_RANGE":
         "MIR 変異体フィールドの参照が範囲外です：{0}",
-    "valkyrie.mir.cast_out_of_range":
+    "VAL_MIR_CAST_OUT_OF_RANGE":
         "MIR 変換の参照が範囲外です：{0}",
-    "valkyrie.mir.store_local_out_of_range":
+    "VAL_MIR_STORE_LOCAL_OUT_OF_RANGE":
         "MIR ローカル書き込みの参照が範囲外です：{0}",
-    "valkyrie.mir.return_out_of_range":
+    "VAL_MIR_RETURN_OUT_OF_RANGE":
         "MIR 戻り値の参照が範囲外です：{0}",
-    "valkyrie.mir.condition_out_of_range":
+    "VAL_MIR_CONDITION_OUT_OF_RANGE":
         "MIR 条件の参照が範囲外です：{0}",
-    "valkyrie.mir.missing_entry_block":
+    "VAL_MIR_MISSING_ENTRY_BLOCK":
         "MIR に入口ブロックがありません：{0}",
-    "valkyrie.mir.jump_target_missing":
+    "VAL_MIR_JUMP_TARGET_MISSING":
         "MIR のジャンプ先ブロックが存在しません：{0}",
-    "valkyrie.mir.cond_branch_target_missing":
+    "VAL_MIR_COND_BRANCH_TARGET_MISSING":
         "MIR の条件分岐先ブロックが存在しません：{0}",
-    "valkyrie.lint.prefer_match":
+    "valkyrie.prefer-match":
         "同じバインディング {0} が {1} 個の異なる値と比較されています。match の使用を検討してください。",
-    "valkyrie.lint.raw_flags":
+    "valkyrie.raw-flags":
         "バインディング {0} が {1} 個の単一ビットマスクで生ビットテストを行っています。同ドメインの flags 型を検討してください。",
-    "valkyrie.lint.raw_discriminant":
+    "valkyrie.raw-discriminant":
         "バインディング {0} が {1} 個の生リテラルで判別しています。ドメインの enums または unite を検討してください。",
     "legion.lint.file_lines_error":
         "ファイル行数がエラー上限（{0}）を超えています。",
