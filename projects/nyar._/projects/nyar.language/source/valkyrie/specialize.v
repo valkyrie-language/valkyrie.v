@@ -375,18 +375,20 @@ imply ValkyrieAnalyzer {
         if decl.bounds.length() == 0 || !decl.has_body {
             return ""
         }
-        let mut params: [utf8] = []
-        let mut args: [utf8] = []
+        let mut params_list: ArrayList<utf8> = ArrayList::new(owner_params.length())
+        let mut args_list: ArrayList<utf8> = ArrayList::new(owner_args.length())
         let mut index: usize = 0
         while index < owner_params.length() {
-            params = valkan_push(params, owner_params⁅index⁆)
+            params_list.push(owner_params⁅index⁆)
             index = index + 1
         }
         index = 0
         while index < owner_args.length() {
-            args = valkan_push(args, valkyrie_type_canonical(owner_args⁅index⁆))
+            args_list.push(valkyrie_type_canonical(owner_args⁅index⁆))
             index = index + 1
         }
+        let params: [utf8] = params_list.to_array()
+        let args: [utf8] = args_list.to_array()
         if params.length() != args.length() || params.length() == 0 {
             return ""
         }
@@ -420,7 +422,7 @@ imply ValkyrieAnalyzer {
         let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
         # 实例化结果仍引用外层泛型形参时，把这些形参带入特化函数供类型检查使用。
-        let mut remaining_params: [utf8] = []
+        let mut remaining_params_list: ArrayList<utf8> = ArrayList::new(self._current_type_parameters.length())
         let mut remaining_index: usize = 0
         while remaining_index < self._current_type_parameters.length() {
             let candidate: utf8 = self._current_type_parameters⁅remaining_index⁆
@@ -435,10 +437,11 @@ imply ValkyrieAnalyzer {
                 }
             }
             if referenced {
-                remaining_params = valkan_push(remaining_params, candidate)
+                remaining_params_list.push(candidate)
             }
             remaining_index = remaining_index + 1
         }
+        let remaining_params: [utf8] = remaining_params_list.to_array()
         let specialized: ValkyrieSpecializedModule = valkyrie_specialize_function_module(
             self._modules⁅chosen.module_index⁆,
             chosen.function_index,
@@ -452,25 +455,26 @@ imply ValkyrieAnalyzer {
         }
         let original_unit: ValkyrieSourceUnit = self._units⁅chosen.module_index⁆
         let new_module_index: usize = self._modules.length()
-        self._modules = valkan_push(self._modules, specialized.module)
-        self._units = valkan_push(self._units, ValkyrieSourceUnit {
+        self._modules.push(specialized.module)
+        self._units.push(ValkyrieSourceUnit {
             package_name: original_unit.package_name,
             # 特化实例复用原始源码身份：诊断回到原始文件与真实行号。
             path: original_unit.path,
             source: original_unit.source
         })
-        let mut param_types: [utf8] = []
+        let mut param_types_list: ArrayList<utf8> = ArrayList::new(chosen.param_types.length())
         let mut param_index: usize = 0
         while param_index < chosen.param_types.length() {
             let mut p_ty: utf8 = valkyrie_substitute_type(chosen.param_types⁅param_index⁆, params, args)
             if param_index == 0 && chosen.has_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
                 p_ty = receiver_type
             }
-            param_types = valkan_push(param_types, p_ty)
+            param_types_list.push(p_ty)
             param_index = param_index + 1
         }
+        let param_types: [utf8] = param_types_list.to_array()
         let return_type: utf8 = valkyrie_substitute_type(chosen.return_type, params, args)
-        self._symbols = valkan_push(self._symbols, ValkyrieFunctionSymbol {
+        self._symbols.push(ValkyrieFunctionSymbol {
             symbol: spec_symbol,
             package_name: original_unit.package_name,
             namespace_name: chosen.namespace_name,
@@ -488,10 +492,10 @@ imply ValkyrieAnalyzer {
         })
         let new_symbol_index: i64 = self._symbols.length() as i64 - 1
         let previous_head: i64 = valkan_name_table_find(self._symbol_index, new_name)
-        self._symbol_next = valkan_push(self._symbol_next, previous_head)
+        self._symbol_next.push(previous_head)
         self._symbol_index = valkan_name_table_put(self._symbol_index, new_name, new_symbol_index)
         let previous_full_head: i64 = valkan_name_table_find(self._symbol_full_index, spec_symbol)
-        self._symbol_full_next = valkan_push(self._symbol_full_next, previous_full_head)
+        self._symbol_full_next.push(previous_full_head)
         self._symbol_full_index = valkan_name_table_put(self._symbol_full_index, spec_symbol, new_symbol_index)
         return spec_symbol
     }
@@ -501,12 +505,12 @@ imply ValkyrieAnalyzer {
         if owner_params.length() == 0 {
             return ""
         }
-        let mut method_params: [utf8] = []
+        let mut method_params: ArrayList<utf8> = ArrayList::new(chosen.type_parameters.length())
         let mut tp_index: usize = 0
         while tp_index < chosen.type_parameters.length() {
             let tp: utf8 = chosen.type_parameters⁅tp_index⁆
             if valkan_string_list_index(owner_params, tp) < 0 {
-                method_params = valkan_push(method_params, tp)
+                method_params.push(tp)
             }
             tp_index = tp_index + 1
         }
@@ -536,16 +540,16 @@ imply ValkyrieAnalyzer {
             bindings = outcome.bindings
             index = index + 1
         }
-        let mut concrete: [utf8] = []
+        let mut concrete_list: ArrayList<utf8> = ArrayList::new(bindings.length())
         let mut binding_index: usize = 0
         while binding_index < bindings.length() {
             let bound: utf8 = bindings⁅binding_index⁆
             if bound.length() == 0 || valkan_string_list_contains(chosen.type_parameters, bound) {
                 return ""
             }
-            concrete = valkan_push(concrete, bound)
+            concrete_list.push(bound)
             binding_index = binding_index + 1
         }
-        return self.ensure_specialized_function(chosen, chosen.type_parameters, concrete, "")
+        return self.ensure_specialized_function(chosen, chosen.type_parameters, concrete_list.to_array(), "")
     }
 }
