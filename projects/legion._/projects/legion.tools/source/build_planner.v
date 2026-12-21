@@ -1517,29 +1517,20 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     }
     let suffix: utf8 = if request.host_abi == "node-api" { ".win32-x64-msvc.node" } else { ".dll" }
     let artifact_path: utf8 = path_join(request.output_dir, request.product_name ++ suffix)
+    let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
     let artifact_sha256: utf8 = digest_hex_text(digest_sha256(compiled.artifact))
-    match std.io.commit_verified_file(artifact_path, compiled.artifact) {
+    # 同代提交：扩展与 locale 资源一起发布，任一失败恢复上一完整代。
+    match std.io.commit_verified_generation(
+        artifact_path,
+        compiled.artifact,
+        if locale_bundle.length() > 0 { bundle_path } else { "" },
+        locale_bundle) {
         case Fine(written):
-            if written != compiled.artifact.length() {
+            let expected: usize = compiled.artifact.length() + locale_bundle.length()
+            if written != expected {
                 return legion_backend_failure(legion_resource_message("legion.backend.artifact_incomplete", [
                     DiagnosticArgument { name: "path", value: artifact_path }
                 ], language))
-            }
-            # 正式资源交付：随制品写出 locale 资源包，供无源码目录环境读取译文。
-            if locale_bundle.length() > 0 {
-                let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
-                match std.io.write_file(bundle_path, locale_bundle) {
-                    case Fine(bundle_written):
-                        if bundle_written != locale_bundle.length() {
-                            return legion_backend_failure(legion_resource_message("legion.backend.locale_bundle_incomplete", [
-                                DiagnosticArgument { name: "path", value: bundle_path }
-                            ], language))
-                        }
-                    case Fail(error):
-                        return legion_backend_failure(legion_resource_message("legion.backend.locale_bundle_write_failed", [
-                            DiagnosticArgument { name: "path", value: bundle_path }
-                        ], language))
-                }
             }
             return LegionBackendExecutionResult {
                 executor_kind: "emitter", success: true, error: "", diagnostics: [],

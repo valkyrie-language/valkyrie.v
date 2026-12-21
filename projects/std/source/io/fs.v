@@ -82,6 +82,24 @@ micro commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
     return fs_commit_verified_file(path, bytes)
 }
 
+# 同代提交：两个已核验文件一起发布，任一失败恢复旧目标；空资源路径表示仅提交主文件。
+[host_contract]
+micro fs_commit_verified_generation(
+    primary_path: utf8,
+    primary_bytes: [u8],
+    resource_path: utf8,
+    resource_bytes: [u8]
+) -> Result<usize, IoError>
+
+micro commit_verified_generation(
+    primary_path: utf8,
+    primary_bytes: [u8],
+    resource_path: utf8,
+    resource_bytes: [u8]
+) -> Result<usize, IoError> {
+    return fs_commit_verified_generation(primary_path, primary_bytes, resource_path, resource_bytes)
+}
+
 [host_contract]
 micro fs_current_directory() -> Result<utf8, IoError>
 

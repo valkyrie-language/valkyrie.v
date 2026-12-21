@@ -548,6 +548,130 @@ micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError>
     }
 }
 
+private micro write_verified_staging(staging: utf8, bytes: [u8]) -> bool {
+    match open_with(staging, 1073741824 as u32, 1 as u32) {
+        case Fail(error):
+            return false
+        case Fine(handle):
+            let mut offset: usize = 0
+            let mut failed: bool = false
+            while offset < bytes.length() && !failed {
+                match fs_write(handle, array_view(bytes, offset, bytes.length() - offset)) {
+                    case Fine(count):
+                        if count == 0 || count > bytes.length() - offset {
+                            failed = true
+                        }
+                        else {
+                            offset = offset + count
+                        }
+                    case Fail(error):
+                        failed = true
+                }
+            }
+            let flush_error: Option<IoError> = fs_flush(handle)
+            let close_error: Option<IoError> = fs_close(handle)
+            if failed || flush_error.is_some() || close_error.is_some() || !verify_staging_file(staging, bytes) {
+                return false
+            }
+            return true
+    }
+}
+
+private micro move_file_overwrite(from: utf8, to: utf8) -> bool {
+    let old_path: ◆u16 = pack_path(from)
+    let new_path: ◆u16 = pack_path(to)
+    # MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH; no cross-volume copy.
+    let moved: i32 = __move_file_ex_w(old_path as ◇u16, new_path as ◇u16, 9 as u32)
+    __memory_release(old_path as ◆u8)
+    __memory_release(new_path as ◆u8)
+    return moved != 0
+}
+
+[host_provider(std::io::fs_commit_verified_generation)]
+micro fs_commit_verified_generation(
+    primary_path: utf8,
+    primary_bytes: [u8],
+    resource_path: utf8,
+    resource_bytes: [u8]
+) -> Result<usize, IoError> {
+    if primary_path.byte_length() == 0 || contains_nul(primary_path) {
+        return Fail { error: io_invalid_input() }
+    }
+    let has_resource: bool = resource_path.byte_length() > 0
+    if has_resource && contains_nul(resource_path) {
+        return Fail { error: io_invalid_input() }
+    }
+    let process_id: u32 = __get_current_process_id()
+    let thread_id: u32 = __get_current_thread_id()
+    let primary_stage: utf8 = primary_path ++ ".stage-{process_id}-{thread_id}"
+    let primary_backup: utf8 = primary_path ++ ".bak-{process_id}-{thread_id}"
+    let resource_stage: utf8 = resource_path ++ ".stage-{process_id}-{thread_id}"
+    let resource_backup: utf8 = resource_path ++ ".bak-{process_id}-{thread_id}"
+    if !write_verified_staging(primary_stage, primary_bytes) {
+        delete_staging_file(primary_stage)
+        return Fail { error: io_failed() }
+    }
+    if has_resource && !write_verified_staging(resource_stage, resource_bytes) {
+        delete_staging_file(primary_stage)
+        delete_staging_file(resource_stage)
+        return Fail { error: io_failed() }
+    }
+    let primary_existed: bool = fs_file_exists(primary_path)
+    let resource_existed: bool = has_resource && fs_file_exists(resource_path)
+    if primary_existed {
+        delete_staging_file(primary_backup)
+        if !move_file_overwrite(primary_path, primary_backup) {
+            delete_staging_file(primary_stage)
+            if has_resource {
+                delete_staging_file(resource_stage)
+            }
+            return Fail { error: io_failed() }
+        }
+    }
+    if resource_existed {
+        delete_staging_file(resource_backup)
+        if !move_file_overwrite(resource_path, resource_backup) {
+            if primary_existed {
+                move_file_overwrite(primary_backup, primary_path)
+            }
+            delete_staging_file(primary_stage)
+            delete_staging_file(resource_stage)
+            return Fail { error: io_failed() }
+        }
+    }
+    if !move_file_overwrite(primary_stage, primary_path) {
+        if primary_existed {
+            move_file_overwrite(primary_backup, primary_path)
+        }
+        if resource_existed {
+            move_file_overwrite(resource_backup, resource_path)
+        }
+        delete_staging_file(primary_stage)
+        if has_resource {
+            delete_staging_file(resource_stage)
+        }
+        return Fail { error: io_failed() }
+    }
+    if has_resource && !move_file_overwrite(resource_stage, resource_path) {
+        delete_staging_file(primary_path)
+        if primary_existed {
+            move_file_overwrite(primary_backup, primary_path)
+        }
+        if resource_existed {
+            move_file_overwrite(resource_backup, resource_path)
+        }
+        delete_staging_file(resource_stage)
+        return Fail { error: io_failed() }
+    }
+    if primary_existed {
+        delete_staging_file(primary_backup)
+    }
+    if resource_existed {
+        delete_staging_file(resource_backup)
+    }
+    return Fine { value: primary_bytes.length() + resource_bytes.length() }
+}
+
 [host_provider(std::io::fs_read)]
 micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
     if max == 0 {
