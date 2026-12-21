@@ -247,7 +247,7 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
             if encoded.fixups.length() != 1 {
                 panic("内部调用应记录一个 rel32 fixup")
             }
-            match x64_apply_fixups(encoded, 0x1000 as u32, [], 0 as u32, []) {
+            match x64_apply_fixups(encoded, 0x1000 as u32, [], 0 as u32, [], 0 as u32, []) {
                 case Fine(text):
                     if text.length() == 0 {
                         panic("回填后的 text 不得为空")

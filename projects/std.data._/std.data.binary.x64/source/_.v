@@ -112,6 +112,7 @@ unite X64Instruction {
     XorReg { dst: Reg64, src: Reg64 }
     [constructor]
     LeaRipRelative { dst: Reg64, label: utf8 }
+    LeaDataRelative { dst: Reg64, label: utf8 }
     LeaTextRelative { dst: Reg64, label: utf8 }
     [constructor]
     CallImport { slot: usize }
@@ -203,6 +204,8 @@ unite X64Instruction {
 unite X64FixupKind {
     [constructor]
     RipRelativeRData { label: utf8 }
+    [constructor]
+    RipRelativeData { label: utf8 }
     [constructor]
     ImportSlot { slot: usize }
     [constructor]
@@ -705,6 +708,13 @@ imply X64Encoder {
                         offset: offset + 3 as u32,
                         kind: RipRelativeRData { label: label }
                     })
+                case LeaDataRelative { dst, label }:
+                    let offset: u32 = out.position() as u32
+                    x64_emit_lea_rip_relative(out, dst)
+                    fixups.push(X64Fixup {
+                        offset: offset + 3 as u32,
+                        kind: RipRelativeData { label: label }
+                    })
                 case LeaTextRelative { dst, label }:
                     let offset: u32 = out.position() as u32
                     x64_emit_lea_rip_relative(out, dst)
@@ -857,12 +867,14 @@ micro x64_encode(instructions: [X64Instruction]) -> EncodedModule {
     return encoder.finish()
 }
 
-# 应用 fixup：给定 `.text` rva、`.rdata` 标签偏移与基址、IAT rva 列表。
+# 应用 fixup：给定 `.text` rva、`.rdata`/`.data` 标签偏移与基址、IAT rva 列表。
 micro x64_apply_fixups(
     module: EncodedModule,
     text_rva: u32,
     rdata_offsets: [X64Label],
     rdata_rva: u32,
+    data_offsets: [X64Label],
+    data_rva: u32,
     iat_rvas: [u32]
 ) -> Result<[u8], utf8> {
     let mut out: X64ByteWriter = x64_byte_writer()
@@ -884,6 +896,19 @@ micro x64_apply_fixups(
                 let delta: i64 = target_rva as i64 - rip as i64
                 if delta < min_disp || delta > max_disp {
                     return Fail(".rdata rip-relative 溢出")
+                }
+                out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
+            case RipRelativeData { label }:
+                let target_offset: i32 = x64_label_offset(data_offsets, label)
+                if target_offset < 0 {
+                    return Fail("缺少 .data 标签：" ++ label)
+                }
+                let instr_end: u32 = fixup.offset + 4 as u32
+                let target_rva: u32 = data_rva + target_offset as u32
+                let rip: u32 = text_rva + instr_end
+                let delta: i64 = target_rva as i64 - rip as i64
+                if delta < min_disp || delta > max_disp {
+                    return Fail(".data rip-relative 溢出")
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case ImportSlot { slot }:

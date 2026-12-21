@@ -8,7 +8,7 @@ micro test_x64_lea_callback_uses_the_text_label() -> unit {
         Label { name: "callback" },
         Ret
     ])
-    match x64_apply_fixups(encoded, 0x4000, [], 0, []) {
+    match x64_apply_fixups(encoded, 0x4000, [], 0, [], 0, []) {
         case Fine(bytes):
             x64_expect_bytes(bytes, [0x4C, 0x8D, 0x0D, 1, 0, 0, 0, 0xC3, 0xC3])
         case Fail(error):
@@ -198,7 +198,7 @@ micro test_x64_text_relative_fixups() -> unit {
         Label { name: "done" },
         Ret
     ])
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, []) {
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [], 0 as u32, []) {
         case Fine(text):
             x64_expect_bytes(text, [
                 0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
@@ -216,7 +216,7 @@ micro test_x64_import_slot_fixup() -> unit {
         CallImport { slot: 0 },
         Ret
     ])
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [0x2000 as u32]) {
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [], 0 as u32, [0x2000 as u32]) {
         case Fine(text):
             x64_expect_bytes(text, [
                 0xFF, 0x15, 0xFA, 0x0F, 0x00, 0x00,
@@ -238,6 +238,8 @@ micro test_x64_rdata_fixup_and_missing_label() -> unit {
         0x1000 as u32,
         [X64Label { name: "msg", offset: 0 as u32 }],
         0x3000 as u32,
+        [],
+        0 as u32,
         []
     ) {
         case Fine(text):
@@ -248,7 +250,7 @@ micro test_x64_rdata_fixup_and_missing_label() -> unit {
         case Fail(error):
             panic("rdata fixup 不应失败")
     }
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0x3000 as u32, []) {
+    match x64_apply_fixups(module, 0x1000 as u32, [], 0x3000 as u32, [], 0 as u32, []) {
         case Fine(text):
             panic("缺少 rdata 标签必须失败")
         case Fail(error):

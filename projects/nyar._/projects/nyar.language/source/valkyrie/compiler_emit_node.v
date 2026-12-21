@@ -879,6 +879,7 @@ micro valkyrie_emit_x64_node_addon(
         lowered.rdata,
         lowered.data,
         lowered.rdata_labels,
+        lowered.data_labels,
         lowered.text_ptr_fixups,
         imports,
         true,

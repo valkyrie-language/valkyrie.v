@@ -111,6 +111,7 @@ imply X64NativeImageBuilder {
             self.rdata.to_array(),
             [],
             self.rdata_labels.to_array(),
+            [],
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             false,
@@ -127,6 +128,7 @@ imply X64NativeImageBuilder {
             self.rdata.to_array(),
             [],
             self.rdata_labels.to_array(),
+            [],
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             true,
@@ -142,6 +144,7 @@ imply X64NativeImageBuilder {
             self.rdata.to_array(),
             [],
             self.rdata_labels.to_array(),
+            [],
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             true,
@@ -162,6 +165,7 @@ imply X64NativeImageBuilder {
             self.rdata.to_array(),
             [],
             self.rdata_labels.to_array(),
+            [],
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             false,
@@ -187,6 +191,7 @@ micro x64_native_build_image(
     rdata_bytes: [u8],
     data_bytes: [u8],
     rdata_labels: [X64Label],
+    data_labels: [X64Label],
     text_ptr_fixups: [X64TextPtrFixup],
     import_order: [PeNativeImportRequest],
     is_dll: bool,
@@ -206,6 +211,7 @@ micro x64_native_build_image(
         table.bytes.length() as u32,
         edata_preview.length() as u32)
     let rdata_rva: u32 = if layout.has_rdata { layout.rdata.rva } else { 0 as u32 }
+    let data_rva: u32 = if layout.has_data { layout.data.rva } else { 0 as u32 }
     let idata_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }
     let mut iat_rvas: ArrayList<u32> = ArrayList::new(import_order.length())
     let mut order_index: usize = 0
@@ -223,6 +229,8 @@ micro x64_native_build_image(
         layout.text.rva,
         rdata_labels,
         rdata_rva,
+        data_labels,
+        data_rva,
         iat_rvas.to_array()) {
         case Fine(bytes):
             bytes

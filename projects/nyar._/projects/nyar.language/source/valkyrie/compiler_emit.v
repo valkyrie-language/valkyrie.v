@@ -63,6 +63,7 @@ micro valkyrie_emit_x64_dll(
         lowered.rdata,
         lowered.data,
         lowered.rdata_labels,
+        lowered.data_labels,
         lowered.text_ptr_fixups,
         imports,
         true,

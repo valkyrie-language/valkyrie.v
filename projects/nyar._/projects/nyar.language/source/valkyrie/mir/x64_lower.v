@@ -41,6 +41,7 @@ structure ValkyrieX64LoweredModule {
     # 可写数据节：托管堆句柄、分配计数与根帧状态等可变全局槽。
     data: [u8]
     rdata_labels: [X64Label]
+    data_labels: [X64Label]
     imports: [ValkyrieX64Import]
     text_ptr_fixups: [X64TextPtrFixup]
 }
