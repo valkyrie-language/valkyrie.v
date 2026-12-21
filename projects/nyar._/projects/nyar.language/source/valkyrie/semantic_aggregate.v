@@ -670,9 +670,10 @@ imply ValkyrieAnalyzer {
             return false
         }
         let normalized_type: utf8 = type_name.replace("::", ".")
-        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized_type))
+        let normalized_base: utf8 = valkyrie_type_base(normalized_type).replace("::", ".")
+        let base: utf8 = valkyrie_type_last_segment(normalized_base)
         # 显式限定路径（`std::operator::Cardinal`）直接指向声明命名空间，无需文件导入。
-        if normalized_type.length() > base.length() && normalized_type == normalized_ns ++ "." ++ base {
+        if normalized_base.length() > base.length() && normalized_base == normalized_ns ++ "." ++ base {
             return true
         }
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
