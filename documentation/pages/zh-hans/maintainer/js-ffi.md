@@ -105,7 +105,7 @@ flowchart TD
 `JS FFI` 不等于全部 `WASM`。维护时要明确区分：
 
 - `wasm-browser`
-- `wasm-node`
+- `wasm`（Wasm 模块与 JS 胶水）
 - `wasi`
 
 只有前两者才通常需要 `JavaScript` 宿主绑定；`wasi` 不能被这套桥接逻辑污染。

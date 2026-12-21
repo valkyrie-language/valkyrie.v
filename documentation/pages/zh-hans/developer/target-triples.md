@@ -150,7 +150,7 @@ arch-impl-spec[-abi]
 | 允许输入 | 归一化 CanonicalTarget |
 |:---|:---|
 | `wasm32-unknown-browser` | `wasm32-unknown-browser-wasm` |
-| `wasm32-node-unknown` | `wasm32-node-unknown-wasm` |
+| `wasm32-unknown-unknown` | `wasm32-unknown-unknown-wasm` |
 | `wasm32-deno-unknown` | `wasm32-deno-unknown-wasm` |
 | `wasm32-bun-unknown` | `wasm32-bun-unknown-wasm` |
 | `clr-microsoft-unknown` | `clr-microsoft-unknown-managed` |
@@ -201,7 +201,7 @@ arch-impl-spec[-abi]
 | `wasm32-unknown-unknown-wasm` | 中性 WASM 模块（不声明任何宿主） | 仅后端能力空间，不选宿主 provider |
 | `wasm32-unknown-browser-wasm` | 通用浏览器宿主标准 WASM 模块 | 导出逻辑入口，不产生 `_start`，可附带 JS glue |
 | `wasm32-wechat-unknown-wasm` | 微信宿主（小程序 / 小游戏）标准 WASM 模块 | 微信 runtime 与 `wx.*` glue |
-| `wasm32-node-unknown-wasm` | Node.js 宿主标准 WASM 模块 | Node 宿主 glue 与验证脚本 |
+| `wasm32-unknown-unknown-wasm` | 标准 WebAssembly 模块 | 宿主由独立胶水配置选择 |
 | `wasm32-deno-unknown-wasm` | Deno 宿主标准 WASM 模块 | Deno 宿主 glue 与权限模型 |
 | `wasm32-bun-unknown-wasm` | Bun 宿主标准 WASM 模块 | Bun 宿主 glue 与运行脚本 |
 
@@ -273,7 +273,7 @@ arch-impl-spec[-abi]
 | `wasm` | `wasm32-unknown-unknown-wasm` |
 | `browser` | `wasm32-unknown-browser-wasm` |
 | `wechat` | `wasm32-wechat-unknown-wasm` |
-| `node` | `wasm32-node-unknown-wasm` |
+| `node` | `x86_64-pc-windows-msvc-node-api`（Windows x64 示例） |
 | `deno` | `wasm32-deno-unknown-wasm` |
 | `bun` | `wasm32-bun-unknown-wasm` |
 | `wasi` | `wasm32-unknown-wasi-wasi` |

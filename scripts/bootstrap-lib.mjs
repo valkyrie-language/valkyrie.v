@@ -136,7 +136,8 @@ export function seedLaunchCommand(legionPath) {
 /**
  * 解析构建产物目录�? *
  * 旧布局�?`{outputDir}/{targetTriple}/`，新布局直接写入 `{outputDir}/`�? * @param {string} outputDir - 构建命令�?`-o` 输出目录
- * @param {string} targetTriple - 规范目标三元组（�?`wasm32-node-unknown-wasm`�? * @returns {string} 实际产物所在目�? */
+ * @param {string} targetTriple - 规范目标三元组
+ * @returns {string} 实际产物所在目�? */
 export function resolveArtifactDir(outputDir, targetTriple) {
     const nested = path.join(outputDir, targetTriple);
     if (fs.existsSync(nested)) {

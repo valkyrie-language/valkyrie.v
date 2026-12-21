@@ -152,7 +152,7 @@ tag = "latest"
 | `wasm` | `wasm32-unknown-unknown-wasm` | 中性 WASM（不选任何宿主 provider） |
 | `browser` | `wasm32-unknown-browser-wasm` | WebAssembly（浏览器宿主） |
 | `wechat` | `wasm32-wechat-unknown-wasm` | WebAssembly（微信宿主） |
-| `node` | `wasm32-node-unknown-wasm` | WebAssembly（Node.js） |
+| `node` | 原生 Node-API 动态库 | 由目标平台与 Node-API ABI 确定 |
 | `deno` | `wasm32-deno-unknown-wasm` | WebAssembly（Deno） |
 | `bun` | `wasm32-bun-unknown-wasm` | WebAssembly（Bun） |
 | `wasi` | `wasm32-unknown-wasi-wasi` | WASI Component Model |
@@ -167,7 +167,7 @@ tag = "latest"
 ```von
 [build]
 {target: "wasm32-unknown-browser-wasm"}
-{target: "wasm32-node-unknown-wasm"}
+{target: "x86_64-pc-windows-msvc-node-api"}
 {target: "wasm32-unknown-wasi-wasi"}
 {target: "clr-unity-windows-il2cpp"}
 ```
