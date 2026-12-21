@@ -62,10 +62,14 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
             match left_expr.kind {
                 case IntegerLiteral { value }:
                     return "int:" ++ value
-                case StringLiteral { value }:
+                case StringLiteral { value, quote, prefix, template }:
+                    if template {
+                        return "str:" ++ value
+                    }
+                    if quote == '\u0027' {
+                        return "char:" ++ value
+                    }
                     return "str:" ++ value
-                case CharacterLiteral { value }:
-                    return "char:" ++ value
                 else:
                     ()
             }
@@ -73,10 +77,14 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
             match right_expr.kind {
                 case IntegerLiteral { value }:
                     return "int:" ++ value
-                case StringLiteral { value }:
+                case StringLiteral { value, quote, prefix, template }:
+                    if template {
+                        return "str:" ++ value
+                    }
+                    if quote == '\u0027' {
+                        return "char:" ++ value
+                    }
                     return "str:" ++ value
-                case CharacterLiteral { value }:
-                    return "char:" ++ value
                 else:
                     ()
             }
@@ -312,8 +320,13 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                             ()
                     }
                     match right_expr.kind {
-                        case StringLiteral { value }:
-                            literal = "str:" ++ value
+                        case StringLiteral { value, quote, prefix, template }:
+                            if quote == '\u0027' && !template {
+                                literal = "char:" ++ value
+                            }
+                            else {
+                                literal = "str:" ++ value
+                            }
                         case IntegerLiteral { value }:
                             literal = "int:" ++ value
                         else:
@@ -321,8 +334,13 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                     }
                     if name.length() == 0 || literal.length() == 0 {
                         match left_expr.kind {
-                            case StringLiteral { value }:
-                                literal = "str:" ++ value
+                            case StringLiteral { value, quote, prefix, template }:
+                                if quote == '\u0027' && !template {
+                                    literal = "char:" ++ value
+                                }
+                                else {
+                                    literal = "str:" ++ value
+                                }
                             case IntegerLiteral { value }:
                                 literal = "int:" ++ value
                             else:

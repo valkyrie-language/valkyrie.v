@@ -635,14 +635,60 @@ imply ValkyrieAnalyzer {
                 let ty: utf8 = if value.ends_with("f32") { "f32" } else { "f64" }
                 self.set_expr_type(expr_id, ty)
                 return ty
-            case StringLiteral { value }:
-                let ty: utf8 = "utf8"
-                self.set_expr_type(expr_id, ty)
-                return ty
-            case CharacterLiteral { value }:
-                let char_ty: utf8 = "char"
-                self.set_expr_type(expr_id, char_ty)
-                return char_ty
+            case StringLiteral { value, quote, prefix, template }:
+                let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
+                let hint_unwrapped: utf8 = valkyrie_trim_type_text(valkyrie_unwrap_reference(hint))
+                let mut wants_char: bool = false
+                let mut text_type: utf8 = ""
+                if prefix == "b" {
+                    wants_char = true
+                }
+                else if hint_unwrapped.length() > 0 {
+                    if valkyrie_type_is_char(hint_unwrapped) {
+                        wants_char = true
+                    }
+                    else if valkyrie_type_is_text(hint_unwrapped) {
+                        text_type = hint
+                    }
+                    else if template {
+                        text_type = "utf8"
+                    }
+                    else if quote == '\u0027' {
+                        wants_char = true
+                    }
+                    else {
+                        text_type = "utf8"
+                    }
+                }
+                else if template {
+                    text_type = "utf8"
+                }
+                else if quote == '\u0027' {
+                    wants_char = true
+                }
+                else {
+                    text_type = "utf8"
+                }
+                if wants_char {
+                    if template || value.length() != 1 as usize {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_CHAR_LITERAL",
+                            "character literal must encode exactly one Unicode scalar value",
+                            [],
+                            self._current_module,
+                            expr.span
+                        )
+                        return ""
+                    }
+                    self.set_expr_type(expr_id, "char")
+                    return "char"
+                }
+                if text_type.length() == 0 {
+                    text_type = "utf8"
+                }
+                self.set_expr_type(expr_id, text_type)
+                return text_type
             case BoolLiteral { value }:
                 let ty: utf8 = "bool"
                 self.set_expr_type(expr_id, ty)
@@ -1211,9 +1257,8 @@ imply ValkyrieAnalyzer {
         if text.length() == 0 {
             return false
         }
-        let first: utf8 = text.slice(0, 1)
-        if first == "\"" || first == "'" {
-            return valkyrie_type_is_text(ty) || valkyrie_type_is_char(ty)
+        if valkyrie_type_is_text(ty) || valkyrie_type_is_char(ty) {
+            return true
         }
         if text == "true" || text == "false" {
             return valkyrie_type_is_bool(ty)

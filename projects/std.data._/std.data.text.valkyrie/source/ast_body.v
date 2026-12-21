@@ -265,9 +265,7 @@ unite ValkyrieExprKind {
     [constructor]
     FloatLiteral { value: utf8 }
     [constructor]
-    StringLiteral { value: utf8 }
-    [constructor]
-    CharacterLiteral { value: utf8 }
+    StringLiteral { value: utf8, quote: char, prefix: utf8, template: bool }
     [constructor]
     BoolLiteral { value: bool }
     UnitLiteral

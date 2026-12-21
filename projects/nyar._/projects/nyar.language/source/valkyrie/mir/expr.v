@@ -309,9 +309,11 @@ imply MirLowerer {
         if text.length() == 0 {
             return self.emit(ConstNull, ty, span)
         }
-        let first: utf8 = text.slice(0, 1)
-        if first == "\"" || first == "'" {
+        if valkyrie_type_is_text(ty) {
             return self.emit(ConstString { value: text }, ty, span)
+        }
+        if valkyrie_type_is_char(ty) {
+            return self.emit(ConstChar { value: text }, ty, span)
         }
         let dot_index: i32 = valkyrie_last_separator_index(text)
         if dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64") {

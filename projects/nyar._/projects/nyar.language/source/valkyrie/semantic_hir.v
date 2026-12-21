@@ -284,10 +284,16 @@ imply ValkyrieAnalyzer {
                 return hir_expr_integer(value)
             case FloatLiteral { value }:
                 return hir_expr_float(value)
-            case StringLiteral { value }:
+            case StringLiteral { value, quote, prefix, template }:
+                let mut final_type: utf8 = ""
+                let expression_count: i32 = annotation.expr_types.length() as i32
+                if expr_id >= 0 && expr_id < expression_count {
+                    final_type = valkyrie_trim_type_text(annotation.expr_types⁅expr_id as usize⁆)
+                }
+                if valkyrie_type_is_char(final_type) {
+                    return hir_expr_char(value)
+                }
                 return hir_expr_string(value)
-            case CharacterLiteral { value }:
-                return hir_expr_char(value)
             case BoolLiteral { value }:
                 return hir_expr_bool(value)
             case UnitLiteral:

@@ -6,7 +6,8 @@ using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 # Valkyrie 词法合同：
 # - 单向前看游标 `ValLexCursor` 持有唯一未消费码点；span 均为一基码点区间。
 # - 注释与空白作为 trivia 跳过，不进入 token 流。
-# - 字符串解码转义；raw 字符串 `r"..."` 不处理转义。
+# - 引号捕获只记录原始文本（含前缀与定界引号），不解码转义、不决定 char/文本类型。
+# - 多引号按等长引号串配对；两连引号是空字面量；反斜杠不延迟结束引号。
 # - 约定符号之外的非 ASCII 字符在词法阶段结构化失败，并带行列位置。
 
 micro is_val_whitespace(ch: char) -> bool {
@@ -115,95 +116,36 @@ imply ValLexCursor {
         return ch
     }
 
-    micro lex_string(mut self, start: usize, start_line: usize, start_col: usize) -> ValkyrieParseResult<utf8> {
-        self.advance()
-        let mut builder: Utf8Builder = Utf8Builder::new(16)
-        let nl: char = '\n'
-        let cr: char = '\r'
-        let tab: char = '\t'
+    # 盲定界捕获：光标停在开头引号字符上（前缀已由调用方消费并计入 start）。
+    # 两连引号特判为空字面量；其余按等长引号串配对，反斜杠不延迟结束引号。
+    micro lex_quote(mut self, start: usize, start_line: usize, start_col: usize) -> ValkyrieParseResult<utf8> {
+        let quote: char = self.peek().unwrap()
+        let run: usize = val_quote_run_length(self.chars, self.position, self.chars.length(), quote)
+        let mut consumed: usize = 0
+        while consumed < run {
+            self.advance()
+            consumed = consumed + 1
+        }
+        if run == 2 as usize {
+            return Fine(val_chars_text(self.chars, start, self.position))
+        }
+        let mut consecutive: usize = 0
         while !self.at_end() {
             let c: char = self.advance()
-            if c == '''"''' {
-                return Fine(builder.build())
-            }
-            if c == '\\' {
-                if self.at_end() {
-                    return Fail(val_lex_error("VAL_LEX_STRING_ESCAPE", start, self.position, start_line, start_col))
-                }
-                let esc: char = self.advance()
-                if esc == 'n' {
-                    builder.append(nl)
-                }
-                else if esc == 'r' {
-                    builder.append(cr)
-                }
-                else if esc == 't' {
-                    builder.append(tab)
-                }
-                else {
-                    builder.append(esc)
+            if c == quote {
+                consecutive = consecutive + 1
+                if consecutive == run {
+                    return Fine(val_chars_text(self.chars, start, self.position))
                 }
             }
             else {
-                builder.append(c)
+                consecutive = 0
             }
         }
-        return Fail(val_lex_error("VAL_LEX_STRING_TERMINATOR", start, self.position, start_line, start_col))
-    }
-
-    micro lex_character(mut self, start: usize, start_line: usize, start_col: usize) -> ValkyrieParseResult<utf8> {
-        self.advance()
-        let mut builder: Utf8Builder = Utf8Builder::new(4)
-        let nl: char = '\n'
-        let cr: char = '\r'
-        let tab: char = '\t'
-        # 三单引号字符字面量：`'''"'''` 表示双引号字符本身。
-        if self.position + 1 < self.chars.length() && self.chars⁅self.position⁆ == '\'' && self.chars⁅self.position + 1⁆ == '\'' {
-            self.advance()
-            self.advance()
-            while !self.at_end() {
-                if self.position + 2 < self.chars.length() && self.chars⁅self.position⁆ == '\'' && self.chars⁅self.position + 1⁆ == '\'' && self.chars⁅self.position + 2⁆ == '\'' {
-                    self.advance()
-                    self.advance()
-                    self.advance()
-                    return Fine(builder.build())
-                }
-                builder.append(self.advance())
-            }
-            return Fail(val_lex_error("VAL_LEX_TRIPLE_CHARACTER_TERMINATOR", start, self.position, start_line, start_col))
-        }
-        let mut closed: bool = false
-        while !self.at_end() && !closed {
-            let c: char = self.advance()
-            if c == '\'' {
-                closed = true
-            }
-            else if c == '\\' {
-                if self.at_end() {
-                    return Fail(val_lex_error("VAL_LEX_CHARACTER_ESCAPE", start, self.position, start_line, start_col))
-                }
-                let esc: char = self.advance()
-                if esc == 'n' {
-                    builder.append(nl)
-                }
-                else if esc == 'r' {
-                    builder.append(cr)
-                }
-                else if esc == 't' {
-                    builder.append(tab)
-                }
-                else {
-                    builder.append(esc)
-                }
-            }
-            else {
-                builder.append(c)
-            }
-        }
-        if !closed {
+        if quote == '\u0027' {
             return Fail(val_lex_error("VAL_LEX_CHARACTER_TERMINATOR", start, self.position, start_line, start_col))
         }
-        return Fine(builder.build())
+        return Fail(val_lex_error("VAL_LEX_STRING_TERMINATOR", start, self.position, start_line, start_col))
     }
 }
 
@@ -279,20 +221,10 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
-        if ch == '''"''' {
-            match cursor.lex_string(start, start_line, start_col) {
+        if ch == '"' || ch == '\u0027' {
+            match cursor.lex_quote(start, start_line, start_col) {
                 case Fine(text):
                     tokens.push(new_val_token(Text, text, start, cursor.position, start_line, start_col))
-                    continue
-                case Fail(diagnostic):
-                    return Fail(diagnostic)
-            }
-        }
-
-        if ch == '\'' {
-            match cursor.lex_character(start, start_line, start_col) {
-                case Fine(text):
-                    tokens.push(new_val_token(Character, text, start, cursor.position, start_line, start_col))
                     continue
                 case Fail(diagnostic):
                     return Fail(diagnostic)
@@ -383,36 +315,19 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
 
         if is_val_identifier_start(ch) {
             cursor.advance()
-            if ch == 'b' && cursor.peek_is('\'') {
-                match cursor.lex_character(start, start_line, start_col) {
+            while !cursor.at_end() && is_val_identifier_continue(cursor.peek().unwrap()) {
+                cursor.advance()
+            }
+            # 紧邻引号的标识符是引号捕获的前缀（`r`、`b` 或未知前缀），
+            # 前缀语义由前端解释，词法只把前缀与定界串一起保留。
+            if cursor.peek_is('"') || cursor.peek_is('\u0027') {
+                match cursor.lex_quote(start, start_line, start_col) {
                     case Fine(text):
-                        tokens.push(new_val_token(Byte, text, start, cursor.position, start_line, start_col))
+                        tokens.push(new_val_token(Text, text, start, cursor.position, start_line, start_col))
                         continue
                     case Fail(diagnostic):
                         return Fail(diagnostic)
                 }
-            }
-            if ch == 'r' && cursor.peek_is('"') {
-                cursor.advance()
-                let mut builder: Utf8Builder = Utf8Builder::new(16)
-                let mut closed: bool = false
-                while !cursor.at_end() && !closed {
-                    let c: char = cursor.advance()
-                    if c == '''"''' {
-                        closed = true
-                    }
-                    else {
-                        builder.append(c)
-                    }
-                }
-                if !closed {
-                    return Fail(val_lex_error("VAL_LEX_RAW_STRING", start, cursor.position, start_line, start_col))
-                }
-                tokens.push(new_val_token(Text, builder.build(), start, cursor.position, start_line, start_col))
-                continue
-            }
-            while !cursor.at_end() && is_val_identifier_continue(cursor.peek().unwrap()) {
-                cursor.advance()
             }
             let text: utf8 = val_chars_text(cursor.chars, start, cursor.position)
             tokens.push(new_val_token(Identifier, text, start, cursor.position, start_line, start_col))
@@ -651,7 +566,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             continue
         }
 
-        if ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '[' || ch == ']'
+        if ch == '(' || ch == ')' || ch == '\{' || ch == '\}' || ch == '[' || ch == ']'
             || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~' || ch == '^'
             || ch == '⁅' || ch == '⁆' || ch == '⟨' || ch == '⟩' || ch == '※'
             || ch == '◇' || ch == '◆' || ch == '′' || ch == '§' {

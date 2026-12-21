@@ -6,13 +6,18 @@ using std.data.parser::{ParseToken};
 
 # 字符串插值脱糖：把 `"前缀{表达式}后缀"` 改写为文本段与
 # `表达式.display()` 调用经 `++` 左结合连接，匹配 Rust 种子的语言合同。
-# `\{` / `\}` 仍表示字面花括号，不触发插值。
+# 文本段在语法层保留原始捕获，由统一解码实现 `val_decode_cooked_text` 解码一次；
+# `\{` / `\}` 为字面花括号，`\uXXXX` 解码得到的括号不再参与模板解析。
+# 插值边界由共享词法规则处理注释、内层引号捕获与嵌套花括号；空表达式、缺结束
+# 括号、裸结束括号与残余 token 一律结构化报错。
 
-micro val_shift_tokens(tokens: [ValToken], offset: usize) -> [ValToken] {
+micro val_shift_tokens(tokens: [ValToken], offset: usize, base_line: usize, base_column: usize) -> [ValToken] {
     let mut result: ArrayList<ValToken> = ArrayList::new(tokens.length())
     let mut index: usize = 0
     while index < tokens.length() {
         let token: ValToken = tokens⁅index⁆
+        let line: usize = if token.line <= 1 as usize { base_line } else { base_line + token.line - 1 as usize }
+        let column: usize = if token.line <= 1 as usize { base_column + token.column - 1 as usize } else { token.column }
         result.push(ValToken {
             kind: token.kind,
             text: token.text,
@@ -20,8 +25,8 @@ micro val_shift_tokens(tokens: [ValToken], offset: usize) -> [ValToken] {
                 start: token.span.start + offset,
                 stop: token.span.stop + offset
             },
-            line: token.line,
-            column: token.column
+            line: line,
+            column: column
         })
         index = index + 1
     }
@@ -29,6 +34,65 @@ micro val_shift_tokens(tokens: [ValToken], offset: usize) -> [ValToken] {
 }
 
 imply ValkyrieParser {
+    micro fail_offset(mut self, code: utf8, message: utf8, start: usize, stop: usize) -> unit {
+        if self._failed {
+            return
+        }
+        self._failed = true
+        let position: TextPosition = valkyrie_position_at(self._source, start)
+        self._diagnostic = new_valkyrie_diagnostic(self._path, code, message, start, stop, position.line, position.column)
+    }
+
+    micro fail_parse_diagnostic(mut self, diagnostic: ValkyrieDiagnostic) -> unit {
+        if self._failed {
+            return
+        }
+        let position: TextPosition = valkyrie_position_at(self._source, diagnostic.span.start)
+        let mut updated: ValkyrieDiagnostic = diagnostic
+        updated.path = self._path
+        updated.line = position.line
+        updated.column = position.column
+        self._diagnostic = updated
+        self._failed = true
+    }
+
+    # 用普通词法规则寻找与 `{` 配对的 `}`：行注释、嵌套块注释、内层引号捕获与
+    # 嵌套花括号都按词法单位跳过，不直接数括号。未找到返回 -1。
+    micro scan_interpolation_close(self, chars: [char], from: usize, stop: usize) -> i32 {
+        let mut depth: i32 = 1
+        let mut cursor: usize = from
+        while cursor < stop {
+            let ch: char = chars⁅cursor⁆
+            if ch == '#' || ch == '⍝' {
+                cursor = val_skip_line_comment(chars, cursor, stop)
+                continue
+            }
+            if ch == '<' && cursor + 1 as usize < stop && chars⁅cursor + 1 as usize⁆ == '#' {
+                cursor = val_skip_block_comment(chars, cursor, stop)
+                continue
+            }
+            if ch == '"' || ch == '\u0027' {
+                cursor = val_skip_quote_capture(chars, cursor, stop)
+                continue
+            }
+            if ch == '\{' {
+                depth = depth + 1
+                cursor = cursor + 1
+                continue
+            }
+            if ch == '\}' {
+                depth = depth - 1
+                if depth == 0 {
+                    return cursor as i32
+                }
+                cursor = cursor + 1
+                continue
+            }
+            cursor = cursor + 1
+        }
+        return -1
+    }
+
     micro parse_interpolation_expression(mut self, start_pos: usize, stop_pos: usize, fallback_span: ValkyrieSpan) -> i32 {
         let substring: utf8 = self._source.slice(start_pos, stop_pos - start_pos)
         let lex_result: ValkyrieParseResult<[ValToken]> = lex_valkyrie(substring)
@@ -36,17 +100,30 @@ imply ValkyrieParser {
             case Fine(tokens):
                 tokens
             case Fail(diagnostic):
-                let synthetic: ValToken = ValToken {
-                    kind: Symbol,
-                    text: "",
-                    span: fallback_span,
-                    line: 1,
-                    column: 1
+                let shifted_span: ValkyrieSpan = ValkyrieSpan {
+                    start: diagnostic.span.start + start_pos,
+                    stop: diagnostic.span.stop + start_pos
                 }
-                self.fail_with_arguments(synthetic, diagnostic.code, diagnostic.arguments)
+                let position: TextPosition = valkyrie_position_at(self._source, shifted_span.start)
+                self._failed = true
+                self._diagnostic = ValkyrieDiagnostic {
+                    owner: diagnostic.owner,
+                    path: self._path,
+                    code: diagnostic.code,
+                    message: diagnostic.message,
+                    arguments: diagnostic.arguments,
+                    span: shifted_span,
+                    line: position.line,
+                    column: position.column
+                }
                 return -1
         }
-        let shifted: [ValToken] = val_shift_tokens(sub_tokens, start_pos)
+        let base_position: TextPosition = valkyrie_position_at(self._source, start_pos)
+        let shifted: [ValToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
+        if shifted.length() <= 1 as usize {
+            self.fail_offset("VAL_PARSE_INTERPOLATION_EMPTY", "interpolation expression is empty", start_pos, stop_pos)
+            return -1
+        }
         let saved_tokens: [ValToken] = self._tokens
         let saved_cursor: usize = self._cursor
         let saved_parse_tokens: [ParseToken] = self._parse_tokens
@@ -55,130 +132,127 @@ imply ValkyrieParser {
         self._parse_tokens = val_parse_tokens(shifted)
         let expr: i32 = self.parse_expression(1)
         let failed: bool = self._failed
-        let leftover: bool = !failed && !self.at_end()
+        if !failed {
+            let leftover: bool = !self.at_end()
+            if leftover {
+                let current_token: ValToken = self.current()
+                self.fail_with_arguments(current_token, "VAL_PARSE_INTERPOLATION_LEFTOVER", [])
+                self._diagnostic.message = "unexpected tokens after interpolation expression"
+            }
+        }
+        let failed_after: bool = self._failed
         self._tokens = saved_tokens
         self._cursor = saved_cursor
         self._parse_tokens = saved_parse_tokens
-        if failed {
-            return -1
-        }
-        if leftover {
-            let synthetic: ValToken = ValToken {
-                kind: Symbol,
-                text: "",
-                span: fallback_span,
-                line: 1,
-                column: 1
-            }
-            self.fail_with_arguments(synthetic, "VAL_PARSE_EXPRESSION_EXPECTED", [])
+        if failed || failed_after {
             return -1
         }
         return expr
     }
 
-    micro parse_text_expression(mut self, tok: ValToken) -> i32 {
-        let chars: [char] = val_lex_cursor_new(self._source).chars
-        let start: usize = tok.span.start
-        let stop: usize = tok.span.stop
-        if start >= chars.length() || stop < start + 2 as usize
-            || chars⁅start⁆ != '''"''' || chars⁅stop - 1⁆ != '''"''' {
-            return self.push_expression(StringLiteral { value: tok.text }, tok.span)
+    micro push_decoded_segment(mut self, start: usize, stop: usize, quote: char) -> i32 {
+        let segment_raw: utf8 = self._source.slice(start, stop - start)
+        match val_decode_cooked_text(segment_raw, start) {
+            case Fine(value):
+                return self.push_expression(
+                    StringLiteral { value: value, quote: quote, prefix: "", template: true },
+                    ValkyrieSpan { start: start, stop: stop })
+            case Fail(diagnostic):
+                self.fail_parse_diagnostic(diagnostic)
+                return -1
         }
-        let inner_start: usize = start + 1 as usize
-        let inner_stop: usize = stop - 1 as usize
-        let mut segments: ArrayList<i32> = ArrayList::new(0)
-        let mut builder: Utf8Builder = Utf8Builder::new(16)
-        let mut has_interpolation: bool = false
-        let nl: char = '\n'
-        let cr: char = '\r'
-        let tab: char = '\t'
-        let open_brace: char = '{'
-        let close_brace: char = '}'
-        let mut index: usize = inner_start
-        while index < inner_stop && !self._failed {
-            let ch: char = chars⁅index⁆
-            if ch == '\\' {
-                if index + 1 < inner_stop {
-                    let esc: char = chars⁅index + 1⁆
-                    if esc == 'n' {
-                        builder.append(nl)
-                    }
-                    else if esc == 'r' {
-                        builder.append(cr)
-                    }
-                    else if esc == 't' {
-                        builder.append(tab)
-                    }
-                    else {
-                        builder.append(esc)
-                    }
-                    index = index + 2
-                }
-                else {
-                    builder.append(ch)
-                    index = index + 1
-                }
+    }
+
+    micro parse_text_expression(mut self, tok: ValToken) -> i32 {
+        let raw: utf8 = tok.text
+        let base: usize = tok.span.start
+        let capture_match: Option<ValQuoteCapture> = val_parse_quote_capture(raw, base)
+        if capture_match.is_none() {
+            self.fail_offset("VAL_LEX_STRING_TERMINATOR", "incomplete quoted capture", tok.span.start, tok.span.stop)
+            return -1
+        }
+        let capture: ValQuoteCapture = capture_match.unwrap()
+        if capture.prefix.length() > 0 && capture.prefix != "r" && capture.prefix != "b" {
+            self.fail_offset("VAL_LEX_UNKNOWN_PREFIX", "unknown quote prefix", tok.span.start, tok.span.start + capture.content_start)
+            return -1
+        }
+        let raw_content_length: usize = capture.content_stop - capture.content_start
+        let content: utf8 = self._source.slice(capture.content_start, raw_content_length)
+        if capture.prefix == "r" {
+            return self.push_expression(
+                StringLiteral { value: content, quote: capture.quote, prefix: "r", template: false },
+                tok.span)
+        }
+        if capture.prefix == "b" {
+            match val_decode_byte_text(content, capture.content_start) {
+                case Fine(decoded_byte):
+                    let byte_expr: i32 = self.push_expression(
+                        StringLiteral { value: decoded_byte, quote: capture.quote, prefix: "b", template: false },
+                        tok.span)
+                    return self.push_expression(Cast { value: byte_expr, ty: "u8" }, tok.span)
+                case Fail(diagnostic):
+                    self.fail_parse_diagnostic(diagnostic)
+                    return -1
             }
-            else if ch == '{' {
-                if index + 1 < inner_stop && chars⁅index + 1⁆ == '}' {
-                    # 空花括号是格式化模板等场景的字面文本，不视为插值占位符。
-                    builder.append(open_brace)
-                    builder.append(close_brace)
-                    index = index + 2
-                    continue
-                }
-                let mut depth: i32 = 1
-                let mut cursor: usize = index + 1
-                let mut close_index: i32 = -1
-                while cursor < inner_stop && depth > 0 {
-                    let current: char = chars⁅cursor⁆
-                    if current == '''"''' || current == '\'' {
-                        let quote: char = current
-                        cursor = cursor + 1
-                        let mut closed: bool = false
-                        while cursor < inner_stop && !closed {
-                            let nested: char = chars⁅cursor⁆
-                            if nested == '\\' {
-                                cursor = cursor + 2
-                            }
-                            else if nested == quote {
-                                closed = true
-                                cursor = cursor + 1
-                            }
-                            else {
-                                cursor = cursor + 1
-                            }
-                        }
-                    }
-                    else if current == '{' {
-                        depth = depth + 1
-                        cursor = cursor + 1
-                    }
-                    else if current == '}' {
-                        depth = depth - 1
-                        if depth == 0 {
-                            close_index = cursor as i32
-                        }
-                        cursor = cursor + 1
-                    }
-                    else {
-                        cursor = cursor + 1
-                    }
-                }
-                if close_index < 0 {
-                    self.fail_with_arguments(tok, "VAL_PARSE_EXPRESSION_EXPECTED", [])
+        }
+        let chars: [char] = val_lex_cursor_new(content).chars
+        let content_length: usize = chars.length()
+        let inner_start: usize = capture.content_start
+        let inner_stop: usize = capture.content_stop
+        let mut has_interpolation: bool = false
+        let mut scan: usize = 0 as usize
+        while scan < content_length {
+            let ch: char = chars⁅scan⁆
+            if ch == '\\' {
+                scan = scan + 2 as usize
+                continue
+            }
+            if ch == '\}' {
+                self.fail_offset("VAL_PARSE_INTERPOLATION_CLOSE", "unmatched closing brace in quoted template", inner_start + scan, inner_start + scan + 1 as usize)
+                return -1
+            }
+            if ch == '\{' {
+                let close: i32 = self.scan_interpolation_close(chars, scan + 1 as usize, content_length)
+                if close < 0 {
+                    self.fail_offset("VAL_PARSE_INTERPOLATION_UNCLOSED", "interpolation expression is missing a closing brace", inner_start + scan, inner_start + scan + 1 as usize)
                     return -1
                 }
-                if !builder.is_empty() {
-                    let text: utf8 = builder.build()
-                    let text_expr: i32 = self.push_expression(StringLiteral { value: text }, tok.span)
+                has_interpolation = true
+                scan = close as usize + 1 as usize
+                continue
+            }
+            scan = scan + 1 as usize
+        }
+        if !has_interpolation {
+            match val_decode_cooked_text(content, inner_start) {
+                case Fine(value):
+                    return self.push_expression(
+                        StringLiteral { value: value, quote: capture.quote, prefix: "", template: false },
+                        tok.span)
+                case Fail(diagnostic):
+                    self.fail_parse_diagnostic(diagnostic)
+                    return -1
+            }
+        }
+        let mut segments: ArrayList<i32> = ArrayList::new(0)
+        let mut segment_start: usize = 0 as usize
+        let mut index: usize = 0 as usize
+        while index < content_length {
+            let ch: char = chars⁅index⁆
+            if ch == '\\' {
+                index = index + 2 as usize
+                continue
+            }
+            if ch == '\{' {
+                if index > segment_start {
+                    let text_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + index, capture.quote)
+                    if self._failed {
+                        return -1
+                    }
                     segments.push(text_expr)
-                    builder = Utf8Builder::new(16)
                 }
-                let expr_id: i32 = self.parse_interpolation_expression(
-                    index + 1 as usize,
-                    close_index as usize,
-                    tok.span)
+                let close: i32 = self.scan_interpolation_close(chars, index + 1 as usize, content_length)
+                let expr_id: i32 = self.parse_interpolation_expression(inner_start + index + 1 as usize, inner_start + close as usize, tok.span)
                 if self._failed {
                     return -1
                 }
@@ -186,34 +260,30 @@ imply ValkyrieParser {
                 let field_expr: i32 = self.push_expression(Field { object: expr_id, field: "display" }, expr_span)
                 let call_expr: i32 = self.push_expression(Call { callee: field_expr, arguments: [] }, expr_span)
                 segments.push(call_expr)
-                has_interpolation = true
-                index = close_index as usize + 1
+                index = close as usize + 1 as usize
+                segment_start = index
+                continue
             }
-            else {
-                builder.append(ch)
-                index = index + 1
+            index = index + 1 as usize
+        }
+        if segment_start < content_length {
+            let tail_expr: i32 = self.push_decoded_segment(inner_start + segment_start, inner_start + content_length, capture.quote)
+            if self._failed {
+                return -1
             }
-        }
-        if self._failed {
-            return -1
-        }
-        if !has_interpolation {
-            return self.push_expression(StringLiteral { value: tok.text }, tok.span)
-        }
-        if !builder.is_empty() {
-            let tail: utf8 = builder.build()
-            let tail_expr: i32 = self.push_expression(StringLiteral { value: tail }, tok.span)
             segments.push(tail_expr)
         }
         if segments.length() == 0 as usize {
-            return self.push_expression(StringLiteral { value: "" }, tok.span)
+            return self.push_expression(
+                StringLiteral { value: "", quote: capture.quote, prefix: "", template: true },
+                tok.span)
         }
         let mut result: i32 = segments⁅0⁆
-        let mut segment_index: usize = 1
+        let mut segment_index: usize = 1 as usize
         while segment_index < segments.length() {
             let right: i32 = segments⁅segment_index⁆
             result = self.push_expression(Binary { op: Concat, left: result, right: right }, tok.span)
-            segment_index = segment_index + 1
+            segment_index = segment_index + 1 as usize
         }
         return result
     }

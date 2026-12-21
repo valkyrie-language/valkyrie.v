@@ -309,11 +309,11 @@ imply ValkyrieParser {
         }
         if val_token_is_character(tok) {
             self.advance()
-            return self.push_expression(CharacterLiteral { value: tok.text }, tok.span)
+            return self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', prefix: "", template: false }, tok.span)
         }
         if val_token_is_byte(tok) {
             self.advance()
-            let char_expr: i32 = self.push_expression(CharacterLiteral { value: tok.text }, tok.span)
+            let char_expr: i32 = self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', prefix: "b", template: false }, tok.span)
             return self.push_expression(Cast { value: char_expr, ty: "u8" }, tok.span)
         }
         if val_token_is_identifier(tok) {
@@ -639,13 +639,28 @@ imply ValkyrieParser {
             return -1
         }
         let stop: usize = self._parse_tokens⁅result.next - 1⁆.stop
-        let pattern: ValkyriePattern = val_pattern_from_tree(
+        let mut pattern: ValkyriePattern = val_pattern_from_tree(
             result.tree,
             result.root,
             self._parse_tokens,
             start_tok.span.start,
             stop
         )
+        match pattern.kind {
+            case Literal:
+                let quoted: Option[ValQuoteCapture] = val_parse_quote_capture(pattern.text, start_tok.span.start)
+                if quoted.is_some() {
+                    match val_decode_quoted_token(pattern.text, start_tok.span.start) {
+                        case Fine(decoded):
+                            pattern.text = decoded
+                        case Fail(diagnostic):
+                            self.fail_parse_diagnostic(diagnostic)
+                            return -1
+                    }
+                }
+            else:
+                ()
+        }
         self._cursor = result.next
         let pattern_id: i32 = self._patterns.length() as i32
         self._patterns.push(pattern)

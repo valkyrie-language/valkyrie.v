@@ -415,7 +415,17 @@ imply ValkyrieParser {
                                     return attrs
                                 }
                                 else {
-                                    args = val_push(args, value_tok.text)
+                                    let mut value_text: utf8 = value_tok.text
+                                    if val_token_is_text(value_tok) {
+                                        match val_decode_quoted_token(value_tok.text, value_tok.span.start) {
+                                            case Fine(decoded):
+                                                value_text = decoded
+                                            case Fail(diagnostic):
+                                                self.fail_parse_diagnostic(diagnostic)
+                                                return attrs
+                                        }
+                                    }
+                                    args = val_push(args, value_text)
                                     self.advance()
                                 }
                             }
@@ -428,7 +438,17 @@ imply ValkyrieParser {
                             return attrs
                         }
                         else {
-                            args = val_push(args, arg_tok.text)
+                            let mut arg_text: utf8 = arg_tok.text
+                            if val_token_is_text(arg_tok) {
+                                match val_decode_quoted_token(arg_tok.text, arg_tok.span.start) {
+                                    case Fine(decoded):
+                                        arg_text = decoded
+                                    case Fail(diagnostic):
+                                        self.fail_parse_diagnostic(diagnostic)
+                                        return attrs
+                                }
+                            }
+                            args = val_push(args, arg_text)
                             self.advance()
                         }
                         if !self.consume_symbol(",") {

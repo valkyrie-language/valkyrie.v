@@ -46,7 +46,7 @@ micro `using accepts dotted and colon selection imports`() {
 
 [test]
 micro `interpolation desugars to display and concat`() {
-    let source: utf8 = "micro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"
+    let source: utf8 = """micro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
             let mut saw_concat: bool = false
@@ -84,7 +84,7 @@ micro `interpolation desugars to display and concat`() {
 
 [test]
 micro `plain text literal stays plain`() {
-    let source: utf8 = "micro f() -> utf8 \{ return \"plain\"; \}\n"
+    let source: utf8 = """micro f() -> utf8 \{ return \"plain\"; \}\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
             if module.expressions.length() == 0 {
@@ -97,7 +97,7 @@ micro `plain text literal stays plain`() {
 
 [test]
 micro `interpolation evaluates side effect expression once`() {
-    let source: utf8 = "structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro next(state: State) -> i64 \{ return state.string_count + 1 \}\nmicro one() -> utf8 \{ let state: State = State \{ string_count: 0 \}; return \"s:\{next(state)\}\" \}\n"
+    let source: utf8 = """structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro next(state: State) -> i64 \{ return state.string_count + 1 \}\nmicro one() -> utf8 \{ let state: State = State \{ string_count: 0 \}; return \"s:\{next(state)\}\" \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -139,7 +139,7 @@ micro `interpolation evaluates side effect expression once`() {
 
 [test]
 micro `bootstrap interpolation regression reaches mir with display`() {
-    let source: utf8 = "structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro labels() -> utf8 \{ let mut state: State = State \{ string_count: 0 \}; let first: utf8 = \"str:\{state.string_count\}\"; state.string_count = state.string_count + 1; let second: utf8 = \"str:\{state.string_count\}\"; return first ++ second \}\n"
+    let source: utf8 = """structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro labels() -> utf8 \{ let mut state: State = State \{ string_count: 0 \}; let first: utf8 = \"str:\{state.string_count\}\"; state.string_count = state.string_count + 1; let second: utf8 = \"str:\{state.string_count\}\"; return first ++ second \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -184,7 +184,7 @@ micro `bootstrap interpolation regression reaches mir with display`() {
 
 [test]
 micro `attribute arguments accept qualified paths and strings`() {
-    let source: utf8 = "[host_provider(std::collection::array::length)]\nprivate micro provider<T>(array: [T]): usize \{ return 0 \}\n[x86_64_operator(\"array.length\")]\nprivate micro intrinsic<T>(array: [T]): usize \{ \}\n"
+    let source: utf8 = """[host_provider(std::collection::array::length)]\nprivate micro provider<T>(array: [T]): usize \{ return 0 \}\n[x86_64_operator(\"array.length\")]\nprivate micro intrinsic<T>(array: [T]): usize \{ \}\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
             if module.functions.length() != 2 {
@@ -211,7 +211,7 @@ micro `attribute arguments accept qualified paths and strings`() {
 
 [test]
 micro `pointer width alias resolves display and empty array arguments bind`() {
-    let source: utf8 = "trait Display \{ micro display(self): utf8 \}\nimply u64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nstructure S \{ value: i64 \}\nimply S \{ micro take(self, items: [i64]) -> i64 \{ return items.length as i64 \} \}\nmicro label(x: usize) -> utf8 \{ return \"n=\{x\}\" \}\nmicro use_empty() -> i64 \{ let s: S = S \{ value: 1 \}; return s.take([]) \}\n"
+    let source: utf8 = """trait Display \{ micro display(self): utf8 \}\nimply u64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nstructure S \{ value: i64 \}\nimply S \{ micro take(self, items: [i64]) -> i64 \{ return items.length as i64 \} \}\nmicro label(x: usize) -> utf8 \{ return \"n=\{x\}\" \}\nmicro use_empty() -> i64 \{ let s: S = S \{ value: 1 \}; return s.take([]) \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -220,40 +220,188 @@ micro `pointer width alias resolves display and empty array arguments bind`() {
 }
 
 [test]
-micro `empty braces remain literal template text`() {
-    let source: utf8 = "micro f(x: i64) -> utf8 \{ return \"x=\{\} y=\{\}\" \}\n"
-    let unit: ValkyrieSourceUnit = interpolation_test_unit(source)
-    let result: ValkyrieCompileResult = valkyrie_run_frontend([unit])
-    if !result.success {
-        let detail: utf8 = result.error.code ++ " " ++ result.error.message
-        panic(detail)
+micro `empty and malformed interpolation templates are rejected`() {
+    let bad_sources: [utf8] = [
+        r'micro f() -> utf8 { return "x={}" }',
+        r'micro f() -> utf8 { return "x={ }" }',
+        r'micro f() -> utf8 { return "x={<# note #>}" }',
+        r'micro f() -> utf8 { return "x={" }',
+        r'micro f() -> utf8 { return "x=}" }',
+        r'micro f() -> utf8 { return "x={1}}" }',
+        r'micro f() -> utf8 { return "x={1 2}" }'
+    ]
+    let mut index: usize = 0
+    while index < bad_sources.length() {
+        match parse_valkyrie_source(bad_sources⁅index⁆) {
+            case Fine(module):
+                panic("malformed interpolation template must be rejected")
+            case Fail(diagnostic):
+                ()
+        }
+        index = index + 1
     }
-    match parse_valkyrie_source(source) {
+}
+
+[test]
+micro `escaped and raw braces stay literal text`() {
+    let sources: [utf8] = [
+        r'micro f() -> utf8 { return "x=\{\}" }',
+        r'micro f() -> utf8 { return r"x={}" }'
+    ]
+    let mut source_index: usize = 0
+    while source_index < sources.length() {
+        match parse_valkyrie_source(sources⁅source_index⁆) {
+            case Fine(module):
+                let mut literal_found: bool = false
+                let mut index: usize = 0
+                while index < module.expressions.length() {
+                    match module.expressions⁅index⁆.kind {
+                        case StringLiteral { value, quote, prefix, template }:
+                            if value == "x=\{\}" {
+                                literal_found = true
+                            }
+                        else:
+                            ()
+                    }
+                    index = index + 1
+                }
+                if !literal_found {
+                    panic("escaped and raw braces must decode to literal braces")
+                }
+            case Fail(diagnostic):
+                panic(diagnostic.code)
+        }
+        source_index = source_index + 1
+    }
+}
+
+[test]
+micro `unicode escapes decode scalars and surrogate pairs`() {
+    let pair_source: utf8 = r'micro f() -> utf8 { return "\uD83C\uDF31" }'
+    match parse_valkyrie_source(pair_source) {
         case Fine(module):
-            let mut literal_found: bool = false
+            let mut found: bool = false
             let mut index: usize = 0
             while index < module.expressions.length() {
                 match module.expressions⁅index⁆.kind {
-                    case StringLiteral { value }:
-                        if value == "x=\{\} y=\{\}" {
-                            literal_found = true
+                    case StringLiteral { value, quote, prefix, template }:
+                        if value == "🌱" {
+                            found = true
                         }
                     else:
                         ()
                 }
                 index = index + 1
             }
-            if !literal_found {
-                panic("empty braces must stay in a single string literal")
+            if !found {
+                panic("surrogate pair must decode to one scalar value")
             }
         case Fail(diagnostic):
             panic(diagnostic.code)
+    }
+    let brace_source: utf8 = r'micro f() -> utf8 { return "\u007B\u007D" }'
+    match parse_valkyrie_source(brace_source) {
+        case Fine(module):
+            let mut found: bool = false
+            let mut index: usize = 0
+            while index < module.expressions.length() {
+                match module.expressions⁅index⁆.kind {
+                    case StringLiteral { value, quote, prefix, template }:
+                        if value == "\{\}" {
+                            found = true
+                        }
+                    else:
+                        ()
+                }
+                index = index + 1
+            }
+            if !found {
+                panic("unicode braces must decode as text values without re-triggering templates")
+            }
+        case Fail(diagnostic):
+            panic(diagnostic.code)
+    }
+    let bad_sources: [utf8] = [
+        r'micro f() -> utf8 { return "\uD83C" }',
+        r'micro f() -> utf8 { return "\uDF31" }',
+        r'micro f() -> utf8 { return "\uDF31\uD83C" }',
+        r'micro f() -> utf8 { return "\uD83Cx\uDF31" }',
+        r'micro f() -> utf8 { return "\uD83C{1}\uDF31" }',
+        r'micro f() -> utf8 { return "\q" }',
+        r'micro f() -> utf8 { return "\u12G4" }',
+        r'micro f() -> utf8 { return "\u41" }',
+        r'micro f() -> utf8 { return "abc\" }'
+    ]
+    let mut index: usize = 0
+    while index < bad_sources.length() {
+        match parse_valkyrie_source(bad_sources⁅index⁆) {
+            case Fine(module):
+                panic("invalid escape or surrogate must be rejected")
+            case Fail(diagnostic):
+                ()
+        }
+        index = index + 1
+    }
+}
+
+[test]
+micro `interpolation boundaries follow ordinary lexical comments and quotes`() {
+    let good_sources: [utf8] = [
+        r'micro f() -> utf8 { return "{1 <# } #> + 2}" }',
+        r'micro f() -> utf8 { return "{1 <# <# } #> #> + 2}" }',
+        r'micro f() -> utf8 { return "{1 # } ignored
+ + 2}" }'
+    ]
+    let mut index: usize = 0
+    while index < good_sources.length() {
+        match parse_valkyrie_source(good_sources⁅index⁆) {
+            case Fine(module):
+                ()
+            case Fail(diagnostic):
+                panic(diagnostic.code)
+        }
+        index = index + 1
+    }
+}
+
+[test]
+micro `single and double quotes settle from context and reject bad char defaults`() {
+    let good_sources: [utf8] = [
+        r"micro f() -> utf8 { return 'x' }",
+        r"micro f() -> utf8 { return 'abc' }",
+        r"micro f() -> utf8 { return '' }",
+        'micro f() -> char \{ return "x" \}',
+        'micro f() -> char \{ return "\\uD83C\\uDF31" \}',
+        r"micro f() -> char { let c = 'x'; return c }",
+        r"micro f() -> utf8 { return r'abc{}' }"
+    ]
+    let mut index: usize = 0
+    while index < good_sources.length() {
+        let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(good_sources⁅index⁆)])
+        if !result.success {
+            let detail: utf8 = result.error.code ++ " " ++ result.error.message
+            panic(detail)
+        }
+        index = index + 1
+    }
+    let bad_sources: [utf8] = [
+        r"micro f() { let c = 'ab' }",
+        r"micro f() { let c = '' }",
+        'micro f() -> utf8 \{ return "a\\"b" \}'
+    ]
+    let mut bad_index: usize = 0
+    while bad_index < bad_sources.length() {
+        let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(bad_sources⁅bad_index⁆)])
+        if result.success {
+            panic("invalid character default or quote delimiter escape must fail")
+        }
+        bad_index = bad_index + 1
     }
 }
 
 [test]
 micro `attribute named arguments keep the value`() {
-    let source: utf8 = "[export(case: \"camelCase\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a \}\n"
+    let source: utf8 = """[export(case: \"camelCase\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a \}\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
             if module.functions.length() != 1 {
