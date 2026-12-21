@@ -187,25 +187,32 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
     return keys.to_array()
 }
 
+# 冲突检测：按 (language, 规范化键) 建立首次出现链，只对真实冲突对输出记录，
+# 无冲突时线性扫描；规范化键每个资源只计算一次。
 micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] {
     let mut conflicts: ArrayList<LocaleConflict> = ArrayList::new(0)
+    let mut paths: ArrayList<utf8> = ArrayList::new(resources.length())
+    let mut nexts: ArrayList<i64> = ArrayList::new(resources.length())
+    let mut table: ValkyrieNameTable = valkan_name_table_new(resources.length())
     let mut index: usize = 0
     while index < resources.length() {
         let current: LocaleResource = resources⁅index⁆
         let current_key: utf8 = locale_normalize_key(current.key)
-        let mut earlier: usize = 0
-        while earlier < index {
-            let previous: LocaleResource = resources⁅earlier⁆
-            if previous.language == current.language && locale_normalize_key(previous.key) == current_key {
-                conflicts.push(LocaleConflict {
-                    language: current.language,
-                    key: current_key,
-                    first_path: previous.path,
-                    second_path: current.path
-                })
-            }
-            earlier = earlier + 1
+        let composite: utf8 = current.language ++ "\n" ++ current_key
+        let mut cursor: i64 = valkan_name_table_find(table, composite)
+        while cursor >= 0 {
+            conflicts.push(LocaleConflict {
+                language: current.language,
+                key: current_key,
+                first_path: paths.get(cursor as usize + 1).unwrap(),
+                second_path: current.path
+            })
+            cursor = nexts.get(cursor as usize + 1).unwrap()
         }
+        let entry_index: usize = paths.length()
+        paths.push(current.path)
+        nexts.push(valkan_name_table_find(table, composite))
+        table = valkan_name_table_put(table, composite, entry_index as i64)
         index = index + 1
     }
     return conflicts.to_array()
@@ -220,6 +227,47 @@ micro locale_find_template(resources: [LocaleResource], language: utf8, key: utf
             return resource.template
         }
         index = index + 1
+    }
+    return ""
+}
+
+# 模板索引：一次规范化全部资源键，供校验与裁剪阶段 O(1) 查找。
+micro locale_template_index_key(language: utf8, key: utf8) -> utf8 {
+    return language ++ "\n" ++ key
+}
+
+micro locale_build_template_index(resources: [LocaleResource]) -> ValkyrieNameTable {
+    let mut table: ValkyrieNameTable = valkan_name_table_new(resources.length())
+    let mut index: usize = 0
+    while index < resources.length() {
+        let resource: LocaleResource = resources⁅index⁆
+        let composite: utf8 = locale_template_index_key(resource.language, locale_normalize_key(resource.key))
+        if valkan_name_table_find(table, composite) < 0 {
+            table = valkan_name_table_put(table, composite, index as i64)
+        }
+        index = index + 1
+    }
+    return table
+}
+
+# 带索引的模板查询：目标语言 → en-US 回退，语义与 locale_lookup_template 一致。
+micro locale_lookup_template_indexed(
+    resources: [LocaleResource],
+    table: ValkyrieNameTable,
+    language: utf8,
+    key: utf8
+) -> utf8 {
+    let normalized: utf8 = locale_normalize_key(key)
+    let direct_slot: i64 = valkan_name_table_find(table, locale_template_index_key(language, normalized))
+    if direct_slot >= 0 {
+        return resources⁅direct_slot as usize⁆.template
+    }
+    if language == "en-US" {
+        return ""
+    }
+    let fallback_slot: i64 = valkan_name_table_find(table, locale_template_index_key("en-US", normalized))
+    if fallback_slot >= 0 {
+        return resources⁅fallback_slot as usize⁆.template
     }
     return ""
 }
@@ -239,6 +287,7 @@ micro locale_validate(
     references: [LocaleReference]
 ) -> LocaleValidation {
     let conflicts: [LocaleConflict] = locale_collect_conflicts(resources)
+    let template_index: ValkyrieNameTable = locale_build_template_index(resources)
     let mut missing_keys: ArrayList<utf8> = ArrayList::new(0)
     let mut argument_errors: ArrayList<utf8> = ArrayList::new(0)
     let mut index: usize = 0
@@ -249,7 +298,7 @@ micro locale_validate(
             continue
         }
         let key: utf8 = locale_normalize_key(reference.key)
-        let template: utf8 = locale_lookup_template(resources, language, key)
+        let template: utf8 = locale_lookup_template_indexed(resources, template_index, language, key)
         if template.length() == 0 {
             if valkan_text_list_index(missing_keys, key) < 0 {
                 missing_keys.push(key)
@@ -282,6 +331,7 @@ micro locale_prune_resources(
     if keep_all_public {
         return resources
     }
+    let template_index: ValkyrieNameTable = locale_build_template_index(resources)
     let mut reachable: ArrayList<utf8> = ArrayList::new(0)
     let mut reachable_index: ValkyrieNameTable = valkan_name_table_new(resources.length() + roots.length())
     let mut queue: ArrayList<utf8> = ArrayList::new(0)
@@ -302,7 +352,7 @@ micro locale_prune_resources(
     let mut cursor: usize = 0
     while cursor < queue.length() {
         let current_key: utf8 = queue⁅cursor⁆
-        let template: utf8 = locale_lookup_template(resources, language, current_key)
+        let template: utf8 = locale_lookup_template_indexed(resources, template_index, language, current_key)
         let referenced: [utf8] = locale_template_resource_refs(template)
         let mut ref_index: usize = 0
         while ref_index < referenced.length() {
