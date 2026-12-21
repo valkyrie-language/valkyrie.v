@@ -344,7 +344,9 @@ micro valkyrie_specialize_function_module(
     }
     let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
     functions.push(new_function)
-    let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path ++ "$sp")
+    # 特化实例保留原始模块路径：实例身份由符号与模块索引区分，
+    # 诊断必须回到原始 Source ID、包实例与真实行号，不得暴露合成路径后缀。
+    let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path)
     specialized.namespace_path = module.namespace_path
     specialized.imports = module.imports
     specialized.functions = functions.to_array()
