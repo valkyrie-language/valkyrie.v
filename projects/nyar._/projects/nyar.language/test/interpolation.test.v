@@ -2,6 +2,8 @@ namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie::{
     parse_valkyrie_source,
+    val_decode_cooked_text,
+    val_decode_byte_text,
     ValkyrieParseResult,
     ValkyrieModule,
     ValkyrieExpression,
@@ -272,6 +274,41 @@ micro `escaped and raw braces stay literal text`() {
                 panic(diagnostic.code)
         }
         source_index = source_index + 1
+    }
+}
+
+[test]
+micro `cooked and byte escape branches emit the intended bytes`() {
+    let cooked: utf8 = "\\n\\r\\t\\b\\f\\/\\\\\\'\\\u0022\\\u007B\\\u007D\\uD83C\\uDF31\\u007B\\u007D"
+    let expected: [u8] = [10, 13, 9, 8, 12, 47, 92, 39, 34, 123, 125, 240, 159, 140, 177, 123, 125]
+    match val_decode_cooked_text(cooked, 0) {
+        case Fine(decoded):
+            if decoded.byte_length() != expected.length() {
+                panic("cooked escape output must have the expected UTF-8 length")
+            }
+            let mut index: usize = 0
+            while index < expected.length() {
+                if decoded.byte_at(index) != expected⁅index⁆ {
+                    panic("cooked escape output must preserve every expected byte")
+                }
+                index = index + 1
+            }
+        case Fail(diagnostic):
+            panic(diagnostic.code)
+    }
+    let byte_sources: [utf8] = ["A", "\\n", "\\t", "\\r", "\\0", "\\\\", "\\'", "\\\u0022", "\\x7F"]
+    let expected_bytes: [u8] = [65, 10, 9, 13, 0, 92, 39, 34, 127]
+    let mut index: usize = 0
+    while index < byte_sources.length() {
+        match val_decode_byte_text(byte_sources⁅index⁆, 0) {
+            case Fine(decoded):
+                if decoded.byte_length() != 1 || decoded.byte_at(0) != expected_bytes⁅index⁆ {
+                    panic("byte escape output must preserve the expected byte")
+                }
+            case Fail(diagnostic):
+                panic(diagnostic.code)
+        }
+        index = index + 1
     }
 }
 
