@@ -346,7 +346,10 @@ imply ValkyrieAnalyzer {
         owner_args: [utf8],
         receiver_type: utf8
     ) -> utf8 {
-        if chosen.module_index >= self._modules.length() || chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length() {
+        if chosen.module_index >= self._modules.length() {
+            return ""
+        }
+        if chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length() {
             return ""
         }
         let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆

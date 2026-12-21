@@ -60,7 +60,7 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
     if trimmed.starts_with("&") {
         let rest: utf8 = trimmed.slice(1, trimmed.length() - 1).trim()
         if rest.starts_with("mut") && rest.length() > 3 {
-            return "&mut " ++ valkyrie_type_canonical(rest.slice(3, rest.length() - 3).trim())
+            return "&mut" ++ valkyrie_type_canonical(rest.slice(3, rest.length() - 3).trim())
         }
         return "&" ++ valkyrie_type_canonical(rest)
     }

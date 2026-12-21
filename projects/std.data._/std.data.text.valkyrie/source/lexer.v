@@ -251,8 +251,8 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             }
             if !cursor.at_end() && cursor.peek_is('.') {
                 let after_dot: Option<char> = cursor.peek_after()
-                let is_range: bool = after_dot.is_some() && after_dot.unwrap() == '.'
-                if !is_range {
+                let after_is_digit: bool = after_dot.is_some() && is_val_digit(after_dot.unwrap())
+                if after_is_digit {
                     is_float = true
                     cursor.advance()
                     while !cursor.at_end() && (is_val_digit(cursor.peek().unwrap()) || cursor.peek_is('_')) {
