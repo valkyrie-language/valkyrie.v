@@ -5,6 +5,7 @@ using legion;
 using nyar;
 using nyar.language.valkyrie;
 using std.io;
+using std.text::{Utf8Builder};
 using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie.{DiagnosticArgument};
 using std.collection::{ArrayList, sort};
@@ -563,44 +564,42 @@ micro backend_execution_result_snapshot_path(output_dir: utf8) -> utf8 {
     return path_join(output_dir, "backend-result.txt")
 }
 
-micro append_line(buffer: utf8, line: utf8) -> utf8 {
-    return buffer ++ line ++ "\n"
+micro append_line(mut builder: Utf8Builder, line: utf8) -> unit {
+    builder.append(line)
+    builder.append('\n')
 }
 
-micro append_prefixed_lines(buffer: utf8, title: utf8, values: [utf8]) -> utf8 {
-    # Do not use `string + length()` — CLR currently emits raw `add` then `castclass string` (AV).
-    let mut result: utf8 = append_line(buffer, title ++ ": " ++ "{values.length()}" ++ " 项")
+micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8]) -> unit {
+    append_line(builder, title ++ ": " ++ "{values.length()}" ++ " 项")
     let mut i: usize = 0
     while i < values.length() {
-        result = append_line(result, "  " ++ values⁅i⁆)
+        append_line(builder, "  " ++ values⁅i⁆)
         i = i + 1
     }
-
-    return result
 }
 
 micro write_compile_plan_snapshot(plan: LegionCompilePlan) -> Result<usize, IoError> {
-    let mut content: utf8 = ""
-    content = append_line(content, "project_dir: " ++ plan.project_dir)
-    content = append_line(content, "manifest_path: " ++ plan.manifest_path)
-    content = append_line(content, "project_name: " ++ plan.project_name)
-    content = append_line(content, "canonical_target: " ++ plan.canonical_target)
-    content = append_line(content, "output_dir: " ++ plan.output_dir)
-    content = append_line(content, "arch_tag: " ++ legion_architecture_tag(plan.arch_tag))
-    content = append_line(content, "abi: " ++ plan.abi)
-    content = append_line(content, "backend_family: " ++ legion_backend_family_text(plan.backend_family))
-    content = append_line(content, "preferred_logical_entry: " ++ plan.preferred_logical_entry)
-    content = append_line(content, "include_test_sources: " ++ if plan.include_test_sources { "true" } else { "false" })
-    content = append_line(content, "build_options.source_map: " ++ if plan.build_options.source_map { "true" } else { "false" })
-    content = append_line(content, "build_options.type_script: " ++ if plan.build_options.type_script { "true" } else { "false" })
-    content = append_line(content, "build_options.wat: " ++ if plan.build_options.wat { "true" } else { "false" })
-    content = append_line(content, "build_options.msil: " ++ if plan.build_options.msil { "true" } else { "false" })
-    content = append_prefixed_lines(content, "dependency_names", plan.dependency_names)
-    content = append_prefixed_lines(content, "dependency_order", plan.dependency_order)
-    content = append_prefixed_lines(content, "package_names", plan.source_closure.package_names)
-    content = append_prefixed_lines(content, "package_dirs", plan.source_closure.package_dirs)
-    content = append_prefixed_lines(content, "files", plan.source_closure.files)
-    return std.io.write_file_text(compile_plan_snapshot_path(plan.output_dir), content)
+    let mut builder: Utf8Builder = Utf8Builder::new(256)
+    append_line(builder, "project_dir: " ++ plan.project_dir)
+    append_line(builder, "manifest_path: " ++ plan.manifest_path)
+    append_line(builder, "project_name: " ++ plan.project_name)
+    append_line(builder, "canonical_target: " ++ plan.canonical_target)
+    append_line(builder, "output_dir: " ++ plan.output_dir)
+    append_line(builder, "arch_tag: " ++ legion_architecture_tag(plan.arch_tag))
+    append_line(builder, "abi: " ++ plan.abi)
+    append_line(builder, "backend_family: " ++ legion_backend_family_text(plan.backend_family))
+    append_line(builder, "preferred_logical_entry: " ++ plan.preferred_logical_entry)
+    append_line(builder, "include_test_sources: " ++ if plan.include_test_sources { "true" } else { "false" })
+    append_line(builder, "build_options.source_map: " ++ if plan.build_options.source_map { "true" } else { "false" })
+    append_line(builder, "build_options.type_script: " ++ if plan.build_options.type_script { "true" } else { "false" })
+    append_line(builder, "build_options.wat: " ++ if plan.build_options.wat { "true" } else { "false" })
+    append_line(builder, "build_options.msil: " ++ if plan.build_options.msil { "true" } else { "false" })
+    append_prefixed_lines(builder, "dependency_names", plan.dependency_names)
+    append_prefixed_lines(builder, "dependency_order", plan.dependency_order)
+    append_prefixed_lines(builder, "package_names", plan.source_closure.package_names)
+    append_prefixed_lines(builder, "package_dirs", plan.source_closure.package_dirs)
+    append_prefixed_lines(builder, "files", plan.source_closure.files)
+    return std.io.write_file_text(compile_plan_snapshot_path(plan.output_dir), builder.build())
 }
 
 micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) -> LegionBackendExecutionRequest {
@@ -631,88 +630,88 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
 }
 
 micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRequest) -> Result<usize, IoError> {
-    let mut content: utf8 = ""
-    content = append_line(content, "project_dir: " ++ request.project_dir)
-    content = append_line(content, "manifest_path: " ++ request.manifest_path)
-    content = append_line(content, "project_name: " ++ request.project_name)
-    content = append_line(content, "root_package_id: " ++ request.root_package_id)
-    content = append_line(content, "product_name: " ++ request.product_name)
-    content = append_line(content, "canonical_target: " ++ request.canonical_target)
-    content = append_line(content, "host_abi: " ++ request.host_abi)
-    content = append_line(content, "output_dir: " ++ request.output_dir)
-    content = append_line(content, "arch_tag: " ++ legion_architecture_tag(request.arch_tag))
-    content = append_line(content, "abi: " ++ request.abi)
-    content = append_line(content, "backend_family: " ++ legion_backend_family_text(request.backend_family))
-    content = append_line(content, "preferred_logical_entry: " ++ request.preferred_logical_entry)
-    content = append_line(content, "include_test_sources: " ++ if request.include_test_sources { "true" } else { "false" })
-    content = append_line(content, "build_options.source_map: " ++ if request.build_options.source_map { "true" } else { "false" })
-    content = append_line(content, "build_options.type_script: " ++ if request.build_options.type_script { "true" } else { "false" })
-    content = append_line(content, "build_options.wat: " ++ if request.build_options.wat { "true" } else { "false" })
-    content = append_line(content, "build_options.msil: " ++ if request.build_options.msil { "true" } else { "false" })
-    content = append_prefixed_lines(content, "dependency_names", request.dependency_names)
-    content = append_prefixed_lines(content, "dependency_order", request.dependency_order)
-    content = append_line(content, "package_count: " ++ "{request.package_count}")
+    let mut builder: Utf8Builder = Utf8Builder::new(256)
+    append_line(builder, "project_dir: " ++ request.project_dir)
+    append_line(builder, "manifest_path: " ++ request.manifest_path)
+    append_line(builder, "project_name: " ++ request.project_name)
+    append_line(builder, "root_package_id: " ++ request.root_package_id)
+    append_line(builder, "product_name: " ++ request.product_name)
+    append_line(builder, "canonical_target: " ++ request.canonical_target)
+    append_line(builder, "host_abi: " ++ request.host_abi)
+    append_line(builder, "output_dir: " ++ request.output_dir)
+    append_line(builder, "arch_tag: " ++ legion_architecture_tag(request.arch_tag))
+    append_line(builder, "abi: " ++ request.abi)
+    append_line(builder, "backend_family: " ++ legion_backend_family_text(request.backend_family))
+    append_line(builder, "preferred_logical_entry: " ++ request.preferred_logical_entry)
+    append_line(builder, "include_test_sources: " ++ if request.include_test_sources { "true" } else { "false" })
+    append_line(builder, "build_options.source_map: " ++ if request.build_options.source_map { "true" } else { "false" })
+    append_line(builder, "build_options.type_script: " ++ if request.build_options.type_script { "true" } else { "false" })
+    append_line(builder, "build_options.wat: " ++ if request.build_options.wat { "true" } else { "false" })
+    append_line(builder, "build_options.msil: " ++ if request.build_options.msil { "true" } else { "false" })
+    append_prefixed_lines(builder, "dependency_names", request.dependency_names)
+    append_prefixed_lines(builder, "dependency_order", request.dependency_order)
+    append_line(builder, "package_count: " ++ "{request.package_count}")
     let mut package_index: usize = 0
     while package_index < request.packages.length() {
         let package: ValkyriePackageInput = request.packages⁅package_index⁆
-        content = append_line(content, "package_id: " ++ package.id)
-        content = append_line(content, "package_name: " ++ package.name)
-        content = append_line(content, "package_dir: " ++ package.directory)
+        append_line(builder, "package_id: " ++ package.id)
+        append_line(builder, "package_name: " ++ package.name)
+        append_line(builder, "package_dir: " ++ package.directory)
         let mut edge_index: usize = 0
         while edge_index < package.dependencies.length() {
             let edge: ValkyriePackageDependency = package.dependencies⁅edge_index⁆
-            content = append_line(content, "package_dependency." ++ edge.local_name ++ ": " ++ edge.target_id)
+            append_line(builder, "package_dependency." ++ edge.local_name ++ ": " ++ edge.target_id)
             edge_index = edge_index + 1
         }
-        content = append_line(content, "package_file_count: " ++ "{package.units.length()}")
+        append_line(builder, "package_file_count: " ++ "{package.units.length()}")
         let mut source_index: usize = 0
         while source_index < package.units.length() {
             let source: ValkyrieFrozenSource = package.units⁅source_index⁆
-            content = append_line(content, "source: " ++ source.sha256 ++ " " ++ source.relative_path)
+            append_line(builder, "source: " ++ source.sha256 ++ " " ++ source.relative_path)
             source_index = source_index + 1
         }
         package_index = package_index + 1
     }
-    content = append_line(content, "file_count: " ++ "{request.file_count}")
-    content = append_line(content, "executor_mode: " ++ legion_executor_mode_text(request.executor_mode))
-    content = append_line(content, "verbose: " ++ if request.verbose { "true" } else { "false" })
-    content = append_line(content, "compile_plan_snapshot: " ++ compile_plan_snapshot_path(request.output_dir))
-    return std.io.write_file_text(backend_execution_snapshot_path(request.output_dir), content)
+    append_line(builder, "file_count: " ++ "{request.file_count}")
+    append_line(builder, "executor_mode: " ++ legion_executor_mode_text(request.executor_mode))
+    append_line(builder, "verbose: " ++ if request.verbose { "true" } else { "false" })
+    append_line(builder, "compile_plan_snapshot: " ++ compile_plan_snapshot_path(request.output_dir))
+    return std.io.write_file_text(backend_execution_snapshot_path(request.output_dir), builder.build())
 }
 
 micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBackendExecutionResult) -> Result<usize, IoError> {
-    let mut content: utf8 = ""
-    content = append_line(content, "executor_kind: " ++ result.executor_kind)
-    content = append_line(content, "success: " ++ if result.success { "true" } else { "false" })
-    content = append_line(content, "error: " ++ result.error)
+    let mut builder: Utf8Builder = Utf8Builder::new(256)
+    append_line(builder, "executor_kind: " ++ result.executor_kind)
+    append_line(builder, "success: " ++ if result.success { "true" } else { "false" })
+    append_line(builder, "error: " ++ result.error)
     if result.success {
-        content = append_line(content, "artifact_path: " ++ result.artifact_path)
-        content = append_line(content, "artifact_sha256: " ++ result.artifact_sha256)
+        append_line(builder, "artifact_path: " ++ result.artifact_path)
+        append_line(builder, "artifact_sha256: " ++ result.artifact_sha256)
     }
     let mut index: usize = 0
     while index < result.diagnostics.length() {
         let located: LegionBuildDiagnostic = result.diagnostics⁅index⁆
         let error: ValkyrieCompileError = located.diagnostic
-        content = append_line(content, "diagnostic.stage: " ++ compilation_stage_text(error.stage))
-        content = append_line(content, "diagnostic.owner: " ++ error.owner)
-        content = append_line(content, "diagnostic.code: " ++ error.code)
-        content = append_line(content, "diagnostic.package_id: " ++ located.package_id)
-        content = append_line(content, "diagnostic.path: " ++ error.path)
-        content = append_line(content, "diagnostic.relative_path: " ++ located.relative_path)
-        content = append_line(content, "diagnostic.source_sha256: " ++ located.source_sha256)
-        content = append_line(content, "diagnostic.line: " ++ "{error.line}")
-        content = append_line(content, "diagnostic.column: " ++ "{error.column}")
-        content = append_line(content, "diagnostic.span_start: " ++ "{error.span.start}")
-        content = append_line(content, "diagnostic.span_stop: " ++ "{error.span.stop}")
+        append_line(builder, "diagnostic.stage: " ++ compilation_stage_text(error.stage))
+        append_line(builder, "diagnostic.owner: " ++ error.owner)
+        append_line(builder, "diagnostic.code: " ++ error.code)
+        append_line(builder, "diagnostic.package_id: " ++ located.package_id)
+        append_line(builder, "diagnostic.path: " ++ error.path)
+        append_line(builder, "diagnostic.relative_path: " ++ located.relative_path)
+        append_line(builder, "diagnostic.source_sha256: " ++ located.source_sha256)
+        append_line(builder, "diagnostic.line: " ++ "{error.line}")
+        append_line(builder, "diagnostic.column: " ++ "{error.column}")
+        append_line(builder, "diagnostic.span_start: " ++ "{error.span.start}")
+        append_line(builder, "diagnostic.span_stop: " ++ "{error.span.stop}")
         let mut argument_index: usize = 0
         while argument_index < error.arguments.length() {
             let argument: DiagnosticArgument = error.arguments⁅argument_index⁆
-            content = append_line(content, "diagnostic.argument." ++ argument.name ++ ": " ++ argument.value)
+            append_line(builder, "diagnostic.argument." ++ argument.name ++ ": " ++ argument.value)
             argument_index = argument_index + 1
         }
         index = index + 1
     }
-    return std.io.write_file_text(backend_execution_result_snapshot_path(output_dir), content)
+    return std.io.write_file_text(backend_execution_result_snapshot_path(output_dir), builder.build())
 }
 
 micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionBackendExecutionResult {
