@@ -39,8 +39,9 @@ class ValkyrieAnalyzer {
     _alias_names: [utf8]
     _alias_targets: [utf8]
     _expected_type_hint: utf8
-    # 泛型特化实例总数与上限，防止无限实例生成。
+    # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
     _specialization_count: usize
+    _specialization_reused: usize
 }
 
 imply ValkyrieAnalyzer {
@@ -76,7 +77,8 @@ imply ValkyrieAnalyzer {
             _alias_names: [],
             _alias_targets: [],
             _expected_type_hint: "",
-            _specialization_count: 0
+            _specialization_count: 0,
+            _specialization_reused: 0
         }
     }
 
@@ -103,6 +105,14 @@ imply ValkyrieAnalyzer {
 
     micro annotations(self) -> [ValkyrieModuleAnnotation] {
         return self._annotations
+    }
+
+    micro specialization_count(self) -> usize {
+        return self._specialization_count
+    }
+
+    micro specialization_reused(self) -> usize {
+        return self._specialization_reused
     }
 
     # 结构化诊断：message 留空，由诊断呈现层按 owner/code 与参数渲染本地化文案。

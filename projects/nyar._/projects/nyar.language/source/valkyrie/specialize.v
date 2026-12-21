@@ -401,6 +401,7 @@ imply ValkyrieAnalyzer {
         spec_symbol = spec_symbol.replace(")", "_")
         spec_symbol = spec_symbol.replace(",", "_")
         if valkan_name_table_find(self._symbol_full_index, spec_symbol) >= 0 {
+            self._specialization_reused = self._specialization_reused + 1
             return spec_symbol
         }
         # 单次分析内的特化实例上限：防止递归泛型生成无限实例。
