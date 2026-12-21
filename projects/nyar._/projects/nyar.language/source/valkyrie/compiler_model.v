@@ -183,6 +183,10 @@ micro compile_error_with_owner(
 }
 
 micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResult {
+    return failed_compile_result_with_stats(error, empty_compile_stats())
+}
+
+micro failed_compile_result_with_stats(error: ValkyrieCompileError, stats: ValkyrieCompileStats) -> ValkyrieCompileResult {
     return ValkyrieCompileResult {
         success: false,
         stage: error.stage,
@@ -193,7 +197,7 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
         entry_symbol: "",
         exported_symbols: [],
         artifact: [],
-        stats: empty_compile_stats()
+        stats: stats
     }
 }
 

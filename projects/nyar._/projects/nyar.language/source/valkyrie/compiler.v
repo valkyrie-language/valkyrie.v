@@ -82,7 +82,12 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
     let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
     if !analyzer.analyze() {
-        return failed_compile_result(analyzer.error())
+        return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
+            specialization_instances: analyzer.specialization_count(),
+            specialization_reused: analyzer.specialization_reused(),
+            specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+            specialization_map_slots: analyzer.specialization_map_slots()
+        })
     }
 
     let hir_modules: [HirModule] = analyzer.build_hir_modules()
@@ -104,7 +109,12 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
                 outcome.error_span,
                 position.line,
                 position.column)
-            return failed_compile_result(error)
+            return failed_compile_result_with_stats(error, ValkyrieCompileStats {
+                specialization_instances: analyzer.specialization_count(),
+                specialization_reused: analyzer.specialization_reused(),
+                specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+                specialization_map_slots: analyzer.specialization_map_slots()
+            })
         }
         mir_modules_list.push(outcome.module)
         hir_index = hir_index + 1

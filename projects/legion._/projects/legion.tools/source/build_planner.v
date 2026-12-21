@@ -1486,6 +1486,13 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         frozen_sources: true
     })
     if !compiled.success {
+        # 失败路径同样落盘工作量计数：特化诊断探针需要读取实例与映射统计。
+        match write_backend_stats(request.output_dir, compiled.stats) {
+            case Fine(written):
+                ()
+            case Fail(error):
+                ()
+        }
         return LegionBackendExecutionResult {
             executor_kind: "emitter",
             success: false,
