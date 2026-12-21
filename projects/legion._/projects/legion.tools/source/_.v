@@ -372,8 +372,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                 match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error("错误：写入后端执行结果快照失败 - " ++ execution_request.output_dir)
-                                        return 1
+                                        std.io.error("无法记录后端结果快照 - " ++ execution_request.output_dir)
                                 }
                                 std.io.print_line("  源码闭包：" ++ "{compile_plan.source_closure.package_names.length()}" ++ " 个包，" ++ "{compile_plan.source_closure.files.length()}" ++ " 个文件")
                                 if context.verbose {
@@ -392,7 +391,14 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                 }
 
                                 if !execution_result.success {
-                                    std.io.error("错误：" ++ execution_result.error)
+                                    if execution_result.error.length() > 0 {
+                                        std.io.error("错误：" ++ execution_result.error)
+                                    }
+                                    let mut diagnostic_index: usize = 0
+                                    while diagnostic_index < execution_result.diagnostics.length() {
+                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, "zh-CN"))
+                                        diagnostic_index = diagnostic_index + 1
+                                    }
                                     return 1
                                 }
                             case Fail(error):
@@ -593,10 +599,10 @@ micro parse_legion_command(name: utf8) -> LegionCommand {
 }
 
 [main]
-micro legion(args: [utf8]) -> unit {
+micro legion(args: [utf8]) -> i32 {
     if args.length() == 0 {
         print_root_help()
-        return
+        return 0
     }
 
     let cmd_name: utf8 = args⁅0⁆
@@ -610,9 +616,9 @@ micro legion(args: [utf8]) -> unit {
         case Help:
             print_root_help()
         case Build { request }:
-            let _exit_code: i32 = execute_build_from_request(request)
+            return execute_build_from_request(request)
         case Check { request, lint }:
-            execute_check_from_request(request, lint)
+            return execute_check_from_request(request, lint)
         case Publish { request, registry_mode }:
             execute_publish(request, registry_mode)
         case Install { args }:
@@ -632,7 +638,9 @@ micro legion(args: [utf8]) -> unit {
         case Unknown { name }:
             std.io.error("未知命令：" ++ name)
             print_root_help()
+            return 1
     }
+    return 0
 }
 
 

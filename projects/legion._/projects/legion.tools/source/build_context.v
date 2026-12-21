@@ -30,6 +30,7 @@ structure LegionBuildContext {
     manifest_path: utf8
     project_name: utf8
     canonical_target: utf8
+    host_abi: utf8
     resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
@@ -41,15 +42,6 @@ structure LegionBuildContext {
     preferred_logical_entry: utf8
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
-}
-
-# 已撤销的复合目标诊断：不保留静默别名，必须指向 wasm 或 node 两个独立目标。
-micro legion_retired_target_message(target: utf8) -> utf8 {
-    let value: utf8 = target.trim().to_lower()
-    if value == "wasm-node" || value == "node-wasm" || value == "wasm32-node-unknown-wasm" {
-        return "目标 `wasm-node` 已撤销；请选择 `wasm`（Wasm 模块与 JS 胶水）或 `node`（宿主平台与 Node-API 扩展）"
-    }
-    return ""
 }
 
 # 当前宿主平台三元组：`node` 是原生 Node-API 宿主请求，展开到构建宿主的机器平台。
@@ -355,10 +347,6 @@ micro legion_build_contexts(
         let requested: utf8 = targets⁅i⁆
         let canonical: utf8 = legion_canonical_target(requested)
         if canonical.length() == 0 {
-            let retired: utf8 = legion_retired_target_message(requested)
-            if retired.length() > 0 {
-                return Fail(new_von_diagnostic(retired, 0, 0))
-            }
             return Fail(new_von_diagnostic("存在不支持的构建目标", 0, 0))
         }
 
@@ -369,6 +357,15 @@ micro legion_build_contexts(
             return Fail(new_von_diagnostic("无效的规范目标", 0, 0))
         }
         let parsed: CanonicalTarget = target_parts.unwrap()
+        let host_abi: utf8 = if manifest.host_abi.length() > 0 {
+            manifest.host_abi
+        }
+        else if requested.trim().to_lower() == "node" {
+            "node-api"
+        }
+        else {
+            ""
+        }
         let mut declared: bool = false
         let mut declared_options: LegionBuildTargetOptions = legion_empty_build_target_options()
         let mut ti: usize = 0
@@ -390,6 +387,7 @@ micro legion_build_contexts(
             manifest_path: manifest_path,
             project_name: project_name,
             canonical_target: canonical,
+            host_abi: host_abi,
             resolved_target: parsed,
             output_dir: path_join(output_root, canonical),
             dependency_names: dep_names,

@@ -1,6 +1,7 @@
 {
     name: "legion.node",
     product: "legion",
+    host_abi: "node-api",
     version: "workspace",
     artifact: "library",
     dependencies: {

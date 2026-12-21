@@ -163,24 +163,6 @@ micro open_default_manager(request: PackageCommandRequest) -> Result<PackageMana
     return Fine(open_package_manager(project_dir, registry))
 }
 
-# check 只运行 Nyar 的 Valkyrie 前端（解析、绑定、类型检查、HIR/MIR 校验），
-# 不写输出目录、不生成计划快照、不调用 emitter。
-micro check_package_name_for_file(file: utf8, package_dirs: [utf8]) -> utf8 {
-    let normalized: utf8 = normalize_path(file)
-    let mut best_name: utf8 = ""
-    let mut best_length: usize = 0
-    let mut index: usize = 0
-    while index < package_dirs.length() {
-        let directory: utf8 = normalize_path(package_dirs⁅index⁆)
-        if normalized.starts_with(directory ++ "/") && directory.length() > best_length {
-            best_name = legion_last_path_segment(directory)
-            best_length = directory.length()
-        }
-        index = index + 1
-    }
-    return best_name
-}
-
 structure LegionLintOptions {
     enabled: bool
     semantic_enabled: bool
@@ -369,7 +351,6 @@ micro diagnostic_code_from_locale_key(key: utf8) -> utf8 {
     if key == "valkyrie.locale.key_conflict" { return "VAL_LOCALE_KEY_CONFLICT" }
     if key == "valkyrie.locale.missing_key" { return "VAL_LOCALE_MISSING_KEY" }
     if key == "valkyrie.locale.argument_error" { return "VAL_LOCALE_ARGUMENT_ERROR" }
-    if key == "valkyrie.target.retired" { return "VAL_TARGET_RETIRED" }
     if key == "valkyrie.target.unsupported" { return "VAL_TARGET_UNSUPPORTED" }
     if key == "valkyrie.emit.unimplemented" { return "VAL_EMIT_UNIMPLEMENTED" }
     if key == "valkyrie.emit.lowering_failed" { return "VAL_EMIT_LOWERING" }
@@ -624,45 +605,42 @@ micro legion_builtin_message(code: utf8, arguments: [DiagnosticArgument], langua
 }
 
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
-    let files: [utf8] = plan.source_closure.files
     let package_dirs: [utf8] = plan.source_closure.package_dirs
     let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, "zh-CN")
-    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(files.length())
+    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(plan.source_closure.files.length())
     let mut lint_failed: bool = false
-    let mut index: usize = 0
-    while index < files.length() {
-        let file: utf8 = files⁅index⁆
-        match std.io.read_file_text(file) {
-            case Fine(source):
-                if lint.enabled {
-                    let line_count: usize = count_source_lines(source)
-                    if line_count > lint.error_lines {
-                        let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_error", [
-                            DiagnosticArgument { name: "threshold", value: "{lint.error_lines}" }
-                        ], "zh-CN")
-                        std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
-                        lint_failed = true
-                    }
-                    else if line_count > lint.warn_lines {
-                        let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_warning", [
-                            DiagnosticArgument { name: "threshold", value: "{lint.warn_lines}" }
-                        ], "zh-CN")
-                        std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
-                    }
+    let mut package_index: usize = 0
+    while package_index < plan.source_closure.packages.length() {
+        let package: ValkyriePackageInput = plan.source_closure.packages⁅package_index⁆
+        let mut source_index: usize = 0
+        while source_index < package.units.length() {
+            let frozen: ValkyrieFrozenSource = package.units⁅source_index⁆
+            let file: utf8 = frozen.path
+            let source: utf8 = frozen.source
+            if lint.enabled {
+                let line_count: usize = count_source_lines(source)
+                if line_count > lint.error_lines {
+                    let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_error", [
+                        DiagnosticArgument { name: "threshold", value: "{lint.error_lines}" }
+                    ], "zh-CN")
+                    std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
+                    lint_failed = true
                 }
-                units.push(ValkyrieSourceUnit {
-                    package_name: check_package_name_for_file(file, package_dirs),
-                    path: file,
-                    source: source
-                })
-            case Fail(error):
-                let message: utf8 = legion_localized_message(entries, "legion.check.read_file_failed", [
-                    DiagnosticArgument { name: "file", value: file }
-                ], "zh-CN")
-                std.io.error(message)
-                return false
+                else if line_count > lint.warn_lines {
+                    let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_warning", [
+                        DiagnosticArgument { name: "threshold", value: "{lint.warn_lines}" }
+                    ], "zh-CN")
+                    std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [VAL_LINT_FILE_LINES]")
+                }
+            }
+            units.push(ValkyrieSourceUnit {
+                package_name: package.name,
+                path: file,
+                source: source
+            })
+            source_index = source_index + 1
         }
-        index = index + 1
+        package_index = package_index + 1
     }
     let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
     if !result.success {
@@ -690,9 +668,10 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
         std.io.error(legion_localized_message(entries, "legion.check.failed", [], "zh-CN"))
         return false
     }
+    let file_count: usize = units.length()
     let passed: utf8 = legion_localized_message(entries, "legion.check.passed", [
         DiagnosticArgument { name: "project", value: plan.project_name },
-        DiagnosticArgument { name: "count", value: "{files.length()}" }
+        DiagnosticArgument { name: "count", value: "{file_count}" }
     ], "zh-CN")
     std.io.print_line(passed)
     return true
@@ -781,13 +760,13 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
     }
 }
 
-micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions) -> unit {
+micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions) -> i32 {
     let project_dir: utf8 = match resolve_project_dir(request.project) {
         case Fine(path):
             path
         case Fail(error):
             std.io.error(error)
-            return
+            return 1
     }
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
@@ -800,11 +779,13 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions)
     }
     else {
         std.io.error(legion_builtin_message("legion.check.missing_manifest", [], "zh-CN"))
-        return
+        return 1
     }
     if ok {
         std.io.print_line(legion_builtin_message("legion.check.completed", [], "zh-CN"))
+        return 0
     }
+    return 1
 }
 
 micro execute_registry_publish() -> unit {

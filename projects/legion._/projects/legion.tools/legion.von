@@ -9,6 +9,7 @@
         "nyar.language": { version: "workspace" },
         "nyar.package_manager": { version: "workspace" },
         "nyar.package_registry": { version: "workspace" },
+        "std.data.digest": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" },
         "std.data.text.von": { version: "workspace" }
     },

@@ -26,11 +26,11 @@ micro test_parse_command_closed_enum() {
 
 [test]
 micro test_parse_build_request_typed() {
-    let args: [utf8] = ["demo", "--target", "wasm-node", "--output", "dist-out", "--verbose"]
+    let args: [utf8] = ["demo", "--target", "wasm", "--output", "dist-out", "--verbose"]
     let request: LegionCliRequest = parse_legion_request(Build, "build", args)
     match request {
         case Build { request }:
-            if request.project != "demo" || request.target != "wasm-node" || request.output != "dist-out" || !request.verbose {
+            if request.project != "demo" || request.target != "wasm" || request.output != "dist-out" || !request.verbose {
                 std::types::panic("build request fields must be parsed once")
             }
         else:
@@ -68,8 +68,8 @@ micro test_parse_check_request_lint_options() {
 
 [test]
 micro test_target_architecture_and_sdk_enums() {
-    if legion_canonical_target("wasm-node") != "wasm32-node-unknown-wasm" {
-        std::types::panic("wasm-node alias must canonicalize")
+    if legion_canonical_target("wasm") != "wasm32-unknown-unknown-wasm" {
+        std::types::panic("wasm target must canonicalize")
     }
     match legion_parse_architecture("wasm32") {
         case Wasm:

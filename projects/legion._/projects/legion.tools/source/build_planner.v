@@ -1,28 +1,37 @@
 namespace legion;
 
 using nyar;
+using nyar.language.valkyrie;
 using std.io;
+using std.data.digest.{digest_hex_text, digest_sha256};
+using std.data.text.valkyrie.{DiagnosticArgument};
 using std.collection::{ArrayList, sort};
 using std.types::{Result};
 
 structure LegionSourceClosurePlan {
+    root_package_id: utf8
     package_names: [utf8]
     package_dirs: [utf8]
     files: [utf8]
+    packages: [ValkyriePackageInput]
 }
 
 structure SourceClosureState {
-    visited_package_names: [utf8]
+    visited_package_ids: [utf8]
     package_names: [utf8]
     package_dirs: [utf8]
     files: [utf8]
+    packages: [ValkyriePackageInput]
 }
 
 structure LegionCompilePlan {
     project_dir: utf8
     manifest_path: utf8
     project_name: utf8
+    root_package_id: utf8
+    product_name: utf8
     canonical_target: utf8
+    host_abi: utf8
     resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
@@ -51,7 +60,11 @@ structure LegionBackendExecutionRequest {
     project_dir: utf8
     manifest_path: utf8
     project_name: utf8
+    root_package_id: utf8
+    product_name: utf8
     canonical_target: utf8
+    host_abi: utf8
+    packages: [ValkyriePackageInput]
     resolved_target: CanonicalTarget
     output_dir: utf8
     dependency_names: [utf8]
@@ -72,6 +85,16 @@ structure LegionBackendExecutionResult {
     executor_kind: utf8
     success: bool
     error: utf8
+    diagnostics: [LegionBuildDiagnostic]
+    artifact_path: utf8
+    artifact_sha256: utf8
+}
+
+structure LegionBuildDiagnostic {
+    diagnostic: ValkyrieCompileError
+    package_id: utf8
+    relative_path: utf8
+    source_sha256: utf8
 }
 
 micro text_list_contains(items: [utf8], value: utf8) -> bool {
@@ -230,6 +253,10 @@ micro resolve_dependency_in_workspace(workspace_manifest_path: utf8, dependency_
     return ""
 }
 
+micro legion_package_instance_id(directory: utf8, manifest: LegionProjectManifest) -> utf8 {
+    return normalize_path(directory) ++ "|" ++ manifest.name ++ "@" ++ manifest.version ++ "#" ++ manifest.source_sha256
+}
+
 micro resolve_workspace_member_dir(project_dir: utf8, dependency_name: utf8) -> utf8 {
     let mut workspace_manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     while workspace_manifest_path.length() > 0 {
@@ -264,17 +291,25 @@ micro collect_source_closure_recursive(
     project_dir: utf8,
     manifest: LegionProjectManifest,
     include_test_sources: bool,
-    state: SourceClosureState
+    state: SourceClosureState,
+    active_dirs: [utf8]
 ) -> VonParseResult<SourceClosureState> {
     let project_name: utf8 = legion_project_name(project_dir, manifest)
-    if text_list_contains(state.visited_package_names, project_name) {
+    let directory: utf8 = normalize_path(project_dir)
+    let instance_id: utf8 = legion_package_instance_id(project_dir, manifest)
+    if text_list_contains(active_dirs, directory) {
+        return Fail(new_von_diagnostic("检测到循环包依赖：" ++ directory, 0, 0))
+    }
+    if text_list_contains(state.visited_package_ids, instance_id) {
         return Fine(state)
     }
 
-    let mut visited: [utf8] = push_unique_text(state.visited_package_names, project_name)
+    let mut visited: [utf8] = push_unique_text(state.visited_package_ids, instance_id)
     let mut package_names: [utf8] = push_unique_text(state.package_names, project_name)
-    let mut package_dirs: [utf8] = push_unique_text(state.package_dirs, normalize_path(project_dir))
+    let mut package_dirs: [utf8] = push_unique_text(state.package_dirs, directory)
     let mut files: [utf8] = state.files
+    let mut collected_packages: [ValkyriePackageInput] = state.packages
+    let mut package_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(0)
 
     let project_files: [utf8] = match collect_project_source_files(project_dir, include_test_sources) {
         case Fine(entries):
@@ -284,11 +319,30 @@ micro collect_source_closure_recursive(
     }
     let mut file_idx: usize = 0
     while file_idx < project_files.length() {
-        files = push_unique_text(files, project_files⁅file_idx⁆)
+        let path: utf8 = project_files⁅file_idx⁆
+        let prefix: utf8 = if directory.ends_with("/") { directory } else { directory ++ "/" }
+        if !path.starts_with(prefix) || path.length() <= prefix.length() {
+            return Fail(new_von_diagnostic("源文件不在包目录内：" ++ path, 0, 0))
+        }
+        files = push_unique_text(files, path)
+        match std.io.read_file_text(path) {
+            case Fine(source):
+                package_units.push(ValkyrieFrozenSource {
+                    path: path,
+                    relative_path: path.slice(prefix.length(), path.length() - prefix.length()),
+                    sha256: digest_hex_text(digest_sha256(source.bytes())),
+                    source: source
+                })
+            case Fail(error):
+                return Fail(new_von_diagnostic("无法冻结源码输入：" ++ path, 0, 0))
+        }
         file_idx = file_idx + 1
     }
 
-    let dependency_names: [utf8] = legion_dependency_names(manifest, project_name)
+    let mut dependency_names: [utf8] = legion_dependency_names(manifest, project_name)
+    sort_texts(dependency_names)
+    let active: [utf8] = push_unique_text(active_dirs, directory)
+    let mut dependencies: ArrayList<ValkyriePackageDependency> = ArrayList::new(dependency_names.length())
     let mut dep_idx: usize = 0
     while dep_idx < dependency_names.length() {
         let dependency_name: utf8 = dependency_names⁅dep_idx⁆
@@ -304,22 +358,27 @@ micro collect_source_closure_recursive(
         let auto_has_default: bool = auto_link.has_default
         match legion_read_project_manifest(dependency_manifest_path, auto_core, auto_std, auto_has_default) {
             case Fine(dependency_manifest):
+                let dependency_instance_id: utf8 = legion_package_instance_id(dependency_dir, dependency_manifest)
+                dependencies.push(ValkyriePackageDependency { local_name: dependency_name, target_id: dependency_instance_id })
                 let child_state: SourceClosureState = SourceClosureState {
-                    visited_package_names: visited,
+                    visited_package_ids: visited,
                     package_names: package_names,
                     package_dirs: package_dirs,
-                    files: files
+                    files: files,
+                    packages: collected_packages
                 }
                 match collect_source_closure_recursive(
                     dependency_dir,
                     dependency_manifest,
                     include_test_sources,
-                    child_state) {
+                    child_state,
+                    active) {
                     case Fine(updated_acc):
-                        visited = updated_acc.visited_package_names
+                        visited = updated_acc.visited_package_ids
                         package_names = updated_acc.package_names
                         package_dirs = updated_acc.package_dirs
                         files = updated_acc.files
+                        collected_packages = updated_acc.packages
                     case Fail(error):
                         return Fail(error)
                 }
@@ -329,11 +388,25 @@ micro collect_source_closure_recursive(
         dep_idx = dep_idx + 1
     }
 
+    let mut packages: ArrayList<ValkyriePackageInput> = ArrayList::new(collected_packages.length() + 1)
+    let mut old_index: usize = 0
+    while old_index < collected_packages.length() {
+        packages.push(collected_packages⁅old_index⁆)
+        old_index = old_index + 1
+    }
+    packages.push(ValkyriePackageInput {
+        id: instance_id,
+        name: project_name,
+        directory: directory,
+        dependencies: dependencies.to_array(),
+        units: package_units.to_array()
+    })
     return Fine(SourceClosureState {
-        visited_package_names: visited,
+        visited_package_ids: visited,
         package_names: package_names,
         package_dirs: package_dirs,
-        files: files
+        files: files,
+        packages: packages.to_array()
     })
 }
 
@@ -413,10 +486,11 @@ micro legion_root_default_sdk(project_dir: utf8, canonical_target: utf8) -> utf8
 
 micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionSourceClosurePlan> {
     let initial_state: SourceClosureState = SourceClosureState {
-        visited_package_names: [],
+        visited_package_ids: [],
         package_names: [],
         package_dirs: [],
-        files: []
+        files: [],
+        packages: []
     }
     let default_sdk: utf8 = legion_root_default_sdk(context.project_dir, context.canonical_target)
     let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
@@ -425,17 +499,18 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
         context.project_dir,
         effective_manifest,
         context.include_test_sources,
-        initial_state) {
+        initial_state,
+        []) {
         case Fail(error):
             return Fail(error)
         case Fine(state):
-            sort_texts(state.package_names)
-            sort_texts(state.package_dirs)
             sort_texts(state.files)
             return Fine(LegionSourceClosurePlan {
+                root_package_id: legion_package_instance_id(context.project_dir, effective_manifest),
                 package_names: state.package_names,
                 package_dirs: state.package_dirs,
-                files: state.files
+                files: state.files,
+                packages: state.packages
             })
     }
 }
@@ -447,11 +522,15 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
                 return Fail(new_von_diagnostic("未找到可编译的 Valkyrie 源文件，请检查 source/、script/、test/ 目录以及依赖包。", 0, 0))
             }
 
-            return Fine(LegionCompilePlan {
+            let product_name: utf8 = if manifest.product.length() > 0 { manifest.product } else { context.project_name }
+            let plan: LegionCompilePlan = LegionCompilePlan {
                 project_dir: context.project_dir,
                 manifest_path: context.manifest_path,
                 project_name: context.project_name,
+                root_package_id: source_closure.root_package_id,
+                product_name: product_name,
                 canonical_target: context.canonical_target,
+                host_abi: context.host_abi,
                 resolved_target: context.resolved_target,
                 output_dir: context.output_dir,
                 dependency_names: context.dependency_names,
@@ -463,7 +542,8 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
                 include_test_sources: context.include_test_sources,
                 build_options: context.build_options,
                 source_closure: source_closure
-            })
+            }
+            return Fine(plan)
         case Fail(error):
             return Fail(error)
     }
@@ -526,7 +606,11 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
         project_dir: plan.project_dir,
         manifest_path: plan.manifest_path,
         project_name: plan.project_name,
+        root_package_id: plan.root_package_id,
+        product_name: plan.product_name,
         canonical_target: plan.canonical_target,
+        host_abi: plan.host_abi,
+        packages: plan.source_closure.packages,
         resolved_target: plan.resolved_target,
         output_dir: plan.output_dir,
         dependency_names: plan.dependency_names,
@@ -549,7 +633,10 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     content = append_line(content, "project_dir: " ++ request.project_dir)
     content = append_line(content, "manifest_path: " ++ request.manifest_path)
     content = append_line(content, "project_name: " ++ request.project_name)
+    content = append_line(content, "root_package_id: " ++ request.root_package_id)
+    content = append_line(content, "product_name: " ++ request.product_name)
     content = append_line(content, "canonical_target: " ++ request.canonical_target)
+    content = append_line(content, "host_abi: " ++ request.host_abi)
     content = append_line(content, "output_dir: " ++ request.output_dir)
     content = append_line(content, "arch_tag: " ++ legion_architecture_tag(request.arch_tag))
     content = append_line(content, "abi: " ++ request.abi)
@@ -563,6 +650,27 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     content = append_prefixed_lines(content, "dependency_names", request.dependency_names)
     content = append_prefixed_lines(content, "dependency_order", request.dependency_order)
     content = append_line(content, "package_count: " ++ "{request.package_count}")
+    let mut package_index: usize = 0
+    while package_index < request.packages.length() {
+        let package: ValkyriePackageInput = request.packages⁅package_index⁆
+        content = append_line(content, "package_id: " ++ package.id)
+        content = append_line(content, "package_name: " ++ package.name)
+        content = append_line(content, "package_dir: " ++ package.directory)
+        let mut edge_index: usize = 0
+        while edge_index < package.dependencies.length() {
+            let edge: ValkyriePackageDependency = package.dependencies⁅edge_index⁆
+            content = append_line(content, "package_dependency." ++ edge.local_name ++ ": " ++ edge.target_id)
+            edge_index = edge_index + 1
+        }
+        content = append_line(content, "package_file_count: " ++ "{package.units.length()}")
+        let mut source_index: usize = 0
+        while source_index < package.units.length() {
+            let source: ValkyrieFrozenSource = package.units⁅source_index⁆
+            content = append_line(content, "source: " ++ source.sha256 ++ " " ++ source.relative_path)
+            source_index = source_index + 1
+        }
+        package_index = package_index + 1
+    }
     content = append_line(content, "file_count: " ++ "{request.file_count}")
     content = append_line(content, "executor_mode: " ++ legion_executor_mode_text(request.executor_mode))
     content = append_line(content, "verbose: " ++ if request.verbose { "true" } else { "false" })
@@ -575,16 +683,126 @@ micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBa
     content = append_line(content, "executor_kind: " ++ result.executor_kind)
     content = append_line(content, "success: " ++ if result.success { "true" } else { "false" })
     content = append_line(content, "error: " ++ result.error)
+    if result.success {
+        content = append_line(content, "artifact_path: " ++ result.artifact_path)
+        content = append_line(content, "artifact_sha256: " ++ result.artifact_sha256)
+    }
+    let mut index: usize = 0
+    while index < result.diagnostics.length() {
+        let located: LegionBuildDiagnostic = result.diagnostics⁅index⁆
+        let error: ValkyrieCompileError = located.diagnostic
+        content = append_line(content, "diagnostic.stage: " ++ compilation_stage_text(error.stage))
+        content = append_line(content, "diagnostic.owner: " ++ error.owner)
+        content = append_line(content, "diagnostic.code: " ++ error.code)
+        content = append_line(content, "diagnostic.package_id: " ++ located.package_id)
+        content = append_line(content, "diagnostic.path: " ++ error.path)
+        content = append_line(content, "diagnostic.relative_path: " ++ located.relative_path)
+        content = append_line(content, "diagnostic.source_sha256: " ++ located.source_sha256)
+        content = append_line(content, "diagnostic.line: " ++ "{error.line}")
+        content = append_line(content, "diagnostic.column: " ++ "{error.column}")
+        content = append_line(content, "diagnostic.span_start: " ++ "{error.span.start}")
+        content = append_line(content, "diagnostic.span_stop: " ++ "{error.span.stop}")
+        let mut argument_index: usize = 0
+        while argument_index < error.arguments.length() {
+            let argument: DiagnosticArgument = error.arguments⁅argument_index⁆
+            content = append_line(content, "diagnostic.argument." ++ argument.name ++ ": " ++ argument.value)
+            argument_index = argument_index + 1
+        }
+        index = index + 1
+    }
     return std.io.write_file_text(backend_execution_result_snapshot_path(output_dir), content)
 }
 
 micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionBackendExecutionResult {
-    match request.executor_mode {
-        case Emitter:
-            return LegionBackendExecutionResult {
-                executor_kind: "emitter",
-                success: false,
-                error: "目标尚未接入 canonical Compiler，无法从源码产生已验证的 Semantic MIR、RepresentationPlan 和 TargetExecutionPlan：" ++ request.canonical_target
-            }
+    if !legion_valid_product_name(request.product_name) {
+        return legion_backend_failure("产品名不是有效的文件基名：" ++ request.product_name)
     }
+    let compiled: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
+        root_package_id: request.root_package_id,
+        product_name: request.product_name,
+        target: request.canonical_target,
+        host_abi: request.host_abi,
+        preferred_entry: request.preferred_logical_entry,
+        packages: request.packages
+    })
+    if !compiled.success {
+        return LegionBackendExecutionResult {
+            executor_kind: "emitter",
+            success: false,
+            error: "",
+            diagnostics: [legion_bind_build_diagnostic(request.packages, compiled.error)],
+            artifact_path: "",
+            artifact_sha256: ""
+        }
+    }
+    if compiled.artifact.length() == 0 {
+        return legion_backend_failure("编译器未返回制品")
+    }
+    if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
+        return legion_backend_failure("编译器返回的 Windows 制品没有有效的 DOS 文件头")
+    }
+    let suffix: utf8 = if request.host_abi == "node-api" { ".win32-x64-msvc.node" } else { ".dll" }
+    let artifact_path: utf8 = path_join(request.output_dir, request.product_name ++ suffix)
+    let artifact_sha256: utf8 = digest_hex_text(digest_sha256(compiled.artifact))
+    match std.io.commit_verified_file(artifact_path, compiled.artifact) {
+        case Fine(written):
+            if written != compiled.artifact.length() {
+                return legion_backend_failure("制品写入不完整：" ++ artifact_path)
+            }
+            return LegionBackendExecutionResult {
+                executor_kind: "emitter", success: true, error: "", diagnostics: [],
+                artifact_path: artifact_path,
+                artifact_sha256: artifact_sha256
+            }
+        case Fail(error):
+            return legion_backend_failure("无法写入制品：" ++ artifact_path)
+    }
+}
+
+micro legion_backend_failure(message: utf8) -> LegionBackendExecutionResult {
+    return LegionBackendExecutionResult {
+        executor_kind: "emitter", success: false, error: message, diagnostics: [],
+        artifact_path: "", artifact_sha256: ""
+    }
+}
+
+micro legion_bind_build_diagnostic(packages: [ValkyriePackageInput], error: ValkyrieCompileError) -> LegionBuildDiagnostic {
+    let mut index: usize = 0
+    while index < packages.length() {
+        let package: ValkyriePackageInput = packages⁅index⁆
+        let mut source_index: usize = 0
+        while source_index < package.units.length() {
+            let source: ValkyrieFrozenSource = package.units⁅source_index⁆
+            if source.path == error.path {
+                return LegionBuildDiagnostic {
+                    diagnostic: error, package_id: package.id,
+                    relative_path: source.relative_path, source_sha256: source.sha256
+                }
+            }
+            source_index = source_index + 1
+        }
+        index = index + 1
+    }
+    return LegionBuildDiagnostic { diagnostic: error, package_id: "", relative_path: "", source_sha256: "" }
+}
+
+micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, language: utf8) -> utf8 {
+    return format_compile_error_localized(result.diagnostic, [], language)
+}
+
+micro legion_valid_product_name(name: utf8) -> bool {
+    if name.byte_length() == 0 || name.byte_at(0) == 46 || name.byte_at(name.byte_length() - 1) == 46 {
+        return false
+    }
+    let mut index: usize = 0
+    while index < name.byte_length() {
+        let byte: u8 = name.byte_at(index)
+        let digit: bool = byte >= 48 && byte <= 57
+        let latin: bool = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+        if !digit && !latin && byte != 45 && byte != 46 && byte != 95 {
+            return false
+        }
+        index = index + 1
+    }
+    return true
 }

@@ -3,6 +3,7 @@ namespace legion;
 using std.data.text.von;
 using std.io;
 using std.collection;
+using std.data.digest.{digest_hex_text, digest_sha256};
 
 structure LegionBuildTargetOptions {
     source_map: bool
@@ -30,6 +31,9 @@ enums LegionSdkKind {
 
 structure LegionProjectManifest {
     name: utf8
+    source_sha256: utf8
+    product: utf8
+    host_abi: utf8
     version: utf8
     description: utf8
     build_targets: [LegionBuildTarget]
@@ -98,11 +102,11 @@ structure WorkspaceAutoLinkResult {
     has_default: bool
 }
 
-micro legion_read_von_document(path: utf8) -> VonParseResult<VonValue> {
+micro legion_read_manifest_text(path: utf8) -> VonParseResult<utf8> {
     let source: Result<utf8, IoError> = std.io.read_file_text(path)
     match source {
         case Fine(text):
-            return parse_von(text)
+            return Fine(text)
         case Fail(error):
             match std.io.io_error_kind(error) {
                 case InvalidEncoding:
@@ -110,6 +114,15 @@ micro legion_read_von_document(path: utf8) -> VonParseResult<VonValue> {
                 else:
                     return Fail(new_von_diagnostic("无法读取清单文件：{path}", 0, 0))
             }
+    }
+}
+
+micro legion_read_von_document(path: utf8) -> VonParseResult<VonValue> {
+    match legion_read_manifest_text(path) {
+        case Fine(text):
+            return parse_von(text)
+        case Fail(error):
+            return Fail(error)
     }
 }
 
@@ -229,6 +242,9 @@ micro legion_manifest_with_dependency(manifest: LegionProjectManifest, dependenc
     }
     return LegionProjectManifest {
         name: manifest.name,
+        source_sha256: manifest.source_sha256,
+        product: manifest.product,
+        host_abi: manifest.host_abi,
         version: manifest.version,
         description: manifest.description,
         build_targets: manifest.build_targets,
@@ -303,7 +319,7 @@ micro legion_parse_sdk_kind(value: utf8) -> LegionSdkKind {
     return Unknown
 }
 
-micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
+micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
     match document {
         case Object(fields):
             let auto_link_result: AutoLinkResult = legion_parse_auto_link(document, workspace_auto_core, workspace_auto_std, has_workspace_default)
@@ -315,6 +331,9 @@ micro legion_project_manifest_from_von(document: VonValue, workspace_auto_core: 
 
             return Fine(LegionProjectManifest {
                 name: von_as_text(von_find_field(document, "name")),
+                source_sha256: source_sha256,
+                product: von_as_text(von_find_field(document, "product")),
+                host_abi: von_as_text(von_find_field(document, "host_abi")),
                 version: project_version,
                 description: von_as_text(von_find_field(document, "description")),
                 build_targets: legion_collect_build_targets(von_find_field(document, "build")),
@@ -353,9 +372,14 @@ micro legion_workspace_manifest_from_von(document: VonValue) -> VonParseResult<L
 }
 
 micro legion_read_project_manifest(path: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool) -> VonParseResult<LegionProjectManifest> {
-    match legion_read_von_document(path) {
-        case Fine(document):
-            return legion_project_manifest_from_von(document, workspace_auto_core, workspace_auto_std, has_workspace_default)
+    match legion_read_manifest_text(path) {
+        case Fine(text):
+            match parse_von(text) {
+                case Fine(document):
+                    return legion_project_manifest_from_von(document, digest_hex_text(digest_sha256(text.bytes())), workspace_auto_core, workspace_auto_std, has_workspace_default)
+                case Fail(error):
+                    return Fail(error)
+            }
         case Fail(error):
             return Fail(error)
     }
