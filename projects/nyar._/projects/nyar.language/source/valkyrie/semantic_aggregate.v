@@ -15,31 +15,26 @@ imply ValkyrieAnalyzer {
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: [[ValkyrieField]] = []
         let mut candidate_params: [[utf8]] = []
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            let mut unite_index: usize = 0
-            while unite_index < module.unites.length() {
-                let item: ValkyrieUnite = module.unites⁅unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, variant_name, module_index) {
-                    let mut variant_index: usize = 0
-                    while variant_index < item.variants.length() {
-                        let variant: ValkyrieVariant = item.variants⁅variant_index⁆
-                        if variant.name == variant_name && variant.fields.length() > 0 {
-                            matches = matches + 1
-                            found_type = item.name.name
-                            found_fields = variant.fields
-                            found_params = item.type_parameters
-                            candidate_types.push(item.name.name)
-                            candidate_fields = valkan_push(candidate_fields, variant.fields)
-                            candidate_params = valkan_push(candidate_params, item.type_parameters)
-                        }
-                        variant_index = variant_index + 1
+        let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, variant_name)
+        while variant_cursor >= 0 {
+            let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
+            if entry.name == variant_name {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                let item: ValkyrieUnite = module.unites⁅entry.unite_index⁆
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, variant_name, entry.module_index) {
+                    let variant: ValkyrieVariant = item.variants⁅entry.variant_index⁆
+                    if variant.name == variant_name && variant.fields.length() > 0 {
+                        matches = matches + 1
+                        found_type = item.name.name
+                        found_fields = variant.fields
+                        found_params = item.type_parameters
+                        candidate_types.push(item.name.name)
+                        candidate_fields = valkan_push(candidate_fields, variant.fields)
+                        candidate_params = valkan_push(candidate_params, item.type_parameters)
                     }
                 }
-                unite_index = unite_index + 1
             }
-            module_index = module_index + 1
+            variant_cursor = self._variant_next⁅variant_cursor as usize⁆
         }
         if matches > 1 {
             let mut filtered: i32 = 0

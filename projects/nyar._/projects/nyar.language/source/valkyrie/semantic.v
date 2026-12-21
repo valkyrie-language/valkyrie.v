@@ -54,6 +54,10 @@ class ValkyrieAnalyzer {
     _type_next: [i64]
     # 主机合同提供者索引：合同符号 → 提供者函数符号索引。
     _host_provider_index: ValkyrieNameTable
+    # 变体索引：变体名 → 联合声明与变体位置链。
+    _variant_entries: [ValkyrieVariantIndexEntry]
+    _variant_index: ValkyrieNameTable
+    _variant_next: [i64]
 }
 
 imply ValkyrieAnalyzer {
@@ -108,7 +112,10 @@ imply ValkyrieAnalyzer {
             _type_entries: [],
             _type_index: valkan_name_table_new(0),
             _type_next: [],
-            _host_provider_index: valkan_name_table_new(0)
+            _host_provider_index: valkan_name_table_new(0),
+            _variant_entries: [],
+            _variant_index: valkan_name_table_new(0),
+            _variant_next: []
         }
     }
 
@@ -323,6 +330,41 @@ imply ValkyrieAnalyzer {
         self._type_index = index_table
     }
 
+    micro collect_variant_declarations(mut self) -> unit {
+        let mut entries: ArrayList<ValkyrieVariantIndexEntry> = ArrayList::new(0)
+        let mut next_list: ArrayList<i64> = ArrayList::new(0)
+        let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut unite_index: usize = 0
+            while unite_index < module.unites.length() {
+                let item: ValkyrieUnite = module.unites⁅unite_index⁆
+                let mut variant_index: usize = 0
+                while variant_index < item.variants.length() {
+                    let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                    let name: utf8 = variant.name
+                    let previous: i64 = valkan_name_table_find(index_table, name)
+                    next_list.push(previous)
+                    let entry_index: usize = entries.length()
+                    entries.push(ValkyrieVariantIndexEntry {
+                        name: name,
+                        module_index: module_index,
+                        unite_index: unite_index,
+                        variant_index: variant_index
+                    })
+                    index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                    variant_index = variant_index + 1
+                }
+                unite_index = unite_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._variant_entries = entries.to_array()
+        self._variant_next = next_list.to_array()
+        self._variant_index = index_table
+    }
+
     micro collect_host_providers(mut self) -> unit {
         let mut table: ValkyrieNameTable = valkan_name_table_new(0)
         let mut module_index: usize = 0
@@ -354,6 +396,7 @@ imply ValkyrieAnalyzer {
 
     micro analyze(mut self) -> bool {
         self.collect_type_declarations()
+        self.collect_variant_declarations()
         self.collect_constructor_variant_names()
         self.collect_alias_targets()
         self.collect_symbols()

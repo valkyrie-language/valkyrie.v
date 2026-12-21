@@ -69,6 +69,14 @@ structure ValkyrieBoundMap {
     args: [utf8]
 }
 
+# 变体索引项：变体名到所属联合与变体位置的映射，避免变体构造全模块扫描。
+structure ValkyrieVariantIndexEntry {
+    name: utf8
+    module_index: usize
+    unite_index: usize
+    variant_index: usize
+}
+
 # 类型声明索引项：短名到模块与声明位置的映射，避免类型查找全模块扫描。
 # kind：0 结构体、1 联合、2 枚举、3 flags、4 trait。
 structure ValkyrieTypeIndexEntry {
