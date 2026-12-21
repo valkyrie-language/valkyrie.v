@@ -69,6 +69,12 @@ structure ValkyrieBoundMap {
     args: [utf8]
 }
 
+# trait 实现索引项：所有者键到模块与实现位置的映射，避免派发时全模块扫描。
+structure ValkyrieTraitImplIndexEntry {
+    module_index: usize
+    impl_index: usize
+}
+
 # 变体索引项：变体名到所属联合与变体位置的映射，避免变体构造全模块扫描。
 structure ValkyrieVariantIndexEntry {
     name: utf8
