@@ -106,5 +106,15 @@
     "legion.pack.manifest_failed":
         "Failed to parse legion.von: {0}",
     "legion.cli.unknown_command":
-        "Unknown command: {0}"
+        "Unknown command: {0}",
+    "legion.build.target_missing":
+        "No build target specified and legion.von declares no build list.",
+    "legion.build.dependency_cycle":
+        "Dependency cycle detected.",
+    "legion.build.target_unsupported":
+        "Unsupported build target: {0}",
+    "legion.build.canonical_target_invalid":
+        "Invalid canonical target: {0}",
+    "legion.build.target_undeclared":
+        "Manifest does not declare the requested build target: {0}"
 }

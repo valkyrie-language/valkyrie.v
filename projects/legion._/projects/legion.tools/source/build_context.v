@@ -6,6 +6,7 @@ using nyar;
 using std.collection;
 using std.io::IoError;
 using std.types::{Result, Fine, Fail};
+using std.data.text.valkyrie;
 
 enums LegionArchitecture {
     X86_64
@@ -318,7 +319,7 @@ micro legion_build_contexts(
     -> VonParseResult<[LegionBuildContext]> {
     let targets: [utf8] = legion_manifest_targets(manifest, request.target)
     if targets.length() == 0 {
-        return Fail(new_von_diagnostic("未指定构建目标，且 legion.von 中无 build 列表", 0, 0))
+        return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_missing", [], request.language), 0, 0))
     }
 
     let mut contexts: ArrayList<LegionBuildContext> = ArrayList::new(targets.length())
@@ -335,7 +336,7 @@ micro legion_build_contexts(
 
     # 循环依赖检测
     if dep_graph.has_cycle() {
-        return Fail(new_von_diagnostic("检测到循环依赖", 0, 0))
+        return Fail(new_von_diagnostic(legion_resource_message("legion.build.dependency_cycle", [], request.language), 0, 0))
     }
 
     # 拓扑排序确定编译顺序（`dependency_order` 字段口径为数组，在此转换）
@@ -350,14 +351,18 @@ micro legion_build_contexts(
         let requested: utf8 = targets⁅i⁆
         let canonical: utf8 = legion_canonical_target(requested)
         if canonical.length() == 0 {
-            return Fail(new_von_diagnostic("存在不支持的构建目标", 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_unsupported", [
+                DiagnosticArgument { name: "target", value: requested }
+            ], request.language), 0, 0))
         }
 
         # declared options 只在 manifest 声明确实存在该 target 时赋值；
         # 未声明即失败，不得使用合成的空 options 继续构建。
         let target_parts: Option<CanonicalTarget> = parse_target(canonical)
         if target_parts.is_none() {
-            return Fail(new_von_diagnostic("无效的规范目标", 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.build.canonical_target_invalid", [
+                DiagnosticArgument { name: "target", value: canonical }
+            ], request.language), 0, 0))
         }
         let parsed: CanonicalTarget = target_parts.unwrap()
         let host_abi: utf8 = if manifest.host_abi.length() > 0 {
@@ -381,7 +386,9 @@ micro legion_build_contexts(
             ti = ti + 1
         }
         if !declared {
-            return Fail(new_von_diagnostic("manifest 未声明请求的构建目标", 0, 0))
+            return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_undeclared", [
+                DiagnosticArgument { name: "target", value: requested }
+            ], request.language), 0, 0))
         }
         let arch: LegionArchitecture = legion_parse_architecture(parsed.architecture)
 

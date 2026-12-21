@@ -106,5 +106,15 @@
     "legion.pack.manifest_failed":
         "解析 legion.von 失败：{0}",
     "legion.cli.unknown_command":
-        "未知命令：{0}"
+        "未知命令：{0}",
+    "legion.build.target_missing":
+        "未指定构建目标，且 legion.von 中无 build 列表。",
+    "legion.build.dependency_cycle":
+        "检测到循环依赖。",
+    "legion.build.target_unsupported":
+        "存在不支持的构建目标：{0}",
+    "legion.build.canonical_target_invalid":
+        "无效的规范目标：{0}",
+    "legion.build.target_undeclared":
+        "manifest 未声明请求的构建目标：{0}"
 }

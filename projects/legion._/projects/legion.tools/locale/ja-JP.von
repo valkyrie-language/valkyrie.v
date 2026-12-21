@@ -106,5 +106,15 @@
     "legion.pack.manifest_failed":
         "legion.von の解析に失敗しました：{0}",
     "legion.cli.unknown_command":
-        "不明なコマンド：{0}"
+        "不明なコマンド：{0}",
+    "legion.build.target_missing":
+        "ビルドターゲットが指定されておらず、legion.von に build リストもありません。",
+    "legion.build.dependency_cycle":
+        "依存関係の循環を検出しました。",
+    "legion.build.target_unsupported":
+        "サポートされていないビルドターゲットです：{0}",
+    "legion.build.canonical_target_invalid":
+        "無効な正規ターゲットです：{0}",
+    "legion.build.target_undeclared":
+        "マニフェストが要求されたビルドターゲットを宣言していません：{0}"
 }
