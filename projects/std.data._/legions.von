@@ -2,6 +2,7 @@
     version: "1",
     name: "std-data-workspace",
     members: [
+        "std.crypto",
         "std.data.digest",
         "std.data.parser",
         "std.data.binary.codec",
