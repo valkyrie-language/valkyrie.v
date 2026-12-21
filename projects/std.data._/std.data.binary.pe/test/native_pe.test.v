@@ -48,6 +48,7 @@ micro test_native_pe_write_dll_with_sections_and_fixup() -> unit {
     let image: PeNativeImage = PeNativeImage {
         text: [0xFF, 0x15, 0x00, 0x00, 0x00, 0x00, 0xC3],
         rdata: [104, 105, 0],
+        data: [],
         idata: table.bytes,
         imports: table.imports,
         exports: [
@@ -109,6 +110,7 @@ micro test_native_pe_rejects_empty_text() -> unit {
     let image: PeNativeImage = PeNativeImage {
         text: [],
         rdata: [],
+        data: [],
         idata: [],
         imports: [],
         exports: [],

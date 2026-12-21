@@ -109,6 +109,7 @@ imply X64NativeImageBuilder {
         return x64_native_build_image(
             encoded,
             self.rdata.to_array(),
+            [],
             self.rdata_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
@@ -124,6 +125,7 @@ imply X64NativeImageBuilder {
         return x64_native_build_image(
             encoded,
             self.rdata.to_array(),
+            [],
             self.rdata_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
@@ -138,6 +140,7 @@ imply X64NativeImageBuilder {
         return x64_native_build_image(
             encoded,
             self.rdata.to_array(),
+            [],
             self.rdata_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
@@ -157,6 +160,7 @@ imply X64NativeImageBuilder {
         return x64_native_build_image(
             encoded,
             self.rdata.to_array(),
+            [],
             self.rdata_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
@@ -181,6 +185,7 @@ micro x64_native_find_slot(table: PeNativeImportTable, dll: utf8, function: utf8
 micro x64_native_build_image(
     encoded: EncodedModule,
     rdata_bytes: [u8],
+    data_bytes: [u8],
     rdata_labels: [X64Label],
     text_ptr_fixups: [X64TextPtrFixup],
     import_order: [PeNativeImportRequest],
@@ -197,6 +202,7 @@ micro x64_native_build_image(
     let layout: PeNativeLayout = pe_native_layout_compute(
         encoded.text.length() as u32,
         rdata_bytes.length() as u32,
+        data_bytes.length() as u32,
         table.bytes.length() as u32,
         edata_preview.length() as u32)
     let rdata_rva: u32 = if layout.has_rdata { layout.rdata.rva } else { 0 as u32 }
@@ -240,6 +246,7 @@ micro x64_native_build_image(
     let image: PeNativeImage = PeNativeImage {
         text: text,
         rdata: rdata_writer.finish(),
+        data: data_bytes,
         idata: table.bytes,
         imports: table.imports,
         exports: exports,

@@ -61,6 +61,7 @@ micro valkyrie_emit_x64_dll(
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
+        lowered.data,
         lowered.rdata_labels,
         lowered.text_ptr_fixups,
         imports,
@@ -101,6 +102,7 @@ micro valkyrie_emit_x64_executable(
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
+        lowered.data,
         lowered.rdata_labels,
         empty_fixups,
         imports,

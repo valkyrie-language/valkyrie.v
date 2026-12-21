@@ -688,6 +688,7 @@ micro x64_lower_finish(state: X64LowerState) -> ValkyrieX64LoweredModule {
     return ValkyrieX64LoweredModule {
         encoded: state.encoder.finish(),
         rdata: state.rdata.to_array(),
+        data: state.data.to_array(),
         rdata_labels: state.rdata_labels.to_array(),
         imports: imports,
         text_ptr_fixups: state.text_ptr_fixups.to_array()

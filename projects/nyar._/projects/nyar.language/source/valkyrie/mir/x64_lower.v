@@ -38,6 +38,8 @@ structure ValkyrieX64Import {
 structure ValkyrieX64LoweredModule {
     encoded: EncodedModule
     rdata: [u8]
+    # 可写数据节：托管堆句柄、分配计数与根帧状态等可变全局槽。
+    data: [u8]
     rdata_labels: [X64Label]
     imports: [ValkyrieX64Import]
     text_ptr_fixups: [X64TextPtrFixup]
@@ -47,6 +49,8 @@ class X64LowerState {
     encoder: X64Encoder
     rdata: ArrayList<u8>
     rdata_labels: ArrayList<X64Label>
+    data: ArrayList<u8>
+    data_labels: ArrayList<X64Label>
     string_count: usize
     label_count: usize
     import_symbols: ArrayList<utf8>
@@ -62,6 +66,8 @@ micro x64_lower_state() -> X64LowerState {
         encoder: x64_encoder(),
         rdata: ArrayList::new(0),
         rdata_labels: ArrayList::new(0),
+        data: ArrayList::new(0),
+        data_labels: ArrayList::new(0),
         string_count: 0,
         label_count: 0,
         import_symbols: ArrayList::new(0),
@@ -71,6 +77,18 @@ micro x64_lower_state() -> X64LowerState {
         text_ptr_fixups: ArrayList::new(0),
         types: []
     }
+}
+
+# 在可写 `.data` 节追加 8 字节零初始化全局槽并返回其节内偏移。
+micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {
+    let offset: u32 = state.data.length() as u32
+    x64_set_label(state.data_labels, label, offset)
+    let mut index: usize = 0
+    while index < 8 {
+        state.data.push(0 as u8)
+        index = index + 1
+    }
+    return offset
 }
 
 # 登记一条 PE 导入并按首次出现顺序分配槽号；同一 `(dll, function)` 复用已有槽。

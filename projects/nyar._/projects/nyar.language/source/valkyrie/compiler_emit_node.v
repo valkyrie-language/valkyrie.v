@@ -877,6 +877,7 @@ micro valkyrie_emit_x64_node_addon(
     let image_bytes: [u8] = match x64_native_build_image(
         lowered.encoded,
         lowered.rdata,
+        lowered.data,
         lowered.rdata_labels,
         lowered.text_ptr_fixups,
         imports,

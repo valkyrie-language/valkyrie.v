@@ -21,6 +21,8 @@ structure PeNativeLayout {
     text: PeSectionPlacement
     has_rdata: bool
     rdata: PeSectionPlacement
+    has_data: bool
+    data: PeSectionPlacement
     has_idata: bool
     idata: PeSectionPlacement
     has_edata: bool
@@ -62,6 +64,8 @@ structure PeRel32Fixup {
 structure PeNativeImage {
     text: [u8]
     rdata: [u8]
+    # 可写零初始化数据节：承载运行时堆句柄、根帧计数等可变全局状态。
+    data: [u8]
     idata: [u8]
     imports: [PeNativeImport]
     exports: [PeNativeExport]
@@ -98,12 +102,16 @@ micro pe_native_place_section(rva: u32, raw_ptr: u32, content_len: u32) -> PeSec
     }
 }
 
-micro pe_native_layout_compute(text_len: u32, rdata_len: u32, idata_len: u32, edata_len: u32) -> PeNativeLayout {
+micro pe_native_layout_compute(text_len: u32, rdata_len: u32, data_len: u32, idata_len: u32, edata_len: u32) -> PeNativeLayout {
     let has_rdata: bool = rdata_len > 0
+    let has_data: bool = data_len > 0
     let has_idata: bool = idata_len > 0
     let has_edata: bool = edata_len > 0
     let mut section_count: u32 = 1
     if has_rdata {
+        section_count = section_count + 1
+    }
+    if has_data {
         section_count = section_count + 1
     }
     if has_idata {
@@ -125,6 +133,13 @@ micro pe_native_layout_compute(text_len: u32, rdata_len: u32, idata_len: u32, ed
         next_raw_ptr = rdata.next_raw_ptr
         size_of_initialized_data = size_of_initialized_data + rdata.raw_size
     }
+    let mut data: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
+    if has_data {
+        data = pe_native_place_section(next_rva, next_raw_ptr, data_len)
+        next_rva = data.next_rva
+        next_raw_ptr = data.next_raw_ptr
+        size_of_initialized_data = size_of_initialized_data + data.raw_size
+    }
     let mut idata: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
     if has_idata {
         idata = pe_native_place_section(next_rva, next_raw_ptr, idata_len)
@@ -143,6 +158,8 @@ micro pe_native_layout_compute(text_len: u32, rdata_len: u32, idata_len: u32, ed
         text: text,
         has_rdata: has_rdata,
         rdata: rdata,
+        has_data: has_data,
+        data: data,
         has_idata: has_idata,
         idata: idata,
         has_edata: has_edata,
@@ -537,6 +554,17 @@ micro pe_native_write_headers(
             0x40000040 as u32
         )
     }
+    if layout.has_data {
+        pe_write_section_header(
+            writer,
+            ".data",
+            layout.data.virtual_size,
+            layout.data.rva,
+            layout.data.raw_size,
+            layout.data.raw_ptr,
+            0xC0000040 as u32
+        )
+    }
     if layout.has_idata {
         pe_write_section_header(
             writer,
@@ -568,10 +596,11 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     }
     let text_len: u32 = image.text.length() as u32
     let rdata_len: u32 = image.rdata.length() as u32
+    let data_len: u32 = image.data.length() as u32
     let idata_len: u32 = image.idata.length() as u32
     let edata: [u8] = pe_native_build_export_directory(image.module_name, image.exports)
     let edata_len: u32 = edata.length() as u32
-    let layout: PeNativeLayout = pe_native_layout_compute(text_len, rdata_len, idata_len, edata_len)
+    let layout: PeNativeLayout = pe_native_layout_compute(text_len, rdata_len, data_len, idata_len, edata_len)
 
     let mut idata_writer: PeByteWriter = pe_byte_writer()
     idata_writer.push_bytes(image.idata)
@@ -638,6 +667,10 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     if layout.has_rdata {
         writer.push_bytes(image.rdata)
         pe_pad_to(writer, (layout.rdata.raw_ptr + layout.rdata.raw_size) as usize)
+    }
+    if layout.has_data {
+        writer.push_bytes(image.data)
+        pe_pad_to(writer, (layout.data.raw_ptr + layout.data.raw_size) as usize)
     }
     if layout.has_idata {
         writer.push_bytes(idata)
