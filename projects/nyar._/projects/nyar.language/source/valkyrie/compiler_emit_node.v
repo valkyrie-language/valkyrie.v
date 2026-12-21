@@ -9,11 +9,11 @@ using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
 using std.data.binary.x64::{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
-using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
-using std.data.binary.x64::{X64Label, x64_set_label};
+using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
+using std.data.binary.x64::{X64Label, x64_set_label, TestRegReg};
 using std.data.binary.x64::{LeaRipRelative, LeaDataRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
+using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R15};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
@@ -43,7 +43,9 @@ structure ValkyrieNodeImportSlots {
     get_string_utf8: usize
     create_string_utf8: usize
     throw_type_error: usize
-    add_cleanup_hook: usize
+    throw_error: usize
+    get_instance_data: usize
+    set_instance_data: usize
 }
 
 micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
@@ -196,7 +198,9 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         get_string_utf8: valkyrie_node_import_slot(state, "napi_get_value_string_utf8"),
         create_string_utf8: valkyrie_node_import_slot(state, "napi_create_string_utf8"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error"),
-        add_cleanup_hook: valkyrie_node_import_slot(state, "napi_add_env_cleanup_hook")
+        throw_error: valkyrie_node_import_slot(state, "napi_throw_error"),
+        get_instance_data: valkyrie_node_import_slot(state, "napi_get_instance_data"),
+        set_instance_data: valkyrie_node_import_slot(state, "napi_set_instance_data")
     }
 }
 
@@ -652,13 +656,31 @@ micro valkyrie_node_emit_export_wrapper(
     let scratch_element: i32 = valkyrie_node_frame_slot(base, scratch_first + 3 as u32)
     let scratch_value: i32 = valkyrie_node_frame_slot(base, scratch_first + 4 as u32)
     let scratch_heap: i32 = valkyrie_node_frame_slot(base, scratch_first + 5 as u32)
+    let saved_r15_slot: u32 = 12 as u32 + param_count * 2 as u32
+    let gc_context_slot: u32 = saved_r15_slot + 1 as u32
+    let saved_r15_offset: i32 = valkyrie_node_frame_slot(base, saved_r15_slot)
+    let gc_context_offset: i32 = valkyrie_node_frame_slot(base, gc_context_slot)
     let error_label: utf8 = export_item.wrapper_label ++ ":error"
+    let pre_error_label: utf8 = export_item.wrapper_label ++ ":noctx"
+    let context_ready_label: utf8 = export_item.wrapper_label ++ ":ctx"
     state.encoder.push(Label { name: export_item.wrapper_label })
     state.encoder.push(SubRsp { imm: frame_size })
     state.encoder.push(MovRspOffsetReg32 { offset: env_offset, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: info_offset, src: Rdx })
     state.encoder.push(MovRspOffsetImm32 { offset: argc_offset, value: param_count })
     state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
+    # 保存调用者上下文寄存器，并从本 Node 环境取显式 GC 上下文；失败时不进入根帧。
+    state.encoder.push(MovRspOffsetReg32 { offset: saved_r15_offset, src: R15 })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(LeaRspOffset { dst: Rdx, offset: gc_context_offset })
+    state.encoder.push(CallImport { slot: slots.get_instance_data })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: pre_error_label })
+    state.encoder.push(MovRegRspOffset { dst: R15, offset: gc_context_offset })
+    state.encoder.push(TestRegReg { dst: R15, src: R15 })
+    state.encoder.push(Jne { label: context_ready_label })
+    state.encoder.push(Jmp { label: pre_error_label })
+    state.encoder.push(Label { name: context_ready_label })
     # 进入 wrapper 根帧：参数槽 0..param_count-1、返回值槽 param_count 与临时槽 param_count+1。
     let scratch_root: usize = param_count as usize + 1
     let mut enter_out: ArrayList<X64Instruction> = ArrayList::new(0)
@@ -843,6 +865,14 @@ micro valkyrie_node_emit_export_wrapper(
         state.encoder.push(collect_out⁅collect_index⁆)
         collect_index = collect_index + 1
     }
+    let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_mirror_stats(state, stats_out)
+    let mut stats_index: usize = 0
+    while stats_index < stats_out.length() {
+        state.encoder.push(stats_out⁅stats_index⁆)
+        stats_index = stats_index + 1
+    }
+    state.encoder.push(MovRegRspOffset { dst: R15, offset: saved_r15_offset })
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
@@ -859,22 +889,31 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
     state.encoder.push(LeaRipRelative { dst: R8, label: error_message_label })
     state.encoder.push(CallImport { slot: slots.throw_type_error })
+    state.encoder.push(MovRegRspOffset { dst: R15, offset: saved_r15_offset })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(AddRsp { imm: frame_size })
+    state.encoder.push(Ret)
+    # 上下文不可用：尚未进入根帧，恢复上下文寄存器后抛错并返回空回调结果。
+    state.encoder.push(Label { name: pre_error_label })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    state.encoder.push(LeaRipRelative { dst: R8, label: error_message_label })
+    state.encoder.push(CallImport { slot: slots.throw_type_error })
+    state.encoder.push(MovRegRspOffset { dst: R15, offset: saved_r15_offset })
     state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
 }
 
-# 模块卸载清理钩子：销毁共享托管堆句柄，释放运行时持有的对象存储。
-micro valkyrie_node_emit_cleanup(state: X64LowerState) -> unit {
-    state.encoder.push(Label { name: "node:cleanup" })
+# 环境销毁终结器：`napi_finalize(env, data, hint)` 中 data 即本环境堆句柄。
+micro valkyrie_node_emit_finalizer(state: X64LowerState) -> unit {
+    state.encoder.push(Label { name: "node:finalize" })
     state.encoder.push(SubRsp { imm: 40 as u32 })
-    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_destroy_heap(state, out)
-    let mut index: usize = 0
-    while index < out.length() {
-        state.encoder.push(out⁅index⁆)
-        index = index + 1
-    }
+    state.encoder.push(MovRegReg { dst: Rcx, src: Rdx })
+    state.encoder.push(TestRegReg { dst: Rcx, src: Rcx })
+    state.encoder.push(Je { label: "node:finalize:done" })
+    state.encoder.push(CallLabel { label: "gc:destroy" })
+    state.encoder.push(Label { name: "node:finalize:done" })
     state.encoder.push(AddRsp { imm: 40 as u32 })
     state.encoder.push(Ret)
 }
@@ -886,19 +925,29 @@ micro valkyrie_node_emit_registration(
 ) -> unit {
     # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起，互不重叠。
     let base: u32 = 48 as u32
-    let frame_size: u32 = x64_lower_frame_size(base, 3)
+    let frame_size: u32 = x64_lower_frame_size(base, 4)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
     let exports_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
     let function_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
+    let heap_offset: i32 = valkyrie_node_frame_slot(base, 3 as u32)
     state.encoder.push(Label { name: "napi_register_module_v1" })
     state.encoder.push(SubRsp { imm: frame_size })
     state.encoder.push(MovRspOffsetReg32 { offset: env_offset, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: exports_offset, src: Rdx })
-    # napi_add_env_cleanup_hook(env, cleanup, NULL)：环境卸载时释放托管堆。
+    # 为本 Node 环境创建独立托管堆，并通过 instance data 绑定终结器。
+    state.encoder.push(CallLabel { label: "gc:create" })
+    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    state.encoder.push(TestRegReg { dst: Rax, src: Rax })
+    state.encoder.push(Jne { label: "node:register:heap" })
+    state.encoder.push(Jmp { label: "node:register:error" })
+    state.encoder.push(Label { name: "node:register:heap" })
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
-    state.encoder.push(LeaTextRelative { dst: Rdx, label: "node:cleanup" })
-    state.encoder.push(XorReg { dst: R8, src: R8 })
-    state.encoder.push(CallImport { slot: slots.add_cleanup_hook })
+    state.encoder.push(MovRegRspOffset { dst: Rdx, offset: heap_offset })
+    state.encoder.push(LeaTextRelative { dst: R8, label: "node:finalize" })
+    state.encoder.push(XorReg { dst: R9, src: R9 })
+    state.encoder.push(CallImport { slot: slots.set_instance_data })
+    state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    state.encoder.push(Jne { label: "node:register:error" })
     let mut index: usize = 0
     while index < exports.length() {
         let export_item: ValkyrieNodeExport = exports⁅index⁆
@@ -911,15 +960,38 @@ micro valkyrie_node_emit_registration(
         state.encoder.push(LeaRspOffset { dst: Rax, offset: function_offset })
         state.encoder.push(MovRspOffsetReg32 { offset: 40, src: Rax })
         state.encoder.push(CallImport { slot: slots.create_function })
+        state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+        state.encoder.push(Jne { label: "node:register:error" })
         # napi_set_named_property(env, exports, name, function)
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
         state.encoder.push(MovRegRspOffset { dst: Rdx, offset: exports_offset })
         state.encoder.push(LeaRipRelative { dst: R8, label: export_item.name_label })
         state.encoder.push(MovRegRspOffset { dst: R9, offset: function_offset })
         state.encoder.push(CallImport { slot: slots.set_property })
+        state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+        state.encoder.push(Jne { label: "node:register:error" })
         index = index + 1
     }
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: exports_offset })
+    state.encoder.push(AddRsp { imm: frame_size })
+    state.encoder.push(Ret)
+    # 注册失败回滚：释放本环境堆并清除 instance data，抛错后返回 NULL。
+    state.encoder.push(Label { name: "node:register:error" })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    state.encoder.push(TestRegReg { dst: Rcx, src: Rcx })
+    state.encoder.push(Je { label: "node:register:destroyed" })
+    state.encoder.push(CallLabel { label: "gc:destroy" })
+    state.encoder.push(Label { name: "node:register:destroyed" })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(XorReg { dst: Rdx, src: Rdx })
+    state.encoder.push(XorReg { dst: R8, src: R8 })
+    state.encoder.push(XorReg { dst: R9, src: R9 })
+    state.encoder.push(CallImport { slot: slots.set_instance_data })
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(XorReg { dst: Rdx, src: Rdx })
+    state.encoder.push(LeaRipRelative { dst: R8, label: "node:error:runtime" })
+    state.encoder.push(CallImport { slot: slots.throw_error })
+    state.encoder.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
 }
@@ -935,6 +1007,7 @@ micro valkyrie_emit_x64_node_addon(
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
     let state: X64LowerState = x64_lower_state()
+    state.gc_context_register = true
     match mir_lower_module_into(state, module, abi) {
         case Fine(_):
             ()
@@ -957,16 +1030,9 @@ micro valkyrie_emit_x64_node_addon(
         state.encoder.push(MovRegImm32 { reg: Rax, imm: locale_bundle.length() as u32 })
         state.encoder.push(Ret)
     }
-    # 分阶段统计导出：查询托管堆统计并写入 `.data` 统计区，返回该区地址。
+    # 分阶段统计导出：返回由每次调用结束时镜像的 `.data` 统计区地址。
     x64_lower_gc_ensure_stats(state)
     state.encoder.push(Label { name: "fn:nyar_gc_stats" })
-    let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_query_stats_direct(state, stats_out)
-    let mut stats_index: usize = 0
-    while stats_index < stats_out.length() {
-        state.encoder.push(stats_out⁅stats_index⁆)
-        stats_index = stats_index + 1
-    }
     state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label() })
     state.encoder.push(Ret)
     let mut exports: [ValkyrieNodeExport] = []
@@ -1006,13 +1072,14 @@ micro valkyrie_emit_x64_node_addon(
         return Fail("Node-API 模块至少需要一个导出函数")
     }
     x64_lower_add_cstring(state, valkyrie_node_export_error_label(), "expected bigint arguments")
+    x64_lower_add_cstring(state, "node:error:runtime", "module runtime initialization failed")
     let slots: ValkyrieNodeImportSlots = valkyrie_node_import_slots(state)
     let mut export_index: usize = 0
     while export_index < exports.length() {
         valkyrie_node_emit_export_wrapper(state, exports⁅export_index⁆, slots, valkyrie_node_export_error_label())
         export_index = export_index + 1
     }
-    valkyrie_node_emit_cleanup(state)
+    valkyrie_node_emit_finalizer(state)
     valkyrie_node_emit_registration(state, exports, slots)
     let lowered: ValkyrieX64LoweredModule = x64_lower_finish(state)
     let entry_offset: i32 = x64_label_offset(lowered.encoded.labels, "napi_register_module_v1")

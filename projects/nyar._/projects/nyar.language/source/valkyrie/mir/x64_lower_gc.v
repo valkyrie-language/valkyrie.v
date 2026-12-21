@@ -9,7 +9,7 @@ using std.data.binary.x64::{SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRegMemReg
 using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, CmpRegReg};
 using std.data.binary.x64::{TestRegReg, XorReg, AddRegReg, SubRegReg, AndRegReg, ImulRegReg};
 using std.data.binary.x64::{ShiftLeftCl, SetccRax, Je, Jne, Jmp, CallLabel, CallImport, Ret};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, Rsi, Rdi};
+using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, R15, Rsi, Rdi};
 using std.data.binary.x64::{ConditionCode, Above, AboveEqual, Below};
 
 # 原生目标共享托管堆 ABI 合同（v0）。
@@ -69,6 +69,9 @@ micro x64_lower_gc_mark_push_label() -> utf8 {
 
 # 懒创建堆句柄：`__gc_heap` 为空时调用 `gc:create` 并写回 `.data` 槽。
 micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
+    if state.gc_context_register {
+        return
+    }
     let heap_label: utf8 = x64_lower_gc_heap_label()
     x64_lower_add_data_slot(state, heap_label)
     let ready_label: utf8 = x64_lower_next_label(state, "gc:heap")
@@ -83,8 +86,13 @@ micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instr
     out.push(Label { name: ready_label })
 }
 
-# 读取堆句柄到目标寄存器。
-micro x64_lower_gc_load_heap(out: ArrayList<X64Instruction>, dst: Reg64) -> unit {
+# 读取堆句柄到目标寄存器：Node 环境通过显式上下文寄存器 R15 传递，
+# 其他目标使用模块 `.data` 槽懒创建的默认堆。
+micro x64_lower_gc_load_heap(state: X64LowerState, out: ArrayList<X64Instruction>, dst: Reg64) -> unit {
+    if state.gc_context_register {
+        out.push(MovRegReg { dst: dst, src: R15 })
+        return
+    }
     out.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_heap_label() })
     out.push(MovRegMemReg { dst: dst, base: Rax, offset: 0 })
 }
@@ -93,7 +101,7 @@ micro x64_lower_gc_load_heap(out: ArrayList<X64Instruction>, dst: Reg64) -> unit
 micro x64_lower_gc_enter_frame(state: X64LowerState, slot_count: usize, mut out: ArrayList<X64Instruction>) -> unit {
     x64_lower_gc_ensure_heap(state, out)
     let push_label: utf8 = x64_lower_gc_push_frame_label()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_count as u32 })
     out.push(CallLabel { label: push_label })
 }
@@ -101,7 +109,7 @@ micro x64_lower_gc_enter_frame(state: X64LowerState, slot_count: usize, mut out:
 # 函数所有返回路径：退出根帧。调用会破坏易失寄存器，返回值应在调用后从栈槽恢复。
 micro x64_lower_gc_leave_frame(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     let pop_label: utf8 = x64_lower_gc_pop_frame_label()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(CallLabel { label: pop_label })
 }
 
@@ -114,7 +122,7 @@ micro x64_lower_gc_publish_root(
     mut out: ArrayList<X64Instruction>
 ) -> unit {
     let set_label: utf8 = x64_lower_gc_set_root_label()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_index as u32 })
     out.push(MovRegRspOffset { dst: R8, offset: value_offset })
     out.push(CallLabel { label: set_label })
@@ -243,7 +251,7 @@ micro x64_lower_gc_allocate(
     mut out: ArrayList<X64Instruction>
 ) -> unit {
     let alloc_label: utf8 = x64_lower_gc_allocate_label()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: alignment })
     out.push(LeaRspOffset { dst: R8, offset: prefix_offset })
     if element_offset >= 0 {
@@ -274,7 +282,7 @@ micro x64_lower_gc_allocate(
 # 显式安全点回收：所有存活对象必须已通过根帧发布；`swept_offset` 接收回收计数。
 micro x64_lower_gc_collect(state: X64LowerState, swept_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
     let collect_label: utf8 = x64_lower_gc_collect_label()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: swept_offset })
     out.push(CallLabel { label: collect_label })
 }
@@ -283,7 +291,7 @@ micro x64_lower_gc_collect(state: X64LowerState, swept_offset: i32, mut out: Arr
 # allocated、live、collected、bytes_live、bytes_allocated。
 micro x64_lower_gc_query_stats(state: X64LowerState, stats_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
     let stats_label: utf8 = x64_lower_gc_stats_label_fn()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: stats_offset })
     out.push(CallLabel { label: stats_label })
 }
@@ -301,7 +309,16 @@ micro x64_lower_gc_ensure_stats(state: X64LowerState) -> unit {
 micro x64_lower_gc_query_stats_direct(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     x64_lower_gc_ensure_stats(state)
     let stats_label: utf8 = x64_lower_gc_stats_label_fn()
-    x64_lower_gc_load_heap(out, Rcx)
+    x64_lower_gc_load_heap(state, out, Rcx)
+    out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label() })
+    out.push(CallLabel { label: stats_label })
+}
+
+# 把当前上下文堆的统计镜像到 `.data` 统计区，供无环境参数的导出查询读取。
+micro x64_lower_gc_mirror_stats(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
+    x64_lower_gc_ensure_stats(state)
+    let stats_label: utf8 = x64_lower_gc_stats_label_fn()
+    x64_lower_gc_load_heap(state, out, Rcx)
     out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label() })
     out.push(CallLabel { label: stats_label })
 }
