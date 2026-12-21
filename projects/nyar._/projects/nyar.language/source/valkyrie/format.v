@@ -116,7 +116,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
         if ch == '#' || ch == '⍝' {
             while index < length && chars⁅index⁆ != '\n' {
                 if chars⁅index⁆ == '\r' {
-                    if index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '\n' {
+                    if (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '\n' {
                         index = index + 2 as usize
                         formatter.flush_line(false)
                         break
@@ -134,24 +134,24 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
             }
             continue
         }
-        if ch == '<' && index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '#' {
+        if ch == '<' && (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '#' {
             let mut depth: i32 = 1
             formatter.append_outside(ch)
             formatter.append_outside(chars⁅index + 1 as usize⁆)
             index = index + 2 as usize
             while index < length && depth > 0 {
                 let current: char = chars⁅index⁆
-                if current == '<' && index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '#' {
+                if current == '<' && (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '#' {
                     depth = depth + 1
                 }
-                else if current == '#' && index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '>' {
+                else if current == '#' && (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '>' {
                     depth = depth - 1
                 }
                 if current == '\n' {
                     formatter.flush_line(false)
                 }
                 else if current == '\r' {
-                    if index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '\n' {
+                    if (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '\n' {
                         formatter.flush_line(false)
                         index = index + 1 as usize
                     }
@@ -199,7 +199,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
             continue
         }
         if ch == '\r' {
-            if index + 1 as usize < length && chars⁅index + 1 as usize⁆ == '\n' {
+            if (index + 1 as usize) < length && chars⁅index + 1 as usize⁆ == '\n' {
                 formatter.flush_line(false)
                 index = index + 2 as usize
                 continue
