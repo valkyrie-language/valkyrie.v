@@ -67,6 +67,8 @@ structure LegionCompilePlan {
     build_options: LegionBuildTargetOptions
     language: utf8
     source_closure: LegionSourceClosurePlan
+    # 冻结的 locale 资源包：会话、诊断渲染与制品交付消费同一份字节。
+    locale_bundle: [u8]
 }
 
 enums LegionExecutorMode {
@@ -104,6 +106,7 @@ structure LegionBackendExecutionRequest {
     executor_mode: LegionExecutorMode
     verbose: bool
     language: utf8
+    locale_bundle: [u8]
 }
 
 structure LegionBackendExecutionResult {
@@ -984,6 +987,7 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
             }
 
             let product_name: utf8 = if manifest.product.length() > 0 { manifest.product } else { context.project_name }
+            let frozen_locale_bundle: [u8] = legion_locale_bundle_for_packages(source_closure.packages)
             let plan: LegionCompilePlan = LegionCompilePlan {
                 project_dir: context.project_dir,
                 manifest_path: context.manifest_path,
@@ -1003,7 +1007,8 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
                 include_test_sources: context.include_test_sources,
                 build_options: context.build_options,
                 language: context.language,
-                source_closure: source_closure
+                source_closure: source_closure,
+                locale_bundle: frozen_locale_bundle
             }
             return Fine(plan)
         case Fail(error):
@@ -1121,7 +1126,8 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
         file_count: plan.source_closure.files.length(),
         executor_mode: Emitter,
         verbose: verbose,
-        language: plan.language
+        language: plan.language,
+        locale_bundle: plan.locale_bundle
     }
 }
 
@@ -1445,7 +1451,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     }
     # 冻结输入快照只建立一次；语言检查与发射由同一编译请求单次完成，
     # 不再先跑一遍会话前端再重复编译。
-    let locale_bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
+    let locale_bundle: [u8] = request.locale_bundle
     let mut session_workspace: SessionWorkspace = SessionWorkspace::new()
     if !session_workspace.install(legion_session_input_from_request(request, locale_bundle)) {
         return legion_backend_failure(legion_resource_message("legion.backend.session_snapshot_failed", [], language))

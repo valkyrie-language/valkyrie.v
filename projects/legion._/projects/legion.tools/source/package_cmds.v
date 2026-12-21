@@ -579,6 +579,29 @@ micro legion_merged_diagnostic_entries(package_dirs: [utf8], language: utf8) -> 
     return merged.to_array()
 }
 
+# 冻结计划诊断条目：工具自身资源优先，项目消息只来自计划冻结的 locale 资源包。
+micro legion_merged_diagnostic_entries_for_plan(plan: LegionCompilePlan, language: utf8) -> [DiagnosticMessageEntry] {
+    let mut merged: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
+    let tool_dirs: [utf8] = legion_locale_package_dirs(language)
+    if tool_dirs.length() > 0 {
+        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_dirs, language)
+        let mut tool_index: usize = 0
+        while tool_index < tool_entries.length() {
+            merged.push(tool_entries⁅tool_index⁆)
+            tool_index = tool_index + 1
+        }
+    }
+    if plan.locale_bundle.length() > 0 {
+        let bundle_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_from_bundle(plan.locale_bundle, language)
+        let mut bundle_index: usize = 0
+        while bundle_index < bundle_entries.length() {
+            merged.push(bundle_entries⁅bundle_index⁆)
+            bundle_index = bundle_index + 1
+        }
+    }
+    return merged.to_array()
+}
+
 # 工具自身消息同样只来自 locale 资源；缺资源时保留机器码与结构化参数。
 micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
     let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(legion_locale_package_dirs(language), language)
@@ -596,7 +619,7 @@ micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], langu
 micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bool {
     let package_dirs: [utf8] = plan.source_closure.package_dirs
     let language: utf8 = if plan.language.length() > 0 { plan.language } else { "en-US" }
-    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries(package_dirs, language)
+    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries_for_plan(plan, language)
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(plan.source_closure.files.length())
     let mut unit_package_ids: ArrayList<utf8> = ArrayList::new(plan.source_closure.files.length())
     let mut package_edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
