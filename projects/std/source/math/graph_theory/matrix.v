@@ -1,5 +1,7 @@
 namespace std.math.graph_theory;
 
+using std.math.graph_theory;
+
 # 邻接矩阵表示：节点为 `0 .. size` 的序数区间，边权存于行主序矩阵。
 # 遍历顺序恒为下标升序，输出确定。适合稠密小图；稀疏大图用 `WeightedGraph`。
 class GraphMatrix<W> {

@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 using std.types::{Result, Option, Fine, Fail};
 
 # std.io: 字节流写出抽象。

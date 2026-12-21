@@ -1,5 +1,7 @@
 namespace nyar.package_manager;
 
+using nyar.package_manager;
+
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Option, Result};

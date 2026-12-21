@@ -1,5 +1,7 @@
 namespace std.data.binary.pe;
 
+using std.data.binary.pe;
+
 using std.collection::{ArrayList};
 class PeByteWriter {
     bytes: ArrayList<u8>

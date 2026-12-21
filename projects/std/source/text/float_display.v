@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 using std.collection::{ArrayStorage};
 
 # 浮点 `Display`：最短可回读十进制文本，纯 V 实现（Dragon4 自由格式）。

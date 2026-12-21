@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 structure BootstrapSpan {
     start: i32
     stop: i32

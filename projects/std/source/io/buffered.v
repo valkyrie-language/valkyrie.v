@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 using std.types::{Result, Option, Some, None, Fine, Fail};
 
 # std.io: 缓冲包装。

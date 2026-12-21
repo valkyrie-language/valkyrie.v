@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 using std.types::{Result};
 
 # std.io: 字节流读取抽象。

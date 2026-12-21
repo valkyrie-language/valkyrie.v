@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 ⍝ [AsciiText] 是一个 ascii 文本，它只包含 ascii 字符集
 structure AsciiText {
     _bytes: [u8]

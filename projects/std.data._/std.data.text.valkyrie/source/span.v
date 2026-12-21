@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Source location span for Valkyrie text (language = Valkyrie, source suffix = `.v`).
 # Indices are UTF-8 scalar / language-text offsets — not JVM/CLR UTF-16 code units.
 

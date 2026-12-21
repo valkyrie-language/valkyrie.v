@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # ArrayView：`[T]` 上的零拷贝窗口（借用视图）。
 #
 # 语义：

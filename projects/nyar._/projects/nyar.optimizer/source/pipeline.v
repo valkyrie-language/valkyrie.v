@@ -1,5 +1,7 @@
 namespace nyar.optimizer;
 
+using nyar.optimizer;
+
 # The current pipeline type intentionally represents only the empty pipeline.
 # It has no field for an unsupported pass request to be silently ignored.
 structure OptimizationPipeline {}

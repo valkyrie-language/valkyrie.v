@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 structure FilterIterator<T, I> {
     _iter: I
     _predicate: micro(T) -> bool

@@ -1,5 +1,7 @@
 namespace std.adaptor.windows.math;
 
+using std.adaptor.windows.math;
+
 # std.adaptor.windows: core 算术 host contract 的 x86-64 绑定
 # `[x86_64_operator]` 只声明 ISA 助记符，机器码由 machine backend 在编译期按冻结配方编码。
 # 整数算术/位/移位/比较与 f32/f64 SSE2 载体都已进入 x86-64 冻结集。

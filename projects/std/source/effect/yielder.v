@@ -1,5 +1,7 @@
 namespace std.effect;
 
+using std.effect;
+
 # 生成器效应
 # 用于实现迭代器/生成器语义
 # Yield { value: T } 产生一个值并暂停

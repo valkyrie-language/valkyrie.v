@@ -1,5 +1,7 @@
 namespace std.types;
 
+using std.types;
+
 # std::types: Option<T>
 
 ⍝ 可选值类型，表示一个值可能存在 (`Some`) 或缺失 (`None`)。

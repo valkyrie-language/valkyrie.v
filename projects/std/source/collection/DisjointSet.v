@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class DisjointSet<T> {
     _parent: HashMap<T, T>
     _rank: HashMap<T, usize>

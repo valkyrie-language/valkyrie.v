@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 # 终结操作：全部以消费 `next` 的真实 `Option` 结果为唯一推进与结束事实。
 
 micro for_each<I, T>(self: I, f: micro(T) -> unit): unit

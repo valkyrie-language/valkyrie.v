@@ -1,5 +1,7 @@
 namespace std.data.digest;
 
+using std.data.digest;
+
 # std.data.digest — 摘要层：hash / checksum / integrity 纯函数。
 #
 # 合同：本层算法是**纯函数、不会失败**，因此不返回 `DataOutcome`、不产生诊断；

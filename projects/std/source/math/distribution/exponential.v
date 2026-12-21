@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # 指数分布：逆变换采样。
 
 # 速率 `rate` 的指数分布：`-log(1 - u) / rate`，`log` 取自 `std.math` 宿主合同。

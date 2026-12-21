@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.types::{Result};
 using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie;

@@ -1,5 +1,7 @@
 namespace std.effect;
 
+using std.effect;
+
 using std.async;
 
 # 异步等待效应

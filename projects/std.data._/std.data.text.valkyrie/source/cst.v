@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Isomorphic to Rust `std-data::text::valkyrie::cst`.
 
 enums ValSyntaxKind {

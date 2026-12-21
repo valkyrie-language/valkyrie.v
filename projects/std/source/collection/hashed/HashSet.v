@@ -2,6 +2,8 @@
 
 namespace std.collection;
 
+using std.collection;
+
 class HashSet<T> {
     _impl: SwissSet<T>
 }

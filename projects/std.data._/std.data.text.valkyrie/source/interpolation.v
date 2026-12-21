@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 using std.collection::{ArrayList};
 using std.text::{Utf8Builder};
 using std.data.parser::{ParseToken};

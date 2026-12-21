@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class LinkedListNode<T> {
     value: T
     next: Option<LinkedListNode<T>>

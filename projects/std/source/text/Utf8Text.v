@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 # Utf8Text 的可移植语义合同：[host_contract] 面在 std 声明签名与口径，
 # 实现体由各 target 的 adaptor provider 绑定；未绑定 provider 的 target
 # 在 provider 选择门禁处结构化失败，std 侧不以近似实现冒充。

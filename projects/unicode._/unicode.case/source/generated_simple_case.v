@@ -1,5 +1,7 @@
 namespace unicode.case;
 
+using unicode.case;
+
 ⍝ 自动生成，请勿手改：node scripts/gen-unicode-case.mjs
 ⍝ 包版本：unicode.case 0.1.0
 ⍝ 数据版本：Unicode 16.0.0

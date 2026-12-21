@@ -2,4 +2,6 @@
 
 namespace std.collection;
 
+using std.collection;
+
 type Identical = std::operator::Identical;

@@ -1,5 +1,7 @@
 namespace std.math;
 
+using std.math;
+
 # std.math.SplitMix64 — 确定性伪随机序列算法：纯函数、可复现、
 # 不依赖宿主能力、不引入 provider。实现 `std.random.Generator` 合同；
 # 同种子同序列，跨 lane 一致。

@@ -1,5 +1,7 @@
 namespace legion;
 
+using legion;
+
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};

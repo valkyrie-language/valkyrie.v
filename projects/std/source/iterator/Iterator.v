@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 ⍝ 迭代器 trait
 ⍝ 定义按顺序产出元素的统一接口。
 ⍝

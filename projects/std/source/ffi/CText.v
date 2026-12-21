@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 structure c_str {
     _address: usize
 }

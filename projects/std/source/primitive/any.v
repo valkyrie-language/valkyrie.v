@@ -1,4 +1,6 @@
-﻿namespace std.primitive;
+namespace std.primitive;
+
+using std.primitive;
 
 ⍝ 非空任意类型。
 ⍝ `any` 覆盖所有非 `null` 值，不包含 `null` 本身。

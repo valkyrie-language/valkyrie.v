@@ -1,5 +1,7 @@
 namespace unicode.case;
 
+using unicode.case;
+
 # 1→多表查找。数据在 `generated_special_case.v`（`SpecialCasing.txt` 无条件项，脚本生成）。
 # 每条记录固定 5 个槽位「源码点、长度、码点0、码点1、码点2」，按源码点严格递增。
 # 返回记录起点下标；未命中返回 `entries.length()`（调用方据此判断）。

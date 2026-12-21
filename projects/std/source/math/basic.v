@@ -1,5 +1,7 @@
 namespace std.math;
 
+using std.math;
+
 # std.math: basic 模块：基础数学函数
 
 micro abs(value: f64): f64 {

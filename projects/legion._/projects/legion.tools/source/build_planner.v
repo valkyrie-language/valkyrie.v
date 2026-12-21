@@ -1,5 +1,7 @@
 namespace legion;
 
+using legion;
+
 using nyar;
 using nyar.language.valkyrie;
 using std.io;

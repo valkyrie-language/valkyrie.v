@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 [tag(VonValueKind)]
 unite VonValue {
     [constructor]

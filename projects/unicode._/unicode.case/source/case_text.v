@@ -1,5 +1,7 @@
 namespace unicode.case;
 
+using unicode.case;
+
 # 文本级大小写映射：Unicode 默认全映射、locale 无关（不做土耳其语 `I→ı`）。
 # 顺序：Final_Sigma 上下文 → `SpecialCasing` 1→多 → `UnicodeData` simple → 原样。
 # 非 BMP（UTF-8 4 字节、超出 u16 `char`）原样拷贝，不参与映射，也不参与上下文判定。

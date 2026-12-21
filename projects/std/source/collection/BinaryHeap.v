@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: BinaryHeap - 堆，序方向由实例决定
 #
 # `new()` 是小顶堆（元素自然序的最小值先出堆），`max()` 是大顶堆（自然序的

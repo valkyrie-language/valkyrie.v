@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class HashMap<K, V> {
     _impl: SwissTable<K, V>
 }

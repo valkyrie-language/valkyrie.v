@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 using std.types::{Result, Option};
 
 # std.io: 内存字节流。

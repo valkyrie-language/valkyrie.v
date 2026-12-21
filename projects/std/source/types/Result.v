@@ -1,5 +1,7 @@
 namespace std.types;
 
+using std.types;
+
 # std::types: Result<T, E>
 
 ⍝ 结果类型，表示一个操作可能成功 (`Fine`) 或失败 (`Fail`)。

@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Valkyrie `.v` 词法标记。关键字保留为 Identifier，由语法层按上下文识别，
 # 避免把可作字段/路径名的词锁死在词法层。
 

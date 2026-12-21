@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Valkyrie 表达式/语句层：全部以模块级索引引用，递归关系由数组索引表达。
 
 enums ValkyrieUnaryOperator {

@@ -10,6 +10,8 @@
 
 namespace std.adaptor.windows.io;
 
+using std.adaptor.windows.io;
+
 using std.io::{
     FileHandle,
     FileOpenMode,

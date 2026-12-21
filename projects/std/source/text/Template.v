@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 # 运行时模板只渲染明确的模板载体；TGrammar 的编译期 template 不属于此协议。
 trait Template<Arguments> {
     micro render(self, arguments: Arguments): Result<utf8, TemplateError>

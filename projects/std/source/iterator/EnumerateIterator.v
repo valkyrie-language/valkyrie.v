@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 # 枚举项：1 基序号 + 原值。序号由本迭代器自己维护，与底层推进同步。
 structure EnumerateItem<T> {
     ordinal: usize

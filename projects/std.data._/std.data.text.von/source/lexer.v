@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 
 ⍝ ── 词法合同 ────────────────────────────────────────────────────

@@ -1,5 +1,7 @@
 namespace std.data.digest;
 
+using std.data.digest;
+
 using std.collection.{ArrayList};
 # 摘要的十六进制输出（小写，OCI digest 文法 sha256=64 hex、sha512=128 hex 同源）。
 # 纯计算、无诊断：输入是字节，输出是小写 ASCII hex 字节流；utf8 文本形态由

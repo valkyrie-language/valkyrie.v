@@ -2,6 +2,8 @@
 
 namespace std.collection;
 
+using std.collection;
+
 # `hash_utf8` 放在 imply 之前：demand graph lowering 在同文件内按序处理，
 # 先 lower 的顶层 micro 让后续 imply 方法体内的引用能正确命中。
 # 遍历口径：`length` 是标量数，`⁅ ⁆`（`Cardinal`）是 0 基标量索引、自动取值为 `char`，

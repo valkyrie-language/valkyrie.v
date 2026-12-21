@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 using std.types::{Result, Fine, Fail};
 
 ⍝ ────────── 共享编码内核 ──────────

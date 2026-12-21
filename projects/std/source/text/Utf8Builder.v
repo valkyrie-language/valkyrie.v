@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 ⍝ ────────── 可变文本构造器 ──────────
 ⍝ 集中处理所有修改操作，最终产出不可变的 `Utf8Text`。
 ⍝ 内部使用 `ArrayList<u8>` 累积字节，避免频繁扩容时反复创建新数组。

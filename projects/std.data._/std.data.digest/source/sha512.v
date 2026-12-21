@@ -1,5 +1,7 @@
 namespace std.data.digest;
 
+using std.data.digest;
+
 # SHA-512（FIPS 180-4）。纯计算、无 host 依赖。
 # 64 位字以 u64 原生承载：加法回绕即算法语义的 mod 2^64，右移/旋转移位
 # 都是 u64 上的逻辑位移。

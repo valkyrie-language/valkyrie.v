@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Valkyrie 语法树声明层。表达式/语句通过模块级索引数组承载，
 # 避免自举阶段递归联合类型的布局问题。
 

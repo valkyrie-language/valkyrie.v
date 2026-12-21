@@ -1,5 +1,7 @@
 namespace nyar.analyzer;
 
+using nyar.analyzer;
+
 # Isomorphic to Rust `nyar-analyzer::ProgramFacts` (language-neutral).
 # Symbols are utf8 paths until `nyar.types::QualifiedName` is translated.
 

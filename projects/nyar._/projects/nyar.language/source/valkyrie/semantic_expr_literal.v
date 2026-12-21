@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -305,7 +307,7 @@ imply ValkyrieAnalyzer {
             let mut unite_index: usize = 0
             while unite_index < module.unites.length() {
                 let item: ValkyrieUnite = module.unites⁅unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, normalized, module_index) {
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, module_index) {
                     let mut variant_index: usize = 0
                     while variant_index < item.variants.length() {
                         let variant: ValkyrieVariant = item.variants⁅variant_index⁆
@@ -322,7 +324,7 @@ imply ValkyrieAnalyzer {
             let mut enum_index: usize = 0
             while enum_index < module.enum_declarations.length() {
                 let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, normalized, module_index) {
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, module_index) {
                     let mut variant_index: usize = 0
                     while variant_index < item.variants.length() {
                         if item.variants⁅variant_index⁆ == normalized {
@@ -418,35 +420,27 @@ imply ValkyrieAnalyzer {
         return text
     }
 
-    micro variant_namespace_allowed(self, item_ns: utf8, variant_name: utf8, module_index: usize) -> bool {
-        if module_index == self._current_module {
+    # 变体短名可见性：同文件（含特化实例）或本文件显式导入的命名空间；绑定导入需引入类型名或变体名。
+    micro variant_namespace_allowed(self, item_ns: utf8, type_name: utf8, variant_name: utf8, module_index: usize) -> bool {
+        if self.same_file_scope(module_index, self._current_module) {
             return true
         }
-        let current_ns: utf8 = self.module_namespace(self._current_module)
         let normalized_ns: utf8 = item_ns.replace("::", ".")
-        if normalized_ns == current_ns {
-            return true
-        }
-        if normalized_ns == "std.types" {
-            return true
-        }
-        let current_package: utf8 = self._units⁅self._current_module⁆.package_name
-        let mut group_index: usize = 0
-        while group_index < self._modules.length() {
-            let group_unit: ValkyrieSourceUnit = self._units⁅group_index⁆
-            if group_unit.package_name == current_package && self.module_namespace(group_index) == current_ns {
-                let group_module: ValkyrieModule = self._modules⁅group_index⁆
-                let mut index: usize = 0
-                while index < group_module.imports.length() {
-                    let import_item: ValkyrieImport = group_module.imports⁅index⁆
-                    let normalized_path: utf8 = import_item.path.replace("::", ".")
-                    if normalized_path == normalized_ns {
-                        return true
-                    }
-                    index = index + 1
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        let mut index: usize = 0
+        while index < module.imports.length() {
+            let import_item: ValkyrieImport = module.imports⁅index⁆
+            let normalized_path: utf8 = import_item.path.replace("::", ".")
+            if normalized_path == normalized_ns {
+                if import_item.glob || import_item.bindings.length() == 0 {
+                    return true
+                }
+                if valkan_string_list_contains(import_item.bindings, variant_name)
+                    || valkan_string_list_contains(import_item.bindings, type_name) {
+                    return true
                 }
             }
-            group_index = group_index + 1
+            index = index + 1
         }
         return false
     }

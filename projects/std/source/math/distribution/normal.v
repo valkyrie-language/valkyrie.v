@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # 正态分布：Box-Muller 极坐标法。
 
 # 均值 `mean`、标准差 `std_dev` 的正态分布：每次采样消费两个均匀样本，

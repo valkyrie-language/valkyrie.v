@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: Stack - LIFO 栈
 class Stack<T> {
     data: ArrayList<T>

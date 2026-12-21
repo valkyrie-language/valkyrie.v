@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class MultiSet<T> {
     _impl: HashMultiSet<T>
 }

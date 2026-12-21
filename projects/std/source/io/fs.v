@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 using std.types::{Result, Option, Some, None, Fine, Fail};
 using std.collection::{array_view};
 using std.text::{Utf8Text};

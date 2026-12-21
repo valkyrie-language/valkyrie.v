@@ -1,4 +1,6 @@
-﻿namespace std.primitive;
+namespace std.primitive;
+
+using std.primitive;
 
 ⍝ 无符号 32 位整数。
 ⍝ 适合通用无符号算术、长度与位模式表示。

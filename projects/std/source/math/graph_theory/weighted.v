@@ -1,5 +1,7 @@
 namespace std.math.graph_theory;
 
+using std.math.graph_theory;
+
 # 权重合同：加权图算法只要求加法与严格小于序。
 # 距离以 `Option` 表达（`None` 即不可达/无穷），零元由调用方显式传入，
 # 合同本身不假设静态零元。合同不做单位/维度假设，任何满足两条运算的类型均可作权重。

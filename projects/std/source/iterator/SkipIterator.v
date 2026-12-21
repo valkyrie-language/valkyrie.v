@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 structure SkipIterator<T, I> {
     _iter: I
     _count: usize

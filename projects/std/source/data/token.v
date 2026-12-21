@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 using std.diagnostic::{Span, new_span};
 
 # 词法层统一 token 形态：kind 归格式包，公共层只约束带 span。

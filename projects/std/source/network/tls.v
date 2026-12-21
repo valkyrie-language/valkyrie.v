@@ -2,6 +2,8 @@
 
 namespace std.network.tls;
 
+using std.network.tls;
+
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};
 using std.network::{NetHandle, TcpStream};
 using std.types::{Result, Option, Some, None, Fine, Fail};

@@ -1,5 +1,7 @@
 namespace nyar.optimizer;
 
+using nyar.optimizer;
+
 # Isomorphic to Rust `nyar-optimizer` Object Algebraic boundary.
 # E-Graph / rewrite theory land later; this round is the program shell only.
 

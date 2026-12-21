@@ -1,5 +1,7 @@
 namespace std.diagnostic;
 
+using std.diagnostic;
+
 # std.diagnostic — 通用结构化诊断层（值，不是异常）。
 #
 # 位置模型：`Span` 是半开区间 [start, end)；文本格式的源单元是字符、

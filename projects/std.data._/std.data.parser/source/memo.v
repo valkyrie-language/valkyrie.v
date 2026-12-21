@@ -1,5 +1,7 @@
 namespace std.data.parser;
 
+using std.data.parser;
+
 using std.collection::{ArrayList};
 using std.types::{Option};
 

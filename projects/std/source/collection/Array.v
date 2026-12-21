@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class Array<T> {
     _address: usize,
     _length: usize,

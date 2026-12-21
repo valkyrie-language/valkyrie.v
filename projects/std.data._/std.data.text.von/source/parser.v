@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 structure VonParsedValue {
     value: VonValue
     next_index: usize

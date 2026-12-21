@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 class Utf8Iterator {
     _text: &Utf8Text,
     _offset: usize,

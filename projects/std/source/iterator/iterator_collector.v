@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 micro collect<I, T, C>(self: I) -> C
     where I: Iterator<Item = T>, C: FromIterator<Item = T>
 {

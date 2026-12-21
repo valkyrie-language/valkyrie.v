@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # Kahn 拓扑排序：有向无环图（DAG）返回拓扑序节点列表；存在环时返回空表。
 # 队列与节点扫描均按插入序推进，同一图的排序结果确定（构建顺序等消费方依赖此性质）。
 imply DirectedGraph<N> {

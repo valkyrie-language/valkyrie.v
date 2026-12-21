@@ -1,5 +1,7 @@
 namespace std.command;
 
+using std.command;
+
 micro parse_i32(s: utf8) -> i64? {
     if s.length() == 0 {
         return null

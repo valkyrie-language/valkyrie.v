@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 using std.collection::{ArrayList};
 using std.data.parser::{
     Grammar, GrammarBuilder, GreenNode, GreenTree, ParseToken, ParseVocabulary, parse_token

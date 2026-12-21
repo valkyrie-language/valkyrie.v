@@ -7,6 +7,8 @@
 
 namespace std.collection;
 
+using std.collection;
+
 trait LiteralSequence<T> {
     micro with_length(n: usize): Self
     micro append(mut self, value: T): unit

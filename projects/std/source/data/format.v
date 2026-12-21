@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 # 三段独立 trait：lexer -> token stream、parser -> CST、builder -> AST。
 #
 # 错误容许合同（三段共同遵守）：

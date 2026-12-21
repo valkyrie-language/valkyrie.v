@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class BTreeSetNode<T> {
     leaf: bool
     keys: ArrayList<T>

@@ -1,5 +1,7 @@
 namespace nyar.package_registry;
 
+using nyar.package_registry;
+
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};

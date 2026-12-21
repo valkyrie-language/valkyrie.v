@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # 有向图：泛型节点标识 + 邻接表。
 #
 # - 节点只是标识，不内嵌 payload：业务数据由外部 `HashMap<N, P>` 组合，本类型不演化成

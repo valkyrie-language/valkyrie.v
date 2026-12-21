@@ -1,5 +1,7 @@
 namespace std.operator;
 
+using std.operator;
+
 # Comparable 的基础类型实现（整数族 + bool + char）。
 #
 # 口径：

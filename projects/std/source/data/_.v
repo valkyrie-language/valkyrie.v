@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 using std.types::{Option};
 
 # std.data — 格式无关的公共抽象层（契约归属 std 包，模块路径 `std.data.*`）。

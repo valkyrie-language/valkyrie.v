@@ -1,5 +1,7 @@
 namespace std.data.binary.x64;
 
+using std.data.binary.x64;
+
 using std.collection::{ArrayList};
 using std.types::{Result};
 using std.data.binary.pe;

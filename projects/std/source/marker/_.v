@@ -1,5 +1,7 @@
 namespace std.marker;
 
+using std.marker;
+
 ⍝ <summary>
 ⍝     标记一个 class 为命令行入口类，其字段为子命令组
 ⍝ </summary>

@@ -1,5 +1,7 @@
 namespace unicode.case;
 
+using unicode.case;
+
 # Unicode 默认全映射、locale 无关（不做土耳其语 `I→ı`）。
 # simple 映射数据与分派器由 `generated_simple_case.v` 提供：BMP 全量、按块切分。
 # 非 BMP（UTF-8 4 字节）超出 u16 `char` 的表示范围，直接不支持，原样保留。

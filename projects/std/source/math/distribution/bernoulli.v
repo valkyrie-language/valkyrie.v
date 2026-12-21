@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # 伯努利试验与按试验次数计数的分布。
 
 # 伯努利试验：以概率 `p` 返回 `true`。

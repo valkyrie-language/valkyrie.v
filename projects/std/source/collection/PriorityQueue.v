@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: PriorityQueue (min-heap)
 class PriorityQueue<T> {
     _impl: BinaryHeap<T>

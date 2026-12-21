@@ -2,6 +2,8 @@
 
 namespace std.collection;
 
+using std.collection;
+
 trait Set<T> {
     micro insert(mut self, value: T): bool
     micro remove(mut self, value: T): bool

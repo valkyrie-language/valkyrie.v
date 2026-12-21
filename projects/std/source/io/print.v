@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 micro print(message: utf8): unit {
     std.console.write(message)
 }

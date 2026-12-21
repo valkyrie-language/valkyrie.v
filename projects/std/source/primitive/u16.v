@@ -1,4 +1,6 @@
-﻿namespace std.primitive;
+namespace std.primitive;
+
+using std.primitive;
 
 ⍝ 无符号 16 位整数。
 ⍝ 适合中小范围无符号计数与索引。

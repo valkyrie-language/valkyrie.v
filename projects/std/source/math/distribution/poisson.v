@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # 泊松分布：指数间隔到达计数。
 
 # 速率 `rate`（单位区间事件数）的泊松分布：以指数分布间隔累加到达时间，

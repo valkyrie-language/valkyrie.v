@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 using std.text::{Utf8Builder};
 using nyar.language.valkyrie.hir;

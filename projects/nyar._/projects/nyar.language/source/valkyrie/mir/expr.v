@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie.mir;
 
+using nyar.language.valkyrie.mir;
+
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 

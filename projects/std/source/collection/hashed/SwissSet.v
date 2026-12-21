@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class SwissSet<T> {
     _states: ArrayList<i32>
     _values: ArrayList<Option<T>>

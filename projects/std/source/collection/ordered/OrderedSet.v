@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class OrderedSet<T> {
     map: OrderedMap<T, bool>
 }

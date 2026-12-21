@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 # 文本区间：使用 (起始偏移, 长度) 描述一段连续文本的位置。
 # 这是 `RedGreenTree`、`Rope`、`PieceTable` 等高效文本结构常用的定位方式。
 # 该定义与 `Text`/`TextView` 在 core 并入 std 迁移时丢失，本文件按 core 原貌恢复到 `std.text`。

@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 # std.io: time - 时间与计时
 # 统一时间 contract，由 provider 决定具体宿主来源
 

@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 structure SwissTableEntry<K, V> {
     key: K
     value: V

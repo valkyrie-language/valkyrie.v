@@ -1,5 +1,7 @@
 namespace std.data.parser;
 
+using std.data.parser;
+
 # 语言无关的增量解析组合子框架（P0-A 最小核心）。
 #
 # 职责边界：

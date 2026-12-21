@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 # Valkyrie source-text models — isomorphic to Rust `std-data::text::valkyrie`.
 #
 # Naming:

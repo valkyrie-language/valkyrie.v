@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 
 # Locale Space：独立于 Name Space 与 Type Space 的资源空间。

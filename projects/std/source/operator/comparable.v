@@ -1,5 +1,7 @@
 namespace std.operator;
 
+using std.operator;
+
 # Comparable: 三态全序合同 —— 类型自带唯一、可观察、规范的三态序。
 #
 # 语义基线（合同的一部分，实现必须遵守）：

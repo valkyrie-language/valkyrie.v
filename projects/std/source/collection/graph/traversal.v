@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # 遍历与传递闭包：DFS / BFS 返回从起点可达的访问序；传递闭包返回可达集（不含自身）。
 imply DirectedGraph<N> {
     # 深度优先遍历：返回从 `start` 出发的访问顺序（含 `start`）。

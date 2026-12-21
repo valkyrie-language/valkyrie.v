@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 using std.diagnostic::{Diagnostic, Span, span_is_well_formed, span_contains};
 
 # 无损具体语法树（CST）节点。

@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 
 # 类型身份与元组归一化：

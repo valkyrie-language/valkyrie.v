@@ -1,5 +1,7 @@
 namespace std.math;
 
+using std.math;
+
 # std.math 常量：数学常量的唯一公共面，各包只消费、不复制数值。
 # 全形十进制书写：语言无类型化浮点字面量与指数记法，字面量恒为
 # f64，十进制到二进制按 correctly rounded 解析。

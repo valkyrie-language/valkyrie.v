@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie.hir;
 
+using nyar.language.valkyrie.hir;
+
 using std.data.text.valkyrie;
 
 # Valkyrie HIR：绑定与类型检查后的语言私有中间表示。

@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 

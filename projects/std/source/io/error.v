@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.io;
+
 # std.io: 流错误分类。
 #
 # 错误语义由种类承载（结构化错误码），不携带自由文本消息：

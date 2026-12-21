@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: Queue - FIFO 队列
 
 class Queue<T> {

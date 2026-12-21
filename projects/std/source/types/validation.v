@@ -1,5 +1,7 @@
 namespace std.types;
 
+using std.types;
+
 # std.types: Validation<T, E>
 
 unite Validation<T, E> {

@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 using std.diagnostic::{Diagnostic, Error, Span, severity_is_error};
 
 # 三层的统一产出：三态，值域互不重叠。

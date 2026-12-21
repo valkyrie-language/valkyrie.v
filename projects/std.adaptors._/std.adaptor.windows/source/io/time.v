@@ -2,6 +2,8 @@
 
 namespace std.adaptor.windows.io;
 
+using std.adaptor.windows.io;
+
 [host_provider(std::io::now)]
 micro time_ms() -> i64 {
     return win_get_tick_count() as i64

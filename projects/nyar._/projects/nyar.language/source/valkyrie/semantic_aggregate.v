@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -18,7 +20,7 @@ imply ValkyrieAnalyzer {
             let mut unite_index: usize = 0
             while unite_index < module.unites.length() {
                 let item: ValkyrieUnite = module.unites⁅unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, variant_name, module_index) {
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, variant_name, module_index) {
                     let mut variant_index: usize = 0
                     while variant_index < item.variants.length() {
                         let variant: ValkyrieVariant = item.variants⁅variant_index⁆
@@ -642,40 +644,42 @@ imply ValkyrieAnalyzer {
         return !symbol.is_private
     }
 
+    # 文件身份：普通文件按源码路径区分；特化实例复用原始文件路径，归入同一文件作用域。
+    micro same_file_scope(self, left_module: usize, right_module: usize) -> bool {
+        if left_module == right_module {
+            return true
+        }
+        if left_module >= self._units.length() || right_module >= self._units.length() {
+            return false
+        }
+        let left_path: utf8 = self._units⁅left_module⁆.path
+        return left_path.length() > 0 && left_path == self._units⁅right_module⁆.path
+    }
+
+    # 导入项是否把该名称引入当前文件：glob 或整命名空间导入引入全部名称，绑定导入只引入列名。
+    micro import_allows_symbol_name(self, item: ValkyrieImport, name: utf8) -> bool {
+        if item.glob || item.bindings.length() == 0 {
+            return true
+        }
+        return valkan_string_list_contains(item.bindings, name)
+    }
+
     micro symbol_allowed_for_unqualified(self, symbol: ValkyrieFunctionSymbol, module_index: usize) -> bool {
+        # 同一文件直接声明可见；同 namespace 跨文件不再隐式可见，必须显式导入。
+        if self.same_file_scope(symbol.module_index, module_index) {
+            return true
+        }
         let module: ValkyrieModule = self._modules⁅module_index⁆
-        let unit: ValkyrieSourceUnit = self._units⁅module_index⁆
-        let current_ns: utf8 = self.module_namespace(module_index)
-        if symbol.package_name == unit.package_name {
-            return true
-        }
-        if current_ns.length() > 0 && symbol.namespace_name == current_ns {
-            return true
-        }
-        # 同一包同一 namespace 的多文件共享导入视图（与种子按源码组归并一致）。
-        let current_package: utf8 = unit.package_name
-        let mut group_index: usize = 0
-        while group_index < self._modules.length() {
-            let group_unit: ValkyrieSourceUnit = self._units⁅group_index⁆
-            if group_unit.package_name == current_package && self.module_namespace(group_index) == current_ns {
-                let group_module: ValkyrieModule = self._modules⁅group_index⁆
-                let mut index: usize = 0
-                while index < group_module.imports.length() {
-                    let item: ValkyrieImport = group_module.imports⁅index⁆
-                    if self.symbol_target_matches(symbol, item.path) {
-                        if item.glob || item.bindings.length() == 0 {
-                            if self.symbol_visible_from(symbol, module_index) {
-                                return true
-                            }
-                        }
-                        else if valkan_string_list_contains(item.bindings, symbol.name) && self.symbol_visible_from(symbol, module_index) {
-                            return true
-                        }
-                    }
-                    index = index + 1
-                }
+        let mut index: usize = 0
+        while index < module.imports.length() {
+            let item: ValkyrieImport = module.imports⁅index⁆
+            let normalized: utf8 = item.path.replace("::", ".")
+            if self.symbol_target_matches(symbol, normalized)
+                && self.import_allows_symbol_name(item, symbol.name)
+                && self.symbol_visible_from(symbol, module_index) {
+                return true
             }
-            group_index = group_index + 1
+            index = index + 1
         }
         return false
     }
@@ -684,10 +688,29 @@ imply ValkyrieAnalyzer {
         let module: ValkyrieModule = self._modules⁅module_index⁆
         let current_ns: utf8 = self.module_namespace(module_index)
         if prefix == current_ns && current_ns.length() > 0 {
-            return true
+            # 同 namespace 限定名同样只在同文件或本文件显式导入时可见。
+            if self.same_file_scope(symbol.module_index, module_index) {
+                return true
+            }
+            let mut index: usize = 0
+            while index < module.imports.length() {
+                let item: ValkyrieImport = module.imports⁅index⁆
+                let normalized: utf8 = item.path.replace("::", ".")
+                if normalized == current_ns
+                    && self.symbol_target_matches(symbol, normalized)
+                    && self.import_allows_symbol_name(item, symbol.name)
+                    && self.symbol_visible_from(symbol, module_index) {
+                    return true
+                }
+                index = index + 1
+            }
+            return false
         }
         if self.symbol_target_matches(symbol, prefix) {
-            return self.symbol_visible_from(symbol, module_index)
+            if self.same_file_scope(symbol.module_index, module_index) {
+                return true
+            }
+            return self.symbol_visible_from(symbol, module_index) && self.module_imports_target(module, prefix, symbol.name)
         }
         let mut index: usize = 0
         while index < module.imports.length() {
@@ -697,10 +720,24 @@ imply ValkyrieAnalyzer {
             let matches_alias: bool = (item.alias.length() > 0 && item.alias == prefix)
                 || (item.alias.length() == 0 && last_path == prefix)
                 || normalized_path == prefix
-            if matches_alias && self.symbol_target_matches(symbol, normalized_path) {
+            if matches_alias && self.symbol_target_matches(symbol, normalized_path)
+                && self.import_allows_symbol_name(item, symbol.name) {
                 if self.symbol_visible_from(symbol, module_index) {
                     return true
                 }
+            }
+            index = index + 1
+        }
+        return false
+    }
+
+    micro module_imports_target(self, module: ValkyrieModule, target: utf8, name: utf8) -> bool {
+        let mut index: usize = 0
+        while index < module.imports.length() {
+            let item: ValkyrieImport = module.imports⁅index⁆
+            let normalized: utf8 = item.path.replace("::", ".")
+            if normalized == target && self.import_allows_symbol_name(item, name) {
+                return true
             }
             index = index + 1
         }

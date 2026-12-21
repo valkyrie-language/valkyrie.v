@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 # 预看迭代器：预看（`peek`）是缓存出来的能力；协议内的 `has_next` 观察
 # 复用同一格缓存，不另设第二条推进路径。
 #

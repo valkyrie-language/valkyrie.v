@@ -1,5 +1,7 @@
 namespace std.operator;
 
+using std.operator;
+
 trait Equal {
     infix `==`(self, other: Self): bool
 

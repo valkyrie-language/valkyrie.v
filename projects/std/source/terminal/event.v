@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.terminal;
+
 # ────────── 输入事件词汇 ──────────
 ⍝ 方向、功能键名、字符载荷是三个互不相干的领域，各用独立类型表达：
 ⍝ - `Direction` 是焦点空间查询的方向词汇，只有四个取值；

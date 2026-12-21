@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 structure OrderedMapEntry<K, V> {
     key: K
     value: V

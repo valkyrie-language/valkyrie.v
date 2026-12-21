@@ -1,5 +1,7 @@
 namespace std.data.digest;
 
+using std.data.digest;
+
 using std.collection.{ArrayList};
 # SHA-256（FIPS 180-4）。纯计算、无 host 依赖。
 #

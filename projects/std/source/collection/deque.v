@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: Deque - 双端队列
 
 class Deque<T> {

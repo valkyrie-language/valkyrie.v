@@ -1,5 +1,7 @@
 namespace legion.node;
 
+using legion.node;
+
 using legion;
 
 [export]

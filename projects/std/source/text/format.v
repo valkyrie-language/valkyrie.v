@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 using std.types::{Option, Some, None};
 
 # `Display` 的整数/布尔/字符/文本实现，以及 `format` 的声明层重载。

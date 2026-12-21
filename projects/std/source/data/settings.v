@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 # 解析设置：只承载所有格式都成立的公共字段。
 #
 # - `max_depth`：嵌套深度预算。parser/builder 消耗，超限必须结构化失败，不得崩溃。

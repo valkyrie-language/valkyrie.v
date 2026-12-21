@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # std.math.distribution — 概率分布：能力合同与实现类型。
 #
 # 建模合同：

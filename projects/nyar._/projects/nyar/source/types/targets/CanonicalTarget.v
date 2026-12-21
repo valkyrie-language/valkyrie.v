@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 structure CanonicalTarget {
     architecture: utf8
     vendor: utf8

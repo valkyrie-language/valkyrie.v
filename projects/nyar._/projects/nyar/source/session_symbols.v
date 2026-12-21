@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 using std.types.{Option, Some, None};
 
 enums SessionSymbolRelation {

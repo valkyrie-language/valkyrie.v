@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.terminal;
+
 using std.types::{Option, Some, None};
 
 # ────────── 终端会话 ──────────

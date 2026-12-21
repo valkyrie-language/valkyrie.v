@@ -1,6 +1,8 @@
 # std.collection: RingBuffer
 namespace std.collection;
 
+using std.collection;
+
 structure RingBuffer<T> {
     data: ArrayList<Option<T>>
     capacity: usize

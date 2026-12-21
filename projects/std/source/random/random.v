@@ -1,5 +1,7 @@
 namespace std.random;
 
+using std.random;
+
 using std.types::{Result, Fine, Fail};
 
 # std.random — 宿主能力边界：熵源与生成器合同。

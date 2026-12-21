@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.data;
+
 using std.diagnostic::{Diagnostic, Severity, Span, Error, new_span};
 
 # std.data 包唯一诊断码表：变体决定稳定 code、严重度与展示文案。

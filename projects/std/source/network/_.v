@@ -2,6 +2,8 @@
 
 namespace std.network;
 
+using std.network;
+
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};
 using std.types::{Result, Option, Some, None, Fine, Fail};
 

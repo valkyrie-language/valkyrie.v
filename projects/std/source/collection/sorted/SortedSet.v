@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class SortedSet<T> {
     _impl: BTreeSet<T>
 }

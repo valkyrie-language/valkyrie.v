@@ -1,5 +1,7 @@
 namespace legion;
 
+using legion;
+
 using std.data.text.von;
 using std.io;
 using std.collection;

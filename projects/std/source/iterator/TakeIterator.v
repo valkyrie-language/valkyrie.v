@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 structure TakeIterator<T, I> {
     _iter: I
     _count: usize

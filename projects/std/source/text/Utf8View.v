@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.text;
+
 ⍝ ────────── 不可变字节窗口视图 ──────────
 ⍝ 视图是对 `Utf8Text` 的引用加一个字节区间，极轻量。
 ⍝ 因为 `Utf8Text` 不可变且为引用类型，视图始终有效。

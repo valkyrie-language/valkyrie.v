@@ -1,4 +1,6 @@
-﻿namespace std.primitive;
+namespace std.primitive;
+
+using std.primitive;
 
 ⍝ 有符号 32 位
 ⍝ 原始类型

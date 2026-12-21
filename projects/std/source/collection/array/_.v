@@ -4,3 +4,5 @@
 # 实现由 adaptor 的 `[host_provider]` 绑定。
 
 namespace! std.collection.array;
+
+using std.collection.array;

@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # ArrayStorage：带初始化范围标记的容量存储。
 #
 # 容量与有效性分离：

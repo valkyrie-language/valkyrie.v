@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # std.collection: sort - 排序入口
 #
 # 稳定性是入口名属性，不是可声明的布尔参数：

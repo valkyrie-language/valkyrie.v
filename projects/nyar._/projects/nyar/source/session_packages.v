@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 using std.collection.{ArrayList};
 
 structure SessionPackageFiles {

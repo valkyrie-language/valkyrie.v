@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # ArrayList：可变长序列（Vec 形态）。
 #
 # 表示：容量与有效性分离——`_storage` 是带初始化前沿的容量存储

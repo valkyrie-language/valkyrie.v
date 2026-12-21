@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 using std.collection::{ArrayList};
 
 # Nyar 通用增量查询缓存：只依赖输入身份与依赖集合，不感知具体语言或包管理器。

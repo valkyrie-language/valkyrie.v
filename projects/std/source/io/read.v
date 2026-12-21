@@ -1,6 +1,8 @@
 # std.io: 标准输入薄委托。
 namespace std.io;
 
+using std.io;
+
 # 本层只把 `std.console` 的行/字符读取原样委托出去；输入终态的编码口径
 # （空行与输入结束的区分、字符码的缺席表示）由 `std.console` 的合同决定，
 # std.io 不在此处替它发明哨兵，也不提供把失败折叠成空串的整读占位。

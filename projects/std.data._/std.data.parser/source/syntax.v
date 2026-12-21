@@ -1,5 +1,7 @@
 namespace std.data.parser;
 
+using std.data.parser;
+
 using std.collection::{ArrayList};
 
 # 不可变 Green 树：节点只保存结构信息与文本长度，不保存绝对位置。

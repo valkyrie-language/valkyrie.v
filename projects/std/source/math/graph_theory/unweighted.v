@@ -1,5 +1,7 @@
 namespace std.math.graph_theory;
 
+using std.math.graph_theory;
+
 # 无权图算法：消费 `std.collection.DirectedGraph` 的邻接表表示。
 # BFS/DFS、拓扑排序与环检测由 `std.collection` 的 `DirectedGraph` 自带，
 # 本模块不重复实现；这里只补连通分量、二分图判定与无权最短路。

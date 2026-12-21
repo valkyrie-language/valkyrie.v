@@ -1,5 +1,7 @@
 namespace std.math.distribution;
 
+using std.math.distribution;
+
 # 均匀分布：区间上的等概率采样。
 
 # 整数均匀分布 `[min, max_exclusive)`。

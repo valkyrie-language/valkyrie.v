@@ -1,5 +1,7 @@
 namespace std.math;
 
+using std.math;
+
 # std.math 数论：整数最大公约数与最小公倍数。
 #
 # 口径：

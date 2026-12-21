@@ -1,5 +1,7 @@
 namespace legion;
 
+using legion;
+
 using nyar;
 using std.collection;
 using std.io::IoError;

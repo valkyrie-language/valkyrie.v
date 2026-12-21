@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.iterator;
+
 structure MapIterator<T, U, I> {
     _iter: I
     _mapper: micro(T) -> U

@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 # Node/Wasm 目标必须由已贯通的 Semantic MIR 编译器直接产出。
 # 当前 V 侧没有该编译器实现，明确拒绝，不向宿主请求代编译。
 

@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class HashMultiSet<T> {
     _counts: HashMap<T, usize>
     _length: usize

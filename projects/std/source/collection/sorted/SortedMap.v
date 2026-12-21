@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 class SortedMap<K, V> {
     _impl: BTreeMap<K, V>
 }

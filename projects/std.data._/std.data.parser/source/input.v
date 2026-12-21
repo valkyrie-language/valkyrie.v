@@ -1,5 +1,7 @@
 namespace std.data.parser;
 
+using std.data.parser;
+
 # 不可变源码快照与编辑描述。
 # 快照只承载文本本身；绝对位置由语法树视图按当前快照重新计算。
 

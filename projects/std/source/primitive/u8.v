@@ -1,4 +1,6 @@
-﻿namespace std.primitive;
+namespace std.primitive;
+
+using std.primitive;
 
 ⍝ 无符号 8 位整数。
 ⍝ 适合原始字节和小范围无符号算术。

@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 # Local source span for VON text (not Valkyrie `.v` / `std.data.text.valkyrie`).
 structure TextSpan {
     start: usize

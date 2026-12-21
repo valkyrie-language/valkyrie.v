@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.terminal;
+
 # ────────── 终端宿主能力合同 ──────────
 ⍝ 宿主只提供语言级通用终端事实：帧输出、光标定位、尺寸、单通道输入事件、
 ⍝ 备用屏切换与退避。输入事件由 `poll_key` 一次性给出 `KeyEvent`

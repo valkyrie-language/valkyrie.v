@@ -1,5 +1,7 @@
 namespace std.collection;
 
+using std.collection;
+
 # 环检测与环路径定位。
 imply DirectedGraph<N> {
     # 存在环当且仅当拓扑排序结果短于节点数（Kahn 性质）。

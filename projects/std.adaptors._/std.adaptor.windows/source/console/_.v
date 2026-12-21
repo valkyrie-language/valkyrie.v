@@ -6,6 +6,8 @@
 
 namespace std.adaptor.windows.console;
 
+using std.adaptor.windows.console;
+
 [host_provider(std::console::write)]
 micro print(msg: utf8): unit {
     __console_x86_64_write(-11, msg)

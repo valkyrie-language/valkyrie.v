@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 using std.diagnostic::{Diagnostic, Severity, Span, Error, new_span};
 
 # von 包唯一诊断码表；运行期文案以 `detail` 载荷承载。

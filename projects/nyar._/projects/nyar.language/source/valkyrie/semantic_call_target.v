@@ -1,5 +1,7 @@
 namespace nyar.language.valkyrie;
 
+using nyar.language.valkyrie;
+
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -478,7 +480,7 @@ imply ValkyrieAnalyzer {
             while unite_index < module.unites.length() {
                 let item: ValkyrieUnite = module.unites⁅unite_index⁆
                 let allowed: bool = if call_prefix.length() == 0 {
-                    self.variant_namespace_allowed(module.namespace_path, call_name, module_index)
+                    self.variant_namespace_allowed(module.namespace_path, item.name.name, call_name, module_index)
                 }
                 else {
                     self.variant_prefix_allows(call_prefix, item)

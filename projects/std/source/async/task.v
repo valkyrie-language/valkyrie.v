@@ -1,5 +1,7 @@
 namespace std.async;
 
+using std.async;
+
 using std.types::{Option, Some, None};
 
 # std.async: 异步任务最小面

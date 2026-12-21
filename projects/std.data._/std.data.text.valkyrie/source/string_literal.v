@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 using std.text::{Utf8Builder};
 
 # 引号捕获与转义解码的唯一实现（§4.10）：

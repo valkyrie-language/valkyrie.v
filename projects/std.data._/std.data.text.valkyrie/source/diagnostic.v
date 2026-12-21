@@ -1,5 +1,7 @@
 namespace std.data.text.valkyrie;
 
+using std.data.text.valkyrie;
+
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
 # Valkyrie 源码诊断：自带路径、码表、消息与一基行列位置。
