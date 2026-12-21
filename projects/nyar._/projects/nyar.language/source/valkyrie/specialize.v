@@ -426,7 +426,8 @@ imply ValkyrieAnalyzer {
         self._modules = valkan_push(self._modules, specialized.module)
         self._units = valkan_push(self._units, ValkyrieSourceUnit {
             package_name: original_unit.package_name,
-            path: original_unit.path ++ "$sp",
+            # 特化实例复用原始源码身份：诊断回到原始文件与真实行号。
+            path: original_unit.path,
             source: original_unit.source
         })
         let mut param_types: [utf8] = []
