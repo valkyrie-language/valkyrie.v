@@ -37,10 +37,11 @@ imply ValkyrieAnalyzer {
         let mut lowered: HirModule = empty_hir_module(self._units⁅module_index⁆.package_name, module.path)
         lowered.namespace_name = self.module_namespace(module_index)
 
+        let mut imports: ArrayList<HirImport> = ArrayList::new(module.imports.length())
         let mut import_index: usize = 0
         while import_index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅import_index⁆
-            lowered.imports = valkan_push(lowered.imports, HirImport {
+            imports.push(HirImport {
                 path: item.path,
                 bindings: item.bindings,
                 glob: item.glob,
@@ -48,11 +49,13 @@ imply ValkyrieAnalyzer {
             })
             import_index = import_index + 1
         }
+        lowered.imports = imports.to_array()
 
+        let mut structures: ArrayList<HirStruct> = ArrayList::new(module.structures.length())
         let mut structure_index: usize = 0
         while structure_index < module.structures.length() {
             let item: ValkyrieStructure = module.structures⁅structure_index⁆
-            let mut fields: [HirField] = []
+            let mut fields: ArrayList<HirField> = ArrayList::new(item.fields.length())
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let field: ValkyrieField = item.fields⁅field_index⁆
@@ -68,31 +71,33 @@ imply ValkyrieAnalyzer {
                         break
                     }
                 }
-                fields = valkan_push(fields, HirField {
+                fields.push(HirField {
                     name: field.name,
                     ty: field_ty,
                     is_mutable: field.is_mutable
                 })
                 field_index = field_index + 1
             }
-            lowered.structures = valkan_push(lowered.structures, HirStruct {
+            structures.push(HirStruct {
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 type_parameters: item.type_parameters,
-                fields: fields,
+                fields: fields.to_array(),
                 is_class: item.is_class
             })
             structure_index = structure_index + 1
         }
+        lowered.structures = structures.to_array()
 
+        let mut unites: ArrayList<HirUnite> = ArrayList::new(module.unites.length())
         let mut unite_index: usize = 0
         while unite_index < module.unites.length() {
             let item: ValkyrieUnite = module.unites⁅unite_index⁆
-            let mut variants: [HirVariant] = []
+            let mut variants: ArrayList<HirVariant> = ArrayList::new(item.variants.length())
             let mut variant_index: usize = 0
             while variant_index < item.variants.length() {
                 let variant: ValkyrieVariant = item.variants⁅variant_index⁆
-                let mut fields: [HirField] = []
+                let mut fields: ArrayList<HirField> = ArrayList::new(variant.fields.length())
                 let mut field_index: usize = 0
                 while field_index < variant.fields.length() {
                     let field: ValkyrieField = variant.fields⁅field_index⁆
@@ -108,47 +113,53 @@ imply ValkyrieAnalyzer {
                             break
                         }
                     }
-                    fields = valkan_push(fields, HirField {
+                    fields.push(HirField {
                         name: field.name,
                         ty: field_ty,
                         is_mutable: field.is_mutable
                     })
                     field_index = field_index + 1
                 }
-                variants = valkan_push(variants, HirVariant { name: variant.name, fields: fields })
+                variants.push(HirVariant { name: variant.name, fields: fields.to_array() })
                 variant_index = variant_index + 1
             }
-            lowered.unites = valkan_push(lowered.unites, HirUnite {
+            unites.push(HirUnite {
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 type_parameters: item.type_parameters,
-                variants: variants
+                variants: variants.to_array()
             })
             unite_index = unite_index + 1
         }
+        lowered.unites = unites.to_array()
 
+        let mut enums: ArrayList<HirEnum> = ArrayList::new(module.enum_declarations.length())
         let mut enum_index: usize = 0
         while enum_index < module.enum_declarations.length() {
             let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
-            lowered.enum_declarations = valkan_push(lowered.enum_declarations, HirEnum {
+            enums.push(HirEnum {
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 variants: item.variants
             })
             enum_index = enum_index + 1
         }
+        lowered.enum_declarations = enums.to_array()
 
+        let mut flags: ArrayList<HirFlags> = ArrayList::new(module.flag_declarations.length())
         let mut flag_index: usize = 0
         while flag_index < module.flag_declarations.length() {
             let item: ValkyrieFlags = module.flag_declarations⁅flag_index⁆
-            lowered.flags = valkan_push(lowered.flags, HirFlags {
+            flags.push(HirFlags {
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 members: self.flags_hir_members(module, item)
             })
             flag_index = flag_index + 1
         }
+        lowered.flags = flags.to_array()
 
+        let mut match_patterns: ArrayList<HirMatchPattern> = ArrayList::new(module.patterns.length())
         let mut pattern_index: usize = 0
         while pattern_index < module.patterns.length() {
             let pattern: ValkyriePattern = module.patterns⁅pattern_index⁆
@@ -174,7 +185,7 @@ imply ValkyrieAnalyzer {
             else {
                 ""
             }
-            lowered.match_patterns = valkan_push(lowered.match_patterns, HirMatchPattern {
+            match_patterns.push(HirMatchPattern {
                 kind: pattern.kind,
                 text: pattern.text,
                 type_name: pattern_type_name,
@@ -184,17 +195,20 @@ imply ValkyrieAnalyzer {
             })
             pattern_index = pattern_index + 1
         }
+        lowered.match_patterns = match_patterns.to_array()
 
+        let mut match_arms: ArrayList<HirMatchArm> = ArrayList::new(module.match_arms.length())
         let mut match_arm_index: usize = 0
         while match_arm_index < module.match_arms.length() {
             let arm: ValkyrieMatchArm = module.match_arms⁅match_arm_index⁆
-            lowered.match_arms = valkan_push(lowered.match_arms, HirMatchArm {
+            match_arms.push(HirMatchArm {
                 pattern: arm.pattern,
                 guard: arm.guard,
                 body: arm.body
             })
             match_arm_index = match_arm_index + 1
         }
+        lowered.match_arms = match_arms.to_array()
 
         # 表达式按 AST 索引同序逐项转换，保持操作数索引一致。
         # 使用 ArrayList 批量构造，避免逐项 valkan_push 复制整表导致 O(N²) 分配。
