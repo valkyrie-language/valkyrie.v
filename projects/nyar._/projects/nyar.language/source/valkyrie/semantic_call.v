@@ -2,28 +2,29 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
     micro candidate_bound_assoc(self, candidate: ValkyrieFunctionSymbol, full_ids: [i32], full_types: [utf8]) -> ValkyrieBoundMap {
-        let mut result_params: [utf8] = []
-        let mut result_args: [utf8] = []
+        let mut result_params: ArrayList<utf8> = ArrayList::new(4)
+        let mut result_args: ArrayList<utf8> = ArrayList::new(4)
         if candidate.module_index < 0 || candidate.function_index < 0 {
-            return ValkyrieBoundMap { params: result_params, args: result_args }
+            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
         }
         let candidate_module_index: usize = candidate.module_index as usize
         if candidate_module_index >= self._modules.length() {
-            return ValkyrieBoundMap { params: result_params, args: result_args }
+            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
         }
         let candidate_module: ValkyrieModule = self._modules⁅candidate_module_index⁆
         let candidate_function_index: usize = candidate.function_index as usize
         if candidate_function_index >= candidate_module.functions.length() {
-            return ValkyrieBoundMap { params: result_params, args: result_args }
+            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
         }
         let candidate_decl: ValkyrieFunction = candidate_module.functions⁅candidate_function_index⁆
         if candidate_decl.bounds.length() == 0 {
-            return ValkyrieBoundMap { params: result_params, args: result_args }
+            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
         }
         let mut preliminary: [utf8] = valkan_empty_strings(candidate.type_parameters.length())
         let mut bind_index: usize = 0
@@ -32,7 +33,7 @@ imply ValkyrieAnalyzer {
                 candidate.param_types⁅bind_index⁆, full_types⁅bind_index⁆,
                 full_ids⁅bind_index⁆, candidate.type_parameters, preliminary)
             if !outcome.ok {
-                return ValkyrieBoundMap { params: result_params, args: result_args }
+                return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
             }
             preliminary = outcome.bindings
             bind_index = bind_index + 1
@@ -46,7 +47,7 @@ imply ValkyrieAnalyzer {
                 let actual_ty: utf8 = preliminary⁅param_slot as usize⁆
                 let actual_base: utf8 = valkyrie_method_owner_key(actual_ty)
                 let actual_args: [utf8] = valkyrie_type_arguments(actual_ty)
-                let mut trait_texts: [utf8] = []
+                let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
                 let mut trait_start: usize = 0
                 let mut trait_depth: i32 = 0
                 let mut trait_scan: usize = 0
@@ -64,7 +65,7 @@ imply ValkyrieAnalyzer {
                     if at_end || (ch == "&" && trait_depth == 0) {
                         let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
                         if segment.length() > 0 {
-                            trait_texts = valkan_push(trait_texts, segment)
+                            trait_texts.push(segment)
                         }
                         trait_start = trait_scan + 1
                     }
@@ -72,7 +73,7 @@ imply ValkyrieAnalyzer {
                 }
                 let mut trait_text_index: usize = 0
                 while trait_text_index < trait_texts.length() {
-                    let trait_text: utf8 = trait_texts⁅trait_text_index⁆
+                    let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
                     let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                     let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                     let mut trait_arg_index: usize = 0
@@ -108,8 +109,8 @@ imply ValkyrieAnalyzer {
                                                     let resolved: utf8 = valkyrie_substitute_type(
                                                         impl_item.assoc_types⁅assoc_index⁆, item_owner_params, actual_args)
                                                     if resolved.length() > 0 {
-                                                        result_params = valkan_push(result_params, assoc_target)
-                                                        result_args = valkan_push(result_args, resolved)
+                                                        result_params.push(assoc_target)
+                                                        result_args.push(resolved)
                                                     }
                                                 }
                                                 assoc_index = assoc_index + 1
@@ -128,7 +129,7 @@ imply ValkyrieAnalyzer {
             }
             bound_index = bound_index + 1
         }
-        return ValkyrieBoundMap { params: result_params, args: result_args }
+        return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
     }
 
     micro check_method_call(
@@ -164,7 +165,7 @@ imply ValkyrieAnalyzer {
             }
             hint_symbol_cursor = self._symbol_next⁅hint_symbol_index⁆
         }
-        let mut argument_types: [utf8] = []
+        let mut argument_types: ArrayList<utf8> = ArrayList::new(argument_ids.length())
         let mut index: usize = 0
         while index < argument_ids.length() && !self._failed {
             let saved_arg_hint: utf8 = self._expected_type_hint
@@ -196,7 +197,7 @@ imply ValkyrieAnalyzer {
             }
             let arg_type: utf8 = self.check_expr(argument_ids⁅index⁆)
             self._expected_type_hint = saved_arg_hint
-            argument_types = valkan_push(argument_types, arg_type)
+            argument_types.push(arg_type)
             index = index + 1
         }
         if self._failed {
@@ -209,14 +210,14 @@ imply ValkyrieAnalyzer {
             match flags_method {
                 case Contains:
                     if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
                                 ],
                                 self._current_module,
                                 span
@@ -232,14 +233,14 @@ imply ValkyrieAnalyzer {
                     }
                 case Intersects:
                     if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "VAL_TYPECHECK_FLAGS_MEMBER_TEST_DOMAIN",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
                                 ],
                                 self._current_module,
                                 span
@@ -255,14 +256,14 @@ imply ValkyrieAnalyzer {
                     }
                 case Insert:
                     if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
                                 ],
                                 self._current_module,
                                 span
@@ -278,14 +279,14 @@ imply ValkyrieAnalyzer {
                     }
                 case Remove:
                     if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "VAL_TYPECHECK_FLAGS_COMBINE_DOMAIN",
                                 "",
                                 [
                                     DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types⁅0⁆ }
+                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
                                 ],
                                 self._current_module,
                                 span
@@ -340,7 +341,7 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_array_sugar(trimmed_receiver) {
             let array_element_type: utf8 = valkyrie_trim_type_text(trimmed_receiver.slice(1, trimmed_receiver.length() - 2))
             if method_name == "push" && argument_ids.length() == 1
-                && self.types_compatible(array_element_type, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_push"
                 if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                     self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
@@ -349,7 +350,7 @@ imply ValkyrieAnalyzer {
                 return trimmed_receiver
             }
             if method_name == "concat" && argument_ids.length() == 1
-                && self.types_compatible(trimmed_receiver, argument_types⁅0⁆, argument_ids⁅0⁆) {
+                && self.types_compatible(trimmed_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_concat"
                 if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                     self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
@@ -392,7 +393,7 @@ imply ValkyrieAnalyzer {
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
         if field_function_type.starts_with("micro(") || field_function_type.starts_with("fn(") {
             let field_called: utf8 = self.try_function_value_call(
-                call_expr_id, "__closure." ++ method_name, field_function_type, argument_ids, argument_types)
+                call_expr_id, "__closure." ++ method_name, field_function_type, argument_ids, argument_types.to_array())
             if self._failed {
                 return ""
             }
@@ -409,13 +410,9 @@ imply ValkyrieAnalyzer {
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
         if valkyrie_type_is_array_sugar(resolved_receiver) {
             receiver_base = "Array"
-            let mut array_receiver_args: [utf8] = []
-            array_receiver_args = valkan_push(
-                array_receiver_args,
-                valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2)))
-            receiver_args = array_receiver_args
+            receiver_args = [valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2))]
         }
-        let mut candidate_indices: [i32] = []
+        let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
         let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
         while symbol_cursor >= 0 {
             let symbol_index: usize = symbol_cursor as usize
@@ -424,13 +421,13 @@ imply ValkyrieAnalyzer {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base.length() > 0 && (owner_base == receiver_base || owner_base == raw_receiver_base)
                     && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
+                    candidate_indices.push(symbol_index as i32)
                 }
             }
             symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
-        let mut bound_assoc_params: [utf8] = []
-        let mut bound_assoc_args: [utf8] = []
+        let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
+        let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
         if candidate_indices.length() == 0 {
             let mut free_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
             while free_symbol_cursor >= 0 {
@@ -440,7 +437,7 @@ imply ValkyrieAnalyzer {
                     && symbol.owner_type.length() == 0 && symbol.has_self
                     && symbol.param_names.length() > 0 && symbol.param_names⁅0⁆ == "self"
                     && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices = valkan_push(candidate_indices, free_symbol_index as i32)
+                    candidate_indices.push(free_symbol_index as i32)
                 }
                 free_symbol_cursor = self._symbol_next⁅free_symbol_index⁆
             }
@@ -465,20 +462,21 @@ imply ValkyrieAnalyzer {
                                 assoc_raw = impl_item.assoc_types⁅impl_assoc_index⁆
                             }
                             let assoc_value: utf8 = valkyrie_substitute_type(assoc_raw, impl_owner_params, impl_receiver_args)
-                            bound_assoc_params = valkan_push(bound_assoc_params, assoc_name)
-                            bound_assoc_args = valkan_push(bound_assoc_args, assoc_value)
+                            bound_assoc_params.push(assoc_name)
+                            bound_assoc_args.push(assoc_value)
                             impl_assoc_index = impl_assoc_index + 1
                         }
-                        let mut trait_symbol_index: usize = 0
-                        while trait_symbol_index < self._symbols.length() {
+                        let mut trait_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+                        while trait_symbol_cursor >= 0 {
+                            let trait_symbol_index: usize = trait_symbol_cursor as usize
                             let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
                             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
                                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                 if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
-                                    candidate_indices = valkan_push(candidate_indices, trait_symbol_index as i32)
+                                    candidate_indices.push(trait_symbol_index as i32)
                                 }
                             }
-                            trait_symbol_index = trait_symbol_index + 1
+                            trait_symbol_cursor = self._symbol_next⁅trait_symbol_index⁆
                         }
                     }
                     trait_impl_index = trait_impl_index + 1
@@ -494,7 +492,7 @@ imply ValkyrieAnalyzer {
                 while bound_index < fn_decl.bounds.length() {
                     let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
                     if bound.parameter == receiver_type {
-                        let mut trait_texts: [utf8] = []
+                        let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
                         let mut trait_start: usize = 0
                         let mut trait_depth: i32 = 0
                         let mut trait_scan: usize = 0
@@ -512,7 +510,7 @@ imply ValkyrieAnalyzer {
                             if at_end || (ch == "&" && trait_depth == 0) {
                                 let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
                                 if segment.length() > 0 {
-                                    trait_texts = valkan_push(trait_texts, segment)
+                                    trait_texts.push(segment)
                                 }
                                 trait_start = trait_scan + 1
                             }
@@ -520,7 +518,7 @@ imply ValkyrieAnalyzer {
                         }
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
+                            let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
@@ -539,22 +537,23 @@ imply ValkyrieAnalyzer {
                                     let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                                     let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
                                     if assoc_name.length() > 0 && assoc_value.length() > 0 {
-                                        bound_assoc_params = valkan_push(bound_assoc_params, assoc_name)
-                                        bound_assoc_args = valkan_push(bound_assoc_args, assoc_value)
+                                        bound_assoc_params.push(assoc_name)
+                                        bound_assoc_args.push(assoc_value)
                                     }
                                 }
                                 trait_arg_index = trait_arg_index + 1
                             }
-                            let mut bound_symbol_index: usize = 0
-                            while bound_symbol_index < self._symbols.length() {
+                            let mut bound_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+                            while bound_symbol_cursor >= 0 {
+                                let bound_symbol_index: usize = bound_symbol_cursor as usize
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
                                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
                                     let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                     if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
-                                        candidate_indices = valkan_push(candidate_indices, bound_symbol_index as i32)
+                                        candidate_indices.push(bound_symbol_index as i32)
                                     }
                                 }
-                                bound_symbol_index = bound_symbol_index + 1
+                                bound_symbol_cursor = self._symbol_next⁅bound_symbol_index⁆
                             }
                             trait_text_index = trait_text_index + 1
                         }
@@ -564,18 +563,19 @@ imply ValkyrieAnalyzer {
             }
         }
         if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, receiver_type) {
-            let mut trait_symbol_index: usize = 0
-            while trait_symbol_index < self._symbols.length() {
+            let mut trait_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+            while trait_symbol_cursor >= 0 {
+                let trait_symbol_index: usize = trait_symbol_cursor as usize
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && self.symbol_visible_from(symbol, self._current_module) {
                     let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                     if owner_base.length() > 0 && self.trait_type_exists(owner_base)
                         && self.type_scope_allowed(symbol.namespace_name, owner_base, symbol.module_index) {
-                        candidate_indices = valkan_push(candidate_indices, trait_symbol_index as i32)
+                        candidate_indices.push(trait_symbol_index as i32)
                     }
                 }
-                trait_symbol_index = trait_symbol_index + 1
+                trait_symbol_cursor = self._symbol_next⁅trait_symbol_index⁆
             }
         }
         if candidate_indices.length() == 0 {
@@ -592,65 +592,70 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
-        let mut full_ids: [i32] = []
-        full_ids = valkan_push(full_ids, receiver_id)
-        let mut full_types: [utf8] = []
-        full_types = valkan_push(full_types, receiver_type)
+        let mut full_ids: ArrayList<i32> = ArrayList::new(argument_ids.length() + 1)
+        full_ids.push(receiver_id)
+        let mut full_types: ArrayList<utf8> = ArrayList::new(argument_ids.length() + 1)
+        full_types.push(receiver_type)
         index = 0
         while index < argument_ids.length() {
-            full_ids = valkan_push(full_ids, argument_ids⁅index⁆)
-            full_types = valkan_push(full_types, argument_types⁅index⁆)
+            full_ids.push(argument_ids⁅index⁆)
+            full_types.push(argument_types.get(index + 1).unwrap())
             index = index + 1
         }
+        let full_ids_array: [i32] = full_ids.to_array()
+        let full_types_array: [utf8] = full_types.to_array()
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get(candidate_pos + 1).unwrap() as usize⁆
             let owner_params: [utf8] = valkyrie_owner_type_parameters(candidate.owner_type)
-            let mut method_type_params: [utf8] = []
+            let mut method_type_params: ArrayList<utf8> = ArrayList::new(candidate.type_parameters.length())
             let mut method_tp_index: usize = 0
             while method_tp_index < candidate.type_parameters.length() {
                 if valkan_string_list_index(owner_params, candidate.type_parameters⁅method_tp_index⁆) < 0 {
-                    method_type_params = valkan_push(method_type_params, candidate.type_parameters⁅method_tp_index⁆)
+                    method_type_params.push(candidate.type_parameters⁅method_tp_index⁆)
                 }
                 method_tp_index = method_tp_index + 1
             }
-            let mut loop_params: [utf8] = ["Self"]
-            let mut loop_args: [utf8] = [unwrapped_receiver]
+            let mut loop_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 2)
+            loop_params.push("Self")
+            let mut loop_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 2)
+            loop_args.push(unwrapped_receiver)
             let mut owner_index: usize = 0
             while owner_index < owner_params.length() {
-                loop_params = valkan_push(loop_params, owner_params⁅owner_index⁆)
+                loop_params.push(owner_params⁅owner_index⁆)
                 owner_index = owner_index + 1
             }
             owner_index = 0
             while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-                loop_args = valkan_push(loop_args, receiver_args⁅owner_index⁆)
+                loop_args.push(receiver_args⁅owner_index⁆)
                 owner_index = owner_index + 1
             }
             let mut assoc_index: usize = 0
             while assoc_index < bound_assoc_params.length() {
-                loop_params = valkan_push(loop_params, bound_assoc_params⁅assoc_index⁆)
-                loop_args = valkan_push(loop_args, bound_assoc_args⁅assoc_index⁆)
+                loop_params.push(bound_assoc_params.get(assoc_index + 1).unwrap())
+                loop_args.push(bound_assoc_args.get(assoc_index + 1).unwrap())
                 assoc_index = assoc_index + 1
             }
-            let bound_map: ValkyrieBoundMap = self.candidate_bound_assoc(candidate, full_ids, full_types)
+            let bound_map: ValkyrieBoundMap = self.candidate_bound_assoc(candidate, full_ids_array, full_types_array)
             let mut bound_map_index: usize = 0
             while bound_map_index < bound_map.params.length() {
-                loop_params = valkan_push(loop_params, bound_map.params⁅bound_map_index⁆)
-                loop_args = valkan_push(loop_args, bound_map.args⁅bound_map_index⁆)
+                loop_params.push(bound_map.params⁅bound_map_index⁆)
+                loop_args.push(bound_map.args⁅bound_map_index⁆)
                 bound_map_index = bound_map_index + 1
             }
-            let mut adjusted_params: [utf8] = []
+            let loop_params_array: [utf8] = loop_params.to_array()
+            let loop_args_array: [utf8] = loop_args.to_array()
+            let mut adjusted_params: ArrayList<utf8> = ArrayList::new(candidate.param_types.length())
             let mut param_index: usize = 0
             while param_index < candidate.param_types.length() {
                 if param_index == 0 {
-                    adjusted_params = valkan_push(adjusted_params, receiver_type)
+                    adjusted_params.push(receiver_type)
                 }
                 else {
-                    adjusted_params = valkan_push(
-                        adjusted_params,
-                        valkyrie_substitute_type(candidate.param_types⁅param_index⁆, loop_params, loop_args))
+                    adjusted_params.push(
+                        valkyrie_substitute_type(candidate.param_types⁅param_index⁆, loop_params_array, loop_args_array))
                 }
                 param_index = param_index + 1
             }
@@ -663,17 +668,17 @@ imply ValkyrieAnalyzer {
                 module_index: candidate.module_index,
                 function_index: candidate.function_index,
                 param_names: candidate.param_names,
-                param_types: adjusted_params,
-                return_type: valkyrie_substitute_type(candidate.return_type, loop_params, loop_args),
-                type_parameters: method_type_params,
+                param_types: adjusted_params.to_array(),
+                return_type: valkyrie_substitute_type(candidate.return_type, loop_params_array, loop_args_array),
+                type_parameters: method_type_params.to_array(),
                 is_private: candidate.is_private,
                 is_exported: candidate.is_exported,
                 has_self: candidate.has_self
             }
-            let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids, full_types)
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids_array, full_types_array)
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices⁅candidate_pos⁆
+                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
                     selected_match = outcome
                 }
                 else if outcome.coerced == selected_match.coerced {
@@ -692,7 +697,7 @@ imply ValkyrieAnalyzer {
                 }
                 else if !outcome.coerced {
                     # 精确匹配候选替换容器强制转换候选，消解 sort 这类合法重载。
-                    selected = candidate_indices⁅candidate_pos⁆
+                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
                     selected_match = outcome
                 }
             }
@@ -729,7 +734,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index + 1⁆
-            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types.get(index + 1).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
             }
             index = index + 1
@@ -759,8 +764,9 @@ imply ValkyrieAnalyzer {
                 let impl_trait: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
                 if impl_trait == trait_base
                     && valkyrie_method_owner_key(impl_item.owner_type) == receiver_base {
-                    let mut symbol_index: usize = 0
-                    while symbol_index < self._symbols.length() {
+                    let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, chosen.name)
+                    while symbol_cursor >= 0 {
+                        let symbol_index: usize = symbol_cursor as usize
                         let candidate: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
                         if candidate.module_index == module_index
                             && candidate.name == chosen.name
@@ -768,7 +774,7 @@ imply ValkyrieAnalyzer {
                             && valkyrie_method_owner_key(candidate.owner_type) == receiver_base {
                             return symbol_index as i32
                         }
-                        symbol_index = symbol_index + 1
+                        symbol_cursor = self._symbol_next⁅symbol_index⁆
                     }
                 }
                 impl_index = impl_index + 1
@@ -841,7 +847,7 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, return_type)
             return return_type
         }
-        let mut candidate_indices: [i32] = []
+        let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
         let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
         while symbol_cursor >= 0 {
             let symbol_index: usize = symbol_cursor as usize
@@ -850,13 +856,13 @@ imply ValkyrieAnalyzer {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 let prefix_owner: utf8 = valkyrie_method_owner_key(normalized)
                 if owner_base.length() > 0 && owner_base == prefix_owner && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
+                    candidate_indices.push(symbol_index as i32)
                 }
             }
             symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
-        let mut bound_assoc_params: [utf8] = []
-        let mut bound_assoc_args: [utf8] = []
+        let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
+        let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
         if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, effective_prefix) {
             let function_count: i32 = self._modules⁅self._current_module⁆.functions.length() as i32
             if self._current_function < function_count as usize {
@@ -865,7 +871,7 @@ imply ValkyrieAnalyzer {
                 while bound_index < fn_decl.bounds.length() {
                     let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
                     if bound.parameter == effective_prefix {
-                        let mut trait_texts: [utf8] = []
+                        let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
                         let mut trait_start: usize = 0
                         let mut trait_depth: i32 = 0
                         let mut trait_scan: usize = 0
@@ -883,7 +889,7 @@ imply ValkyrieAnalyzer {
                             if at_end || (ch == "&" && trait_depth == 0) {
                                 let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
                                 if segment.length() > 0 {
-                                    trait_texts = valkan_push(trait_texts, segment)
+                                    trait_texts.push(segment)
                                 }
                                 trait_start = trait_scan + 1
                             }
@@ -891,7 +897,7 @@ imply ValkyrieAnalyzer {
                         }
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
+                            let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
@@ -910,22 +916,23 @@ imply ValkyrieAnalyzer {
                                     let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                                     let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
                                     if assoc_name.length() > 0 && assoc_value.length() > 0 {
-                                        bound_assoc_params = valkan_push(bound_assoc_params, assoc_name)
-                                        bound_assoc_args = valkan_push(bound_assoc_args, assoc_value)
+                                        bound_assoc_params.push(assoc_name)
+                                        bound_assoc_args.push(assoc_value)
                                     }
                                 }
                                 trait_arg_index = trait_arg_index + 1
                             }
-                            let mut bound_symbol_index: usize = 0
-                            while bound_symbol_index < self._symbols.length() {
+                            let mut bound_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+                            while bound_symbol_cursor >= 0 {
+                                let bound_symbol_index: usize = bound_symbol_cursor as usize
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
                                 if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                                     let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                                     if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
-                                        candidate_indices = valkan_push(candidate_indices, bound_symbol_index as i32)
+                                        candidate_indices.push(bound_symbol_index as i32)
                                     }
                                 }
-                                bound_symbol_index = bound_symbol_index + 1
+                                bound_symbol_cursor = self._symbol_next⁅bound_symbol_index⁆
                             }
                             trait_text_index = trait_text_index + 1
                         }
@@ -941,11 +948,11 @@ imply ValkyrieAnalyzer {
         let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get(candidate_pos + 1).unwrap() as usize⁆
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices⁅candidate_pos⁆
+                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
                     selected_match = outcome
                 }
                 else if outcome.coerced == selected_match.coerced {
@@ -964,7 +971,7 @@ imply ValkyrieAnalyzer {
                 }
                 else if !outcome.coerced {
                     # 精确匹配候选替换容器强制转换候选。
-                    selected = candidate_indices⁅candidate_pos⁆
+                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
                     selected_match = outcome
                 }
             }
@@ -986,27 +993,29 @@ imply ValkyrieAnalyzer {
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
-        let mut combined_params: [utf8] = ["Self"]
-        let mut combined_args: [utf8] = [effective_prefix]
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         let owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
+        let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
+        combined_params.push("Self")
+        let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
+        combined_args.push(effective_prefix)
         let mut owner_index: usize = 0
         while owner_index < owner_params.length() {
-            combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+            combined_params.push(owner_params⁅owner_index⁆)
             owner_index = owner_index + 1
         }
         owner_index = 0
         while owner_index < owner_params.length() && owner_index < owner_args.length() {
-            combined_args = valkan_push(combined_args, owner_args⁅owner_index⁆)
+            combined_args.push(owner_args⁅owner_index⁆)
             owner_index = owner_index + 1
         }
         let mut assoc_index: usize = 0
         while assoc_index < bound_assoc_params.length() {
-            combined_params = valkan_push(combined_params, bound_assoc_params⁅assoc_index⁆)
-            combined_args = valkan_push(combined_args, bound_assoc_args⁅assoc_index⁆)
+            combined_params.push(bound_assoc_params.get(assoc_index + 1).unwrap())
+            combined_args.push(bound_assoc_args.get(assoc_index + 1).unwrap())
             assoc_index = assoc_index + 1
         }
-        let return_type: utf8 = valkyrie_substitute_type(selected_match.return_type, combined_params, combined_args)
+        let return_type: utf8 = valkyrie_substitute_type(selected_match.return_type, combined_params.to_array(), combined_args.to_array())
         self.set_expr_type(call_expr_id, return_type)
         return return_type
     }
