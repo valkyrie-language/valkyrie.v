@@ -623,7 +623,7 @@ imply ValkyrieAnalyzer {
             }
             owner_param_index = owner_param_index + 1
         }
-        let owner_base_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(function_decl.owner_type))
+        let owner_base_name: utf8 = valkyrie_method_owner_key(function_decl.owner_type)
         if owner_base_name.length() > 0 {
             let mut scan_module: usize = 0
             while scan_module < self._modules.length() {
@@ -645,7 +645,7 @@ imply ValkyrieAnalyzer {
                 let mut impl_index: usize = 0
                 while impl_index < scan.trait_impls.length() {
                     let impl_item: ValkyrieTraitImpl = scan.trait_impls⁅impl_index⁆
-                    if valkyrie_type_last_segment(valkyrie_type_base(impl_item.owner_type)) == owner_base_name {
+                    if valkyrie_method_owner_key(impl_item.owner_type) == owner_base_name {
                         let mut ai: usize = 0
                         while ai < impl_item.assoc_names.length() {
                             if valkan_string_list_index(type_params, impl_item.assoc_names⁅ai⁆) < 0 {
