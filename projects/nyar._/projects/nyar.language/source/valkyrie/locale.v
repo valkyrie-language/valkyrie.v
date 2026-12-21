@@ -205,10 +205,10 @@ micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] 
             conflicts.push(LocaleConflict {
                 language: current.language,
                 key: current_key,
-                first_path: paths.get(cursor as usize + 1).unwrap(),
+                first_path: paths.get((cursor as usize + 1) as isize).unwrap(),
                 second_path: current.path
             })
-            cursor = nexts.get(cursor as usize + 1).unwrap()
+            cursor = nexts.get((cursor as usize + 1) as isize).unwrap()
         }
         let entry_index: usize = paths.length()
         paths.push(current.path)

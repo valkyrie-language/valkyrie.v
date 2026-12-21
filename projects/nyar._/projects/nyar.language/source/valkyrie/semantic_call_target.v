@@ -85,7 +85,7 @@ imply ValkyrieAnalyzer {
         if local_index < 0 {
             return ""
         }
-        let local_type: utf8 = self._current_locals.get(local_index as usize + 1).unwrap().ty
+        let local_type: utf8 = self._current_locals.get((local_index as usize + 1) as isize).unwrap().ty
         return self.try_function_value_call(call_expr_id, "__closure." ++ call_name, local_type, argument_ids, argument_types)
     }
 

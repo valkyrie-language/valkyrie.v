@@ -317,7 +317,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let local: ValkyrieLocal = self._current_locals.get(local_index as usize + 1).unwrap()
+                let local: ValkyrieLocal = self._current_locals.get((local_index as usize + 1) as isize).unwrap()
                 if !local.is_mutable {
                     self.fail_at_with_arguments(
                         Typecheck,

@@ -100,7 +100,7 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
 micro valkyrie_lint_contains_pair(names: ArrayList<utf8>, literals: ArrayList<utf8>, name: utf8, literal: utf8) -> bool {
     let mut index: usize = 0
     while index < names.length() {
-        if names.get(index + 1).unwrap() == name && literals.get(index + 1).unwrap() == literal {
+        if names.get((index + 1) as isize).unwrap() == name && literals.get((index + 1) as isize).unwrap() == literal {
             return true
         }
         index = index + 1
@@ -112,7 +112,7 @@ micro valkyrie_lint_count_literals(names: ArrayList<utf8>, literals: ArrayList<u
     let mut count: usize = 0
     let mut index: usize = 0
     while index < names.length() {
-        if names.get(index + 1).unwrap() == name {
+        if names.get((index + 1) as isize).unwrap() == name {
             count = count + 1
         }
         index = index + 1
@@ -123,8 +123,8 @@ micro valkyrie_lint_count_literals(names: ArrayList<utf8>, literals: ArrayList<u
 micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: ArrayList<utf8>, spans: ArrayList<ValkyrieSpan>, name: utf8) -> ValkyrieSpan {
     let mut index: usize = 0
     while index < names.length() {
-        if names.get(index + 1).unwrap() == name {
-            return spans.get(index + 1).unwrap()
+        if names.get((index + 1) as isize).unwrap() == name {
+            return spans.get((index + 1) as isize).unwrap()
         }
         index = index + 1
     }
@@ -134,7 +134,7 @@ micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: ArrayList<utf8>
 micro valkyrie_lint_contains_text(items: ArrayList<utf8>, value: utf8) -> bool {
     let mut index: usize = 0
     while index < items.length() {
-        if items.get(index + 1).unwrap() == value {
+        if items.get((index + 1) as isize).unwrap() == value {
             return true
         }
         index = index + 1

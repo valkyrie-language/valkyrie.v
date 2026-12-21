@@ -13,7 +13,7 @@ imply ValkyrieAnalyzer {
     micro find_local(self, name: utf8) -> i32 {
         let mut index: i32 = self._current_locals.length() as i32 - 1
         while index >= 0 {
-            if self._current_locals.get(index as usize + 1).unwrap().name == name {
+            if self._current_locals.get((index as usize + 1) as isize).unwrap().name == name {
                 return index
             }
             index = index - 1

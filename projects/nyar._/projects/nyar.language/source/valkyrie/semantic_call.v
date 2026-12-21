@@ -73,7 +73,7 @@ imply ValkyrieAnalyzer {
                 }
                 let mut trait_text_index: usize = 0
                 while trait_text_index < trait_texts.length() {
-                    let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
+                    let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
                     let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                     let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                     let mut trait_arg_index: usize = 0
@@ -543,7 +543,7 @@ imply ValkyrieAnalyzer {
                         }
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
+                            let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
@@ -624,7 +624,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             full_ids.push(argument_ids⁅index⁆)
-            full_types.push(argument_types.get(index + 1).unwrap())
+            full_types.push(argument_types.get((index + 1) as isize).unwrap())
             index = index + 1
         }
         let full_ids_array: [i32] = full_ids.to_array()
@@ -633,7 +633,7 @@ imply ValkyrieAnalyzer {
         let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get(candidate_pos + 1).unwrap() as usize⁆
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get((candidate_pos + 1) as isize).unwrap() as usize⁆
             let owner_params: [utf8] = valkyrie_owner_type_parameters(candidate.owner_type)
             let mut method_type_params: ArrayList<utf8> = ArrayList::new(candidate.type_parameters.length())
             let mut method_tp_index: usize = 0
@@ -659,8 +659,8 @@ imply ValkyrieAnalyzer {
             }
             let mut assoc_index: usize = 0
             while assoc_index < bound_assoc_params.length() {
-                loop_params.push(bound_assoc_params.get(assoc_index + 1).unwrap())
-                loop_args.push(bound_assoc_args.get(assoc_index + 1).unwrap())
+                loop_params.push(bound_assoc_params.get((assoc_index + 1) as isize).unwrap())
+                loop_args.push(bound_assoc_args.get((assoc_index + 1) as isize).unwrap())
                 assoc_index = assoc_index + 1
             }
             let bound_map: ValkyrieBoundMap = self.candidate_bound_assoc(candidate, full_ids_array, full_types_array)
@@ -703,7 +703,7 @@ imply ValkyrieAnalyzer {
             let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids_array, full_types_array)
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
+                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
                     selected_match = outcome
                 }
                 else if outcome.coerced == selected_match.coerced {
@@ -722,7 +722,7 @@ imply ValkyrieAnalyzer {
                 }
                 else if !outcome.coerced {
                     # 精确匹配候选替换容器强制转换候选，消解 sort 这类合法重载。
-                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
+                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
                     selected_match = outcome
                 }
             }
@@ -759,7 +759,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index + 1⁆
-            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types.get(index + 1).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types.get((index + 1) as isize).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
             }
             index = index + 1
@@ -919,7 +919,7 @@ imply ValkyrieAnalyzer {
                         }
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts.get(trait_text_index + 1).unwrap()
+                            let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
@@ -970,11 +970,11 @@ imply ValkyrieAnalyzer {
         let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get(candidate_pos + 1).unwrap() as usize⁆
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get((candidate_pos + 1) as isize).unwrap() as usize⁆
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
+                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
                     selected_match = outcome
                 }
                 else if outcome.coerced == selected_match.coerced {
@@ -993,7 +993,7 @@ imply ValkyrieAnalyzer {
                 }
                 else if !outcome.coerced {
                     # 精确匹配候选替换容器强制转换候选。
-                    selected = candidate_indices.get(candidate_pos + 1).unwrap()
+                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
                     selected_match = outcome
                 }
             }
@@ -1033,8 +1033,8 @@ imply ValkyrieAnalyzer {
         }
         let mut assoc_index: usize = 0
         while assoc_index < bound_assoc_params.length() {
-            combined_params.push(bound_assoc_params.get(assoc_index + 1).unwrap())
-            combined_args.push(bound_assoc_args.get(assoc_index + 1).unwrap())
+            combined_params.push(bound_assoc_params.get((assoc_index + 1) as isize).unwrap())
+            combined_args.push(bound_assoc_args.get((assoc_index + 1) as isize).unwrap())
             assoc_index = assoc_index + 1
         }
         let return_type: utf8 = valkyrie_substitute_type(selected_match.return_type, combined_params.to_array(), combined_args.to_array())

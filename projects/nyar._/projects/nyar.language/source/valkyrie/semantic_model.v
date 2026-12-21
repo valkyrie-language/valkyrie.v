@@ -222,7 +222,7 @@ micro valkan_origin_key(module_index: usize, function_index: usize) -> utf8 {
 micro valkan_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
     let mut index: usize = 0
     while index < items.length() {
-        if items.get(index + 1).unwrap() == value {
+        if items.get((index + 1) as isize).unwrap() == value {
             return index as i32
         }
         index = index + 1

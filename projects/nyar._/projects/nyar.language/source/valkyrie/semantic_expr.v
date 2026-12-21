@@ -103,7 +103,7 @@ imply ValkyrieAnalyzer {
             case Name { path }:
                 let local_index: i32 = self.find_local(path)
                 if local_index >= 0 {
-                    let ty: utf8 = self._current_locals.get(local_index as usize + 1).unwrap().ty
+                    let ty: utf8 = self._current_locals.get((local_index as usize + 1) as isize).unwrap().ty
                     self.set_expr_type(expr_id, ty)
                     return ty
                 }
