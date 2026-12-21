@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -102,7 +103,7 @@ imply ValkyrieAnalyzer {
             case Name { path }:
                 let local_index: i32 = self.find_local(path)
                 if local_index >= 0 {
-                    let ty: utf8 = self._current_locals⁅local_index as usize⁆.ty
+                    let ty: utf8 = self._current_locals.get(local_index as usize + 1).unwrap().ty
                     self.set_expr_type(expr_id, ty)
                     return ty
                 }

@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -660,8 +661,7 @@ imply ValkyrieAnalyzer {
             }
         }
         self._current_type_parameters = type_params
-        let empty_locals: [ValkyrieLocal] = []
-        self._current_locals = empty_locals
+        self._current_locals = ArrayList::new(0)
         self._current_loop_depth = 0
         self._current_has_return = false
 
@@ -697,7 +697,7 @@ imply ValkyrieAnalyzer {
                 )
                 return
             }
-            self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+            self._current_locals.push(ValkyrieLocal {
                 name: param.name.name,
                 ty: p_ty,
                 is_mutable: param.is_mutable
@@ -761,7 +761,7 @@ imply ValkyrieAnalyzer {
             return
         }
         let fn_decl: ValkyrieFunction = module.functions⁅function_index as usize⁆
-        let saved_locals: [ValkyrieLocal] = self._current_locals
+        let saved_locals: [ValkyrieLocal] = self._current_locals.to_array()
         let saved_return_type: utf8 = self._current_return_type
         let saved_loop_depth: i32 = self._current_loop_depth
         let saved_has_return: bool = self._current_has_return
@@ -779,7 +779,7 @@ imply ValkyrieAnalyzer {
             let param: ValkyrieParameter = fn_decl.parameters⁅param_index⁆
             let p_ty: utf8 = valkyrie_trim_type_text(param.ty)
             if p_ty.length() > 0 {
-                self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                self._current_locals.push(ValkyrieLocal {
                     name: param.name.name,
                     ty: p_ty,
                     is_mutable: param.is_mutable
@@ -804,7 +804,7 @@ imply ValkyrieAnalyzer {
                 )
             }
         }
-        self._current_locals = saved_locals
+        self._current_locals = valkan_locals_from_array(saved_locals)
         self._current_return_type = saved_return_type
         self._current_loop_depth = saved_loop_depth
         self._current_has_return = saved_has_return

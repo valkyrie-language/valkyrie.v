@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -84,7 +85,7 @@ imply ValkyrieAnalyzer {
         if local_index < 0 {
             return ""
         }
-        let local_type: utf8 = self._current_locals⁅local_index as usize⁆.ty
+        let local_type: utf8 = self._current_locals.get(local_index as usize + 1).unwrap().ty
         return self.try_function_value_call(call_expr_id, "__closure." ++ call_name, local_type, argument_ids, argument_types)
     }
 

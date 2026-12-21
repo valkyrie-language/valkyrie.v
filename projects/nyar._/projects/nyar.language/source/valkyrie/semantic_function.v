@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -12,7 +13,7 @@ imply ValkyrieAnalyzer {
     micro find_local(self, name: utf8) -> i32 {
         let mut index: i32 = self._current_locals.length() as i32 - 1
         while index >= 0 {
-            if self._current_locals⁅index as usize⁆.name == name {
+            if self._current_locals.get(index as usize + 1).unwrap().name == name {
                 return index
             }
             index = index - 1
@@ -178,14 +179,14 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let block: ValkyrieBlock = self._modules⁅self._current_module⁆.blocks⁅block_id as usize⁆
-        let saved_locals: [ValkyrieLocal] = self._current_locals
+        let saved_locals: [ValkyrieLocal] = self._current_locals.to_array()
         let mut index: usize = 0
         while index < block.statements.length() && !self._failed {
             self.check_statement(block.statements⁅index⁆)
             index = index + 1
         }
         if self._failed {
-            self._current_locals = saved_locals
+            self._current_locals = valkan_locals_from_array(saved_locals)
             return ""
         }
         if block.has_tail && block.tail >= 0 {
@@ -193,10 +194,10 @@ imply ValkyrieAnalyzer {
             self._expected_type_hint = tail_hint
             let tail_type: utf8 = self.check_expr(block.tail)
             self._expected_type_hint = saved_hint
-            self._current_locals = saved_locals
+            self._current_locals = valkan_locals_from_array(saved_locals)
             return tail_type
         }
-        self._current_locals = saved_locals
+        self._current_locals = valkan_locals_from_array(saved_locals)
         return "unit"
     }
 }

@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -34,7 +35,7 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
-        let saved_locals: [ValkyrieLocal] = self._current_locals
+        let saved_locals: [ValkyrieLocal] = self._current_locals.to_array()
         let mut covered: [utf8] = []
         let mut has_else: bool = false
         let mut result_type: utf8 = ""
@@ -53,7 +54,7 @@ imply ValkyrieAnalyzer {
                 return ""
             }
             let arm: ValkyrieMatchArm = module.match_arms⁅arm_id as usize⁆
-            self._current_locals = saved_locals
+            self._current_locals = valkan_locals_from_array(saved_locals)
             if arm.pattern < 0 {
                 if index + 1 != arms.length() {
                     self.fail_at_with_arguments(
@@ -141,7 +142,7 @@ imply ValkyrieAnalyzer {
             }
             index = index + 1
         }
-        self._current_locals = saved_locals
+        self._current_locals = valkan_locals_from_array(saved_locals)
         if self._failed {
             return ""
         }
@@ -297,7 +298,7 @@ imply ValkyrieAnalyzer {
         }
         let mut binding_index: usize = 0
         while binding_index < pattern.bindings.length() {
-            self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+            self._current_locals.push(ValkyrieLocal {
                 name: pattern.bindings⁅binding_index⁆,
                 ty: layout.binding_types⁅binding_index⁆,
                 is_mutable: false

@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -24,7 +25,7 @@ class ValkyrieAnalyzer {
     _current_return_type: utf8
     _current_owner_type: utf8
     _current_type_parameters: [utf8]
-    _current_locals: [ValkyrieLocal]
+    _current_locals: ArrayList<ValkyrieLocal>
     _current_loop_depth: i32
     _current_has_return: bool
     _expr_types: [utf8]
@@ -62,7 +63,7 @@ imply ValkyrieAnalyzer {
             _current_return_type: "unit",
             _current_owner_type: "",
             _current_type_parameters: [],
-            _current_locals: [],
+            _current_locals: ArrayList::new(0),
             _current_loop_depth: 0,
             _current_has_return: false,
             _expr_types: [],
@@ -570,7 +571,7 @@ imply ValkyrieAnalyzer {
             let mut constant_index: usize = 0
             while constant_index < module.constants.length() && !self._failed {
                 let constant: ValkyrieConstant = module.constants⁅constant_index⁆
-                self._current_locals = []
+                self._current_locals = ArrayList::new(0)
                 self._current_type_parameters = []
                 let mut declared: utf8 = valkyrie_trim_type_text(constant.ty)
                 let mut init_type: utf8 = "unit"

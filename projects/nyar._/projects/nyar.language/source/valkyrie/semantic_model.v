@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -175,6 +176,17 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
         index = index + 1
     }
     return -1
+}
+
+# 把局部变量快照数组还原为可变容器：块作用域退出时恢复外层绑定。
+micro valkan_locals_from_array(items: [ValkyrieLocal]) -> ArrayList<ValkyrieLocal> {
+    let mut result: ArrayList<ValkyrieLocal> = ArrayList::new(items.length())
+    let mut index: usize = 0
+    while index < items.length() {
+        result.push(items⁅index⁆)
+        index = index + 1
+    }
+    return result
 }
 
 micro valkan_empty_strings(count: usize) -> [utf8] {

@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -77,7 +78,7 @@ imply ValkyrieAnalyzer {
                         self.set_expr_type(init, declared)
                     }
                 }
-                self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                self._current_locals.push(ValkyrieLocal {
                     name: name,
                     ty: declared,
                     is_mutable: is_mutable
@@ -251,8 +252,8 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 let element_type: utf8 = self.iterable_element_type(iterable, iterable_type)
-                let saved_locals: [ValkyrieLocal] = self._current_locals
-                self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                let saved_locals: [ValkyrieLocal] = self._current_locals.to_array()
+                self._current_locals.push(ValkyrieLocal {
                     name: name,
                     ty: element_type,
                     is_mutable: false
@@ -260,7 +261,7 @@ imply ValkyrieAnalyzer {
                 self._current_loop_depth = self._current_loop_depth + 1
                 let ignored_loop_body: utf8 = self.check_block(body, "")
                 self._current_loop_depth = self._current_loop_depth - 1
-                self._current_locals = saved_locals
+                self._current_locals = valkan_locals_from_array(saved_locals)
             case Break:
                 if self._current_loop_depth <= 0 {
                     self.fail_at_with_arguments(
@@ -316,7 +317,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let local: ValkyrieLocal = self._current_locals⁅local_index as usize⁆
+                let local: ValkyrieLocal = self._current_locals.get(local_index as usize + 1).unwrap()
                 if !local.is_mutable {
                     self.fail_at_with_arguments(
                         Typecheck,
