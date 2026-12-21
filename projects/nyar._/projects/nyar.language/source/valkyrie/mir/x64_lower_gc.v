@@ -115,29 +115,9 @@ micro x64_lower_gc_publish_root(
     out.push(CallImport { slot: set_slot })
 }
 
-# 类型文本是否需要在根帧中追踪：标量、函数值不追踪；文本、数组、元组、结构、
-# 枚举、类与指针按对象引用处理（静态 rdata 地址会被运行时拒绝且不改变根槽）。
+# 类型文本是否需要在根帧中追踪：与 MIR 布局的引用判定共用同一规则。
 micro x64_lower_type_is_reference(ty: utf8) -> bool {
-    let text: utf8 = ty.trim()
-    if text.length() == 0 {
-        return false
-    }
-    if text == "unit" || text == "void" || text == "bool" || text == "char" {
-        return false
-    }
-    if text == "f32" || text == "f64" || text == "int" || text == "uint" || text == "float" {
-        return false
-    }
-    if text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "isize" {
-        return false
-    }
-    if text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" {
-        return false
-    }
-    if text.starts_with("micro(") || text.starts_with("fn(") {
-        return false
-    }
-    return true
+    return mir_type_is_reference(ty)
 }
 
 # 在栈上写一个 `RegionV0` 描述符：`bytes` 为区域字节数，`reference_offsets` 为

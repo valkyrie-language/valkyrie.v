@@ -134,10 +134,14 @@ imply MirLowerer {
         while struct_index < self._hir.structures.length() {
             let item: HirStruct = self._hir.structures⁅struct_index⁆
             let mut fields: [MirField] = []
+            let mut field_references: [u32] = []
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let f: HirField = item.fields⁅field_index⁆
                 fields = mir_push_item(fields, MirField { name: f.name, ty: f.ty, is_mutable: f.is_mutable })
+                if mir_type_is_reference(f.ty) {
+                    field_references = mir_push_item(field_references, (field_index * 8) as u32)
+                }
                 field_index = field_index + 1
             }
             module.types = mir_push_item(module.types, MirTypeDecl {
@@ -147,7 +151,9 @@ imply MirLowerer {
                 fields: fields,
                 variants: [],
                 variant_decls: [],
-                member_values: []
+                member_values: [],
+                reference_offsets: field_references,
+                carrier_reference_offsets: []
             })
             struct_index = struct_index + 1
         }
@@ -161,14 +167,23 @@ imply MirLowerer {
                 let variant: HirVariant = item.variants⁅variant_index⁆
                 variant_names = mir_push_item(variant_names, variant.name)
                 let mut field_names: [utf8] = []
+                let mut field_types: [utf8] = []
+                let mut variant_references: [u32] = []
                 let mut field_index: usize = 0
                 while field_index < variant.fields.length() {
-                    field_names = mir_push_item(field_names, variant.fields⁅field_index⁆.name)
+                    let variant_field: HirField = variant.fields⁅field_index⁆
+                    field_names = mir_push_item(field_names, variant_field.name)
+                    field_types = mir_push_item(field_types, variant_field.ty)
+                    if mir_type_is_reference(variant_field.ty) {
+                        variant_references = mir_push_item(variant_references, (field_index * 8) as u32)
+                    }
                     field_index = field_index + 1
                 }
                 variant_decls = mir_push_item(variant_decls, MirVariantDecl {
                     name: variant.name,
-                    fields: field_names
+                    fields: field_names,
+                    field_types: field_types,
+                    reference_offsets: variant_references
                 })
                 variant_index = variant_index + 1
             }
@@ -179,7 +194,9 @@ imply MirLowerer {
                 fields: [],
                 variants: variant_names,
                 variant_decls: variant_decls,
-                member_values: []
+                member_values: [],
+                reference_offsets: [],
+                carrier_reference_offsets: [8 as u32]
             })
             unite_index = unite_index + 1
         }
@@ -193,7 +210,9 @@ imply MirLowerer {
                 fields: [],
                 variants: item.variants,
                 variant_decls: [],
-                member_values: []
+                member_values: [],
+                reference_offsets: [],
+                carrier_reference_offsets: [8 as u32]
             })
             enum_index = enum_index + 1
         }
@@ -216,7 +235,9 @@ imply MirLowerer {
                 fields: [],
                 variants: member_names,
                 variant_decls: [],
-                member_values: member_values
+                member_values: member_values,
+                reference_offsets: [],
+                carrier_reference_offsets: []
             })
             flag_index = flag_index + 1
         }

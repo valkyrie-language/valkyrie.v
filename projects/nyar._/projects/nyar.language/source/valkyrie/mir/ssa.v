@@ -29,11 +29,42 @@ structure MirTypeDecl {
     variants: [utf8]
     variant_decls: [MirVariantDecl]
     member_values: [utf8]
+    # 结构体对象内引用字段的字节偏移：供托管堆精确追踪对象边。
+    reference_offsets: [u32]
+    # 枚举/联合载体自身的引用偏移：offset 8 指向变体载荷对象。
+    carrier_reference_offsets: [u32]
 }
 
 structure MirVariantDecl {
     name: utf8
     fields: [utf8]
+    # 变体字段类型与引用字段字节偏移。
+    field_types: [utf8]
+    reference_offsets: [u32]
+}
+
+# 类型文本是否代表托管堆对象引用：标量与函数值不追踪，其余按引用处理。
+micro mir_type_is_reference(ty: utf8) -> bool {
+    let text: utf8 = ty.trim()
+    if text.length() == 0 {
+        return false
+    }
+    if text == "unit" || text == "void" || text == "bool" || text == "char" {
+        return false
+    }
+    if text == "f32" || text == "f64" || text == "int" || text == "uint" || text == "float" {
+        return false
+    }
+    if text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "isize" {
+        return false
+    }
+    if text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" {
+        return false
+    }
+    if text.starts_with("micro(") || text.starts_with("fn(") {
+        return false
+    }
+    return true
 }
 
 structure MirParam {
