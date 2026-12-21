@@ -7,11 +7,13 @@ using std.types.{Option, Some, None};
 unite SessionArtifact {
     FormatEdits { edits: [SessionTextEdit] }
     HighlightTokens { tokens: [SessionHighlightToken], precision: SessionHighlightPrecision }
+    SymbolHits { symbols: [SessionSymbol] }
 }
 
 enums SessionArtifactKind {
     FormatOutput
     HighlightOutput
+    SymbolsOutput
 }
 
 structure SessionArtifactProvider {
@@ -147,7 +149,7 @@ imply SessionArtifactService {
         }
         self._provider_calls = self._provider_calls + 1
         let value: SessionArtifact = provider.run(reads, request)
-        if !session_valid_artifact(self._kind, value, source.unwrap().text) {
+        if !session_valid_artifact(self._kind, value, source.unwrap().text, reads) {
             return session_artifact_pending(self._workspace, self._cache, revision, InvalidOutput, None, false)
         }
         let memo: SessionArtifactMemo = SessionArtifactMemo {
@@ -158,7 +160,7 @@ imply SessionArtifactService {
     }
 }
 
-micro session_valid_artifact(kind: SessionArtifactKind, value: SessionArtifact, text: utf8) -> bool {
+micro session_valid_artifact(kind: SessionArtifactKind, value: SessionArtifact, text: utf8, mut reads: SessionReads) -> bool {
     match kind {
         case FormatOutput:
             match value {
@@ -171,6 +173,13 @@ micro session_valid_artifact(kind: SessionArtifactKind, value: SessionArtifact, 
             match value {
                 case HighlightTokens { tokens, precision }:
                     return session_valid_highlight(tokens, text)
+                else:
+                    return false
+            }
+        case SymbolsOutput:
+            match value {
+                case SymbolHits { symbols }:
+                    return session_valid_symbols(symbols, reads)
                 else:
                     return false
             }
