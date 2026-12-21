@@ -2,6 +2,22 @@ namespace std.data.binary.x64;
 
 using std.data.binary.pe;
 
+[test]
+micro test_x64_native_pe_rejects_absolute_code_pointer_in_dll() -> unit {
+    let mut builder: X64NativeImageBuilder = X64NativeImageBuilder::new()
+    builder.push(Label { name: "callback" })
+    builder.push(Ret)
+    builder.add_rdata_text_ptr("slot", "callback")
+    match builder.build_dll("callback.dll", []) {
+        case Fine(bytes):
+            panic("DLL 不得发射无法重定位的绝对代码地址")
+        case Fail(error):
+            if !error.contains("基址重定位") {
+                panic("拒绝应指出缺失的基址重定位")
+            }
+    }
+}
+
 # 原生 PE 构建器合同：指令编码 + `.rdata` + 导入槽/导出符号接线为可执行文件或 DLL。
 
 micro native_pe_x64_u16(bytes: [u8], offset: usize) -> u16 {

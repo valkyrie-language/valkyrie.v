@@ -1,5 +1,21 @@
 namespace std.data.binary.x64;
 
+[test]
+micro test_x64_lea_callback_uses_the_text_label() -> unit {
+    let encoded: EncodedModule = x64_encode([
+        LeaTextRelative { dst: R9, label: "callback" },
+        Ret,
+        Label { name: "callback" },
+        Ret
+    ])
+    match x64_apply_fixups(encoded, 0x4000, [], 0, []) {
+        case Fine(bytes):
+            x64_expect_bytes(bytes, [0x4C, 0x8D, 0x0D, 1, 0, 0, 0, 0xC3, 0xC3])
+        case Fail(error):
+            panic("同节回调应能在任意节地址解析")
+    }
+}
+
 # x86-64 两遍编码与 fixup 回填合同：指令字节、标签偏移、跨节相对寻址与错误闭合。
 
 micro x64_expect_bytes(actual: [u8], expected: [u8]) -> unit {

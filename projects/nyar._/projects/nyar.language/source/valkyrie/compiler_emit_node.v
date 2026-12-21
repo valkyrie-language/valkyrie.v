@@ -5,6 +5,7 @@ using std.types::{Result};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
+using std.data.binary.x64.{LeaTextRelative};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
@@ -20,7 +21,7 @@ structure ValkyrieNodeExport {
     function: MirFunction
     wrapper_label: utf8
     name_label: utf8
-    pointer_label: utf8
+    public_name_bytes: u32
 }
 
 structure ValkyrieNodeImportSlots {
@@ -738,14 +739,11 @@ micro valkyrie_node_emit_registration(
     let mut index: usize = 0
     while index < exports.length() {
         let export_item: ValkyrieNodeExport = exports⁅index⁆
-        let name_bytes: u32 = valkyrie_node_text_bytes(export_item.function.name)
-        x64_lower_add_text_ptr(state, export_item.pointer_label, export_item.wrapper_label)
         # napi_create_function(env, name, length, wrapper, NULL, &result)
         state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
         state.encoder.push(LeaRipRelative { dst: Rdx, label: export_item.name_label })
-        state.encoder.push(MovRegImm32 { reg: R8, imm: name_bytes })
-        state.encoder.push(LeaRipRelative { dst: Rax, label: export_item.pointer_label })
-        state.encoder.push(MovRegMemReg { dst: R9, base: Rax, offset: 0 })
+        state.encoder.push(MovRegImm32 { reg: R8, imm: export_item.public_name_bytes })
+        state.encoder.push(LeaTextRelative { dst: R9, label: export_item.wrapper_label })
         state.encoder.push(MovRspOffsetImm32 { offset: 32, value: 0 as u32 })
         state.encoder.push(LeaRspOffset { dst: Rax, offset: function_offset })
         state.encoder.push(MovRspOffsetReg32 { offset: 40, src: Rax })
@@ -802,13 +800,12 @@ micro valkyrie_emit_x64_node_addon(
             source_names = x64_lower_push_text(source_names, function.name)
             let wrapper_label: utf8 = "node:wrap:" ++ function.symbol
             let name_label: utf8 = "node:name:" ++ function.symbol
-            let pointer_label: utf8 = "node:ptr:" ++ function.symbol
             x64_lower_add_cstring(state, name_label, public_name)
             exports = valkyrie_node_push_export(exports, ValkyrieNodeExport {
                 function: function,
                 wrapper_label: wrapper_label,
                 name_label: name_label,
-                pointer_label: pointer_label
+                public_name_bytes: valkyrie_node_text_bytes(public_name)
             })
         }
         function_index = function_index + 1

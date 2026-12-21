@@ -110,6 +110,7 @@ unite X64Instruction {
     XorReg { dst: Reg64, src: Reg64 }
     [constructor]
     LeaRipRelative { dst: Reg64, label: utf8 }
+    LeaTextRelative { dst: Reg64, label: utf8 }
     [constructor]
     CallImport { slot: usize }
     [constructor]
@@ -666,6 +667,13 @@ imply X64Encoder {
                     fixups.push(X64Fixup {
                         offset: offset + 3 as u32,
                         kind: RipRelativeRData { label: label }
+                    })
+                case LeaTextRelative { dst, label }:
+                    let offset: u32 = out.position() as u32
+                    x64_emit_lea_rip_relative(out, dst)
+                    fixups.push(X64Fixup {
+                        offset: offset + 3 as u32,
+                        kind: TextRelative { label: label }
                     })
                 case CallImport { slot }:
                     let offset: u32 = out.position() as u32

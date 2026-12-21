@@ -187,6 +187,9 @@ micro x64_native_build_image(
     exports: [PeNativeExport],
     entry_point: u32
 ) -> Result<[u8], utf8> {
+    if is_dll && text_ptr_fixups.length() > 0 {
+        return Fail("PE DLL 的绝对代码地址需要基址重定位")
+    }
     let table: PeNativeImportTable = pe_native_build_import_table(import_order)
     let edata_preview: [u8] = pe_native_build_export_directory(module_name, exports)
     let layout: PeNativeLayout = pe_native_layout_compute(
