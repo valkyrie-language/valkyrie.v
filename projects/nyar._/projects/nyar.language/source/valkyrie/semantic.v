@@ -805,7 +805,19 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    micro import_target_exists(self, path: utf8) -> bool {
+    micro package_target_allowed(self, from_module: usize, target_module: usize) -> bool {
+        if !self._package_graph_active {
+            return true
+        }
+        if from_module >= self._unit_package_ids.length() || target_module >= self._unit_package_ids.length() {
+            return true
+        }
+        return self.package_edge_allows(
+            self._unit_package_ids⁅from_module⁆,
+            self._unit_package_ids⁅target_module⁆)
+    }
+
+    micro import_target_exists(self, from_module: usize, path: utf8) -> bool {
         let dot_index: i32 = valkyrie_last_separator_index(path)
         let mut target_namespace: utf8 = path
         let mut target_member: utf8 = ""
@@ -818,15 +830,21 @@ imply ValkyrieAnalyzer {
             let module: ValkyrieModule = self._modules⁅module_index⁆
             let unit: ValkyrieSourceUnit = self._units⁅module_index⁆
             if unit.package_name == path || module.namespace_path == path {
-                return true
+                if self.package_target_allowed(from_module, module_index) {
+                    return true
+                }
             }
             if module.namespace_path.starts_with(path ++ ".") {
-                return true
+                if self.package_target_allowed(from_module, module_index) {
+                    return true
+                }
             }
             if target_member.length() > 0
                 && (unit.package_name == target_namespace || module.namespace_path == target_namespace)
                 && self.module_declares_name(module, target_member) {
-                return true
+                if self.package_target_allowed(from_module, module_index) {
+                    return true
+                }
             }
             module_index = module_index + 1
         }
@@ -839,7 +857,7 @@ imply ValkyrieAnalyzer {
         while import_index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅import_index⁆
             let normalized: utf8 = item.path.replace("::", ".")
-            if !self.import_target_exists(normalized) {
+            if !self.import_target_exists(module_index, normalized) {
                 self.fail_at_with_arguments(
                     Bind,
                     "valkyrie.bind.missing_dependency",
