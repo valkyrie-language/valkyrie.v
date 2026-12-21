@@ -712,6 +712,16 @@ micro valkyrie_node_emit_export_wrapper(
     }
     state.encoder.push(CallLabel { label: x64_lower_function_label(function.symbol) })
     state.encoder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+    # 标量返回时函数根帧已退出：在安全点回收本次调用产生的全部临时对象。
+    if function.return_type != "[i64]" && function.return_type != "utf8" {
+        let mut collect_out: ArrayList<X64Instruction> = ArrayList::new(0)
+        x64_lower_gc_collect(state, scratch_value, collect_out)
+        let mut collect_index: usize = 0
+        while collect_index < collect_out.length() {
+            state.encoder.push(collect_out⁅collect_index⁆)
+            collect_index = collect_index + 1
+        }
+    }
     if function.return_type == "[i64]" {
         valkyrie_node_emit_array_return(
             state,

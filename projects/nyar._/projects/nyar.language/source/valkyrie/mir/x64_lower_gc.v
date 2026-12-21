@@ -120,6 +120,16 @@ micro x64_lower_type_is_reference(ty: utf8) -> bool {
     return mir_type_is_reference(ty)
 }
 
+# 根槽保守判定：类型未知（空串）时按引用追踪，避免遗漏对象根；
+# 实际值为整数或静态地址时运行时会拒绝发布且不改变根槽，不会产生悬垂。
+micro x64_lower_type_may_track(ty: utf8) -> bool {
+    let text: utf8 = ty.trim()
+    if text.length() == 0 {
+        return true
+    }
+    return mir_type_is_reference(text)
+}
+
 # 在栈上写一个 `RegionV0` 描述符：`bytes` 为区域字节数，`reference_offsets` 为
 # 偏移数组标签（空串表示无引用），`reference_count` 为引用字数量。
 micro x64_lower_gc_write_region(
@@ -247,6 +257,8 @@ micro x64_lower_gc_allocate(
     out.push(LeaRspOffset { dst: Rax, offset: out_offset })
     out.push(MovRspOffsetReg32 { offset: 40, src: Rax })
     out.push(CallImport { slot: alloc_slot })
+    # 分配成功后 `out_offset` 保存新对象基址；统一加载到 Rax，保持调用点契约。
+    out.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
 # 显式安全点回收：所有存活对象必须已通过根帧发布；`swept_offset` 接收回收计数。

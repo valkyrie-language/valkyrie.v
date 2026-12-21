@@ -144,7 +144,8 @@ micro x64_lower_instruction(
                 base,
                 abi,
                 return_type,
-                value_count)
+                value_count,
+                value_types)
         case FieldGet { object, field }:
             let object_ty: utf8 = if (object as usize) < value_types.length() {
                 value_types⁅object as usize⁆
@@ -400,6 +401,7 @@ micro x64_lower_instruction(
 }
 
 micro x64_lower_terminator(
+    state: X64LowerState,
     terminator: MirTerminator,
     symbol: utf8,
     block_id: u32,
@@ -412,16 +414,19 @@ micro x64_lower_terminator(
         case Return { value }:
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
             let mut return_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            # 先退出根帧（调用破坏易失寄存器），再从栈槽恢复返回值到 Rax。
+            x64_lower_gc_leave_frame(state, return_out)
             return_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
             x64_lower_push_normalize(return_out, x64_lower_normalize_code(return_type))
             return_out.push(AddRsp { imm: frame_size })
             return_out.push(Ret)
             return Fine(return_out.to_array())
         case ReturnVoid:
-            return Fine([
-                AddRsp { imm: frame_size },
-                Ret
-            ])
+            let mut void_out: ArrayList<X64Instruction> = ArrayList::new(0)
+            x64_lower_gc_leave_frame(state, void_out)
+            void_out.push(AddRsp { imm: frame_size })
+            void_out.push(Ret)
+            return Fine(void_out.to_array())
         case Jump { target }:
             return Fine([
                 Jmp { label: x64_lower_block_label(symbol, target) }
@@ -474,11 +479,13 @@ micro x64_lower_function(
 ) -> Result<bool, utf8> {
     let locals: [utf8] = x64_lower_collect_locals(function)
     let value_types: [utf8] = x64_lower_collect_value_types(function)
+    let local_types: [utf8] = x64_lower_collect_local_types(function, locals)
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = x64_lower_base_offset(abi, max_call_args)
     let slot_count: usize = local_count + function.value_count as usize + 16
     let frame_size: u32 = x64_lower_frame_size(base, slot_count)
+    let root_offsets: [i32] = x64_lower_collect_root_offsets(local_types, value_types, local_count, base)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
     if frame_size > 0 {
@@ -514,6 +521,33 @@ micro x64_lower_function(
         param_index = param_index + 1
     }
 
+    # 参数全部落入栈槽后进入根帧，避免调用破坏参数寄存器。
+    let mut prologue: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_enter_frame(state, root_offsets.length(), prologue)
+    let mut prologue_index: usize = 0
+    while prologue_index < prologue.length() {
+        state.encoder.push(prologue⁅prologue_index⁆)
+        prologue_index = prologue_index + 1
+    }
+    let mut param_publish_index: usize = 0
+    while param_publish_index < function.params.length() {
+        let param: MirParam = function.params⁅param_publish_index⁆
+        let offset: i32 = x64_lower_local_offset(param.name, locals, base)
+        if offset >= 0 && x64_lower_type_may_track(param.ty) {
+            let slot: i32 = x64_lower_root_slot_index(root_offsets, offset)
+            if slot >= 0 {
+                let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+                x64_lower_gc_publish_root(state, slot as usize, offset, publish_out)
+                let mut publish_index: usize = 0
+                while publish_index < publish_out.length() {
+                    state.encoder.push(publish_out⁅publish_index⁆)
+                    publish_index = publish_index + 1
+                }
+            }
+        }
+        param_publish_index = param_publish_index + 1
+    }
+
     if function.blocks⁅0⁆.id != function.entry_block {
         state.encoder.push(Jmp { label: x64_lower_block_label(function.symbol, function.entry_block) })
     }
@@ -524,9 +558,10 @@ micro x64_lower_function(
         state.encoder.push(Label { name: x64_lower_block_label(function.symbol, block.id) })
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
+            let instruction: MirInstruction = block.instructions⁅instruction_index⁆
             let lowered: [X64Instruction] = match x64_lower_instruction(
                 state,
-                block.instructions⁅instruction_index⁆,
+                instruction,
                 locals,
                 value_types,
                 base,
@@ -542,9 +577,42 @@ micro x64_lower_function(
                 state.encoder.push(lowered⁅item_index⁆)
                 item_index = item_index + 1
             }
+            # 引用类型结果写入栈槽后发布根，保证后续回收不会丢失对象。
+            let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+            if x64_lower_type_may_track(instruction.ty) {
+                let slot: i32 = x64_lower_root_slot_index(root_offsets, result_offset)
+                if slot >= 0 {
+                    let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+                    x64_lower_gc_publish_root(state, slot as usize, result_offset, publish_out)
+                    let mut publish_index: usize = 0
+                    while publish_index < publish_out.length() {
+                        state.encoder.push(publish_out⁅publish_index⁆)
+                        publish_index = publish_index + 1
+                    }
+                }
+            }
+            match instruction.kind {
+                case StoreLocal { name, value, ty }:
+                    let local_offset: i32 = x64_lower_local_offset(name, locals, base)
+                    if local_offset >= 0 && x64_lower_type_may_track(ty) {
+                        let local_slot: i32 = x64_lower_root_slot_index(root_offsets, local_offset)
+                        if local_slot >= 0 {
+                            let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+                            x64_lower_gc_publish_root(state, local_slot as usize, local_offset, publish_out)
+                            let mut publish_index: usize = 0
+                            while publish_index < publish_out.length() {
+                                state.encoder.push(publish_out⁅publish_index⁆)
+                                publish_index = publish_index + 1
+                            }
+                        }
+                    }
+                else:
+                    ()
+            }
             instruction_index = instruction_index + 1
         }
         let terminator_instructions: [X64Instruction] = match x64_lower_terminator(
+            state,
             block.terminator,
             function.symbol,
             block.id,

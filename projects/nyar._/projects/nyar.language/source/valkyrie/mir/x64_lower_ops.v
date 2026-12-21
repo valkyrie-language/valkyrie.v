@@ -117,8 +117,11 @@ micro x64_lower_string_literal(
     let total_bytes: u32 = 16 as u32 + count * 8 as u32
     let temp_heap: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_array: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
+    let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
+    let object_refs_label: utf8 = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_heap_allocate_immediate(state, total_bytes, temp_heap, out)
+    # 字节数组对象：16 字节头加每字节一个标量槽，无引用。
+    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, "", 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_array, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
     out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
@@ -131,7 +134,8 @@ micro x64_lower_string_literal(
         })
         index = index + 1
     }
-    x64_lower_heap_allocate_immediate(state, 8 as u32, temp_heap, out)
+    # Utf8Text 对象：offset 0 引用字节数组。
+    x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
@@ -164,6 +168,8 @@ micro x64_lower_concat(
     let left_done: utf8 = left_loop ++ ":done"
     let right_loop: utf8 = x64_lower_next_label(state, "concat:right")
     let right_done: utf8 = right_loop ++ ":done"
+    let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
+    let object_refs_label: utf8 = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 解析左右数组指针与长度（对象首字段为数组指针，数组首字段为元素个数）。
     out.push(MovRegRspOffset { dst: Rax, offset: left_offset })
@@ -186,14 +192,15 @@ micro x64_lower_concat(
     out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
     out.push(AddRegReg { dst: Rax, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-    x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+    # 结果字节数组：16 字节头加标量字节槽，无引用。
+    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, "", 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out_array, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_total })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_size })
     out.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
-    # 分配 Utf8Text 对象并挂接输出数组。
-    x64_lower_heap_allocate_immediate(state, 8 as u32, temp_heap, out)
+    # 分配 Utf8Text 对象并挂接输出数组：offset 0 为引用字段。
+    x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_out_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -372,7 +379,8 @@ micro x64_lower_call(
     base: u32,
     abi: ValkyrieX64Abi,
     return_type: utf8,
-    value_count: u32
+    value_count: u32,
+    value_types: [utf8]
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
@@ -404,19 +412,49 @@ micro x64_lower_call(
             let temp_heap: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
             let temp_new: i32 = x64_lower_value_offset(value_count + 3, local_count, base)
             let temp_index: i32 = x64_lower_value_offset(value_count + 4, local_count, base)
+            let prefix_desc: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
+            let element_desc: i32 = x64_lower_value_offset(value_count + 13, local_count, base)
+            let receiver_ty: utf8 = if (arguments⁅0⁆ as usize) < value_types.length() {
+                value_types⁅arguments⁅0⁆ as usize⁆
+            }
+            else {
+                ""
+            }
+            let element_is_ref: bool = x64_lower_array_element_is_reference(receiver_ty)
+            let element_refs_label: utf8 = if element_is_ref {
+                x64_lower_reference_table(state, [0 as u32])
+            }
+            else {
+                ""
+            }
+            let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
             let loop_label: utf8 = x64_lower_next_label(state, "array_push_loop")
             let done_label: utf8 = x64_lower_next_label(state, "array_push_done")
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
             out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             out.push(MovRspOffsetReg32 { offset: temp_len, src: Rax })
+            # 新长度先存入 temp_new 作为重复元素计数，分配后覆盖为新数组指针。
             out.push(MovRegImm32 { reg: Rcx, imm: 1 as u32 })
             out.push(AddRegReg { dst: Rax, src: Rcx })
+            out.push(MovRspOffsetReg32 { offset: temp_new, src: Rax })
             out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
             out.push(ShiftLeftCl { dst: Rax })
             out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
             out.push(AddRegReg { dst: Rax, src: Rcx })
             out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-            x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+            x64_lower_gc_allocate_repeated(
+                state,
+                8 as u32,
+                16 as u32,
+                "",
+                0 as u32,
+                element_refs_label,
+                element_ref_count,
+                temp_new,
+                prefix_desc,
+                element_desc,
+                temp_heap,
+                out)
             out.push(MovRspOffsetReg32 { offset: temp_new, src: Rax })
             # 新数组头：长度 + 1 与分配字节数。
             out.push(MovRegRspOffset { dst: Rcx, offset: temp_len })
@@ -482,13 +520,35 @@ micro x64_lower_call(
             let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
             let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
             let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+            let prefix_desc: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
+            let element_desc: i32 = x64_lower_value_offset(value_count + 13, local_count, base)
+            let element_is_ref: bool = x64_lower_array_element_is_reference(return_type)
+            let element_refs_label: utf8 = if element_is_ref {
+                x64_lower_reference_table(state, [0 as u32])
+            }
+            else {
+                ""
+            }
+            let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
             out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
             out.push(ShiftLeftCl { dst: Rax })
             out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
             out.push(AddRegReg { dst: Rax, src: Rcx })
             out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-            x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+            x64_lower_gc_allocate_repeated(
+                state,
+                8 as u32,
+                16 as u32,
+                "",
+                0 as u32,
+                element_refs_label,
+                element_ref_count,
+                array_offset,
+                prefix_desc,
+                element_desc,
+                temp_heap,
+                out)
             out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
             out.push(MovRegRspOffset { dst: Rcx, offset: array_offset })
             out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -641,59 +701,7 @@ micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
     return -1
 }
 
-# 原生堆分配统一入口：语言对象/数组/文本对象都经这里申请内存。
-# 回收合同（运行时根帧 + 标记清扫）接入时只需替换本函数与 x64_lower_heap_free。
-micro x64_lower_heap_allocate(
-    state: X64LowerState,
-    size_offset: i32,
-    heap_offset: i32,
-    mut out: ArrayList<X64Instruction>
-) -> unit {
-    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
-    out.push(CallImport { slot: heap_slot })
-    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    # HeapAlloc(hHeap, HEAP_ZERO_MEMORY, dwBytes)
-    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegRspOffset { dst: R8, offset: size_offset })
-    out.push(CallImport { slot: alloc_slot })
-}
-
-# 立即数大小的原生堆分配入口：用于编译期已知大小的文本对象与数组载体。
-micro x64_lower_heap_allocate_immediate(
-    state: X64LowerState,
-    bytes: u32,
-    heap_offset: i32,
-    mut out: ArrayList<X64Instruction>
-) -> unit {
-    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
-    out.push(CallImport { slot: heap_slot })
-    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegImm32 { reg: R8, imm: bytes })
-    out.push(CallImport { slot: alloc_slot })
-}
-
-# 原生堆释放统一入口：`pointer_offset` 必须持有由 x64_lower_heap_allocate 返回的地址。
-micro x64_lower_heap_free(
-    state: X64LowerState,
-    pointer_offset: i32,
-    heap_offset: i32,
-    mut out: ArrayList<X64Instruction>
-) -> unit {
-    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let free_slot: usize = x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree")
-    out.push(CallImport { slot: heap_slot })
-    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    # HeapFree(hHeap, 0, lpMem)
-    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
-    out.push(MovRegRspOffset { dst: R8, offset: pointer_offset })
-    out.push(CallImport { slot: free_slot })
-}
+# 原生堆分配统一由 x64_lower_gc_allocate* 进入共享托管堆（见 x64_lower_gc.v）。
 
 # 结构字段主布局：字段按声明顺序各占一个 8 字节槽。
 micro x64_lower_struct_field_offset(state: X64LowerState, type_name: utf8, field: utf8) -> i32 {
@@ -757,14 +765,14 @@ micro x64_lower_struct_new(
     }
     let decl: MirTypeDecl = state.types⁅type_index as usize⁆
     let object_bytes: u32 = (decl.fields.length() * 8) as u32
-    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
     let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+    let refs_label: utf8 = x64_lower_reference_table(state, decl.reference_offsets)
+    let ref_count: u32 = decl.reference_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    out.push(MovRegImm32 { reg: Rax, imm: object_bytes })
-    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-    x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+    x64_lower_gc_allocate_fixed(state, 8 as u32, object_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
     let mut field_index: usize = 0
     while field_index < field_names.length() {
@@ -794,14 +802,30 @@ micro x64_lower_array_literal(
 ) -> Result<[X64Instruction], utf8> {
     let count: u32 = elements.length() as u32
     let total_bytes: u32 = 16 as u32 + count * 8 as u32
-    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
     let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
+    let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
+    let result_ty: utf8 = instruction.ty
+    let mut ref_offsets: [u32] = []
+    if result_ty.trim().starts_with("[") {
+        if x64_lower_array_element_is_reference(result_ty) {
+            let mut offsets: ArrayList<u32> = ArrayList::new(elements.length())
+            let mut offset_index: usize = 0
+            while offset_index < elements.length() {
+                offsets.push((16 + offset_index * 8) as u32)
+                offset_index = offset_index + 1
+            }
+            ref_offsets = offsets.to_array()
+        }
+    }
+    else {
+        ref_offsets = x64_lower_tuple_reference_offsets(result_ty)
+    }
+    let refs_label: utf8 = x64_lower_reference_table(state, ref_offsets)
+    let ref_count: u32 = ref_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    out.push(MovRegImm32 { reg: Rax, imm: total_bytes })
-    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-    x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
     out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
@@ -864,6 +888,22 @@ micro x64_lower_variant_field_offset(state: X64LowerState, type_name: utf8, vari
 }
 
 # 写入 `{u32 tag, 4 字节填充, i64 payload}` 载体；无载荷变体只写 tag。
+micro x64_lower_variant_reference_offsets(state: X64LowerState, type_name: utf8, variant: utf8) -> [u32] {
+    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    if type_index < 0 {
+        return []
+    }
+    let decl: MirTypeDecl = state.types⁅type_index as usize⁆
+    let mut index: usize = 0
+    while index < decl.variant_decls.length() {
+        if decl.variant_decls⁅index⁆.name == variant {
+            return decl.variant_decls⁅index⁆.reference_offsets
+        }
+        index = index + 1
+    }
+    return []
+}
+
 micro x64_lower_variant_construct(
     state: X64LowerState,
     instruction: MirInstruction,
@@ -879,18 +919,27 @@ micro x64_lower_variant_construct(
     if tag < 0 {
         return Fail("MIR 变体声明缺失：" ++ type_name ++ "." ++ variant)
     }
-    let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
     let temp_carrier: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
     let temp_payload: i32 = x64_lower_value_offset(value_count + 3, local_count, base)
+    let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let has_payload: bool = field_names.length() > 0
     if has_payload {
         let payload_bytes: u32 = (field_names.length() * 8) as u32
-        out.push(MovRegImm32 { reg: Rax, imm: payload_bytes })
-        out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-        x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+        let payload_refs: [u32] = x64_lower_variant_reference_offsets(state, type_name, variant)
+        let payload_refs_label: utf8 = x64_lower_reference_table(state, payload_refs)
+        let payload_ref_count: u32 = payload_refs.length() as u32
+        x64_lower_gc_allocate_fixed(
+            state,
+            8 as u32,
+            payload_bytes,
+            payload_refs_label,
+            payload_ref_count,
+            desc_offset,
+            temp_heap,
+            out)
         out.push(MovRspOffsetReg32 { offset: temp_payload, src: Rax })
         let mut field_index: usize = 0
         while field_index < field_names.length() {
@@ -909,9 +958,16 @@ micro x64_lower_variant_construct(
             field_index = field_index + 1
         }
     }
-    out.push(MovRegImm32 { reg: Rax, imm: 16 as u32 })
-    out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-    x64_lower_heap_allocate(state, temp_size, temp_heap, out)
+    let carrier_refs_label: utf8 = x64_lower_reference_table(state, [8 as u32])
+    x64_lower_gc_allocate_fixed(
+        state,
+        8 as u32,
+        16 as u32,
+        carrier_refs_label,
+        1 as u32,
+        desc_offset,
+        temp_heap,
+        out)
     out.push(MovRspOffsetReg32 { offset: temp_carrier, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: tag as u32 })
     if has_payload {

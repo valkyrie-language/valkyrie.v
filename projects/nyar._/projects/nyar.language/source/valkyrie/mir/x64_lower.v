@@ -80,6 +80,80 @@ micro x64_lower_state() -> X64LowerState {
     }
 }
 
+# 登记对象引用偏移表到 `.rdata` 并返回标签；空表返回空串（表示无引用）。
+# 同一组偏移复用同一标签，避免重复表数据。
+micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> utf8 {
+    if offsets.length() == 0 {
+        return ""
+    }
+    let mut label: utf8 = "gc:refs"
+    let mut index: usize = 0
+    while index < offsets.length() {
+        label = label ++ "_" ++ "{offsets⁅index⁆}"
+        index = index + 1
+    }
+    let mut known: usize = 0
+    while known < state.rdata_labels.length() {
+        if state.rdata_labels⁅known⁆.name == label {
+            return label
+        }
+        known = known + 1
+    }
+    let mut values: ArrayList<u64> = ArrayList::new(offsets.length())
+    index = 0
+    while index < offsets.length() {
+        values.push(offsets⁅index⁆ as u64)
+        index = index + 1
+    }
+    x64_lower_add_rdata_qwords(state, label, values.to_array())
+    return label
+}
+
+# 数组类型 `[T]` 的元素是否为托管引用。
+micro x64_lower_array_element_is_reference(ty: utf8) -> bool {
+    let text: utf8 = ty.trim()
+    if text.starts_with("[") && text.ends_with("]") && text.length() >= 3 {
+        return mir_type_is_reference(text.slice(1, text.length() - 2).trim())
+    }
+    return false
+}
+
+# 元组类型 `(T1, T2, ...)` 的引用元素偏移（元素槽从 16 字节头之后开始）。
+micro x64_lower_tuple_reference_offsets(ty: utf8) -> [u32] {
+    let text: utf8 = ty.trim()
+    let mut result: ArrayList<u32> = ArrayList::new(0)
+    if !(text.starts_with("(") && text.ends_with(")") && text.length() >= 3) {
+        return result.to_array()
+    }
+    let inner: utf8 = text.slice(1, text.length() - 2)
+    let mut depth: i32 = 0
+    let mut start: usize = 0
+    let mut element_index: usize = 0
+    let mut index: usize = 0
+    while index <= inner.length() {
+        let at_end: bool = index == inner.length()
+        let ch: utf8 = if at_end { "" } else { inner.slice(index, 1) }
+        if ch == "(" || ch == "[" || ch == "<" {
+            depth = depth + 1
+        }
+        else if ch == ")" || ch == "]" || ch == ">" {
+            if depth > 0 {
+                depth = depth - 1
+            }
+        }
+        if at_end || (ch == "," && depth == 0) {
+            let part: utf8 = inner.slice(start, index - start).trim()
+            if mir_type_is_reference(part) {
+                result.push((16 + element_index * 8) as u32)
+            }
+            element_index = element_index + 1
+            start = index + 1
+        }
+        index = index + 1
+    }
+    return result.to_array()
+}
+
 # 在 `.rdata` 追加 qword 序列并登记标签：用于托管堆引用偏移表等只读描述数据。
 micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: [u64]) -> unit {
     let offset: u32 = state.rdata.length() as u32
@@ -249,6 +323,87 @@ micro x64_lower_collect_locals(function: MirFunction) -> [utf8] {
         block_index = block_index + 1
     }
     return locals
+}
+
+# 收集与 locals 槽位对齐的局部类型；未知类型留空，由根槽收集按保守规则处理。
+micro x64_lower_collect_local_types(function: MirFunction, locals: [utf8]) -> [utf8] {
+    let mut types: ArrayList<utf8> = ArrayList::new(locals.length())
+    let mut fill: usize = 0
+    while fill < locals.length() {
+        types.push("")
+        fill = fill + 1
+    }
+    let mut array: [utf8] = types.to_array()
+    let mut param_index: usize = 0
+    while param_index < function.params.length() {
+        let name: utf8 = function.params⁅param_index⁆.name
+        let index: i32 = x64_lower_local_index(locals, name)
+        if index >= 0 && array⁅index as usize⁆.length() == 0 {
+            array⁅index as usize⁆ = function.params⁅param_index⁆.ty
+        }
+        param_index = param_index + 1
+    }
+    let mut block_index: usize = 0
+    while block_index < function.blocks.length() {
+        let block: MirBlock = function.blocks⁅block_index⁆
+        let mut instruction_index: usize = 0
+        while instruction_index < block.instructions.length() {
+            match block.instructions⁅instruction_index⁆.kind {
+                case LoadLocal { name, ty }:
+                    let index: i32 = x64_lower_local_index(locals, name)
+                    if index >= 0 && array⁅index as usize⁆.length() == 0 {
+                        array⁅index as usize⁆ = ty
+                    }
+                case StoreLocal { name, value, ty }:
+                    let index: i32 = x64_lower_local_index(locals, name)
+                    if index >= 0 && array⁅index as usize⁆.length() == 0 {
+                        array⁅index as usize⁆ = ty
+                    }
+                else:
+                    ()
+            }
+            instruction_index = instruction_index + 1
+        }
+        block_index = block_index + 1
+    }
+    return array
+}
+
+# 函数根槽的栈偏移表：局部引用槽在前，SSA 引用槽在后，索引即根帧槽号。
+micro x64_lower_collect_root_offsets(
+    local_types: [utf8],
+    value_types: [utf8],
+    local_count: usize,
+    base: u32
+) -> [i32] {
+    let mut offsets: ArrayList<i32> = ArrayList::new(0)
+    let mut local_index: usize = 0
+    while local_index < local_types.length() {
+        if x64_lower_type_may_track(local_types⁅local_index⁆) {
+            offsets.push(base as i32 + ((local_index * 8) as i32))
+        }
+        local_index = local_index + 1
+    }
+    let mut value_index: usize = 0
+    while value_index < value_types.length() {
+        if x64_lower_type_may_track(value_types⁅value_index⁆) {
+            offsets.push(x64_lower_value_offset(value_index as u32, local_count, base))
+        }
+        value_index = value_index + 1
+    }
+    return offsets.to_array()
+}
+
+# 在根槽偏移表中查找目标栈偏移对应的根槽号；未登记返回 -1。
+micro x64_lower_root_slot_index(offsets: [i32], target: i32) -> i32 {
+    let mut index: usize = 0
+    while index < offsets.length() {
+        if offsets⁅index⁆ == target {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 micro x64_lower_stack_arg_base(abi: ValkyrieX64Abi) -> i32 {
