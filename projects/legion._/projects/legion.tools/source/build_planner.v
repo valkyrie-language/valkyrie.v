@@ -186,7 +186,7 @@ micro workspace_root_dir(workspace_manifest_path: utf8) -> utf8 {
 }
 
 micro collect_project_source_files(project_dir: utf8, include_test_sources: bool) -> VonParseResult<[utf8]> {
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(64)
     let roots: [utf8] = if include_test_sources { ["source", "script", "test"] } else { ["source", "script"] }
     let patterns: [utf8] = ["*.v", "*.ggs"]
     let mut root_idx: usize = 0
@@ -200,7 +200,10 @@ micro collect_project_source_files(project_dir: utf8, include_test_sources: bool
                     case Fine(files):
                         let mut file_idx: usize = 0
                         while file_idx < files.length() {
-                            result = push_unique_text(result, normalize_path(files⁅file_idx⁆))
+                            let normalized: utf8 = normalize_path(files⁅file_idx⁆)
+                            if !result.contains(normalized) {
+                                result.push(normalized)
+                            }
                             file_idx = file_idx + 1
                         }
                     case Fail(error):
@@ -211,8 +214,9 @@ micro collect_project_source_files(project_dir: utf8, include_test_sources: bool
         }
         root_idx = root_idx + 1
     }
-    sort_texts(result)
-    return Fine(result)
+    let mut sorted: [utf8] = result.to_array()
+    sort_texts(sorted)
+    return Fine(sorted)
 }
 
 # 一次构建会话内的工作区解析缓存：已解析的 `legions.von`、成员 `legion.von`
@@ -399,7 +403,6 @@ micro collect_source_closure_recursive(
     let mut visited: [utf8] = push_unique_text(state.visited_package_ids, instance_id)
     let mut package_names: [utf8] = push_unique_text(state.package_names, project_name)
     let mut package_dirs: [utf8] = push_unique_text(state.package_dirs, directory)
-    let mut files: [utf8] = state.files
     let mut collected_packages: [ValkyriePackageInput] = state.packages
     let mut package_units: ArrayList<ValkyrieFrozenSource> = ArrayList::new(0)
 
@@ -409,6 +412,12 @@ micro collect_source_closure_recursive(
         case Fail(error):
             return Fail(error)
     }
+    let mut files_list: ArrayList<utf8> = ArrayList::new(state.files.length() + project_files.length())
+    let mut existing_file_index: usize = 0
+    while existing_file_index < state.files.length() {
+        files_list.push(state.files⁅existing_file_index⁆)
+        existing_file_index = existing_file_index + 1
+    }
     let mut file_idx: usize = 0
     while file_idx < project_files.length() {
         let path: utf8 = project_files⁅file_idx⁆
@@ -416,7 +425,9 @@ micro collect_source_closure_recursive(
         if !path.starts_with(prefix) || path.length() <= prefix.length() {
             return Fail(new_von_diagnostic("源文件不在包目录内：" ++ path, 0, 0))
         }
-        files = push_unique_text(files, path)
+        if !files_list.contains(path) {
+            files_list.push(path)
+        }
         match std.io.read_file_text(path) {
             case Fine(source):
                 package_units.push(ValkyrieFrozenSource {
@@ -430,6 +441,7 @@ micro collect_source_closure_recursive(
         }
         file_idx = file_idx + 1
     }
+    let mut files: [utf8] = files_list.to_array()
 
     let mut dependency_names: [utf8] = legion_dependency_names(manifest, project_name)
     sort_texts(dependency_names)
