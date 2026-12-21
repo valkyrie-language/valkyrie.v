@@ -117,7 +117,8 @@ imply X64NativeImageBuilder {
             false,
             "",
             empty_exports,
-            entry_offset as u32)
+            entry_offset as u32,
+            [])
     }
 
     # 写出 PE32+ DLL；导出符号的偏移由调用方给出。
@@ -134,7 +135,8 @@ imply X64NativeImageBuilder {
             true,
             module_name,
             exports,
-            0 as u32)
+            0 as u32,
+            [])
     }
 
     # 由已编码模块直接写出 DLL（供上层编译器接入自己的编码结果）。
@@ -150,7 +152,8 @@ imply X64NativeImageBuilder {
             true,
             module_name,
             exports,
-            0 as u32)
+            0 as u32,
+            [])
     }
 
     # 由已编码模块直接写出可执行文件。
@@ -171,7 +174,8 @@ imply X64NativeImageBuilder {
             false,
             "",
             empty_exports,
-            entry_offset as u32)
+            entry_offset as u32,
+            [])
     }
 }
 
@@ -197,19 +201,22 @@ micro x64_native_build_image(
     is_dll: bool,
     module_name: utf8,
     exports: [PeNativeExport],
-    entry_point: u32
+    entry_point: u32,
+    resource_entries: [PeResourceEntry]
 ) -> Result<[u8], utf8> {
     if is_dll && text_ptr_fixups.length() > 0 {
         return Fail("PE DLL 的绝对代码地址需要基址重定位")
     }
     let table: PeNativeImportTable = pe_native_build_import_table(import_order)
     let edata_preview: [u8] = pe_native_build_export_directory(module_name, exports)
+    let resource_section: PeResourceSection = pe_native_build_resource_section(resource_entries)
     let layout: PeNativeLayout = pe_native_layout_compute(
         encoded.text.length() as u32,
         rdata_bytes.length() as u32,
         data_bytes.length() as u32,
         table.bytes.length() as u32,
-        edata_preview.length() as u32)
+        edata_preview.length() as u32,
+        resource_section.bytes.length() as u32)
     let rdata_rva: u32 = if layout.has_rdata { layout.rdata.rva } else { 0 as u32 }
     let data_rva: u32 = if layout.has_data { layout.data.rva } else { 0 as u32 }
     let idata_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }
@@ -251,10 +258,17 @@ micro x64_native_build_image(
         rdata_writer.patch_u64_le(fixup.offset as usize, value)
         ptr_index = ptr_index + 1
     }
+    let rsrc_bytes: [u8] = if layout.has_rsrc {
+        pe_native_patch_resource_rvas(resource_section.bytes, layout.rsrc.rva, resource_entries)
+    }
+    else {
+        resource_section.bytes
+    }
     let image: PeNativeImage = PeNativeImage {
         text: text,
         rdata: rdata_writer.finish(),
         data: data_bytes,
+        rsrc: rsrc_bytes,
         idata: table.bytes,
         imports: table.imports,
         exports: exports,

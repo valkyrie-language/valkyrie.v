@@ -318,6 +318,86 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
     return []
 }
 
+# 从语言包 locale/<language>.von 文本构造资源记录，供原生交付资源包编码。
+micro locale_resources_from_text(source: utf8, language: utf8, path: utf8) -> [LocaleResource] {
+    match parse_von(source) {
+        case Fine(value):
+            let fields: [VonField] = von_as_object(value)
+            let mut collected: ArrayList<LocaleResource> = ArrayList::new(fields.length())
+            let mut index: usize = 0
+            while index < fields.length() {
+                let field: VonField = fields⁅index⁆
+                if field.name.length() > 0 {
+                    collected.push(LocaleResource {
+                        package_name: "nyar.language",
+                        language: language,
+                        key: field.name,
+                        template: von_as_text(field.value),
+                        path: path
+                    })
+                }
+                index = index + 1
+            }
+            return collected.to_array()
+        case Fail(_):
+            return []
+    }
+}
+
+# 发现并读取指定语言的 locale 资源；缺失语言目录或文件时返回已有资源。
+micro legion_locale_resources_for_languages(package_dirs: [utf8], languages: [utf8]) -> [LocaleResource] {
+    let package_dir: utf8 = valkyrie_locale_package_dir(package_dirs)
+    let mut resources: ArrayList<LocaleResource> = ArrayList::new(0)
+    if package_dir.length() == 0 {
+        return resources.to_array()
+    }
+    let mut index: usize = 0
+    while index < languages.length() {
+        let language: utf8 = languages⁅index⁆
+        if language.length() > 0 {
+            let locale_path: utf8 = path_join(path_join(package_dir, "locale"), language ++ ".von")
+            match std.io.read_file_text(locale_path) {
+                case Fine(source):
+                    let parsed: [LocaleResource] = locale_resources_from_text(source, language, locale_path)
+                    let mut parsed_index: usize = 0
+                    while parsed_index < parsed.length() {
+                        resources.push(parsed⁅parsed_index⁆)
+                        parsed_index = parsed_index + 1
+                    }
+                case Fail(_):
+                    ()
+            }
+        }
+        index = index + 1
+    }
+    return resources.to_array()
+}
+
+# 原生单文件/安装包交付入口：把语言包 locale 资源编码为确定性资源包。
+micro legion_locale_bundle_for_languages(package_dirs: [utf8], languages: [utf8]) -> [u8] {
+    let resources: [LocaleResource] = legion_locale_resources_for_languages(package_dirs, languages)
+    return valkyrie_locale_bundle_encode(resources)
+}
+
+# 由编译计划中的包目录收集资源包；目录为空时返回空包（不装配资源节）。
+micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8] {
+    let mut dirs: [utf8] = []
+    let mut index: usize = 0
+    while index < packages.length() {
+        let directory: utf8 = packages⁅index⁆.directory
+        if directory.length() > 0 {
+            dirs = push_unique_text(dirs, directory)
+        }
+        index = index + 1
+    }
+    return legion_locale_bundle_for_languages(dirs, ["zh-CN", "en-US", "ja-JP"])
+}
+
+# 从交付资源包读取指定语言诊断条目；无源码目录的安装环境使用。
+micro valkyrie_diagnostic_entries_from_bundle(bundle: [u8], language: utf8) -> [DiagnosticMessageEntry] {
+    return valkyrie_locale_bundle_entries(bundle, language)
+}
+
 micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
     let template: utf8 = find_diagnostic_template(entries, "nyar.language.valkyrie", code, language)
     if template.length() > 0 {

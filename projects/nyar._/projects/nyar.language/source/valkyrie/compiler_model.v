@@ -82,6 +82,8 @@ structure ValkyrieCompileRequest {
     host_abi: utf8
     preferred_entry: utf8
     packages: [ValkyriePackageInput]
+    # 原生交付资源包：编码后的 locale 资源，空表示不嵌入资源节。
+    locale_bundle: [u8]
 }
 
 structure ValkyrieCompileError {

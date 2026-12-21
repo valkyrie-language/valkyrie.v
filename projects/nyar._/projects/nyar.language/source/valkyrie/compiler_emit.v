@@ -6,7 +6,7 @@ using std.collection::{ArrayList};
 using std.types::{Result};
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset, x64_native_build_image};
-using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
+using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 
 # V 侧编译器发射入口：把已验证的 MIR 降低为 x86-64，再封装为 PE32+ 制品字节。
 # 当前仅覆盖 lowering 支持的 MIR 子集；未覆盖的形状由 lowering 以结构化失败返回。
@@ -30,7 +30,8 @@ micro valkyrie_emit_import_requests(imports: [ValkyrieX64Import]) -> [PeNativeIm
 micro valkyrie_emit_x64_dll(
     module: MirModule,
     abi: ValkyrieX64Abi,
-    module_name: utf8
+    module_name: utf8,
+    locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
     let lowered: ValkyrieX64LoweredModule = match mir_lower_module_x64_full(module, abi) {
         case Fine(value):
@@ -58,6 +59,12 @@ micro valkyrie_emit_x64_dll(
         function_index = function_index + 1
     }
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
+    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
+        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
+    }
+    else {
+        []
+    }
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
@@ -69,7 +76,8 @@ micro valkyrie_emit_x64_dll(
         true,
         module_name,
         exports.to_array(),
-        0 as u32) {
+        0 as u32,
+        resource_entries) {
         case Fine(bytes):
             bytes
         case Fail(error):
@@ -84,7 +92,8 @@ micro valkyrie_emit_x64_dll(
 micro valkyrie_emit_x64_executable(
     module: MirModule,
     abi: ValkyrieX64Abi,
-    entry_symbol: utf8
+    entry_symbol: utf8,
+    locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
     let lowered: ValkyrieX64LoweredModule = match mir_lower_module_x64_full(module, abi) {
         case Fine(value):
@@ -100,17 +109,25 @@ micro valkyrie_emit_x64_executable(
     let empty_fixups: [X64TextPtrFixup] = lowered.text_ptr_fixups
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let empty_exports: [PeNativeExport] = []
+    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
+        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
+    }
+    else {
+        []
+    }
     let image_bytes: [u8] = match x64_native_build_image(
         encoded,
         lowered.rdata,
         lowered.data,
         lowered.rdata_labels,
+        lowered.data_labels,
         empty_fixups,
         imports,
         false,
         "",
         empty_exports,
-        entry_offset as u32) {
+        entry_offset as u32,
+        resource_entries) {
         case Fine(bytes):
             bytes
         case Fail(error):

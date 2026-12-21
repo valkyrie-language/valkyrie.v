@@ -13,7 +13,7 @@ using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm3
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
-using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest};
+using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
 # `napi_register_module_v1` 注册入口，全部 N-API 符号从宿主 `node.exe` 导入。
@@ -904,7 +904,8 @@ micro valkyrie_node_export_error_label() -> utf8 {
 micro valkyrie_emit_x64_node_addon(
     module: MirModule,
     abi: ValkyrieX64Abi,
-    module_name: utf8
+    module_name: utf8,
+    locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
     let state: X64LowerState = x64_lower_state()
     match mir_lower_module_into(state, module, abi) {
@@ -967,6 +968,12 @@ micro valkyrie_emit_x64_node_addon(
         PeNativeExport { name: "napi_register_module_v1", offset: entry_offset as u32 }
     ]
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
+    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
+        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
+    }
+    else {
+        []
+    }
     let image_bytes: [u8] = match x64_native_build_image(
         lowered.encoded,
         lowered.rdata,
@@ -978,7 +985,8 @@ micro valkyrie_emit_x64_node_addon(
         true,
         module_name,
         native_exports,
-        0 as u32) {
+        0 as u32,
+        resource_entries) {
         case Fine(bytes):
             bytes
         case Fail(error):

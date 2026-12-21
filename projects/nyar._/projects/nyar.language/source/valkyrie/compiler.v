@@ -415,10 +415,10 @@ micro compile_valkyrie_project_for_product(
         }
         let merged: MirModule = optimized_module
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
-            valkyrie_emit_x64_node_addon(merged, Win64, module_name)
+            valkyrie_emit_x64_node_addon(merged, Win64, module_name, request.locale_bundle)
         }
         else {
-            valkyrie_emit_x64_dll(merged, Win64, module_name)
+            valkyrie_emit_x64_dll(merged, Win64, module_name, request.locale_bundle)
         }
         match emitted {
             case Fine(image):
