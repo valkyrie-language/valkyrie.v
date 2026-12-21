@@ -1568,8 +1568,8 @@ micro legion_bind_build_diagnostic(packages: [ValkyriePackageInput], error: Valk
     return LegionBuildDiagnostic { diagnostic: error, package_id: "", relative_path: "", source_sha256: "" }
 }
 
-micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, package_dirs: [utf8], language: utf8) -> utf8 {
-    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries(package_dirs, language)
+micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, plan: LegionCompilePlan, language: utf8) -> utf8 {
+    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries_for_plan(plan, language)
     return format_compile_error_localized(result.diagnostic, entries, language)
 }
 

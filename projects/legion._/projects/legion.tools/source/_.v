@@ -482,7 +482,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     }
                                     let mut diagnostic_index: usize = 0
                                     while diagnostic_index < execution_result.diagnostics.length() {
-                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan.source_closure.package_dirs, compile_plan.language))
+                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan, compile_plan.language))
                                         diagnostic_index = diagnostic_index + 1
                                     }
                                     return 1
