@@ -394,7 +394,7 @@ imply ValkyrieParser {
                 }
                 if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
                     || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
-                    self.parse_function_declaration(member_attrs, false, owner_text, val_has_attribute(member_attrs, "host_contract"))
+                    self.parse_function_declaration(member_attrs, false, owner_text, val_attributes_allow_bodyless(member_attrs))
                     continue
                 }
                 if val_token_is_identifier(self.current()) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {

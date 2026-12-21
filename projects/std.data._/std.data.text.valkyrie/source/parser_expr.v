@@ -175,6 +175,14 @@ imply ValkyrieParser {
             if self.is_symbol(".") {
                 self.advance()
                 let field_tok: ValToken = self.current()
+                if val_token_is_symbol(field_tok) && (field_tok.text == "◇" || field_tok.text == "◆") {
+                    let mutable: bool = field_tok.text == "◆"
+                    self.advance()
+                    let value_span: ValkyrieSpan = self.expression_span(expr)
+                    let span: ValkyrieSpan = ValkyrieSpan { start: value_span.start, stop: field_tok.span.stop }
+                    expr = self.push_expression(Deref { value: expr, mutable: mutable }, span)
+                    continue
+                }
                 if !val_token_is_identifier(field_tok) && !val_token_is_integer(field_tok) {
                     self.fail_with_arguments(field_tok, "VAL_PARSE_FIELD_NAME", [])
                     return -1
@@ -332,10 +340,6 @@ imply ValkyrieParser {
             if tok.text == "null" || tok.text == "nil" {
                 self.advance()
                 return self.push_expression(NullLiteral, tok.span)
-            }
-            if tok.text == "unit" {
-                self.advance()
-                return self.push_expression(UnitLiteral, tok.span)
             }
             if tok.text == "if" {
                 return self.parse_if_expression()

@@ -22,6 +22,26 @@ micro val_has_attribute(attrs: [ValkyrieAttribute], name: utf8) -> bool {
     return false
 }
 
+# 允许无函数体的声明属性：宿主合同、C 绑定、x86-64 算子与平台调用绑定。
+micro val_attributes_allow_bodyless(attrs: [ValkyrieAttribute]) -> bool {
+    if val_has_attribute(attrs, "host_contract") {
+        return true
+    }
+    if val_has_attribute(attrs, "c") {
+        return true
+    }
+    if val_has_attribute(attrs, "x86_64_operator") {
+        return true
+    }
+    if val_has_attribute(attrs, "com") {
+        return true
+    }
+    if val_has_attribute(attrs, "syscall") {
+        return true
+    }
+    return false
+}
+
 micro val_drop_last_text(items: [utf8]) -> [utf8] {
     if items.length() == 0 {
         return []
@@ -287,7 +307,7 @@ imply ValkyrieParser {
                 continue
             }
             if word == "micro" || word == "mezzo" || word == "macro" {
-                self.parse_function_declaration(attrs, is_private, "", val_has_attribute(attrs, "host_contract") || val_has_attribute(attrs, "c"))
+                self.parse_function_declaration(attrs, is_private, "", val_attributes_allow_bodyless(attrs))
                 continue
             }
             if word == "structure" {
