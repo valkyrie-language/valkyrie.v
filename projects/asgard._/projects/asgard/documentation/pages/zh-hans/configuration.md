@@ -76,7 +76,7 @@ define_config(asgard) {
 |:---|:---|:---|
 | `wasm32-unknown-browser-wasm` | WebAssembly（浏览器宿主） | 前端（默认） |
 | `wasm32-wechat-unknown-wasm` | WebAssembly（微信宿主） | 微信小程序 / 小游戏 |
-| `wasm32-node-unknown-wasm` | WebAssembly（Node.js） | 服务器侧 JS 宿主 |
+| `wasm32-unknown-unknown-wasm` | WebAssembly | 由独立胶水配置选择宿主 |
 | `wasm32-deno-unknown-wasm` | WebAssembly（Deno） | Deno 宿主 |
 | `wasm32-bun-unknown-wasm` | WebAssembly（Bun） | Bun 宿主 |
 | `clr-microsoft-unknown-managed` | `CLR` 托管执行 | 后端（优先） |
