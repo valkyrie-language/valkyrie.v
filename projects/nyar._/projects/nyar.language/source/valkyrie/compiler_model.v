@@ -52,6 +52,35 @@ structure ValkyrieSourceUnit {
     source: utf8
 }
 
+structure ValkyrieFrozenSource {
+    path: utf8
+    relative_path: utf8
+    sha256: utf8
+    source: utf8
+}
+
+structure ValkyriePackageInput {
+    id: utf8
+    name: utf8
+    directory: utf8
+    dependencies: [ValkyriePackageDependency]
+    units: [ValkyrieFrozenSource]
+}
+
+structure ValkyriePackageDependency {
+    local_name: utf8
+    target_id: utf8
+}
+
+structure ValkyrieCompileRequest {
+    root_package_id: utf8
+    product_name: utf8
+    target: utf8
+    host_abi: utf8
+    preferred_entry: utf8
+    packages: [ValkyriePackageInput]
+}
+
 structure ValkyrieCompileError {
     stage: CompilationStage
     owner: utf8

@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using std.types::{Result};
+using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
@@ -240,7 +241,103 @@ micro valkyrie_merge_mir_types(modules: [MirModule]) -> [MirTypeDecl] {
 
 # 完整编译入口：前端通过后依次校验目标、进入机器发射与制品提交。
 # Windows x86-64 目标走 V 侧 MIR → x86-64 → PE32+ DLL 发射；其余目标保持明确未实现失败。
+micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompileResult {
+    if request.host_abi.length() > 0 && request.host_abi != "node-api" {
+        return failed_compile_result(compile_error_with_owner(
+            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_UNSUPPORTED", "",
+            [DiagnosticArgument { name: "host_abi", value: request.host_abi }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    if request.host_abi == "node-api" && request.target != "x86_64-pc-windows-msvc" {
+        return failed_compile_result(compile_error_with_owner(
+            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_MISMATCH", "",
+            [DiagnosticArgument { name: "target", value: request.target }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    let target: utf8 = if request.target == "x86_64-pc-windows-msvc" && request.host_abi == "node-api" {
+        "x86_64-pc-windows-msvc-node-api"
+    }
+    else if request.host_abi.length() > 0 || request.target == "x86_64-pc-windows-msvc-node-api" {
+        ""
+    }
+    else {
+        request.target
+    }
+    if target.length() == 0 {
+        return failed_compile_result(compile_error_with_owner(
+            Target, "nyar.language.valkyrie", "VAL_TARGET_HOST_ABI_MISMATCH", "",
+            [DiagnosticArgument { name: "host_abi", value: request.host_abi }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    let mut root_found: bool = false
+    let mut root_name: utf8 = ""
+    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
+    let mut index: usize = 0
+    while index < request.packages.length() {
+        let entry: ValkyriePackageInput = request.packages⁅index⁆
+        let mut previous: usize = 0
+        while previous < index {
+            let other: ValkyriePackageInput = request.packages⁅previous⁆
+            if other.id == entry.id || other.name == entry.name {
+                return failed_compile_result(compile_error_with_owner(
+                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_PACKAGE_COLLISION", "",
+                    [DiagnosticArgument { name: "package", value: entry.name }], "",
+                    ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+            }
+            previous = previous + 1
+        }
+        let mut dependency: usize = 0
+        while dependency < entry.dependencies.length() {
+            let dependency_id: utf8 = entry.dependencies⁅dependency⁆.target_id
+            let mut candidate: usize = 0
+            while candidate < request.packages.length() && request.packages⁅candidate⁆.id != dependency_id {
+                candidate = candidate + 1
+            }
+            if candidate == request.packages.length() {
+                return failed_compile_result(compile_error_with_owner(
+                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_PACKAGE_DEPENDENCY_MISSING", "",
+                    [DiagnosticArgument { name: "dependency_id", value: dependency_id }], "",
+                    ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+            }
+            dependency = dependency + 1
+        }
+        if entry.id == request.root_package_id {
+            root_found = true
+            root_name = entry.name
+        }
+        let mut source_index: usize = 0
+        while source_index < entry.units.length() {
+            let source: ValkyrieFrozenSource = entry.units⁅source_index⁆
+            if digest_hex_text(digest_sha256(source.source.bytes())) != source.sha256 {
+                return failed_compile_result(compile_error_with_owner(
+                    Parse, "nyar.language.valkyrie", "VAL_COMPILE_SOURCE_DIGEST_MISMATCH", "",
+                    [DiagnosticArgument { name: "path", value: source.relative_path }], source.path,
+                    ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+            }
+            units.push(ValkyrieSourceUnit { package_name: entry.name, path: source.path, source: source.source })
+            source_index = source_index + 1
+        }
+        index = index + 1
+    }
+    if !root_found || root_name.length() == 0 {
+        return failed_compile_result(compile_error_with_owner(
+            Parse, "nyar.language.valkyrie", "VAL_COMPILE_ROOT_PACKAGE_MISSING", "",
+            [DiagnosticArgument { name: "root_package_id", value: request.root_package_id }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    let compiled: ValkyrieCompileResult = compile_valkyrie_project_for_product(
+        target, request.product_name, root_name, request.preferred_entry, units.to_array())
+    return compiled
+}
+
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
+    let product_name: utf8 = if units.length() > 0 { units⁅0⁆.package_name } else { "module" }
+    return compile_valkyrie_project_for_product(target, product_name, "", "", units)
+}
+
+micro compile_valkyrie_project_for_product(
+    target: utf8, product_name: utf8, root_package_name: utf8, preferred_entry: utf8, units: [ValkyrieSourceUnit]
+) -> ValkyrieCompileResult {
     let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
     if !frontend.success {
         return frontend
@@ -290,7 +387,25 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
         }
     }
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-pc-windows-msvc-node-api" {
-        if frontend.exported_symbols.length() == 0 {
+        let all_functions: [MirFunction] = valkyrie_merge_mir_functions(frontend.mir_modules)
+        let mut projected: ArrayList<MirFunction> = ArrayList::new(all_functions.length())
+        let mut exports: ArrayList<utf8> = ArrayList::new(0)
+        let mut index: usize = 0
+        while index < all_functions.length() {
+            let mut function: MirFunction = all_functions⁅index⁆
+            if root_package_name.length() > 0 && function.package_name != root_package_name {
+                function.is_exported = false
+            }
+            if preferred_entry.length() > 0 && function.name != preferred_entry {
+                function.is_exported = false
+            }
+            if function.is_exported {
+                exports.push(function.symbol)
+            }
+            projected.push(function)
+            index = index + 1
+        }
+        if exports.length() == 0 {
             return failed_compile_result(compile_error_with_owner(
                 Emit,
                 "nyar.language.valkyrie",
@@ -302,13 +417,8 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
                 1,
                 1))
         }
-        let functions: [MirFunction] = valkyrie_merge_mir_functions(frontend.mir_modules)
-        let package_name: utf8 = if frontend.mir_modules.length() > 0 {
-            frontend.mir_modules⁅0⁆.package_name
-        }
-        else {
-            "module"
-        }
+        let functions: [MirFunction] = projected.to_array()
+        let package_name: utf8 = product_name
         let node_addon: bool = target == "x86_64-pc-windows-msvc-node-api"
         let module_name: utf8 = if node_addon {
             if package_name.length() > 0 { package_name ++ ".node" } else { "module.node" }
@@ -340,7 +450,7 @@ micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> Val
                     hir_modules: frontend.hir_modules,
                     mir_modules: frontend.mir_modules,
                     entry_symbol: frontend.entry_symbol,
-                    exported_symbols: frontend.exported_symbols,
+                    exported_symbols: exports.to_array(),
                     artifact: image.bytes
                 }
             case Fail(detail):

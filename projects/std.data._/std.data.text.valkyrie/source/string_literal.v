@@ -181,37 +181,37 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
         let esc: char = chars⁅index + 1⁆
         let mut handled: bool = true
         if esc == 'n' {
-            builder.append('\n')
+            builder.append('\n' as char)
         }
         else if esc == 'r' {
-            builder.append('\r')
+            builder.append('\r' as char)
         }
         else if esc == 't' {
-            builder.append('\t')
+            builder.append('\t' as char)
         }
         else if esc == 'b' {
-            builder.append('\u0008')
+            builder.append('\u0008' as char)
         }
         else if esc == 'f' {
-            builder.append('\u000C')
+            builder.append('\u000C' as char)
         }
         else if esc == '/' {
-            builder.append('/')
+            builder.append('/' as char)
         }
         else if esc == '\\' {
-            builder.append('\\')
+            builder.append('\\' as char)
         }
         else if esc == '\u0027' {
-            builder.append('\u0027')
+            builder.append('\u0027' as char)
         }
         else if esc == '"' {
-            builder.append('"')
+            builder.append('"' as char)
         }
         else if esc == '\{' {
-            builder.append('\{')
+            builder.append('\{' as char)
         }
         else if esc == '\}' {
-            builder.append('\}')
+            builder.append('\}' as char)
         }
         else if esc == 'u' {
             let digits_start: usize = index + 2 as usize
@@ -285,37 +285,37 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
         }
         let esc: char = chars⁅index + 1⁆
         if esc == 'n' {
-            builder.append('\n')
+            builder.append('\n' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == 't' {
-            builder.append('\t')
+            builder.append('\t' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == 'r' {
-            builder.append('\r')
+            builder.append('\r' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == '0' {
-            builder.append('\u0000')
+            builder.append('\u0000' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == '\\' {
-            builder.append('\\')
+            builder.append('\\' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == '\u0027' {
-            builder.append('\u0027')
+            builder.append('\u0027' as char)
             count = count + 1
             index = index + 2
         }
         else if esc == '"' {
-            builder.append('"')
+            builder.append('"' as char)
             count = count + 1
             index = index + 2
         }

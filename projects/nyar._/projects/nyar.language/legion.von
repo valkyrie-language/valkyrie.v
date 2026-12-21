@@ -6,6 +6,7 @@
     dependencies: { "std": { version: "workspace" },
         "nyar": { version: "workspace" },
         "nyar.analyzer": { version: "workspace" },
+        "std.data.digest": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" },
         "std.data.binary.x64": { version: "workspace" },
         "std.data.binary.pe": { version: "workspace" }

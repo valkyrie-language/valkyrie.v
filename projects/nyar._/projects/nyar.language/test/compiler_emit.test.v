@@ -1,8 +1,10 @@
 namespace nyar.language.valkyrie.mir;
 
+using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie::{ValkyrieSpan};
 using nyar.language.valkyrie::{valkyrie_emit_x64_dll, valkyrie_emit_x64_executable, ValkyrieEmittedImage};
 using nyar.language.valkyrie::{compile_valkyrie_project, ValkyrieCompileResult, ValkyrieSourceUnit};
+using nyar.language.valkyrie.{compile_valkyrie_request, ValkyrieCompileRequest, ValkyriePackageInput, ValkyriePackageDependency, ValkyrieFrozenSource};
 
 # V 侧编译发射合同：MIR → x86-64 → PE32+ 制品字节的端到端接线。
 
@@ -242,6 +244,79 @@ micro test_compile_project_emits_node_addon_registration() -> unit {
     }
     if !compiler_emit_test_contains(result.artifact, "answer") {
         panic("制品应包含导出函数名")
+    }
+}
+
+[test]
+micro test_compile_request_preserves_package_graph_root_and_product() -> unit {
+    let dependency_source: utf8 = "namespace math;\n[export]\nmicro adjust(value: i64) -> i64 \{ return value + 35 \}\n"
+    let root_source: utf8 = "namespace app;\nusing math.\{adjust\};\n[export]\nmicro ask(value: i64) -> i64 \{ return adjust(value) \}\n"
+    let math: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/math",
+        name: "math",
+        directory: "packages/math",
+        dependencies: [],
+        units: [ValkyrieFrozenSource {
+            path: "packages/math/source/adjust.v",
+            relative_path: "source/adjust.v",
+            sha256: digest_hex_text(digest_sha256(dependency_source.bytes())),
+            source: dependency_source
+        }]
+    }
+    let app: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/app",
+        name: "sample",
+        directory: "packages/app",
+        dependencies: [ValkyriePackageDependency { local_name: "math", target_id: "packages/math" }],
+        units: [ValkyrieFrozenSource {
+            path: "packages/app/source/main.v",
+            relative_path: "source/main.v",
+            sha256: digest_hex_text(digest_sha256(root_source.bytes())),
+            source: root_source
+        }]
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
+        root_package_id: "packages/app",
+        product_name: "legion",
+        target: "x86_64-pc-windows-msvc",
+        host_abi: "node-api",
+        preferred_entry: "",
+        packages: [math, app]
+    })
+    if !result.success {
+        panic("具名双包 Node-API 请求应进入发射")
+    }
+    if !compiler_emit_test_contains(result.artifact, "legion.node") {
+        panic("PE 模块名应取产品名，不应取依赖包名")
+    }
+    if result.exported_symbols.length() != 1 {
+        panic("根包请求只应公开根包的函数")
+    }
+}
+
+[test]
+micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
+    let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
+        root_package_id: "packages/app",
+        product_name: "legion",
+        target: "x86_64-pc-windows-msvc-node-api",
+        host_abi: "",
+        preferred_entry: "",
+        packages: [ValkyriePackageInput {
+            id: "packages/app",
+            name: "sample",
+            directory: "packages/app",
+            dependencies: [],
+            units: [ValkyrieFrozenSource {
+                path: "packages/app/source/main.v",
+                relative_path: "source/main.v",
+                sha256: "",
+                source: "[export]\nmicro ask() -> i64 \{ return 42 \}\n"
+            }]
+        }]
+    })
+    if result.success || result.error.code != "VAL_TARGET_HOST_ABI_MISMATCH" {
+        panic("Node-API 目标必须显式携带宿主 ABI")
     }
 }
 
