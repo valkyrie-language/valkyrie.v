@@ -6,7 +6,7 @@ using std.collection::{ArrayList};
 using std.types::{Result};
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset, x64_native_build_image};
-using std.data.binary.x64::{Label, LeaRipRelative, MovRegImm32, Ret, Rax, x64_set_label};
+using std.data.binary.x64::{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 
 # V 侧编译器发射入口：把已验证的 MIR 降低为 x86-64，再封装为 PE32+ 制品字节。
@@ -58,6 +58,18 @@ micro valkyrie_emit_x64_dll(
         state.encoder.push(MovRegImm32 { reg: Rax, imm: locale_bundle.length() as u32 })
         state.encoder.push(Ret)
     }
+    # 分阶段统计导出：查询托管堆统计并写入 `.data` 统计区，返回该区地址。
+    x64_lower_gc_ensure_stats(state)
+    state.encoder.push(Label { name: "fn:nyar_gc_stats" })
+    let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_query_stats_direct(state, stats_out)
+    let mut stats_index: usize = 0
+    while stats_index < stats_out.length() {
+        state.encoder.push(stats_out⁅stats_index⁆)
+        stats_index = stats_index + 1
+    }
+    state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label() })
+    state.encoder.push(Ret)
     let lowered: ValkyrieX64LoweredModule = x64_lower_finish(state)
     let encoded: EncodedModule = lowered.encoded
     let mut exports: ArrayList<PeNativeExport> = ArrayList::new(0)
@@ -87,6 +99,11 @@ micro valkyrie_emit_x64_dll(
         exports.push(PeNativeExport { name: "nyar_locale_bundle_ptr", offset: ptr_offset as u32 })
         exports.push(PeNativeExport { name: "nyar_locale_bundle_len", offset: len_offset as u32 })
     }
+    let stats_offset: i32 = x64_label_offset(encoded.labels, "fn:nyar_gc_stats")
+    if stats_offset < 0 {
+        return Fail("缺少统计查询函数标签")
+    }
+    exports.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
         [PeResourceEntry { id: 1 as u32, data: locale_bundle }]

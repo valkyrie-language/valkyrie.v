@@ -282,6 +282,24 @@ micro x64_lower_gc_query_stats(state: X64LowerState, stats_offset: i32, mut out:
     out.push(CallImport { slot: stats_slot })
 }
 
+micro x64_lower_gc_stats_label() -> utf8 {
+    return "__gc_stats"
+}
+
+# 确保 `.data` 中统计区（5 个 qword）存在。
+micro x64_lower_gc_ensure_stats(state: X64LowerState) -> unit {
+    x64_lower_add_data_bytes(state, x64_lower_gc_stats_label(), 40 as u32)
+}
+
+# 直接写入 `.data` 统计区：供导出统计查询函数读取，无需调用方栈槽。
+micro x64_lower_gc_query_stats_direct(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
+    x64_lower_gc_ensure_stats(state)
+    let stats_slot: usize = x64_lower_gc_import_stats(state)
+    x64_lower_gc_load_heap(out, Rcx)
+    out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label() })
+    out.push(CallImport { slot: stats_slot })
+}
+
 # 模块卸载路径：销毁堆句柄并清零 `.data` 槽。
 micro x64_lower_gc_destroy_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     let heap_label: utf8 = x64_lower_gc_heap_label()

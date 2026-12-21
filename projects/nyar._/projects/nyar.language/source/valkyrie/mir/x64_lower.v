@@ -171,6 +171,25 @@ micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: 
     }
 }
 
+# 在可写 `.data` 节追加零初始化字节区并登记标签（幂等）；返回节内偏移。
+micro x64_lower_add_data_bytes(mut state: X64LowerState, label: utf8, bytes: u32) -> u32 {
+    let mut known: usize = 0
+    while known < state.data_labels.length() {
+        if state.data_labels⁅known⁆.name == label {
+            return state.data_labels⁅known⁆.offset
+        }
+        known = known + 1
+    }
+    let offset: u32 = state.data.length() as u32
+    x64_set_label(state.data_labels, label, offset)
+    let mut index: usize = 0
+    while index < bytes as usize {
+        state.data.push(0 as u8)
+        index = index + 1
+    }
+    return offset
+}
+
 # 在可写 `.data` 节追加 8 字节零初始化全局槽并返回其节内偏移。
 # 同名槽幂等复用，避免同一全局句柄被重复分配。
 micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {

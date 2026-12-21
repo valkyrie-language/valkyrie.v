@@ -11,7 +11,7 @@ using std.data.binary.x64::{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
 using std.data.binary.x64::{X64Label, x64_set_label};
-using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
+using std.data.binary.x64::{LeaRipRelative, LeaDataRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
@@ -931,6 +931,18 @@ micro valkyrie_emit_x64_node_addon(
         state.encoder.push(MovRegImm32 { reg: Rax, imm: locale_bundle.length() as u32 })
         state.encoder.push(Ret)
     }
+    # 分阶段统计导出：查询托管堆统计并写入 `.data` 统计区，返回该区地址。
+    x64_lower_gc_ensure_stats(state)
+    state.encoder.push(Label { name: "fn:nyar_gc_stats" })
+    let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_query_stats_direct(state, stats_out)
+    let mut stats_index: usize = 0
+    while stats_index < stats_out.length() {
+        state.encoder.push(stats_out⁅stats_index⁆)
+        stats_index = stats_index + 1
+    }
+    state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label() })
+    state.encoder.push(Ret)
     let mut exports: [ValkyrieNodeExport] = []
     let mut public_names: [utf8] = []
     let mut source_names: [utf8] = []
@@ -992,6 +1004,11 @@ micro valkyrie_emit_x64_node_addon(
         native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_ptr", offset: ptr_offset as u32 })
         native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_len", offset: len_offset as u32 })
     }
+    let stats_offset: i32 = x64_label_offset(lowered.encoded.labels, "fn:nyar_gc_stats")
+    if stats_offset < 0 {
+        return Fail("缺少统计查询函数标签")
+    }
+    native_export_list.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
     let native_exports: [PeNativeExport] = native_export_list.to_array()
     let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
