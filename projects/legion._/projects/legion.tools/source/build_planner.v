@@ -7,7 +7,7 @@ using nyar.language.valkyrie;
 using std.io;
 using std.text::{Utf8Builder};
 using std.data.digest.{digest_hex_text, digest_sha256};
-using std.data.text.valkyrie.{DiagnosticArgument};
+using std.data.text.valkyrie.{DiagnosticArgument, DiagnosticMessageEntry};
 using std.collection::{ArrayList, sort};
 using std.types::{Result};
 
@@ -787,8 +787,9 @@ micro legion_bind_build_diagnostic(packages: [ValkyriePackageInput], error: Valk
     return LegionBuildDiagnostic { diagnostic: error, package_id: "", relative_path: "", source_sha256: "" }
 }
 
-micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, language: utf8) -> utf8 {
-    return format_compile_error_localized(result.diagnostic, [], language)
+micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, package_dirs: [utf8], language: utf8) -> utf8 {
+    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, language)
+    return format_compile_error_localized(result.diagnostic, entries, language)
 }
 
 micro legion_valid_product_name(name: utf8) -> bool {
