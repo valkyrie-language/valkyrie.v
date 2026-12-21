@@ -394,17 +394,13 @@ imply ValkyrieAnalyzer {
             }
         }
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, resolved, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.structures.length() {
-                let item: ValkyrieStructure = module.structures⁅index⁆
-                if item.name.name == base {
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 0 as i32 && entry.name == base {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, resolved, entry.module_index) {
+                    let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
                     let mut field_index: usize = 0
                     while field_index < item.fields.length() {
                         if item.fields⁅field_index⁆.name == field {
@@ -415,9 +411,8 @@ imply ValkyrieAnalyzer {
                         field_index = field_index + 1
                     }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return ""
     }

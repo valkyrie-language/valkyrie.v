@@ -33,44 +33,38 @@ imply ValkyrieAnalyzer {
 
     micro enum_declaration_variants(self, type_name: utf8) -> [utf8] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.enum_declarations.length() {
-                let item: ValkyrieEnum = module.enum_declarations⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    return item.variants
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 2 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        return item.variants
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return []
     }
 
     micro enum_type_exists(self, type_name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.enum_declarations.length() {
-                let item: ValkyrieEnum = module.enum_declarations⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    return true
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 2 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        return true
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }
@@ -81,106 +75,94 @@ imply ValkyrieAnalyzer {
 
     micro flags_type_exists(self, type_name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.flag_declarations.length() {
-                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    return true
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 3 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        return true
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }
 
     micro flags_valid_mask(self, type_name: utf8) -> i64 {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.flag_declarations.length() {
-                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    let mut mask: i64 = 0
-                    let mut member_index: usize = 0
-                    while member_index < item.members.length() {
-                        let member: ValkyrieFlagMember = item.members⁅member_index⁆
-                        if member.value_expr >= 0 {
-                            let value: i64 = valkyrie_flags_eval(module, item, member.value_expr, 0)
-                            if value > 0 {
-                                mask = mask | value
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 3 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        let mut mask: i64 = 0
+                        let mut member_index: usize = 0
+                        while member_index < item.members.length() {
+                            let member: ValkyrieFlagMember = item.members⁅member_index⁆
+                            if member.value_expr >= 0 {
+                                let value: i64 = valkyrie_flags_eval(module, item, member.value_expr, 0)
+                                if value > 0 {
+                                    mask = mask | value
+                                }
                             }
+                            member_index = member_index + 1
                         }
-                        member_index = member_index + 1
+                        return mask
                     }
-                    return mask
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return 0
     }
 
     micro flags_has_member(self, type_name: utf8, member: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.flag_declarations.length() {
-                let item: ValkyrieFlags = module.flag_declarations⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    let mut member_index: usize = 0
-                    while member_index < item.members.length() {
-                        if item.members⁅member_index⁆.name == member {
-                            return true
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 3 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        let mut member_index: usize = 0
+                        while member_index < item.members.length() {
+                            if item.members⁅member_index⁆.name == member {
+                                return true
+                            }
+                            member_index = member_index + 1
                         }
-                        member_index = member_index + 1
                     }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }
 
     micro unite_declaration_variants(self, type_name: utf8) -> [ValkyrieVariant] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.unites.length() {
-                let item: ValkyrieUnite = module.unites⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    return item.variants
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 1 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        return item.variants
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return []
     }
@@ -211,22 +193,19 @@ imply ValkyrieAnalyzer {
 
     micro unite_type_parameters(self, type_name: utf8) -> [utf8] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, type_name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.unites.length() {
-                let item: ValkyrieUnite = module.unites⁅index⁆
-                if item.name.name == base || item.name.name == type_name {
-                    return item.type_parameters
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 1 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                    let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                    if item.name.name == base || item.name.name == type_name {
+                        return item.type_parameters
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return []
     }
@@ -395,105 +374,52 @@ imply ValkyrieAnalyzer {
 
     micro structure_like_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.structures.length() {
-                if module.structures⁅index⁆.name.name == base || module.structures⁅index⁆.name.name == name {
-                    return true
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 0 as i32 || entry.kind == 1 as i32 || entry.kind == 3 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
+                    if entry.name == base || entry.name == name {
+                        return true
+                    }
                 }
-                index = index + 1
             }
-            index = 0
-            while index < module.unites.length() {
-                if module.unites⁅index⁆.name.name == base || module.unites⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            index = 0
-            while index < module.flag_declarations.length() {
-                if module.flag_declarations⁅index⁆.name.name == base || module.flag_declarations⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }
 
     micro trait_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.traits.length() {
-                if module.traits⁅index⁆.name.name == base || module.traits⁅index⁆.name.name == name {
-                    return true
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            if entry.kind == 4 as i32 {
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
+                    if entry.name == base || entry.name == name {
+                        return true
+                    }
                 }
-                index = index + 1
             }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }
 
     micro user_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            let module: ValkyrieModule = self._modules⁅module_index⁆
-            if !self.type_scope_allowed(module.namespace_path, name, module_index) {
-                module_index = module_index + 1
-                continue
-            }
-            let mut index: usize = 0
-            while index < module.structures.length() {
-                if module.structures⁅index⁆.name.name == base || module.structures⁅index⁆.name.name == name {
+        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+            if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
+                if entry.name == base || entry.name == name {
                     return true
                 }
-                index = index + 1
             }
-            index = 0
-            while index < module.unites.length() {
-                if module.unites⁅index⁆.name.name == base || module.unites⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            index = 0
-            while index < module.enum_declarations.length() {
-                if module.enum_declarations⁅index⁆.name.name == base || module.enum_declarations⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            index = 0
-            while index < module.flag_declarations.length() {
-                if module.flag_declarations⁅index⁆.name.name == base || module.flag_declarations⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            index = 0
-            while index < module.traits.length() {
-                if module.traits⁅index⁆.name.name == base || module.traits⁅index⁆.name.name == name {
-                    return true
-                }
-                index = index + 1
-            }
-            module_index = module_index + 1
+            cursor = self._type_next⁅cursor as usize⁆
         }
         return false
     }

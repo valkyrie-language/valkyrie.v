@@ -69,6 +69,15 @@ structure ValkyrieBoundMap {
     args: [utf8]
 }
 
+# 类型声明索引项：短名到模块与声明位置的映射，避免类型查找全模块扫描。
+# kind：0 结构体、1 联合、2 枚举、3 flags、4 trait。
+structure ValkyrieTypeIndexEntry {
+    name: utf8
+    module_index: usize
+    kind: i32
+    decl_index: usize
+}
+
 # 泛型特化证据记录：实例符号、来源符号、泛型实参与约束证据、候选实现。
 structure ValkyrieSpecializationRecord {
     symbol: utf8

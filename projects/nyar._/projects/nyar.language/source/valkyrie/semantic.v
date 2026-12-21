@@ -48,6 +48,10 @@ class ValkyrieAnalyzer {
     _specialization_reused: usize
     # 特化证据链：每个新实例记录来源、泛型实参、约束与候选实现。
     _specialization_records: ArrayList<ValkyrieSpecializationRecord>
+    # 类型声明索引：短名链式查找结构体/联合/枚举/flags/trait 声明。
+    _type_entries: [ValkyrieTypeIndexEntry]
+    _type_index: ValkyrieNameTable
+    _type_next: [i64]
 }
 
 imply ValkyrieAnalyzer {
@@ -98,7 +102,10 @@ imply ValkyrieAnalyzer {
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0,
-            _specialization_records: ArrayList::new(0)
+            _specialization_records: ArrayList::new(0),
+            _type_entries: [],
+            _type_index: valkan_name_table_new(0),
+            _type_next: []
         }
     }
 
@@ -224,7 +231,97 @@ imply ValkyrieAnalyzer {
         self._alias_targets = targets
     }
 
+    micro collect_type_declarations(mut self) -> unit {
+        let mut entries: ArrayList<ValkyrieTypeIndexEntry> = ArrayList::new(0)
+        let mut next_list: ArrayList<i64> = ArrayList::new(0)
+        let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut structure_index: usize = 0
+            while structure_index < module.structures.length() {
+                let name: utf8 = module.structures⁅structure_index⁆.name.name
+                let previous: i64 = valkan_name_table_find(index_table, name)
+                next_list.push(previous)
+                let entry_index: usize = entries.length()
+                entries.push(ValkyrieTypeIndexEntry {
+                    name: name,
+                    module_index: module_index,
+                    kind: 0 as i32,
+                    decl_index: structure_index
+                })
+                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                structure_index = structure_index + 1
+            }
+            let mut unite_index: usize = 0
+            while unite_index < module.unites.length() {
+                let name: utf8 = module.unites⁅unite_index⁆.name.name
+                let previous: i64 = valkan_name_table_find(index_table, name)
+                next_list.push(previous)
+                let entry_index: usize = entries.length()
+                entries.push(ValkyrieTypeIndexEntry {
+                    name: name,
+                    module_index: module_index,
+                    kind: 1 as i32,
+                    decl_index: unite_index
+                })
+                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                unite_index = unite_index + 1
+            }
+            let mut enum_index: usize = 0
+            while enum_index < module.enum_declarations.length() {
+                let name: utf8 = module.enum_declarations⁅enum_index⁆.name.name
+                let previous: i64 = valkan_name_table_find(index_table, name)
+                next_list.push(previous)
+                let entry_index: usize = entries.length()
+                entries.push(ValkyrieTypeIndexEntry {
+                    name: name,
+                    module_index: module_index,
+                    kind: 2 as i32,
+                    decl_index: enum_index
+                })
+                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                enum_index = enum_index + 1
+            }
+            let mut flag_index: usize = 0
+            while flag_index < module.flag_declarations.length() {
+                let name: utf8 = module.flag_declarations⁅flag_index⁆.name.name
+                let previous: i64 = valkan_name_table_find(index_table, name)
+                next_list.push(previous)
+                let entry_index: usize = entries.length()
+                entries.push(ValkyrieTypeIndexEntry {
+                    name: name,
+                    module_index: module_index,
+                    kind: 3 as i32,
+                    decl_index: flag_index
+                })
+                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                flag_index = flag_index + 1
+            }
+            let mut trait_index: usize = 0
+            while trait_index < module.traits.length() {
+                let name: utf8 = module.traits⁅trait_index⁆.name.name
+                let previous: i64 = valkan_name_table_find(index_table, name)
+                next_list.push(previous)
+                let entry_index: usize = entries.length()
+                entries.push(ValkyrieTypeIndexEntry {
+                    name: name,
+                    module_index: module_index,
+                    kind: 4 as i32,
+                    decl_index: trait_index
+                })
+                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                trait_index = trait_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._type_entries = entries.to_array()
+        self._type_next = next_list.to_array()
+        self._type_index = index_table
+    }
+
     micro analyze(mut self) -> bool {
+        self.collect_type_declarations()
         self.collect_constructor_variant_names()
         self.collect_alias_targets()
         self.collect_symbols()
