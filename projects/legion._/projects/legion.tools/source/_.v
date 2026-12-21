@@ -12,6 +12,7 @@ structure BuildRequest {
     target: utf8
     output: utf8
     verbose: bool
+    language: utf8
 }
 
 unite LegionCliRequest {
@@ -114,7 +115,8 @@ micro parse_build_request(args: [utf8]) -> BuildRequest {
         project: "",
         target: "",
         output: "",
-        verbose: false
+        verbose: false,
+        language: "zh-CN"
     }
 
     let mut i: usize = 0
@@ -146,6 +148,18 @@ micro parse_build_request(args: [utf8]) -> BuildRequest {
         }
         if arg == "-v" || arg == "--verbose" {
             request.verbose = true
+            i = i + 1
+            continue
+        }
+        if arg == "-l" || arg == "--language" {
+            if i + 1 < args.length() {
+                request.language = args⁅i + 1⁆
+            }
+            i = i + 2
+            continue
+        }
+        if arg.starts_with("--language=") {
+            request.language = arg.slice(11, arg.length() - 11)
             i = i + 1
             continue
         }
@@ -308,7 +322,8 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                 project: project_dir,
                 target: requested_target,
                 output: output,
-                verbose: verbose
+                verbose: verbose,
+                language: "zh-CN"
             }
 
             match legion_build_contexts(project_dir, manifest_path, manifest, request) {
@@ -398,7 +413,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                     }
                                     let mut diagnostic_index: usize = 0
                                     while diagnostic_index < execution_result.diagnostics.length() {
-                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan.source_closure.package_dirs, "zh-CN"))
+                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan.source_closure.package_dirs, compile_plan.language))
                                         diagnostic_index = diagnostic_index + 1
                                     }
                                     return 1

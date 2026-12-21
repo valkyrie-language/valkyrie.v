@@ -45,6 +45,7 @@ structure LegionCompilePlan {
     preferred_logical_entry: utf8
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
+    language: utf8
     source_closure: LegionSourceClosurePlan
 }
 
@@ -82,6 +83,7 @@ structure LegionBackendExecutionRequest {
     file_count: usize
     executor_mode: LegionExecutorMode
     verbose: bool
+    language: utf8
 }
 
 structure LegionBackendExecutionResult {
@@ -544,6 +546,7 @@ micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectMan
                 preferred_logical_entry: context.preferred_logical_entry,
                 include_test_sources: context.include_test_sources,
                 build_options: context.build_options,
+                language: context.language,
                 source_closure: source_closure
             }
             return Fine(plan)
@@ -625,7 +628,8 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
         package_count: plan.source_closure.package_names.length(),
         file_count: plan.source_closure.files.length(),
         executor_mode: Emitter,
-        verbose: verbose
+        verbose: verbose,
+        language: plan.language
     }
 }
 

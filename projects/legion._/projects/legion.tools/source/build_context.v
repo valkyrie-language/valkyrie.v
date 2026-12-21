@@ -44,6 +44,7 @@ structure LegionBuildContext {
     preferred_logical_entry: utf8
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
+    language: utf8
 }
 
 # 当前宿主平台三元组：`node` 是原生 Node-API 宿主请求，展开到构建宿主的机器平台。
@@ -400,7 +401,8 @@ micro legion_build_contexts(
             verbose: request.verbose,
             preferred_logical_entry: "",
             include_test_sources: false,
-            build_options: declared_options
+            build_options: declared_options,
+            language: request.language
         })
         i = i + 1
     }
