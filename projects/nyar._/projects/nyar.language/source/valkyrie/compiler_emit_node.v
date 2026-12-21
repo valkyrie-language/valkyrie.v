@@ -41,9 +41,6 @@ structure ValkyrieNodeImportSlots {
     set_element: usize
     get_string_utf8: usize
     create_string_utf8: usize
-    heap_get_process: usize
-    heap_alloc: usize
-    heap_free: usize
     throw_type_error: usize
     add_cleanup_hook: usize
 }
@@ -197,45 +194,62 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         set_element: valkyrie_node_import_slot(state, "napi_set_element"),
         get_string_utf8: valkyrie_node_import_slot(state, "napi_get_value_string_utf8"),
         create_string_utf8: valkyrie_node_import_slot(state, "napi_create_string_utf8"),
-        heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
-        heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
-        heap_free: x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error"),
         add_cleanup_hook: valkyrie_node_import_slot(state, "napi_add_env_cleanup_hook")
     }
 }
 
-# 宿主桥统一堆分配入口：HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, [size_offset])。
+# 宿主桥分配统一进入共享托管堆；`heap_offset` 槽保存新对象指针，
+# 其后的 3 个槽（+8/+16/+24）作为 RegionV0 描述符临时区，+32 为动态大小槽。
 micro valkyrie_node_heap_allocate(
     state: X64LowerState,
     slots: ValkyrieNodeImportSlots,
     size_offset: i32,
     heap_offset: i32
 ) -> unit {
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: size_offset })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_allocate_dynamic(
+        state,
+        8 as u32,
+        size_offset,
+        "",
+        0 as u32,
+        heap_offset + 8,
+        heap_offset,
+        out)
+    let mut index: usize = 0
+    while index < out.length() {
+        state.encoder.push(out⁅index⁆)
+        index = index + 1
+    }
 }
 
-# 立即数大小的宿主桥堆分配：用于 8 字节文本对象。
+# 立即数大小的宿主桥分配：用于 8 字节文本对象（offset 0 为引用字段）。
 micro valkyrie_node_heap_allocate_immediate(
     state: X64LowerState,
     slots: ValkyrieNodeImportSlots,
     bytes: u32,
     heap_offset: i32
 ) -> unit {
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegImm32 { reg: R8, imm: bytes })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
+    let object_refs_label: utf8 = x64_lower_reference_table(state, [0 as u32])
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_allocate_fixed(
+        state,
+        8 as u32,
+        bytes,
+        object_refs_label,
+        1 as u32,
+        heap_offset + 8,
+        heap_offset,
+        out)
+    let mut index: usize = 0
+    while index < out.length() {
+        state.encoder.push(out⁅index⁆)
+        index = index + 1
+    }
 }
 
-# 计数 + 固定尾字节（`len + 1`）的宿主桥堆分配。
+# 计数 + 固定尾字节（`len + 1`）的宿主桥分配：大小写入 heap_offset + 32 槽。
 micro valkyrie_node_heap_allocate_count_plus(
     state: X64LowerState,
     slots: ValkyrieNodeImportSlots,
@@ -243,27 +257,25 @@ micro valkyrie_node_heap_allocate_count_plus(
     extra: u32,
     heap_offset: i32
 ) -> unit {
-    state.encoder.push(CallImport { slot: slots.heap_get_process })
-    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: count_offset })
-    state.encoder.push(MovRegImm32 { reg: Rax, imm: extra })
-    state.encoder.push(AddRegReg { dst: R8, src: Rax })
-    state.encoder.push(CallImport { slot: slots.heap_alloc })
-}
-
-# 释放宿主桥为一次调用建立的临时堆缓冲：HeapFree(hHeap, 0, pointer)。
-micro valkyrie_node_heap_free(
-    state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
-    heap_offset: i32,
-    pointer_offset: i32
-) -> unit {
-    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
-    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
-    state.encoder.push(MovRegRspOffset { dst: R8, offset: pointer_offset })
-    state.encoder.push(CallImport { slot: slots.heap_free })
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: count_offset })
+    state.encoder.push(MovRegImm32 { reg: Rcx, imm: extra })
+    state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
+    state.encoder.push(MovRspOffsetReg32 { offset: heap_offset + 32, src: Rax })
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_allocate_dynamic(
+        state,
+        8 as u32,
+        heap_offset + 32,
+        "",
+        0 as u32,
+        heap_offset + 8,
+        heap_offset,
+        out)
+    let mut index: usize = 0
+    while index < out.length() {
+        state.encoder.push(out⁅index⁆)
+        index = index + 1
+    }
 }
 
 micro valkyrie_node_arg_register(index: u32) -> Reg64 {
@@ -308,7 +320,7 @@ micro valkyrie_node_emit_array_param(
     state.encoder.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
     state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_value, src: Rax })
-    # HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, bytes)
+    # 托管堆分配 guest [i64] 数组（16 字节头 + 标量元素，无引用）。
     valkyrie_node_heap_allocate(state, slots, scratch_value, scratch_heap)
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_array, src: Rax })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
@@ -321,6 +333,14 @@ micro valkyrie_node_emit_array_param(
     state.encoder.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: scratch_array })
     state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+    # 参数对象作为 wrapper 根帧槽 param_index 发布，函数执行期间保持存活。
+    let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_publish_root(state, param_index as usize, value_offset, publish_out)
+    let mut publish_index: usize = 0
+    while publish_index < publish_out.length() {
+        state.encoder.push(publish_out⁅publish_index⁆)
+        publish_index = publish_index + 1
+    }
     # 逐元素读取 BigInt 并写入 guest 数组 16 + 8 * index 槽位。
     state.encoder.push(XorReg { dst: Rax, src: Rax })
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rax })
@@ -503,8 +523,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
     state.encoder.push(Jmp { label: loop_label })
     state.encoder.push(Label { name: done_label })
-    # 连续字节已复制进槽数组，释放临时字节缓冲。
-    valkyrie_node_heap_free(state, slots, scratch_heap, scratch_element)
+    # 连续字节已复制进槽数组；临时缓冲由托管堆在安全点统一回收。
     # 分配 8 字节 Utf8Text 对象并挂接数组指针。
     valkyrie_node_heap_allocate_immediate(state, slots, 8 as u32, scratch_heap)
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
@@ -512,6 +531,14 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_array })
     state.encoder.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
+    # 参数对象作为 wrapper 根帧槽 param_index 发布，函数执行期间保持存活。
+    let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_publish_root(state, param_index as usize, value_offset, publish_out)
+    let mut publish_index: usize = 0
+    while publish_index < publish_out.length() {
+        state.encoder.push(publish_out⁅publish_index⁆)
+        publish_index = publish_index + 1
+    }
 }
 
 # 把 guest utf8（`Utf8Text` 对象 + `[u8]` 槽数组）复制为 JS 字符串回调结果。
@@ -573,8 +600,7 @@ micro valkyrie_node_emit_string_return(
     state.encoder.push(CallImport { slot: slots.create_string_utf8 })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Jne { label: error_label })
-    # JS 字符串已复制完成，释放临时连续字节缓冲。
-    valkyrie_node_heap_free(state, slots, scratch_heap, scratch_value)
+    # JS 字符串已复制完成；临时连续字节缓冲由托管堆在安全点统一回收。
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
@@ -591,7 +617,8 @@ micro valkyrie_node_emit_export_wrapper(
     let extra_call_slots: u32 = if param_count > 4 as u32 { param_count - 4 as u32 } else { 0 as u32 }
     let call_arg_bytes: u32 = 32 as u32 + extra_call_slots * 8 as u32
     let base: u32 = if call_arg_bytes > 48 as u32 { call_arg_bytes } else { 48 as u32 }
-    let total_slots: usize = 12 + (param_count as usize) * 2
+    # 固定槽 12 个 + 每个参数 2 个 + 4 个托管堆分配描述符/大小临时槽。
+    let total_slots: usize = 16 + (param_count as usize) * 2
     let frame_size: u32 = x64_lower_frame_size(base, total_slots)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
     let info_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
@@ -615,6 +642,14 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(MovRspOffsetReg32 { offset: info_offset, src: Rdx })
     state.encoder.push(MovRspOffsetImm32 { offset: argc_offset, value: param_count })
     state.encoder.push(MovRspOffsetImm32 { offset: lossless_offset, value: 0 as u32 })
+    # 进入 wrapper 根帧：参数槽 0..param_count-1 与返回值槽 param_count。
+    let mut enter_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_enter_frame(state, param_count as usize + 1, enter_out)
+    let mut enter_index: usize = 0
+    while enter_index < enter_out.length() {
+        state.encoder.push(enter_out⁅enter_index⁆)
+        enter_index = enter_index + 1
+    }
     # napi_get_cb_info(env, info, &argc, argv, NULL, NULL)
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
     state.encoder.push(MovRegRspOffset { dst: Rdx, offset: info_offset })
@@ -712,14 +747,14 @@ micro valkyrie_node_emit_export_wrapper(
     }
     state.encoder.push(CallLabel { label: x64_lower_function_label(function.symbol) })
     state.encoder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
-    # 标量返回时函数根帧已退出：在安全点回收本次调用产生的全部临时对象。
-    if function.return_type != "[i64]" && function.return_type != "utf8" {
-        let mut collect_out: ArrayList<X64Instruction> = ArrayList::new(0)
-        x64_lower_gc_collect(state, scratch_value, collect_out)
-        let mut collect_index: usize = 0
-        while collect_index < collect_out.length() {
-            state.encoder.push(collect_out⁅collect_index⁆)
-            collect_index = collect_index + 1
+    # 引用类型返回值发布到 wrapper 根槽 param_count，转换期间保持存活。
+    if function.return_type == "[i64]" || function.return_type == "utf8" {
+        let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
+        x64_lower_gc_publish_root(state, param_count as usize, result_offset, publish_out)
+        let mut publish_index: usize = 0
+        while publish_index < publish_out.length() {
+            state.encoder.push(publish_out⁅publish_index⁆)
+            publish_index = publish_index + 1
         }
     }
     if function.return_type == "[i64]" {
@@ -765,10 +800,34 @@ micro valkyrie_node_emit_export_wrapper(
         }
         state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
     }
+    # 保存 JS 返回值后退出根帧并回收本次调用产生的全部托管对象。
+    state.encoder.push(MovRspOffsetReg32 { offset: out_offset, src: Rax })
+    let mut leave_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_leave_frame(state, leave_out)
+    let mut leave_index: usize = 0
+    while leave_index < leave_out.length() {
+        state.encoder.push(leave_out⁅leave_index⁆)
+        leave_index = leave_index + 1
+    }
+    let mut collect_out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_collect(state, scratch_value, collect_out)
+    let mut collect_index: usize = 0
+    while collect_index < collect_out.length() {
+        state.encoder.push(collect_out⁅collect_index⁆)
+        collect_index = collect_index + 1
+    }
+    state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
     state.encoder.push(AddRsp { imm: frame_size })
     state.encoder.push(Ret)
-    # 参数个数或载体类型不符：抛 TypeError 并返回空回调结果。
+    # 参数个数或载体类型不符：退出根帧后抛 TypeError 并返回空回调结果。
     state.encoder.push(Label { name: error_label })
+    let mut error_leave: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_leave_frame(state, error_leave)
+    let mut error_leave_index: usize = 0
+    while error_leave_index < error_leave.length() {
+        state.encoder.push(error_leave⁅error_leave_index⁆)
+        error_leave_index = error_leave_index + 1
+    }
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
     state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
     state.encoder.push(LeaRipRelative { dst: R8, label: error_message_label })
