@@ -130,23 +130,10 @@ micro valkyrie_semantic_highlight_tokens(
             tokens.push(HighlightToken { start: start, stop: index, kind: "comment" })
             continue
         }
-        if ch == '"' {
+        if ch == '"' || ch == '\u0027' {
             let start: usize = index
-            index = index + 1
-            let mut closed: bool = false
-            while index < length {
-                let current: char = chars⁅index⁆
-                if current == '\\' && index + 1 < length {
-                    index = index + 2
-                    continue
-                }
-                index = index + 1
-                if current == '"' {
-                    closed = true
-                    break
-                }
-            }
-            if !closed {
+            index = val_skip_quote_capture(chars, index, length)
+            if index <= start {
                 index = length
             }
             tokens.push(HighlightToken { start: start, stop: index, kind: "string" })
@@ -157,6 +144,11 @@ micro valkyrie_semantic_highlight_tokens(
             index = index + 1
             while index < length && highlight_is_identifier_continue(chars⁅index⁆) {
                 index = index + 1
+            }
+            if index < length && (chars⁅index⁆ == '"' || chars⁅index⁆ == '\u0027') {
+                index = val_skip_quote_capture(chars, index, length)
+                tokens.push(HighlightToken { start: start, stop: index, kind: "string" })
+                continue
             }
             let text: utf8 = highlight_chars_text(chars, start, index)
             let mut kind: utf8 = "identifier"
