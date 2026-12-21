@@ -239,6 +239,9 @@ imply ValkyrieParser {
             return false
         }
         let name_tok: ValToken = self.peek_at(1)
+        if val_token_is_symbol(name_tok) && name_tok.text == "\}" {
+            return true
+        }
         let colon_tok: ValToken = self.peek_at(2)
         return val_token_is_identifier(name_tok) && val_token_is_symbol(colon_tok) && colon_tok.text == ":"
     }
@@ -691,7 +694,7 @@ imply ValkyrieParser {
             if self.is_symbol("\}") {
                 running = false
             }
-            else if self.is_word("else") {
+            else if self.is_word("else") || self.is_default_arm_keyword() {
                 let else_tok: ValToken = self.current()
                 self.advance()
                 if !self.expect_symbol(":", "VAL_PARSE_MATCH_ELSE_COLON") {
@@ -775,6 +778,14 @@ imply ValkyrieParser {
         return self.push_expression(MatchExpr { scrutinee: scrutinee, arms: arms }, span)
     }
 
+    # `default` 只有紧随 `:` / `->` 时才是分支标记；否则是分支体里的普通标识符表达式。
+    micro is_default_arm_keyword(self) -> bool {
+        if !self.is_word("default") {
+            return false
+        }
+        return self.is_symbol_at(1, ":") || self.is_symbol_at(1, "->") || self.is_symbol_at(1, "=>")
+    }
+
     # match 分支体按语句序列解析，直到下一个 case/else 或 match 的右大括号。
     # 冒号后的 `{` 只有按对象文法解析才是合法表达式，其余形态是外包语句块，按语法错误拒绝。
     micro parse_match_arm_body(mut self, start: usize) -> i32 {
@@ -786,7 +797,7 @@ imply ValkyrieParser {
         let mut has_tail: bool = false
         let mut tail: i32 = -1
         while !self._failed && !self.at_end() {
-            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") {
+            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") || self.is_default_arm_keyword() {
                 break
             }
             if self.consume_symbol(";") {
@@ -877,7 +888,7 @@ imply ValkyrieParser {
                 stmt_ids = val_push(stmt_ids, sid)
                 continue
             }
-            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") {
+            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") || self.is_default_arm_keyword() {
                 tail = lhs
                 has_tail = true
                 continue

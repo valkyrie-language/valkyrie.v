@@ -542,6 +542,99 @@ imply ValkyrieParser {
         return self.parse_block_after_open()
     }
 
+    # 判断当前位置的 `if` 构造（含 else-if/else 链）是否正好结束于外层块右大括号之前，
+    # 用于把尾位置的 if 解析为表达式而非语句。
+    micro if_construct_is_block_tail(self) -> bool {
+        let mut pos: usize = self._cursor
+        let mut running: bool = true
+        while running && pos < self._tokens.length() {
+            let head: ValToken = self._tokens⁅pos⁆
+            if !val_token_is_identifier(head) || head.text != "if" {
+                return false
+            }
+            pos = pos + 1
+            let mut depth: i32 = 0
+            let mut found_open: bool = false
+            while pos < self._tokens.length() {
+                let tok: ValToken = self._tokens⁅pos⁆
+                if val_token_is_symbol(tok) {
+                    if tok.text == "(" || tok.text == "[" || tok.text == "⁅" {
+                        depth = depth + 1
+                    }
+                    else if tok.text == ")" || tok.text == "]" || tok.text == "⁆" {
+                        if depth > 0 {
+                            depth = depth - 1
+                        }
+                    }
+                    else if tok.text == "\{" && depth == 0 {
+                        found_open = true
+                        break
+                    }
+                }
+                pos = pos + 1
+            }
+            if !found_open {
+                return false
+            }
+            let mut brace_depth: i32 = 0
+            while pos < self._tokens.length() {
+                let tok: ValToken = self._tokens⁅pos⁆
+                if val_token_is_symbol(tok) {
+                    if tok.text == "\{" {
+                        brace_depth = brace_depth + 1
+                    }
+                    else if tok.text == "\}" {
+                        brace_depth = brace_depth - 1
+                        if brace_depth == 0 {
+                            pos = pos + 1
+                            break
+                        }
+                    }
+                }
+                pos = pos + 1
+            }
+            if brace_depth != 0 {
+                return false
+            }
+            if pos < self._tokens.length() && val_token_is_identifier(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "else" {
+                pos = pos + 1
+                if pos < self._tokens.length() && val_token_is_identifier(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "if" {
+                    continue
+                }
+                if pos < self._tokens.length() && val_token_is_symbol(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "\{" {
+                    let mut else_depth: i32 = 0
+                    while pos < self._tokens.length() {
+                        let tok: ValToken = self._tokens⁅pos⁆
+                        if val_token_is_symbol(tok) {
+                            if tok.text == "\{" {
+                                else_depth = else_depth + 1
+                            }
+                            else if tok.text == "\}" {
+                                else_depth = else_depth - 1
+                                if else_depth == 0 {
+                                    pos = pos + 1
+                                    break
+                                }
+                            }
+                        }
+                        pos = pos + 1
+                    }
+                    if else_depth != 0 {
+                        return false
+                    }
+                    running = false
+                }
+                else {
+                    return false
+                }
+            }
+            else {
+                running = false
+            }
+        }
+        return pos < self._tokens.length() && val_token_is_symbol(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "\}"
+    }
+
     micro parse_block_after_open(mut self) -> i32 {
         let open_stop: usize = self.previous_stop()
         # 使用左大括号起始位置（上一个 token 是 `{`）
@@ -581,6 +674,15 @@ imply ValkyrieParser {
                 continue
             }
             if self.is_word("if") {
+                if self.if_construct_is_block_tail() {
+                    let tail_expr: i32 = self.parse_if_expression()
+                    if self._failed {
+                        return -1
+                    }
+                    tail = tail_expr
+                    has_tail = true
+                    continue
+                }
                 let stmt_id: i32 = self.parse_if_statement()
                 if stmt_id >= 0 {
                     stmt_ids.push(stmt_id)

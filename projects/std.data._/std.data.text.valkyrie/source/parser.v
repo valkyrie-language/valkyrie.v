@@ -39,6 +39,9 @@ micro val_attributes_allow_bodyless(attrs: [ValkyrieAttribute]) -> bool {
     if val_has_attribute(attrs, "syscall") {
         return true
     }
+    if val_has_attribute(attrs, "wasm") {
+        return true
+    }
     return false
 }
 
