@@ -652,7 +652,7 @@ imply ValkyrieParser {
         )
         match pattern.kind {
             case Literal:
-                let quoted: Option[ValQuoteCapture] = val_parse_quote_capture(pattern.text, start_tok.span.start)
+                let quoted: Option<ValQuoteCapture> = val_parse_quote_capture(pattern.text, start_tok.span.start)
                 if quoted.is_some() {
                     match val_decode_quoted_token(pattern.text, start_tok.span.start) {
                         case Fine(decoded):

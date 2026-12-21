@@ -549,7 +549,7 @@ imply ValkyrieParser {
         if self._cursor > 0 && self._tokens.length() > 0 {
             open_start = self._tokens⁅self._cursor - 1⁆.span.start
         }
-        let mut stmt_ids: [i32] = []
+        let mut stmt_ids: ArrayList<i32> = ArrayList::new(16)
         let mut has_tail: bool = false
         let mut tail: i32 = -1
         while !self._failed && !self.at_end() {
@@ -557,7 +557,7 @@ imply ValkyrieParser {
                 let close_tok: ValToken = self.current()
                 self.advance()
                 return self.push_block(ValkyrieBlock {
-                    statements: stmt_ids,
+                    statements: stmt_ids.to_array(),
                     has_tail: has_tail,
                     tail: tail,
                     span: ValkyrieSpan { start: open_start, stop: close_tok.span.stop }
@@ -569,35 +569,35 @@ imply ValkyrieParser {
             if self.is_word("let") {
                 let stmt_id: i32 = self.parse_let_statement()
                 if stmt_id >= 0 {
-                    stmt_ids = val_push(stmt_ids, stmt_id)
+                    stmt_ids.push(stmt_id)
                 }
                 continue
             }
             if self.is_word("return") {
                 let stmt_id: i32 = self.parse_return_statement()
                 if stmt_id >= 0 {
-                    stmt_ids = val_push(stmt_ids, stmt_id)
+                    stmt_ids.push(stmt_id)
                 }
                 continue
             }
             if self.is_word("if") {
                 let stmt_id: i32 = self.parse_if_statement()
                 if stmt_id >= 0 {
-                    stmt_ids = val_push(stmt_ids, stmt_id)
+                    stmt_ids.push(stmt_id)
                 }
                 continue
             }
             if self.is_word("while") {
                 let stmt_id: i32 = self.parse_while_statement()
                 if stmt_id >= 0 {
-                    stmt_ids = val_push(stmt_ids, stmt_id)
+                    stmt_ids.push(stmt_id)
                 }
                 continue
             }
             if self.is_word("loop") {
                 let stmt_id: i32 = self.parse_loop_in_statement()
                 if stmt_id >= 0 {
-                    stmt_ids = val_push(stmt_ids, stmt_id)
+                    stmt_ids.push(stmt_id)
                 }
                 continue
             }
@@ -606,7 +606,7 @@ imply ValkyrieParser {
                 self.advance()
                 self.consume_symbol(";")
                 let sid: i32 = self.push_statement(Break, tok.span)
-                stmt_ids = val_push(stmt_ids, sid)
+                stmt_ids.push(sid)
                 continue
             }
             if self.is_word("continue") {
@@ -614,7 +614,7 @@ imply ValkyrieParser {
                 self.advance()
                 self.consume_symbol(";")
                 let sid: i32 = self.push_statement(Continue, tok.span)
-                stmt_ids = val_push(stmt_ids, sid)
+                stmt_ids.push(sid)
                 continue
             }
             if self.is_word("raise") {
@@ -631,7 +631,7 @@ imply ValkyrieParser {
                 let call_id: i32 = self.push_expression(Call { callee: callee_id, arguments: raise_args }, raise_span)
                 self.consume_symbol(";")
                 let sid: i32 = self.push_statement(Expr { expr: call_id }, raise_span)
-                stmt_ids = val_push(stmt_ids, sid)
+                stmt_ids.push(sid)
                 continue
             }
 
@@ -652,14 +652,14 @@ imply ValkyrieParser {
                     stop: self.previous_stop()
                 }
                 let sid: i32 = self.push_statement(Assign { target: lhs, op: parse_valkyrie_assign_operator(op_tok.text), value: rhs }, span)
-                stmt_ids = val_push(stmt_ids, sid)
+                stmt_ids.push(sid)
                 self.consume_symbol(";")
                 continue
             }
             if self.consume_symbol(";") {
                 let span: ValkyrieSpan = ValkyrieSpan { start: stmt_start_tok.span.start, stop: self.previous_stop() }
                 let sid: i32 = self.push_statement(Expr { expr: lhs }, span)
-                stmt_ids = val_push(stmt_ids, sid)
+                stmt_ids.push(sid)
                 continue
             }
             if self.is_symbol("\}") && !has_tail {
@@ -669,7 +669,7 @@ imply ValkyrieParser {
             }
             let span: ValkyrieSpan = ValkyrieSpan { start: stmt_start_tok.span.start, stop: self.previous_stop() }
             let sid: i32 = self.push_statement(Expr { expr: lhs }, span)
-            stmt_ids = val_push(stmt_ids, sid)
+            stmt_ids.push(sid)
         }
         if !self._failed {
             self.fail_with_arguments(self.current(), "VAL_PARSE_BLOCK_CLOSE", [])
