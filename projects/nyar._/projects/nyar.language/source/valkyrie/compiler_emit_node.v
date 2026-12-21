@@ -42,6 +42,7 @@ structure ValkyrieNodeImportSlots {
     create_string_utf8: usize
     heap_get_process: usize
     heap_alloc: usize
+    heap_free: usize
     throw_type_error: usize
 }
 
@@ -196,8 +197,22 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         create_string_utf8: valkyrie_node_import_slot(state, "napi_create_string_utf8"),
         heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
         heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
+        heap_free: x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree"),
         throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
     }
+}
+
+# 释放宿主桥为一次调用建立的临时堆缓冲：HeapFree(hHeap, 0, pointer)。
+micro valkyrie_node_heap_free(
+    state: X64LowerState,
+    slots: ValkyrieNodeImportSlots,
+    heap_offset: i32,
+    pointer_offset: i32
+) -> unit {
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    state.encoder.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    state.encoder.push(MovRegRspOffset { dst: R8, offset: pointer_offset })
+    state.encoder.push(CallImport { slot: slots.heap_free })
 }
 
 micro valkyrie_node_arg_register(index: u32) -> Reg64 {
@@ -452,6 +467,8 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: scratch_index, src: Rcx })
     state.encoder.push(Jmp { label: loop_label })
     state.encoder.push(Label { name: done_label })
+    # 连续字节已复制进槽数组，释放临时字节缓冲。
+    valkyrie_node_heap_free(state, slots, scratch_heap, scratch_element)
     # 分配 8 字节 Utf8Text 对象并挂接数组指针。
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: scratch_heap })
     state.encoder.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
@@ -530,6 +547,8 @@ micro valkyrie_node_emit_string_return(
     state.encoder.push(CallImport { slot: slots.create_string_utf8 })
     state.encoder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     state.encoder.push(Jne { label: error_label })
+    # JS 字符串已复制完成，释放临时连续字节缓冲。
+    valkyrie_node_heap_free(state, slots, scratch_heap, scratch_value)
     state.encoder.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 
