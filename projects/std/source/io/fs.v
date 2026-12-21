@@ -72,6 +72,14 @@ micro fs_directory_exists(path: utf8) -> bool
 [host_contract]
 micro fs_create_directory(path: utf8) -> Option<IoError>
 
+# 提交已验证的同目录暂存文件；失败保留旧目标。
+[host_contract]
+micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError>
+
+micro commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
+    return fs_commit_verified_file(path, bytes)
+}
+
 [host_contract]
 micro fs_current_directory() -> Result<utf8, IoError>
 

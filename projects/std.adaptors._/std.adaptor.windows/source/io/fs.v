@@ -19,9 +19,10 @@ using std.io::{
     io_failed,
     io_invalid_encoding,
     io_invalid_input,
+    read_file,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
-using std.collection::{ArrayView, ArrayList};
+using std.collection::{ArrayView, ArrayList, array_view};
 using std.text::{
     utf8,
     Utf8Text,
@@ -78,6 +79,18 @@ private micro __get_file_attributes_w(path: ◇u16): u32
 
 [c("kernel32", "CreateDirectoryW")]
 private micro __create_directory_w(path: ◇u16, security: ◇u8): i32
+
+[c("kernel32", "MoveFileExW")]
+private micro __move_file_ex_w(source: ◇u16, destination: ◇u16, flags: u32): i32
+
+[c("kernel32", "DeleteFileW")]
+private micro __delete_file_w(path: ◇u16): i32
+
+[c("kernel32", "GetCurrentProcessId")]
+private micro __get_current_process_id(): u32
+
+[c("kernel32", "GetCurrentThreadId")]
+private micro __get_current_thread_id(): u32
 
 [c("kernel32", "GetCurrentDirectoryW")]
 private micro __get_current_directory_w(length: u32, buffer: ◆u16): u32
@@ -460,6 +473,77 @@ private micro open_with(path: utf8, access: u32, disposition: u32) -> Result<Fil
         return Fail { error: map_last_error(error_code) }
     }
     return Fine { value: file_handle(native as any) }
+}
+
+private micro delete_staging_file(path: utf8) -> unit {
+    let wide: ◆u16 = pack_path(path)
+    __delete_file_w(wide as ◇u16)
+    __memory_release(wide as ◆u8)
+}
+
+private micro verify_staging_file(path: utf8, bytes: [u8]) -> bool {
+    match read_file(path) {
+        case Fine(written):
+            if written.length() != bytes.length() {
+                return false
+            }
+            let mut index: usize = 0
+            while index < bytes.length() {
+                if written⁅index⁆ != bytes⁅index⁆ {
+                    return false
+                }
+                index = index + 1
+            }
+            return true
+        case Fail(error):
+            return false
+    }
+}
+
+[host_provider(std::io::fs_commit_verified_file)]
+micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
+    let process_id: u32 = __get_current_process_id()
+    let thread_id: u32 = __get_current_thread_id()
+    let staging: utf8 = path ++ ".stage-{process_id}-{thread_id}"
+    let opened: Result<FileHandle, IoError> = open_with(staging, 1073741824 as u32, 1 as u32)
+    match opened {
+        case Fail(error):
+            return Fail { error: error }
+        case Fine(handle):
+            let mut offset: usize = 0
+            let mut failed: bool = false
+            while offset < bytes.length() && !failed {
+                match fs_write(handle, array_view(bytes, offset, bytes.length() - offset)) {
+                    case Fine(count):
+                        if count == 0 || count > bytes.length() - offset {
+                            failed = true
+                        }
+                        else {
+                            offset = offset + count
+                        }
+                    case Fail(error):
+                        failed = true
+                }
+            }
+            let flush_error: Option<IoError> = fs_flush(handle)
+            let close_error: Option<IoError> = fs_close(handle)
+            if failed || flush_error.is_some() || close_error.is_some() || !verify_staging_file(staging, bytes) {
+                delete_staging_file(staging)
+                return Fail { error: io_failed() }
+            }
+            let old_path: ◆u16 = pack_path(staging)
+            let new_path: ◆u16 = pack_path(path)
+            # MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH; no cross-volume copy.
+            let moved: i32 = __move_file_ex_w(old_path as ◇u16, new_path as ◇u16, 9 as u32)
+            let error_code: u32 = __get_last_error()
+            __memory_release(old_path as ◆u8)
+            __memory_release(new_path as ◆u8)
+            if moved == 0 {
+                delete_staging_file(staging)
+                return Fail { error: map_last_error(error_code) }
+            }
+            return Fine { value: offset }
+    }
 }
 
 [host_provider(std::io::fs_read)]
