@@ -675,6 +675,43 @@ micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
     return -1
 }
 
+# 原生堆分配统一入口：语言对象/数组/文本对象都经这里申请内存。
+# 回收合同（运行时根帧 + 标记清扫）接入时只需替换本函数与 x64_lower_heap_free。
+micro x64_lower_heap_allocate(
+    state: X64LowerState,
+    size_offset: i32,
+    heap_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    # HeapAlloc(hHeap, HEAP_ZERO_MEMORY, dwBytes)
+    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: size_offset })
+    out.push(CallImport { slot: alloc_slot })
+}
+
+# 原生堆释放统一入口：`pointer_offset` 必须持有由 x64_lower_heap_allocate 返回的地址。
+micro x64_lower_heap_free(
+    state: X64LowerState,
+    pointer_offset: i32,
+    heap_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let free_slot: usize = x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree")
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    # HeapFree(hHeap, 0, lpMem)
+    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    out.push(MovRegImm32 { reg: Rdx, imm: 0 as u32 })
+    out.push(MovRegRspOffset { dst: R8, offset: pointer_offset })
+    out.push(CallImport { slot: free_slot })
+}
+
 # 结构字段主布局：字段按声明顺序各占一个 8 字节槽。
 micro x64_lower_struct_field_offset(state: X64LowerState, type_name: utf8, field: utf8) -> i32 {
     let type_index: i32 = x64_lower_type_decl(state, type_name)
