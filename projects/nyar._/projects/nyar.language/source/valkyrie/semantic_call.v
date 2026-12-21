@@ -805,7 +805,8 @@ imply ValkyrieAnalyzer {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base.length() > 0 && owner_base == prefix_last && self.symbol_visible_from(symbol, self._current_module) {
+                let prefix_owner: utf8 = valkyrie_method_owner_key(normalized)
+                if owner_base.length() > 0 && owner_base == prefix_owner && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
             }
