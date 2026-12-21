@@ -710,9 +710,21 @@ imply ValkyrieParser {
             else if self.is_word("case") {
                 let case_tok: ValToken = self.current()
                 self.advance()
-                let pattern_id: i32 = self.parse_pattern()
+                # 多模式分支 `case A | B | C:` 在解析期脱敏为共享同一主体的多个分支，
+                # 与 Rust 种子接受能力对齐；绑定一致性由逐分支检查自然保证。
+                let mut pattern_ids: [i32] = []
+                let first_pattern: i32 = self.parse_pattern()
                 if self._failed {
                     return -1
+                }
+                pattern_ids = val_push(pattern_ids, first_pattern)
+                while self.is_symbol("|") {
+                    self.advance()
+                    let next_pattern: i32 = self.parse_pattern()
+                    if self._failed {
+                        return -1
+                    }
+                    pattern_ids = val_push(pattern_ids, next_pattern)
                 }
                 let mut guard: i32 = -1
                 if self.is_word("if") {
@@ -729,15 +741,19 @@ imply ValkyrieParser {
                 if self._failed {
                     return -1
                 }
-                let arm_id: i32 = self._match_arms.length() as i32
-                let arm: ValkyrieMatchArm = ValkyrieMatchArm {
-                    pattern: pattern_id,
-                    guard: guard,
-                    body: body,
-                    span: ValkyrieSpan { start: case_tok.span.start, stop: self.previous_stop() }
+                let mut pattern_pos: usize = 0
+                while pattern_pos < pattern_ids.length() {
+                    let arm_id: i32 = self._match_arms.length() as i32
+                    let arm: ValkyrieMatchArm = ValkyrieMatchArm {
+                        pattern: pattern_ids⁅pattern_pos⁆,
+                        guard: guard,
+                        body: body,
+                        span: ValkyrieSpan { start: case_tok.span.start, stop: self.previous_stop() }
+                    }
+                    self._match_arms.push(arm)
+                    arms = val_push(arms, arm_id)
+                    pattern_pos = pattern_pos + 1
                 }
-                self._match_arms.push(arm)
-                arms = val_push(arms, arm_id)
             }
             else {
                 let tok: ValToken = self.current()
