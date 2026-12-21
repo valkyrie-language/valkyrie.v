@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -11,7 +12,7 @@ imply ValkyrieAnalyzer {
         let mut found_type: utf8 = ""
         let mut found_fields: [ValkyrieField] = []
         let mut found_params: [utf8] = []
-        let mut candidate_types: [utf8] = []
+        let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: [[ValkyrieField]] = []
         let mut candidate_params: [[utf8]] = []
         let mut module_index: usize = 0
@@ -29,7 +30,7 @@ imply ValkyrieAnalyzer {
                             found_type = item.name.name
                             found_fields = variant.fields
                             found_params = item.type_parameters
-                            candidate_types = valkan_push(candidate_types, item.name.name)
+                            candidate_types.push(item.name.name)
                             candidate_fields = valkan_push(candidate_fields, variant.fields)
                             candidate_params = valkan_push(candidate_params, item.type_parameters)
                         }
@@ -445,19 +446,21 @@ imply ValkyrieAnalyzer {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
                 if owner_base == base && self.symbol_visible_from(symbol, self._current_module) {
                     let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
-                    let mut combined_params: [utf8] = ["Self"]
-                    let mut combined_args: [utf8] = [resolved]
+                    let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                    combined_params.push("Self")
+                    let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                    combined_args.push(resolved)
                     let mut owner_index: usize = 0
                     while owner_index < owner_params.length() {
-                        combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+                        combined_params.push(owner_params⁅owner_index⁆)
                         owner_index = owner_index + 1
                     }
                     owner_index = 0
                     while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-                        combined_args = valkan_push(combined_args, receiver_args⁅owner_index⁆)
+                        combined_args.push(receiver_args⁅owner_index⁆)
                         owner_index = owner_index + 1
                     }
-                    let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params, combined_args)
+                    let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
                     let mut property_target: utf8 = self.resolve_target_symbol(symbol)
                     let specialized_property: utf8 = self.specialize_method_target(symbol, resolved)
                     if specialized_property.length() > 0 {
@@ -506,8 +509,9 @@ imply ValkyrieAnalyzer {
             }
         }
         let mut found: i32 = -1
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, index_operator_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == index_operator_name && symbol.param_types.length() == 2 {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
@@ -526,7 +530,7 @@ imply ValkyrieAnalyzer {
                     found = symbol_index as i32
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         if found < 0 {
             return ""
@@ -538,19 +542,21 @@ imply ValkyrieAnalyzer {
         }
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         let receiver_args: [utf8] = valkyrie_type_arguments(unwrapped)
-        let mut combined_params: [utf8] = ["Self"]
-        let mut combined_args: [utf8] = [unwrapped]
+        let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+        combined_params.push("Self")
+        let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+        combined_args.push(unwrapped)
         let mut owner_index: usize = 0
         while owner_index < owner_params.length() {
-            combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+            combined_params.push(owner_params⁅owner_index⁆)
             owner_index = owner_index + 1
         }
         owner_index = 0
         while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-            combined_args = valkan_push(combined_args, receiver_args⁅owner_index⁆)
+            combined_args.push(receiver_args⁅owner_index⁆)
             owner_index = owner_index + 1
         }
-        return valkyrie_substitute_type(chosen.return_type, combined_params, combined_args)
+        return valkyrie_substitute_type(chosen.return_type, combined_params.to_array(), combined_args.to_array())
     }
 
     micro index_set_operator_type(mut self, object_type: utf8, cardinal: bool, span: ValkyrieSpan) -> utf8 {
@@ -573,8 +579,9 @@ imply ValkyrieAnalyzer {
             set_operator_name = "⁅ ⁆="
         }
         let mut found: i32 = -1
-        let mut symbol_index: usize = 0
-        while symbol_index < self._symbols.length() {
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, set_operator_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == set_operator_name && symbol.param_types.length() == 3 {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
@@ -593,7 +600,7 @@ imply ValkyrieAnalyzer {
                     found = symbol_index as i32
                 }
             }
-            symbol_index = symbol_index + 1
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
         if found < 0 {
             return ""
@@ -601,19 +608,21 @@ imply ValkyrieAnalyzer {
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅found as usize⁆
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         let receiver_args: [utf8] = valkyrie_type_arguments(unwrapped)
-        let mut combined_params: [utf8] = ["Self"]
-        let mut combined_args: [utf8] = [unwrapped]
+        let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+        combined_params.push("Self")
+        let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+        combined_args.push(unwrapped)
         let mut owner_index: usize = 0
         while owner_index < owner_params.length() {
-            combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+            combined_params.push(owner_params⁅owner_index⁆)
             owner_index = owner_index + 1
         }
         owner_index = 0
         while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-            combined_args = valkan_push(combined_args, receiver_args⁅owner_index⁆)
+            combined_args.push(receiver_args⁅owner_index⁆)
             owner_index = owner_index + 1
         }
-        return valkyrie_substitute_type(chosen.param_types⁅2⁆, combined_params, combined_args)
+        return valkyrie_substitute_type(chosen.param_types⁅2⁆, combined_params.to_array(), combined_args.to_array())
     }
 
     micro index_result_type(self, raw_type: utf8) -> utf8 {
