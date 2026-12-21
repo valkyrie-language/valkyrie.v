@@ -553,20 +553,21 @@ micro legion_locale_package_dirs() -> [utf8] {
 # 合并被编译包资源与工具自身资源：诊断与 lint 消息可能来自不同产出包。
 micro legion_merged_diagnostic_entries(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
     let mut merged: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
+    # 工具自身消息优先：同名 owner/code 的项目资源不得覆盖工具消息。
+    let tool_dirs: [utf8] = legion_locale_package_dirs()
+    if tool_dirs.length() > 0 {
+        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_dirs, language)
+        let mut tool_index: usize = 0
+        while tool_index < tool_entries.length() {
+            merged.push(tool_entries⁅tool_index⁆)
+            tool_index = tool_index + 1
+        }
+    }
     let base: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, language)
     let mut index: usize = 0
     while index < base.length() {
         merged.push(base⁅index⁆)
         index = index + 1
-    }
-    let tool_dirs: [utf8] = legion_locale_package_dirs()
-    if tool_dirs.length() > 0 {
-        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_dirs, language)
-        index = 0
-        while index < tool_entries.length() {
-            merged.push(tool_entries⁅index⁆)
-            index = index + 1
-        }
     }
     return merged.to_array()
 }
