@@ -453,6 +453,63 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     return result
 }
 
+# 判断类型文本是否按标识符边界引用了给定名称（类型形参名）。
+micro valkyrie_type_references_name(ty: utf8, name: utf8) -> bool {
+    let target: usize = name.byte_length()
+    if target == 0 {
+        return false
+    }
+    let byte_length: usize = ty.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut run_start_scalar: i32 = -1
+    let mut run_start_byte: usize = 0
+    while byte_index <= byte_length {
+        let mut is_part: bool = false
+        let mut is_start: bool = false
+        if byte_index < byte_length {
+            let byte: u8 = ty.byte_at(byte_index)
+            is_part = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95
+            is_start = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95
+        }
+        if is_part {
+            if run_start_scalar < 0 && is_start {
+                run_start_scalar = scalar_index as i32
+                run_start_byte = byte_index
+            }
+            let width: usize = ty.char_width_at(byte_index)
+            if width == 0 {
+                byte_index = byte_index + 1
+            }
+            else {
+                byte_index = byte_index + width
+            }
+            scalar_index = scalar_index + 1
+            continue
+        }
+        if run_start_scalar >= 0 {
+            let run_scalar: usize = scalar_index - run_start_scalar as usize
+            if byte_index - run_start_byte == target
+                && ty.slice(run_start_scalar as usize, run_scalar) == name {
+                return true
+            }
+            run_start_scalar = -1
+        }
+        if byte_index >= byte_length {
+            break
+        }
+        let width: usize = ty.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
+    }
+    return false
+}
+
 micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
     let trimmed: utf8 = valkyrie_trim_type_text(owner_type)
     if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {

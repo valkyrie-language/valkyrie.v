@@ -276,7 +276,8 @@ micro valkyrie_specialize_function_module(
     type_params: [utf8],
     type_args: [utf8],
     receiver_type: utf8,
-    new_name: utf8
+    new_name: utf8,
+    remaining_type_params: [utf8]
 ) -> ValkyrieSpecializedModule {
     if function_index >= module.functions.length() {
         return ValkyrieSpecializedModule { ok: false, module: module }
@@ -313,7 +314,8 @@ micro valkyrie_specialize_function_module(
         keyword: original.keyword,
         owner_type: "",
         namespace_path: original.namespace_path,
-        type_parameters: [],
+        # 泛型上下文内实例化时仍被引用的外层形参必须保留，供类型检查识别。
+        type_parameters: remaining_type_params,
         parameters: parameters.to_array(),
         return_type: valkyrie_substitute_type(original.return_type, type_params, type_args),
         bounds: [],
@@ -390,13 +392,34 @@ imply ValkyrieAnalyzer {
         }
         let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
+        # 实例化结果仍引用外层泛型形参时，把这些形参带入特化函数供类型检查使用。
+        let mut remaining_params: [utf8] = []
+        let mut remaining_index: usize = 0
+        while remaining_index < self._current_type_parameters.length() {
+            let candidate: utf8 = self._current_type_parameters⁅remaining_index⁆
+            let mut referenced: bool = valkyrie_type_references_name(receiver_type, candidate)
+            if !referenced {
+                let mut arg_index: usize = 0
+                while arg_index < args.length() {
+                    if valkyrie_type_references_name(args⁅arg_index⁆, candidate) {
+                        referenced = true
+                    }
+                    arg_index = arg_index + 1
+                }
+            }
+            if referenced {
+                remaining_params = valkan_push(remaining_params, candidate)
+            }
+            remaining_index = remaining_index + 1
+        }
         let specialized: ValkyrieSpecializedModule = valkyrie_specialize_function_module(
             self._modules⁅chosen.module_index⁆,
             chosen.function_index,
             params,
             args,
             receiver_type,
-            new_name)
+            new_name,
+            remaining_params)
         if !specialized.ok {
             return ""
         }
