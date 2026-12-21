@@ -558,7 +558,7 @@ micro test_locale_entries() -> [DiagnosticMessageEntry] {
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_RETURN_MISMATCH", language: "en-US", template: "Return type mismatch: expected \{0\}, found \{1\}." },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_IF_CONDITION", language: "zh-CN", template: "if 条件必须是 bool，实际 \{0\}" },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_TYPECHECK_BREAK", language: "en-US", template: "break is only allowed inside a loop." },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_PARSE_MATCH", language: "zh-CN", template: "match 分支禁止用裸语句块包裹，直接写分支内容" },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "VAL_PARSE_MATCH", language: "en-US", template: "A match arm must not be wrapped in a bare statement block; write the arm body directly." }
+        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "VAL_PARSE_MATCH", language: "zh-CN", template: "match 分支禁止用裸语句块包裹，直接写分支内容" },
+        DiagnosticMessageEntry { owner: "std.data.text.valkyrie", code: "VAL_PARSE_MATCH", language: "en-US", template: "A match arm must not be wrapped in a bare statement block; write the arm body directly." }
     ]
 }
