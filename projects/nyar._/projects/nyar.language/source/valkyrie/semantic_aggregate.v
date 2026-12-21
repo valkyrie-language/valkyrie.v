@@ -642,9 +642,45 @@ imply ValkyrieAnalyzer {
     micro symbol_visible_from(self, symbol: ValkyrieFunctionSymbol, module_index: usize) -> bool {
         let unit: ValkyrieSourceUnit = self._units⁅module_index⁆
         if symbol.package_name == unit.package_name {
+            if !self._package_graph_active {
+                return true
+            }
+            let current_id: utf8 = if module_index < self._unit_package_ids.length() {
+                self._unit_package_ids⁅module_index⁆
+            }
+            else {
+                ""
+            }
+            let symbol_id: utf8 = if symbol.module_index < self._unit_package_ids.length() {
+                self._unit_package_ids⁅symbol.module_index⁆
+            }
+            else {
+                ""
+            }
+            if current_id.length() == 0 || symbol_id.length() == 0 || current_id == symbol_id {
+                return true
+            }
+            return !symbol.is_private && self.package_edge_allows(current_id, symbol_id)
+        }
+        if symbol.is_private {
+            return false
+        }
+        if !self._package_graph_active {
             return true
         }
-        return !symbol.is_private
+        let current_id: utf8 = if module_index < self._unit_package_ids.length() {
+            self._unit_package_ids⁅module_index⁆
+        }
+        else {
+            ""
+        }
+        let symbol_id: utf8 = if symbol.module_index < self._unit_package_ids.length() {
+            self._unit_package_ids⁅symbol.module_index⁆
+        }
+        else {
+            ""
+        }
+        return self.package_edge_allows(current_id, symbol_id)
     }
 
     # 文件身份：普通文件按源码路径区分；特化实例复用原始文件路径，归入同一文件作用域。

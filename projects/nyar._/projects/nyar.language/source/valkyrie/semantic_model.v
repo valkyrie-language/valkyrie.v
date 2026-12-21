@@ -9,6 +9,11 @@ using nyar.language.valkyrie.hir;
 # Valkyrie 语义分析：跨包符号绑定、泛型实例化、类型检查与 HIR 构造。
 # 每个失败仅记录首个诊断；调用方按 stage 判断失败归因。
 
+structure ValkyriePackageEdge {
+    from_id: utf8
+    to_id: utf8
+}
+
 structure ValkyrieFunctionSymbol {
     symbol: utf8
     package_name: utf8

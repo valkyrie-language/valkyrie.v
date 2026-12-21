@@ -43,6 +43,16 @@ micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
 }
 
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
+    let no_ids: [utf8] = []
+    let no_edges: [ValkyriePackageEdge] = []
+    return valkyrie_run_frontend_with_graph(units, no_ids, no_edges)
+}
+
+micro valkyrie_run_frontend_with_graph(
+    units: [ValkyrieSourceUnit],
+    unit_package_ids: [utf8],
+    package_edges: [ValkyriePackageEdge]
+) -> ValkyrieCompileResult {
     if units.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
             Parse,
@@ -81,6 +91,7 @@ micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResul
 
     let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
+    analyzer.configure_package_graph(unit_package_ids, package_edges)
     if !analyzer.analyze() {
         return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
             specialization_instances: analyzer.specialization_count(),
@@ -279,6 +290,8 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
     let mut root_found: bool = false
     let mut root_name: utf8 = ""
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
+    let mut unit_package_ids: ArrayList<utf8> = ArrayList::new(0)
+    let mut package_edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
     let mut index: usize = 0
     while index < request.packages.length() {
         let entry: ValkyriePackageInput = request.packages⁅index⁆
@@ -306,6 +319,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
                     [DiagnosticArgument { name: "dependency_id", value: dependency_id }], "",
                     ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
             }
+            package_edges.push(ValkyriePackageEdge { from_id: entry.id, to_id: dependency_id })
             dependency = dependency + 1
         }
         if entry.id == request.root_package_id {
@@ -322,6 +336,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
                     ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
             }
             units.push(ValkyrieSourceUnit { package_name: entry.name, path: source.path, source: source.source })
+            unit_package_ids.push(entry.id)
             source_index = source_index + 1
         }
         index = index + 1
@@ -333,13 +348,22 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
     let compiled: ValkyrieCompileResult = compile_valkyrie_project_for_product(
-        target, request.product_name, root_name, request.preferred_entry, units.to_array(), request.locale_bundle)
+        target,
+        request.product_name,
+        root_name,
+        request.preferred_entry,
+        units.to_array(),
+        request.locale_bundle,
+        unit_package_ids.to_array(),
+        package_edges.to_array())
     return compiled
 }
 
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     let product_name: utf8 = if units.length() > 0 { units⁅0⁆.package_name } else { "module" }
-    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [])
+    let no_ids: [utf8] = []
+    let no_edges: [ValkyriePackageEdge] = []
+    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [], no_ids, no_edges)
 }
 
 micro compile_valkyrie_project_for_product(
@@ -348,9 +372,11 @@ micro compile_valkyrie_project_for_product(
     root_package_name: utf8,
     preferred_entry: utf8,
     units: [ValkyrieSourceUnit],
-    locale_bundle: [u8]
+    locale_bundle: [u8],
+    unit_package_ids: [utf8],
+    package_edges: [ValkyriePackageEdge]
 ) -> ValkyrieCompileResult {
-    let frontend: ValkyrieCompileResult = valkyrie_run_frontend(units)
+    let frontend: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(units, unit_package_ids, package_edges)
     if !frontend.success {
         return frontend
     }

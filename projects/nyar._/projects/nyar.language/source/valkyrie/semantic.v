@@ -13,6 +13,10 @@ class ValkyrieAnalyzer {
     # 模块、源码单元与符号表使用可变长容器：特化追加为摊还 O(1)，
     # 避免每新增一个泛型实例就整表复制（O(N²) 内存与时间）。
     _units: ArrayList<ValkyrieSourceUnit>
+    # 每个源码单元所属的包实例身份与显式依赖边；为空表示未提供工程图。
+    _unit_package_ids: ArrayList<utf8>
+    _package_edges: ArrayList<ValkyriePackageEdge>
+    _package_graph_active: bool
     _modules: ArrayList<ValkyrieModule>
     _symbols: ArrayList<ValkyrieFunctionSymbol>
     _symbol_index: ValkyrieNameTable
@@ -83,8 +87,17 @@ imply ValkyrieAnalyzer {
             module_list.push(modules⁅module_index⁆)
             module_index = module_index + 1
         }
+        let mut unit_package_ids: ArrayList<utf8> = ArrayList::new(units.length())
+        let mut unit_id_index: usize = 0
+        while unit_id_index < units.length() {
+            unit_package_ids.push("")
+            unit_id_index = unit_id_index + 1
+        }
         return ValkyrieAnalyzer {
             _units: unit_list,
+            _unit_package_ids: unit_package_ids,
+            _package_edges: ArrayList::new(0),
+            _package_graph_active: false,
             _modules: module_list,
             _symbols: ArrayList::new(0),
             _symbol_index: valkan_name_table_new(0),
@@ -137,6 +150,44 @@ imply ValkyrieAnalyzer {
     micro clear_expected_type_hint(mut self) -> unit {
         let empty_hint: utf8 = ""
         self._expected_type_hint = empty_hint
+    }
+
+    # 注入工程会话的包实例身份与显式依赖边；未提供时保留单工程兼容路径。
+    micro configure_package_graph(
+        mut self,
+        unit_package_ids: [utf8],
+        edges: [ValkyriePackageEdge]
+    ) -> unit {
+        let mut index: usize = 0
+        while index < unit_package_ids.length() && index < self._unit_package_ids.length() {
+            self._unit_package_ids⁅index⁆ = unit_package_ids⁅index⁆
+            index = index + 1
+        }
+        self._package_edges = ArrayList::new(edges.length())
+        let mut edge_index: usize = 0
+        while edge_index < edges.length() {
+            self._package_edges.push(edges⁅edge_index⁆)
+            edge_index = edge_index + 1
+        }
+        self._package_graph_active = unit_package_ids.length() > 0 && edges.length() > 0
+    }
+
+    micro package_edge_allows(self, from_id: utf8, to_id: utf8) -> bool {
+        if from_id.length() == 0 || to_id.length() == 0 {
+            return false
+        }
+        if from_id == to_id {
+            return true
+        }
+        let mut index: usize = 0
+        while index < self._package_edges.length() {
+            let edge: ValkyriePackageEdge = self._package_edges⁅index⁆
+            if edge.from_id == from_id && edge.to_id == to_id {
+                return true
+            }
+            index = index + 1
+        }
+        return false
     }
 
     micro failed(self) -> bool {

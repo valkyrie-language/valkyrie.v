@@ -598,6 +598,13 @@ imply ValkyrieAnalyzer {
             path: original_unit.path,
             source: original_unit.source
         })
+        let source_package_id: utf8 = if chosen.module_index < self._unit_package_ids.length() {
+            self._unit_package_ids⁅chosen.module_index⁆
+        }
+        else {
+            ""
+        }
+        self._unit_package_ids.push(source_package_id)
         let mut param_types_list: ArrayList<utf8> = ArrayList::new(chosen.param_types.length())
         let mut param_index: usize = 0
         while param_index < chosen.param_types.length() {
