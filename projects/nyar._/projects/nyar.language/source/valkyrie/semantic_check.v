@@ -217,12 +217,12 @@ imply ValkyrieAnalyzer {
                     )
                     return
                 }
-                let ignored_then: utf8 = self.check_block(then_block)
+                let ignored_then: utf8 = self.check_block(then_block, "")
                 if self._failed {
                     return
                 }
                 if has_else && else_block >= 0 {
-                    let ignored_else: utf8 = self.check_block(else_block)
+                    let ignored_else: utf8 = self.check_block(else_block, "")
                 }
             case While { condition, body }:
                 let condition_type: utf8 = self.check_expr(condition)
@@ -241,7 +241,7 @@ imply ValkyrieAnalyzer {
                     return
                 }
                 self._current_loop_depth = self._current_loop_depth + 1
-                let ignored_body: utf8 = self.check_block(body)
+                let ignored_body: utf8 = self.check_block(body, "")
                 self._current_loop_depth = self._current_loop_depth - 1
             case LoopIn { name, iterable, body }:
                 let iterable_type: utf8 = self.check_expr(iterable)
@@ -256,7 +256,7 @@ imply ValkyrieAnalyzer {
                     is_mutable: false
                 })
                 self._current_loop_depth = self._current_loop_depth + 1
-                let ignored_loop_body: utf8 = self.check_block(body)
+                let ignored_loop_body: utf8 = self.check_block(body, "")
                 self._current_loop_depth = self._current_loop_depth - 1
                 self._current_locals = saved_locals
             case Break:
@@ -999,7 +999,7 @@ imply ValkyrieAnalyzer {
                 self.set_expr_type(expr_id, lambda_type)
                 return lambda_type
             case BlockExpr { block }:
-                let block_type: utf8 = self.check_block(block)
+                let block_type: utf8 = self.check_block(block, self._expected_type_hint)
                 if self._failed {
                     return ""
                 }
@@ -1021,7 +1021,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let then_type: utf8 = self.check_block(then_block)
+                let then_type: utf8 = self.check_block(then_block, self._expected_type_hint)
                 if self._failed {
                     return ""
                 }
@@ -1036,7 +1036,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let else_type: utf8 = self.check_block(else_block)
+                let else_type: utf8 = self.check_block(else_block, self._expected_type_hint)
                 if self._failed {
                     return ""
                 }

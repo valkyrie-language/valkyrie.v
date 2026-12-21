@@ -1732,7 +1732,7 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         let mut selected: i32 = -1
-        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
@@ -1801,7 +1801,11 @@ imply ValkyrieAnalyzer {
             }
             let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids, full_types)
             if outcome.ok {
-                if selected >= 0 {
+                if selected < 0 {
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
+                else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_AMBIGUOUS_METHOD",
@@ -1815,8 +1819,11 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                selected = candidate_indices⁅candidate_pos⁆
-                selected_match = outcome
+                else if !outcome.coerced {
+                    # 精确匹配候选替换容器强制转换候选，消解 sort 这类合法重载。
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
             }
             candidate_pos = candidate_pos + 1
         }
@@ -2015,13 +2022,17 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let mut selected: i32 = -1
-        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
-                if selected >= 0 {
+                if selected < 0 {
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
+                else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_AMBIGUOUS_ASSOCIATED_CALL",
@@ -2035,8 +2046,11 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                selected = candidate_indices⁅candidate_pos⁆
-                selected_match = outcome
+                else if !outcome.coerced {
+                    # 精确匹配候选替换容器强制转换候选。
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
             }
             candidate_pos = candidate_pos + 1
         }
@@ -2327,13 +2341,17 @@ imply ValkyrieAnalyzer {
         }
 
         let mut selected: i32 = -1
-        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
             if outcome.ok {
-                if selected >= 0 {
+                if selected < 0 {
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
+                else if outcome.coerced == selected_match.coerced {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_AMBIGUOUS_CALL",
@@ -2344,8 +2362,11 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                selected = candidate_indices⁅candidate_pos⁆
-                selected_match = outcome
+                else if !outcome.coerced {
+                    # 精确匹配候选替换容器强制转换候选。
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
             }
             candidate_pos = candidate_pos + 1
         }
@@ -2687,6 +2708,7 @@ imply ValkyrieAnalyzer {
 
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
         let mut updated: [utf8] = bindings
+        let mut used_coercion: bool = false
         let mut inner_name: utf8 = ""
         let mut inner_actual: utf8 = actual
         let direct_slot: i32 = valkan_string_list_index(type_params, declared)
@@ -2695,17 +2717,19 @@ imply ValkyrieAnalyzer {
         }
         else if declared.starts_with("[") && declared.ends_with("]") && declared.length() >= 3 {
             if actual == "[]" {
-                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
             inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 2))
             if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
                 inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))
             }
             else if valkyrie_type_is_array_container(actual) {
+                # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
                 inner_actual = valkyrie_type_generic_first_arg(actual)
+                used_coercion = true
             }
             else {
-                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "" }
+                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
         }
         else if declared.starts_with("&") {
@@ -2734,9 +2758,12 @@ imply ValkyrieAnalyzer {
                                 valkyrie_strip_mut_prefix(actual_params⁅fn_param_index⁆),
                                 argument_id, type_params, updated)
                             if !param_bind.ok {
-                                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "" }
+                                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
                             }
                             updated = param_bind.bindings
+                            if param_bind.coerced {
+                                used_coercion = true
+                            }
                             fn_param_index = fn_param_index + 1
                         }
                         let declared_ret: utf8 = declared.slice(declared_arrow as usize + 2, declared.length() - declared_arrow as usize - 2).trim()
@@ -2744,10 +2771,13 @@ imply ValkyrieAnalyzer {
                         let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
                             declared_ret, actual_ret, argument_id, type_params, updated)
                         if !ret_bind.ok {
-                            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "" }
+                            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
                         }
                         updated = ret_bind.bindings
-                        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+                        if ret_bind.coerced {
+                            used_coercion = true
+                        }
+                        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
                     }
                 }
             }
@@ -2768,27 +2798,28 @@ imply ValkyrieAnalyzer {
             if bound.length() == 0 {
                 updated⁅slot as usize⁆ = inner_actual
                 if direct_slot >= 0 {
-                    return ValkyrieBindOutcome { ok: true, bindings: updated, expected: inner_actual }
+                    return ValkyrieBindOutcome { ok: true, bindings: updated, expected: inner_actual, coerced: used_coercion }
                 }
-                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
             }
             if !self.types_compatible(bound, inner_actual, argument_id) {
-                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "" }
+                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
             if direct_slot >= 0 {
-                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: bound }
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: bound, coerced: used_coercion }
             }
-            return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+            return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
         }
         if !self.types_compatible(declared, actual, argument_id) {
-            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "" }
+            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
         }
-        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared }
+        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
     }
 
     micro match_candidate(self, symbol: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> ValkyrieCandidateMatch {
         let mut bindings: [utf8] = valkan_empty_strings(symbol.type_parameters.length())
         let mut expected_types: [utf8] = []
+        let mut coerced: bool = false
         let mut index: usize = 0
         while index < symbol.param_types.length() {
             let declared: utf8 = symbol.param_types⁅index⁆
@@ -2796,10 +2827,13 @@ imply ValkyrieAnalyzer {
             let outcome_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
                 declared, actual, argument_ids⁅index⁆, symbol.type_parameters, bindings)
             if !outcome_bind.ok {
-                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
             }
             bindings = outcome_bind.bindings
             expected_types = valkan_push(expected_types, outcome_bind.expected)
+            if outcome_bind.coerced {
+                coerced = true
+            }
             index = index + 1
         }
         let mut return_type: utf8 = symbol.return_type
@@ -2807,7 +2841,7 @@ imply ValkyrieAnalyzer {
         if generic_return >= 0 {
             let bound_return: utf8 = bindings⁅generic_return as usize⁆
             if bound_return.length() == 0 {
-                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [] }
+                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
             }
             return_type = bound_return
         }
@@ -2830,7 +2864,8 @@ imply ValkyrieAnalyzer {
         return ValkyrieCandidateMatch {
             ok: true,
             return_type: return_type,
-            expected_types: expected_types
+            expected_types: expected_types,
+            coerced: coerced
         }
     }
 }

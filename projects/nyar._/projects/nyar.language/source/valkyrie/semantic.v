@@ -49,12 +49,16 @@ structure ValkyrieCandidateMatch {
     ok: bool
     return_type: utf8
     expected_types: [utf8]
+    # 候选匹配是否依赖数组容器强制转换（ArrayList/List/Array 充当 [T]）。
+    # 选择重载时精确匹配优先，两侧同精度才报歧义。
+    coerced: bool
 }
 
 structure ValkyrieBindOutcome {
     ok: bool
     bindings: [utf8]
     expected: utf8
+    coerced: bool
 }
 
 structure ValkyrieBoundMap {
@@ -1841,6 +1845,19 @@ imply ValkyrieAnalyzer {
         return ""
     }
 
+    # 种子语义：host_contract 注解加空函数体等同无体外部声明。
+    micro host_declaration_empty_body(self, module_index: usize, decl: ValkyrieFunction) -> bool {
+        if !decl.has_body || decl.body_block < 0 {
+            return false
+        }
+        let host_module: ValkyrieModule = self._modules⁅module_index⁆
+        if (decl.body_block as usize) >= host_module.blocks.length() {
+            return false
+        }
+        let block: ValkyrieBlock = host_module.blocks⁅decl.body_block as usize⁆
+        return block.statements.length() == 0 && !block.has_tail
+    }
+
     # 调用目标解析：x86_64 算子声明映射到后端内建符号，无函数体主机合同映射到提供者。
     micro resolve_target_symbol(self, chosen: ValkyrieFunctionSymbol) -> utf8 {
         if chosen.module_index >= self._modules.length() {
@@ -1857,7 +1874,8 @@ imply ValkyrieAnalyzer {
             if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
                 return "__x64_op." ++ attr.arguments⁅0⁆
             }
-            if attr.name == "host_contract" && !decl.has_body {
+            if attr.name == "host_contract"
+                && (!decl.has_body || self.host_declaration_empty_body(chosen.module_index, decl)) {
                 let provider: utf8 = self.find_host_provider_symbol(chosen.symbol)
                 if provider.length() > 0 {
                     return provider
@@ -1997,7 +2015,7 @@ imply ValkyrieAnalyzer {
             return
         }
 
-        let body_type: utf8 = self.check_block(function_decl.body_block)
+        let body_type: utf8 = self.check_block(function_decl.body_block, self._current_return_type)
         if self._failed {
             return
         }
@@ -2020,14 +2038,19 @@ imply ValkyrieAnalyzer {
             self._current_has_return = true
         }
         if !valkyrie_type_is_unit(self._current_return_type) && !self._current_has_return {
-            self.fail_at_with_arguments(
-                Typecheck,
-                "VAL_TYPECHECK_MISSING_RETURN",
-                "",
-                [DiagnosticArgument { name: "function", value: function_decl.name.name }],
-                module_index,
-                function_decl.span
-            )
+            # 种子语义：host_contract 注解加空体等同外部声明，由 provider 在链接期绑定，豁免 return 检查。
+            let is_host_declaration: bool = val_has_attribute(function_decl.attributes, "host_contract")
+                && self.host_declaration_empty_body(module_index, function_decl)
+            if !is_host_declaration {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_MISSING_RETURN",
+                    "",
+                    [DiagnosticArgument { name: "function", value: function_decl.name.name }],
+                    module_index,
+                    function_decl.span
+                )
+            }
         }
     }
 
@@ -2063,7 +2086,7 @@ imply ValkyrieAnalyzer {
             }
             param_index = param_index + 1
         }
-        let body_type: utf8 = self.check_block(fn_decl.body_block)
+        let body_type: utf8 = self.check_block(fn_decl.body_block, self._current_return_type)
         let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
         if !self._failed && !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
@@ -2245,7 +2268,7 @@ imply ValkyrieAnalyzer {
         return ""
     }
 
-    micro check_block(mut self, block_id: i32) -> utf8 {
+    micro check_block(mut self, block_id: i32, tail_hint: utf8) -> utf8 {
         if block_id < 0 || block_id as usize >= self._modules⁅self._current_module⁆.blocks.length() {
             self.fail_at_with_arguments(
                 Typecheck,
@@ -2270,7 +2293,7 @@ imply ValkyrieAnalyzer {
         }
         if block.has_tail && block.tail >= 0 {
             let saved_hint: utf8 = self._expected_type_hint
-            self._expected_type_hint = self._current_return_type
+            self._expected_type_hint = tail_hint
             let tail_type: utf8 = self.check_expr(block.tail)
             self._expected_type_hint = saved_hint
             self._current_locals = saved_locals

@@ -614,7 +614,22 @@ imply MirLowerer {
 
     micro lower_function(mut self, function: HirFunction) -> MirFunction {
         self._current_owner_type = function.owner_type
-        if function.body_block < 0 {
+        let mut external_declaration: bool = function.body_block < 0
+        if !external_declaration && (function.body_block as usize) < self._hir.blocks.length() {
+            let mut is_host_contract: bool = false
+            let mut attr_index: usize = 0
+            while attr_index < function.attributes.length() {
+                if function.attributes⁅attr_index⁆.name == "host_contract" {
+                    is_host_contract = true
+                }
+                attr_index = attr_index + 1
+            }
+            let host_body: HirBlock = self._hir.blocks⁅function.body_block as usize⁆
+            if is_host_contract && host_body.statements.length() == 0 && !host_body.has_tail {
+                external_declaration = true
+            }
+        }
+        if external_declaration {
             return MirFunction {
                 symbol: function.symbol,
                 name: function.name,
