@@ -61,6 +61,10 @@ micro x64_lower_gc_import_collect(state: X64LowerState) -> usize {
     return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_collect", x64_lower_gc_dll(), "nyar_gc_v0_collect")
 }
 
+micro x64_lower_gc_import_stats(state: X64LowerState) -> usize {
+    return x64_lower_ensure_import(state, "@gc:nyar_gc_v0_stats", x64_lower_gc_dll(), "nyar_gc_v0_stats")
+}
+
 # 懒创建堆句柄：`__gc_heap` 为空时调用 create 并写回 `.data` 槽。
 micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
     let heap_label: utf8 = x64_lower_gc_heap_label()
@@ -267,6 +271,15 @@ micro x64_lower_gc_collect(state: X64LowerState, swept_offset: i32, mut out: Arr
     x64_lower_gc_load_heap(out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: swept_offset })
     out.push(CallImport { slot: collect_slot })
+}
+
+# 查询分阶段统计：`stats_offset` 指向 5 个连续 qword 槽，依次写入
+# allocated、live、collected、bytes_live、bytes_allocated。
+micro x64_lower_gc_query_stats(state: X64LowerState, stats_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
+    let stats_slot: usize = x64_lower_gc_import_stats(state)
+    x64_lower_gc_load_heap(out, Rcx)
+    out.push(LeaRspOffset { dst: Rdx, offset: stats_offset })
+    out.push(CallImport { slot: stats_slot })
 }
 
 # 模块卸载路径：销毁堆句柄并清零 `.data` 槽。
