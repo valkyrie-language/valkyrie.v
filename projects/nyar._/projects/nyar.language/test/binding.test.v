@@ -18,8 +18,9 @@ micro sample_callee() -> ValkyrieSourceUnit {
     return binding_unit(
         "sample",
         "sample/adjust.v",
-        "namespace sample;\n" ++
-        "micro adjust(value: i64) -> i64 \{ return value + 1 \}\n")
+        r"""namespace sample;
+micro adjust(value: i64) -> i64 { return value + 1 }
+""")
 }
 
 [test]
@@ -29,9 +30,10 @@ micro `same namespace cross file requires explicit import`() {
         binding_unit(
             "sample",
             "sample/caller.v",
-            "namespace sample;\n" ++
-            "using sample::\{adjust\};\n" ++
-            "micro run() -> i64 \{ return adjust(41) \}\n")
+            r"""namespace sample;
+using sample::{adjust};
+micro run() -> i64 { return adjust(41) }
+""")
     ])
     if !imported.success {
         panic("explicit import must resolve cross file symbol: " ++ imported.error.code)
@@ -41,8 +43,9 @@ micro `same namespace cross file requires explicit import`() {
         binding_unit(
             "sample",
             "sample/caller.v",
-            "namespace sample;\n" ++
-            "micro run() -> i64 \{ return adjust(41) \}\n")
+            r"""namespace sample;
+micro run() -> i64 { return adjust(41) }
+""")
     ])
     if missing.success {
         panic("missing import must not resolve cross file symbol")
@@ -51,15 +54,17 @@ micro `same namespace cross file requires explicit import`() {
         binding_unit(
             "sample",
             "sample/other.v",
-            "namespace sample;\n" ++
-            "micro other(value: i64) -> i64 \{ return value \}\n"),
+            r"""namespace sample;
+micro other(value: i64) -> i64 { return value }
+"""),
         sample_callee(),
         binding_unit(
             "sample",
             "sample/caller.v",
-            "namespace sample;\n" ++
-            "using sample::\{other\};\n" ++
-            "micro run() -> i64 \{ return adjust(41) \}\n")
+            r"""namespace sample;
+using sample::{other};
+micro run() -> i64 { return adjust(41) }
+""")
     ])
     if wrong.success {
         panic("unrelated import must not expose another file symbol")
@@ -68,15 +73,15 @@ micro `same namespace cross file requires explicit import`() {
 
 [test]
 micro `zero arg property style merges with call style`() {
-    let source: utf8 =
-        "structure Box \{ value: i64 \}\n" ++
-        "imply Box \{\n" ++
-        "    micro size(self) -> i64 \{ return self.value \}\n" ++
-        "\}\n" ++
-        "micro run() -> i64 \{\n" ++
-        "    let item: Box = Box \{ value: 40 \}\n" ++
-        "    return item.size() + item.size\n" ++
-        "\}\n"
+    let source: utf8 = r"""structure Box { value: i64 }
+imply Box {
+    micro size(self) -> i64 { return self.value }
+}
+micro run() -> i64 {
+    let item: Box = Box { value: 40 }
+    return item.size() + item.size
+}
+"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
         binding_unit("binding_probe", "binding_probe.v", source)
     ])
@@ -90,15 +95,20 @@ micro `cross file type requires explicit import`() {
     let declared: ValkyrieSourceUnit = binding_unit(
         "sample",
         "sample/widget.v",
-        "namespace sample;\nstructure Widget \{ value: i64 \}\n")
+        r"""namespace sample;
+structure Widget { value: i64 }
+""")
     let missing: ValkyrieCompileResult = valkyrie_run_frontend([
         declared,
         binding_unit(
             "sample",
             "sample/caller.v",
-            "namespace sample;\nmicro run() -> i64 \{\n" ++
-            "    let item: Widget = Widget \{ value: 1 \}\n" ++
-            "    return item.value\n\}\n")
+            r"""namespace sample;
+micro run() -> i64 {
+    let item: Widget = Widget { value: 1 }
+    return item.value
+}
+""")
     ])
     if missing.success {
         panic("cross file type without import must be rejected")
@@ -108,9 +118,13 @@ micro `cross file type requires explicit import`() {
         binding_unit(
             "sample",
             "sample/caller.v",
-            "namespace sample;\nusing sample::\{Widget\};\nmicro run() -> i64 \{\n" ++
-            "    let item: Widget = Widget \{ value: 1 \}\n" ++
-            "    return item.value\n\}\n")
+            r"""namespace sample;
+using sample::{Widget};
+micro run() -> i64 {
+    let item: Widget = Widget { value: 1 }
+    return item.value
+}
+""")
     ])
     if !imported.success {
         panic("explicit type import must resolve cross file type: " ++ imported.error.code)
@@ -123,11 +137,17 @@ micro `diagnostic keeps original file and line`() {
         binding_unit(
             "sample",
             "sample/good.v",
-            "namespace sample;\nmicro ok() -> i64 \{ return 1 \}\n"),
+            r"""namespace sample;
+micro ok() -> i64 { return 1 }
+"""),
         binding_unit(
             "sample",
             "sample/bad.v",
-            "namespace sample;\nmicro broken() -> i64 \{\n    return missing_value\n\}\n")
+            r"""namespace sample;
+micro broken() -> i64 {
+    return missing_value
+}
+""")
     ])
     if result.success {
         panic("undefined name must fail")
@@ -139,15 +159,15 @@ micro `diagnostic keeps original file and line`() {
 
 [test]
 micro `zero arg property and call lower to the same method form`() {
-    let source: utf8 =
-        "structure Box \{ value: i64 \}\n" ++
-        "imply Box \{\n" ++
-        "    micro size(self) -> i64 \{ return self.value \}\n" ++
-        "\}\n" ++
-        "micro run() -> i64 \{\n" ++
-        "    let item: Box = Box \{ value: 40 \}\n" ++
-        "    return item.size() + item.size\n" ++
-        "\}\n"
+    let source: utf8 = r"""structure Box { value: i64 }
+imply Box {
+    micro size(self) -> i64 { return self.value }
+}
+micro run() -> i64 {
+    let item: Box = Box { value: 40 }
+    return item.size() + item.size
+}
+"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
         binding_unit("binding_probe", "binding_probe.v", source)
     ])
@@ -213,10 +233,10 @@ micro `unknown token diagnostic spans the offending character`() {
 
 [test]
 micro `cast followed by comparison parses`() {
-    let source: utf8 =
-        "micro run(x: i64) -> bool \{\n" ++
-        "    return x as usize < 3\n" ++
-        "\}\n"
+    let source: utf8 = r"""micro run(x: i64) -> bool {
+    return x as usize < 3
+}
+"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([
         binding_unit("binding_probe", "binding_probe.v", source)
     ])
