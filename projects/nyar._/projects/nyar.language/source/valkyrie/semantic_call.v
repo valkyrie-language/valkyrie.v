@@ -712,7 +712,11 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
-        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        let mut chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        let dispatched: i32 = self.dispatch_trait_method(chosen, unwrapped_receiver)
+        if dispatched >= 0 {
+            chosen = self._symbols⁅dispatched as usize⁆
+        }
         let mut method_target: utf8 = self.resolve_target_symbol(chosen)
         let specialized_method: utf8 = self.specialize_method_target(chosen, unwrapped_receiver)
         if specialized_method.length() > 0 {
@@ -733,6 +737,45 @@ imply ValkyrieAnalyzer {
         let return_type: utf8 = selected_match.return_type
         self.set_expr_type(call_expr_id, return_type)
         return return_type
+    }
+
+    # 泛型约束选中的 trait 方法槽在具体接收者上派发到对应 impl 方法；
+    # 无具体实现时保持 trait 方法槽，由后续结构化失败处理。
+    micro dispatch_trait_method(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> i32 {
+        let trait_base: utf8 = valkyrie_method_owner_key(chosen.owner_type)
+        if trait_base.length() == 0 || !self.trait_type_exists(trait_base) {
+            return -1
+        }
+        let receiver_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(receiver_type))
+        if receiver_base.length() == 0 || receiver_base == trait_base {
+            return -1
+        }
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut impl_index: usize = 0
+            while impl_index < module.trait_impls.length() {
+                let impl_item: ValkyrieTraitImpl = module.trait_impls⁅impl_index⁆
+                let impl_trait: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
+                if impl_trait == trait_base
+                    && valkyrie_method_owner_key(impl_item.owner_type) == receiver_base {
+                    let mut symbol_index: usize = 0
+                    while symbol_index < self._symbols.length() {
+                        let candidate: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+                        if candidate.module_index == module_index
+                            && candidate.name == chosen.name
+                            && candidate.param_types.length() == chosen.param_types.length()
+                            && valkyrie_method_owner_key(candidate.owner_type) == receiver_base {
+                            return symbol_index as i32
+                        }
+                        symbol_index = symbol_index + 1
+                    }
+                }
+                impl_index = impl_index + 1
+            }
+            module_index = module_index + 1
+        }
+        return -1
     }
 
     micro try_associated_call(
