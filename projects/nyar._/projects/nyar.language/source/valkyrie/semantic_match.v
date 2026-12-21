@@ -1,0 +1,306 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie.hir;
+
+imply ValkyrieAnalyzer {
+    micro check_match_expression(mut self, expr_id: i32, scrutinee: i32, arms: [i32], span: ValkyrieSpan) -> utf8 {
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        let scrutinee_type: utf8 = self.check_expr(scrutinee)
+        if self._failed {
+            return ""
+        }
+        if self.flags_type_exists(scrutinee_type) {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_FLAGS_MATCH",
+                "",
+                [DiagnosticArgument { name: "type", value: scrutinee_type }],
+                self._current_module,
+                span
+            )
+            return ""
+        }
+        if arms.length() == 0 {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_MATCH_EMPTY",
+                "",
+                [],
+                self._current_module,
+                span
+            )
+            return ""
+        }
+        let saved_locals: [ValkyrieLocal] = self._current_locals
+        let mut covered: [utf8] = []
+        let mut has_else: bool = false
+        let mut result_type: utf8 = ""
+        let mut index: usize = 0
+        while index < arms.length() && !self._failed {
+            let arm_id: i32 = arms⁅index⁆
+            if arm_id < 0 || arm_id as usize >= module.match_arms.length() {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_MATCH_UNKNOWN_ARM",
+                    "",
+                    [],
+                    self._current_module,
+                    span
+                )
+                return ""
+            }
+            let arm: ValkyrieMatchArm = module.match_arms⁅arm_id as usize⁆
+            self._current_locals = saved_locals
+            if arm.pattern < 0 {
+                if index + 1 != arms.length() {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_ELSE_NOT_LAST",
+                        "",
+                        [],
+                        self._current_module,
+                        arm.span
+                    )
+                    return ""
+                }
+                has_else = true
+            }
+            else {
+                if arm.pattern as usize >= module.patterns.length() {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_UNKNOWN_PATTERN",
+                        "",
+                        [],
+                        self._current_module,
+                        arm.span
+                    )
+                    return ""
+                }
+                let pattern: ValkyriePattern = module.patterns⁅arm.pattern as usize⁆
+                self.check_match_pattern(arm.pattern, pattern, scrutinee_type, arm.span)
+                if self._failed {
+                    return ""
+                }
+                if arm.guard >= 0 {
+                    let guard_type: utf8 = self.check_expr(arm.guard)
+                    if self._failed {
+                        return ""
+                    }
+                    if !valkyrie_type_is_bool(guard_type) {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_MATCH_GUARD",
+                            "",
+                            [DiagnosticArgument { name: "actual", value: guard_type }],
+                            self._current_module,
+                            arm.span
+                        )
+                        return ""
+                    }
+                }
+                if !val_pattern_is_literal(pattern) && arm.guard < 0 {
+                    covered = valkan_push(covered, pattern.text)
+                }
+            }
+            let body_type: utf8 = self.check_expr(arm.body)
+            if self._failed {
+                return ""
+            }
+            if index == 0 {
+                result_type = body_type
+            }
+            else if valkyrie_type_is_unit(body_type) {
+                # 发散分支不约束 match 结果类型
+            }
+            else if valkyrie_type_is_unit(result_type) {
+                result_type = body_type
+            }
+            else {
+                let unified: utf8 = self.normalize_common_type(-1, result_type, -1, body_type)
+                if result_type != body_type && unified.length() == 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_ARMS",
+                        "",
+                        [
+                            DiagnosticArgument { name: "first", value: result_type },
+                            DiagnosticArgument { name: "second", value: body_type }
+                        ],
+                        self._current_module,
+                        arm.span
+                    )
+                    return ""
+                }
+                if unified.length() > 0 {
+                    result_type = unified
+                }
+            }
+            index = index + 1
+        }
+        self._current_locals = saved_locals
+        if self._failed {
+            return ""
+        }
+        if !has_else {
+            let enum_variants: [utf8] = self.enum_declaration_variants(scrutinee_type)
+            let mut enum_variant_index: usize = 0
+            while enum_variant_index < enum_variants.length() {
+                if !valkan_string_list_contains(covered, enum_variants⁅enum_variant_index⁆) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: enum_variants⁅enum_variant_index⁆ }],
+                        self._current_module,
+                        span
+                    )
+                    return ""
+                }
+                enum_variant_index = enum_variant_index + 1
+            }
+            let unite_variants: [ValkyrieVariant] = self.unite_declaration_variants(scrutinee_type)
+            let mut unite_variant_index: usize = 0
+            while unite_variant_index < unite_variants.length() {
+                if !valkan_string_list_contains(covered, unite_variants⁅unite_variant_index⁆.name) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: unite_variants⁅unite_variant_index⁆.name }],
+                        self._current_module,
+                        span
+                    )
+                    return ""
+                }
+                unite_variant_index = unite_variant_index + 1
+            }
+        }
+        if valkyrie_type_is_default_integer(result_type) && valkyrie_is_integer_type(self._expected_type_hint) {
+            result_type = self._expected_type_hint
+        }
+        self.set_expr_type(expr_id, result_type)
+        return result_type
+    }
+
+    micro literal_pattern_matches(self, scrutinee_type: utf8, text: utf8) -> bool {
+        let ty: utf8 = valkyrie_trim_type_text(scrutinee_type)
+        if text.length() == 0 {
+            return false
+        }
+        if valkyrie_type_is_text(ty) || valkyrie_type_is_char(ty) {
+            return true
+        }
+        if text == "true" || text == "false" {
+            return valkyrie_type_is_bool(ty)
+        }
+        let dot_index: i32 = valkyrie_last_separator_index(text)
+        let float_like: bool = dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64")
+        if valkyrie_is_integer_type(ty) {
+            if float_like {
+                return false
+            }
+            if valkyrie_has_integer_suffix(text) {
+                return valkyrie_integer_literal_type(text) == ty
+            }
+            return true
+        }
+        if valkyrie_is_float_type(ty) {
+            return float_like || !valkyrie_has_integer_suffix(text)
+        }
+        return false
+    }
+
+    micro check_match_pattern(mut self, pattern_id: i32, pattern: ValkyriePattern, scrutinee_type: utf8, span: ValkyrieSpan) -> unit {
+        match pattern.kind {
+            case Literal:
+                if !self.literal_pattern_matches(scrutinee_type, pattern.text) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_PATTERN_LITERAL",
+                        "",
+                        [
+                            DiagnosticArgument { name: "literal", value: pattern.text },
+                            DiagnosticArgument { name: "type", value: scrutinee_type }
+                        ],
+                        self._current_module,
+                        span
+                    )
+                }
+                return
+            case VariantName | VariantPositional | VariantRecord:
+                ()
+        }
+        let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
+        if self.enum_type_exists(base_type) {
+            if !val_pattern_is_variant_name(pattern) {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_PATTERN_VARIANT_BINDING",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: pattern.text }],
+                    self._current_module,
+                    span
+                )
+                return
+            }
+            if !self.enum_has_variant(base_type, pattern.text) {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                    "",
+                    [
+                        DiagnosticArgument { name: "type", value: base_type },
+                        DiagnosticArgument { name: "variant", value: pattern.text }
+                    ],
+                    self._current_module,
+                    span
+                )
+                return
+            }
+            if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {
+                self._pattern_types⁅pattern_id as usize⁆ = base_type
+            }
+            return
+        }
+        if !self.unite_has_variant(base_type, pattern.text) {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_PATTERN_UNKNOWN_VARIANT",
+                "",
+                [
+                    DiagnosticArgument { name: "type", value: scrutinee_type },
+                    DiagnosticArgument { name: "variant", value: pattern.text }
+                ],
+                self._current_module,
+                span
+            )
+            return
+        }
+        let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, scrutinee_type)
+        if !layout.ok {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_PATTERN",
+                "",
+                [DiagnosticArgument { name: "detail", value: layout.message }],
+                self._current_module,
+                span
+            )
+            return
+        }
+        if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {
+            self._pattern_types⁅pattern_id as usize⁆ = scrutinee_type
+        }
+        let mut binding_index: usize = 0
+        while binding_index < pattern.bindings.length() {
+            self._current_locals = valkan_push(self._current_locals, ValkyrieLocal {
+                name: pattern.bindings⁅binding_index⁆,
+                ty: layout.binding_types⁅binding_index⁆,
+                is_mutable: false
+            })
+            binding_index = binding_index + 1
+        }
+    }
+}

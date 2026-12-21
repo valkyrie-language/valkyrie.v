@@ -1,0 +1,467 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie.hir;
+
+imply ValkyrieAnalyzer {
+    micro check_expr(mut self, expr_id: i32) -> utf8 {
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        if expr_id < 0 || expr_id as usize >= module.expressions.length() {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_EXPR",
+                "",
+                [],
+                self._current_module,
+                ValkyrieSpan { start: 0, stop: 0 }
+            )
+            return ""
+        }
+        let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case IntegerLiteral { value }:
+                let ty: utf8 = valkyrie_integer_literal_type(value)
+                self.set_expr_type(expr_id, ty)
+                return ty
+            case FloatLiteral { value }:
+                let ty: utf8 = if value.ends_with("f32") { "f32" } else { "f64" }
+                self.set_expr_type(expr_id, ty)
+                return ty
+            case StringLiteral { value, quote, quote_prefix, template }:
+                let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
+                let hint_unwrapped: utf8 = valkyrie_trim_type_text(valkyrie_unwrap_reference(hint))
+                let mut wants_char: bool = false
+                let mut text_type: utf8 = ""
+                if quote_prefix == "b" {
+                    wants_char = true
+                }
+                else if hint_unwrapped.length() > 0 {
+                    if valkyrie_type_is_char(hint_unwrapped) {
+                        wants_char = true
+                    }
+                    else if valkyrie_type_is_text(hint_unwrapped) {
+                        text_type = hint
+                    }
+                    else if template {
+                        text_type = "utf8"
+                    }
+                    else if quote == '\u0027' {
+                        wants_char = true
+                    }
+                    else {
+                        text_type = "utf8"
+                    }
+                }
+                else if template {
+                    text_type = "utf8"
+                }
+                else if quote == '\u0027' {
+                    wants_char = true
+                }
+                else {
+                    text_type = "utf8"
+                }
+                if wants_char {
+                    if template || value.length() != 1 as usize {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_CHAR_LITERAL",
+                            "character literal must encode exactly one Unicode scalar value",
+                            [],
+                            self._current_module,
+                            expr.span
+                        )
+                        return ""
+                    }
+                    self.set_expr_type(expr_id, "char")
+                    return "char"
+                }
+                if text_type.length() == 0 {
+                    text_type = "utf8"
+                }
+                self.set_expr_type(expr_id, text_type)
+                return text_type
+            case BoolLiteral { value }:
+                let ty: utf8 = "bool"
+                self.set_expr_type(expr_id, ty)
+                return ty
+            case UnitLiteral:
+                let unit_ty: utf8 = "unit"
+                self.set_expr_type(expr_id, unit_ty)
+                return unit_ty
+            case NullLiteral:
+                self.set_expr_type(expr_id, "null")
+                return "null"
+            case Name { path }:
+                let local_index: i32 = self.find_local(path)
+                if local_index >= 0 {
+                    let ty: utf8 = self._current_locals⁅local_index as usize⁆.ty
+                    self.set_expr_type(expr_id, ty)
+                    return ty
+                }
+                let constant_type: utf8 = self.try_constant_type(path)
+                if constant_type.length() > 0 {
+                    self.set_expr_type(expr_id, constant_type)
+                    return constant_type
+                }
+                let bare_variant: utf8 = self.try_bare_variant(expr_id, path)
+                if bare_variant.length() > 0 {
+                    return bare_variant
+                }
+                let normalized_enum_path: utf8 = path.replace("::", ".")
+                let enum_sep: i32 = valkyrie_last_separator_index(normalized_enum_path)
+                if enum_sep > 0 {
+                    let flags_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)
+                    let member_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
+                    if self.flags_type_exists(flags_path) {
+                        if !self.flags_has_member(flags_path, member_name) {
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_FLAGS_MEMBER",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "flags", value: valkyrie_type_last_segment(valkyrie_type_base(flags_path)) },
+                                    DiagnosticArgument { name: "member", value: member_name }
+                                ],
+                                self._current_module,
+                                expr.span
+                            )
+                            return ""
+                        }
+                        let flags_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(flags_path))
+                        self.set_expr_type(expr_id, flags_type)
+                        if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
+                            self._call_symbols⁅expr_id as usize⁆ = "__flags.member"
+                        }
+                        return flags_type
+                    }
+                }
+                if enum_sep > 0 {
+                    let enum_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)
+                    let variant_name: utf8 = normalized_enum_path.slice(enum_sep as usize + 1, normalized_enum_path.length() - enum_sep as usize - 1)
+                    if self.enum_type_exists(enum_path) {
+                        if !self.enum_has_variant(enum_path, variant_name) {
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_ENUM_VARIANT",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "enum", value: valkyrie_type_last_segment(valkyrie_type_base(enum_path)) },
+                                    DiagnosticArgument { name: "variant", value: variant_name }
+                                ],
+                                self._current_module,
+                                expr.span
+                            )
+                            return ""
+                        }
+                        let enum_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(enum_path))
+                        self.set_expr_type(expr_id, enum_type)
+                        if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
+                            self._variant_types⁅expr_id as usize⁆ = enum_type
+                            self._variant_names⁅expr_id as usize⁆ = variant_name
+                        }
+                        return enum_type
+                    }
+                }
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_UNDEFINED",
+                    "",
+                    [DiagnosticArgument { name: "name", value: path }],
+                    self._current_module,
+                    expr.span
+                )
+                return ""
+            case Unary { op, operand }:
+                let operand_type: utf8 = self.check_expr(operand)
+                if self._failed {
+                    return ""
+                }
+                match op {
+                    case Negate:
+                        if !valkyrie_is_numeric_type(operand_type) {
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_UNARY_NEGATE",
+                                "",
+                                [DiagnosticArgument { name: "actual", value: operand_type }],
+                                self._current_module,
+                                expr.span
+                            )
+                            return ""
+                        }
+                        self.set_expr_type(expr_id, operand_type)
+                        return operand_type
+                    case LogicalNot:
+                        if !valkyrie_type_is_bool(operand_type) {
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_UNARY_LOGICAL_NOT",
+                                "",
+                                [DiagnosticArgument { name: "actual", value: operand_type }],
+                                self._current_module,
+                                expr.span
+                            )
+                            return ""
+                        }
+                        self.set_expr_type(expr_id, "bool")
+                        return "bool"
+                }
+            case Binary { op, left, right }:
+                let left_type: utf8 = self.check_expr(left)
+                if self._failed {
+                    return ""
+                }
+                let right_type: utf8 = self.check_expr(right)
+                if self._failed {
+                    return ""
+                }
+                let result_type: utf8 = self.check_binary_type(expr_id, op, left, left_type, right, right_type)
+                self.set_expr_type(expr_id, result_type)
+                return result_type
+            case Call { callee, arguments }:
+                return self.check_call(expr_id, callee, arguments)
+            case LocaleRef { key, arguments }:
+                let mut argument_index: usize = 0
+                while argument_index < arguments.length() && !self._failed {
+                    let ignored: utf8 = self.check_expr(arguments⁅argument_index⁆)
+                    argument_index = argument_index + 1
+                }
+                if self._failed {
+                    return ""
+                }
+                self.set_expr_type(expr_id, "utf8")
+                return "utf8"
+            case Field { object, field }:
+                let object_id: i32 = object
+                if object_id >= 0 && object_id < module.expressions.length() as i32 {
+                    let object_expr: ValkyrieExpression = module.expressions⁅object_id as usize⁆
+                    match object_expr.kind {
+                        case Name { path }:
+                            if self.find_local(path) < 0 && self.enum_type_exists(path) {
+                                if !self.enum_has_variant(path, field) {
+                                    self.fail_at_with_arguments(
+                                        Typecheck,
+                                        "VAL_TYPECHECK_ENUM_VARIANT",
+                                        "",
+                                        [
+                                            DiagnosticArgument { name: "enum", value: valkyrie_type_last_segment(valkyrie_type_base(path)) },
+                                            DiagnosticArgument { name: "variant", value: field }
+                                        ],
+                                        self._current_module,
+                                        expr.span
+                                    )
+                                    return ""
+                                }
+                                let enum_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(path))
+                                self.set_expr_type(expr_id, enum_type)
+                                if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
+                                    self._variant_types⁅expr_id as usize⁆ = enum_type
+                                    self._variant_names⁅expr_id as usize⁆ = field
+                                }
+                                return enum_type
+                            }
+                        else:
+                            ()
+                    }
+                }
+                let object_type: utf8 = self.check_expr(object_id)
+                if self._failed {
+                    return ""
+                }
+                let trimmed_object: utf8 = valkyrie_trim_type_text(object_type)
+                if field == "length" && (valkyrie_type_is_array_sugar(trimmed_object)
+                    || valkyrie_type_is_array_container(trimmed_object)) {
+                    self.set_expr_type(expr_id, "usize")
+                    return "usize"
+                }
+                let mut field_type: utf8 = self.struct_field_type(object_type, field)
+                if field_type.length() == 0 {
+                    field_type = self.tuple_field_type(object_type, field)
+                }
+                if field_type.length() == 0 {
+                    field_type = self.zero_arg_property_type(object_type, field)
+                }
+                if field_type.length() == 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_FIELD_MISSING",
+                        "",
+                        [
+                            DiagnosticArgument { name: "type", value: object_type },
+                            DiagnosticArgument { name: "field", value: field }
+                        ],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                self.set_expr_type(expr_id, field_type)
+                return field_type
+            case Index { object, index, cardinal }:
+                let object_type: utf8 = self.check_expr(object)
+                if self._failed {
+                    return ""
+                }
+                let index_type: utf8 = self.check_expr(index)
+                if self._failed {
+                    return ""
+                }
+                let mut element_type: utf8 = self.index_result_type(object_type)
+                if element_type.length() > 0 {
+                    if !valkyrie_is_integer_type(index_type) {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "VAL_TYPECHECK_INDEX_NOT_INTEGER",
+                            "",
+                            [DiagnosticArgument { name: "actual", value: index_type }],
+                            self._current_module,
+                            expr.span
+                        )
+                        return ""
+                    }
+                }
+                else {
+                    element_type = self.try_index_operator(expr_id, object, object_type, index, expr.span)
+                    if self._failed {
+                        return ""
+                    }
+                }
+                if element_type.length() == 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_INDEX_NOT_INDEXABLE",
+                        "",
+                        [DiagnosticArgument { name: "type", value: object_type }],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                self.set_expr_type(expr_id, element_type)
+                return element_type
+            case Cast { value, ty }:
+                let value_type: utf8 = self.check_expr(value)
+                if self._failed {
+                    return ""
+                }
+                let target_type: utf8 = valkyrie_trim_type_text(ty)
+                if !self.type_is_known(target_type) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_UNKNOWN_CAST_TYPE",
+                        "",
+                        [DiagnosticArgument { name: "type", value: target_type }],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let value_castable: bool = valkyrie_is_numeric_type(value_type) || valkyrie_type_is_char(value_type)
+                let target_castable: bool = valkyrie_is_numeric_type(target_type) || valkyrie_type_is_char(target_type)
+                if !value_castable || !target_castable {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_CAST",
+                        "",
+                        [
+                            DiagnosticArgument { name: "from", value: value_type },
+                            DiagnosticArgument { name: "to", value: target_type }
+                        ],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                self.set_expr_type(expr_id, target_type)
+                return target_type
+            case StructLiteral { type_name, field_names, field_values }:
+                return self.check_struct_literal(expr_id, type_name, field_names, field_values, expr.span)
+            case ArrayLiteral { elements }:
+                return self.check_array_literal(expr_id, elements, expr.span)
+            case TupleLiteral { elements }:
+                return self.check_tuple_literal(expr_id, elements)
+            case Lambda { function_index }:
+                let lambda_type: utf8 = self.lambda_expression_type(function_index)
+                self.check_lambda_body(function_index)
+                if self._failed {
+                    return ""
+                }
+                self.set_expr_type(expr_id, lambda_type)
+                return lambda_type
+            case BlockExpr { block }:
+                let block_type: utf8 = self.check_block(block, self._expected_type_hint)
+                if self._failed {
+                    return ""
+                }
+                self.set_expr_type(expr_id, block_type)
+                return block_type
+            case IfExpr { condition, then_block, has_else, else_block }:
+                let condition_type: utf8 = self.check_expr(condition)
+                if self._failed {
+                    return ""
+                }
+                if !valkyrie_type_is_bool(condition_type) {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_CONDITION",
+                        "",
+                        [DiagnosticArgument { name: "actual", value: condition_type }],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let then_type: utf8 = self.check_block(then_block, self._expected_type_hint)
+                if self._failed {
+                    return ""
+                }
+                if !has_else || else_block < 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE",
+                        "",
+                        [],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let else_type: utf8 = self.check_block(else_block, self._expected_type_hint)
+                if self._failed {
+                    return ""
+                }
+                let unified: utf8 = self.normalize_common_type(-1, then_type, -1, else_type)
+                if then_type != else_type && unified.length() == 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH",
+                        "",
+                        [
+                            DiagnosticArgument { name: "first", value: then_type },
+                            DiagnosticArgument { name: "second", value: else_type }
+                        ],
+                        self._current_module,
+                        expr.span
+                    )
+                    return ""
+                }
+                let result_type: utf8 = if unified.length() > 0 { unified } else { then_type }
+                self.set_expr_type(expr_id, result_type)
+                return result_type
+            case MatchExpr { scrutinee, arms }:
+                return self.check_match_expression(expr_id, scrutinee, arms, expr.span)
+            case Missing:
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_MISSING",
+                    "",
+                    [],
+                    self._current_module,
+                    expr.span
+                )
+                return ""
+        }
+    }
+
+}

@@ -1,0 +1,780 @@
+namespace nyar.language.valkyrie;
+
+using std.data.text.valkyrie;
+using nyar.language.valkyrie.hir;
+
+imply ValkyrieAnalyzer {
+    micro try_function_value_call(
+        mut self,
+        call_expr_id: i32,
+        symbol_name: utf8,
+        function_type: utf8,
+        argument_ids: [i32],
+        argument_types: [utf8]
+    ) -> utf8 {
+        let local_type: utf8 = valkyrie_trim_type_text(function_type)
+        if !local_type.starts_with("micro(") && !local_type.starts_with("fn(") {
+            return ""
+        }
+        let mut arrow: i32 = -1
+        let mut scan: usize = 0
+        while scan + 1 < local_type.length() {
+            if local_type.slice(scan, 2) == "->" {
+                arrow = scan as i32
+                break
+            }
+            scan = scan + 1
+        }
+        if arrow < 0 {
+            return ""
+        }
+        let prefix_len: usize = if local_type.starts_with("micro(") { 6 as usize } else { 3 as usize }
+        let left_text: utf8 = local_type.slice(0, arrow as usize).trim()
+        if left_text.length() < prefix_len + 1 {
+            return ""
+        }
+        let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
+        let params_list: [utf8] = valkyrie_split_type_list(params_inner)
+        if params_list.length() != argument_ids.length() {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARITY",
+                "",
+                [DiagnosticArgument { name: "symbol", value: symbol_name }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
+            return ""
+        }
+        let mut param_index: usize = 0
+        while param_index < params_list.length() {
+            let expected: utf8 = valkyrie_trim_type_text(params_list⁅param_index⁆)
+            if !self.types_compatible(expected, argument_types⁅param_index⁆, argument_ids⁅param_index⁆) {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_FUNCTION_VALUE_CALL_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "symbol", value: symbol_name }],
+                    self._current_module,
+                    self.span_of_expr(call_expr_id)
+                )
+                return ""
+            }
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅param_index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
+                self.set_expr_type(argument_ids⁅param_index⁆, expected)
+            }
+            param_index = param_index + 1
+        }
+        let return_type: utf8 = valkyrie_trim_type_text(local_type.slice(arrow as usize + 2, local_type.length() - arrow as usize - 2))
+        self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
+        self.set_expr_type(call_expr_id, return_type)
+        return return_type
+    }
+
+    micro try_local_function_call(
+        mut self,
+        call_expr_id: i32,
+        call_name: utf8,
+        argument_ids: [i32],
+        argument_types: [utf8]
+    ) -> utf8 {
+        let local_index: i32 = self.find_local(call_name)
+        if local_index < 0 {
+            return ""
+        }
+        let local_type: utf8 = self._current_locals⁅local_index as usize⁆.ty
+        return self.try_function_value_call(call_expr_id, "__closure." ++ call_name, local_type, argument_ids, argument_types)
+    }
+
+    micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
+        let module: ValkyrieModule = self._modules⁅self._current_module⁆
+        if callee_expr_id >= 0 && callee_expr_id < module.expressions.length() as i32 {
+            let callee_expr: ValkyrieExpression = module.expressions⁅callee_expr_id as usize⁆
+            match callee_expr.kind {
+                case Field { object, field }:
+                    if self.expr_is_value_receiver(module, object) {
+                        return self.check_method_call(call_expr_id, object, field, argument_ids, callee_expr.span)
+                    }
+                else:
+                    ()
+            }
+        }
+        let callee_text: utf8 = valkyrie_expr_path_text(module, callee_expr_id)
+        if callee_text.length() == 0 {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_CALL_TARGET_INVALID",
+                "",
+                [],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
+            return ""
+        }
+        let normalized: utf8 = callee_text.replace("::", ".")
+        let sep: i32 = valkyrie_last_separator_index(normalized)
+        let mut call_name: utf8 = if sep >= 0 { normalized.slice(sep as usize + 1, normalized.length() - sep as usize - 1) } else { normalized }
+        let call_prefix: utf8 = if sep > 0 { normalized.slice(0, sep as usize) } else { "" }
+        if call_prefix.length() == 0 {
+            let mut lt_index: i32 = -1
+            let mut scan: usize = 0
+            while scan < call_name.length() {
+                if call_name.slice(scan, 1) == "<" {
+                    lt_index = scan as i32
+                    break
+                }
+                scan = scan + 1
+            }
+            if lt_index > 0 {
+                call_name = call_name.slice(0, lt_index as usize)
+            }
+        }
+
+        # 类型构造/转换语法：`i64(x)` 形式在无同名函数且单参数时按显式转换处理
+        if call_prefix.length() == 0 && valkyrie_is_numeric_type(call_name) {
+            let direct: i32 = self.find_call_candidate(call_name, call_prefix, argument_ids.length())
+            if direct < 0 && argument_ids.length() == 1 {
+                let value_type: utf8 = self.check_expr(argument_ids⁅0⁆)
+                if self._failed {
+                    return ""
+                }
+                if valkyrie_is_numeric_type(value_type) {
+                    self.set_expr_type(call_expr_id, call_name)
+                    return call_name
+                }
+            }
+        }
+
+        let mut hint_candidate_index: i32 = -1
+        let mut hint_candidate_count: i32 = 0
+        let mut hint_symbol_index: usize = 0
+        while hint_symbol_index < self._symbols.length() {
+            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
+            if hint_symbol.name == call_name && hint_symbol.param_types.length() == argument_ids.length()
+                && hint_symbol.type_parameters.length() == 0 {
+                let allowed: bool = if call_prefix.length() > 0 {
+                    self.symbol_allowed_for_qualified(hint_symbol, self._current_module, call_prefix)
+                }
+                else {
+                    self.symbol_allowed_for_unqualified(hint_symbol, self._current_module)
+                }
+                if allowed {
+                    hint_candidate_count = hint_candidate_count + 1
+                    hint_candidate_index = hint_symbol_index as i32
+                }
+            }
+            hint_symbol_index = hint_symbol_index + 1
+        }
+        let mut argument_types: [utf8] = []
+        let mut index: usize = 0
+        while index < argument_ids.length() && !self._failed {
+            let saved_arg_hint: utf8 = self._expected_type_hint
+            if hint_candidate_count == 1 && hint_candidate_index >= 0 {
+                let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_candidate_index as usize⁆
+                let expected_hint: utf8 = hint_symbol.param_types⁅index⁆
+                if expected_hint.length() > 0 {
+                    self._expected_type_hint = expected_hint
+                }
+            }
+            let arg_type: utf8 = self.check_expr(argument_ids⁅index⁆)
+            self._expected_type_hint = saved_arg_hint
+            argument_types = valkan_push(argument_types, arg_type)
+            index = index + 1
+        }
+        if self._failed {
+            return ""
+        }
+
+        if call_prefix.length() == 0 && call_name == "raise" {
+            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.raise"
+            self.set_expr_type(call_expr_id, "void")
+            return "void"
+        }
+        if call_prefix.length() == 0 {
+            let local_return: utf8 = self.try_local_function_call(call_expr_id, call_name, argument_ids, argument_types)
+            if self._failed {
+                return ""
+            }
+            if local_return.length() > 0 {
+                return local_return
+            }
+        }
+
+        # 构造器变体先于同名包装函数解析，避免 `Some(x)` 命中同名辅助函数形成自递归。
+        if valkan_string_list_index(self._constructor_variants, call_name) >= 0 {
+            let variant_first: utf8 = self.try_variant_construct(
+                call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
+            if self._failed {
+                return ""
+            }
+            if variant_first.length() > 0 {
+                return variant_first
+            }
+        }
+
+        let mut candidate_indices: [i32] = []
+        let mut symbol_index: usize = 0
+        while symbol_index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+            if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
+                let allowed: bool = if call_prefix.length() > 0 {
+                    self.symbol_allowed_for_qualified(symbol, self._current_module, call_prefix)
+                }
+                else {
+                    self.symbol_allowed_for_unqualified(symbol, self._current_module)
+                }
+                if allowed {
+                    candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
+                }
+            }
+            symbol_index = symbol_index + 1
+        }
+        if candidate_indices.length() == 0 {
+            let associated_type: utf8 = self.try_associated_call(
+                call_expr_id, call_name, call_prefix, argument_ids, argument_types, self.span_of_expr(call_expr_id))
+            if self._failed {
+                return ""
+            }
+            if associated_type.length() > 0 {
+                return associated_type
+            }
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_UNRESOLVED_CALL",
+                "",
+                [DiagnosticArgument { name: "callee", value: callee_text }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
+            return ""
+        }
+
+        let mut selected: i32 = -1
+        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+        let mut candidate_pos: usize = 0
+        while candidate_pos < candidate_indices.length() {
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
+            if outcome.ok {
+                if selected < 0 {
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
+                else if outcome.coerced == selected_match.coerced {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_AMBIGUOUS_CALL",
+                        "",
+                        [DiagnosticArgument { name: "callee", value: callee_text }],
+                        self._current_module,
+                        self.span_of_expr(call_expr_id)
+                    )
+                    return ""
+                }
+                else if !outcome.coerced {
+                    # 精确匹配候选替换容器强制转换候选。
+                    selected = candidate_indices⁅candidate_pos⁆
+                    selected_match = outcome
+                }
+            }
+            candidate_pos = candidate_pos + 1
+        }
+        if selected < 0 {
+            let first_candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅0⁆ as usize⁆
+            let mut detail: utf8 = callee_text ++ "("
+            let mut d_index: usize = 0
+            while d_index < argument_types.length() {
+                if d_index > 0 {
+                    detail = detail ++ ", "
+                }
+                detail = detail ++ argument_types⁅d_index⁆
+                d_index = d_index + 1
+            }
+            detail = detail ++ ")"
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_CALL_ARGS",
+                "",
+                [DiagnosticArgument { name: "detail", value: detail }],
+                self._current_module,
+                self.span_of_expr(call_expr_id)
+            )
+            return ""
+        }
+
+        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        let mut free_target: utf8 = self.resolve_target_symbol(chosen)
+        let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types)
+        if specialized_free.length() > 0 {
+            free_target = specialized_free
+        }
+        self._call_symbols⁅call_expr_id as usize⁆ = free_target
+        # 整数未定后缀字面量在调用点按形参类型落定
+        index = 0
+        while index < argument_ids.length() {
+            let expected: utf8 = selected_match.expected_types⁅index⁆
+            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+                self.set_expr_type(argument_ids⁅index⁆, expected)
+                argument_types⁅index⁆ = expected
+            }
+            index = index + 1
+        }
+        let mut call_return_type: utf8 = selected_match.return_type
+        if call_prefix.length() > 0 {
+            let effective_prefix: utf8 = if valkyrie_type_is_self(call_prefix) && self._current_owner_type.length() > 0 {
+                self._current_owner_type
+            }
+            else {
+                call_prefix
+            }
+            let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
+            let owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
+            let mut combined_params: [utf8] = ["Self"]
+            let mut combined_args: [utf8] = [effective_prefix]
+            let mut owner_index: usize = 0
+            while owner_index < owner_params.length() {
+                combined_params = valkan_push(combined_params, owner_params⁅owner_index⁆)
+                owner_index = owner_index + 1
+            }
+            owner_index = 0
+            while owner_index < owner_params.length() && owner_index < owner_args.length() {
+                combined_args = valkan_push(combined_args, owner_args⁅owner_index⁆)
+                owner_index = owner_index + 1
+            }
+            call_return_type = valkyrie_substitute_type(call_return_type, combined_params, combined_args)
+        }
+        self.set_expr_type(call_expr_id, call_return_type)
+        return call_return_type
+    }
+
+    micro find_call_candidate(self, name: utf8, prefix: utf8, arity: usize) -> i32 {
+        let mut index: usize = 0
+        while index < self._symbols.length() {
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅index⁆
+            if symbol.name == name && symbol.param_types.length() == arity {
+                let allowed: bool = if prefix.length() > 0 {
+                    self.symbol_allowed_for_qualified(symbol, self._current_module, prefix)
+                }
+                else {
+                    self.symbol_allowed_for_unqualified(symbol, self._current_module)
+                }
+                if allowed {
+                    return index as i32
+                }
+            }
+            index = index + 1
+        }
+        return -1
+    }
+
+    micro variant_prefix_allows(self, prefix: utf8, item: ValkyrieUnite) -> bool {
+        if prefix.length() == 0 {
+            return true
+        }
+        let normalized: utf8 = prefix.replace("::", ".")
+        let last: utf8 = valkyrie_last_segment_after_dot(normalized)
+        if item.name.name == prefix || item.name.name == normalized || item.name.name == last {
+            return true
+        }
+        if item.namespace_path.replace("::", ".") == normalized {
+            return true
+        }
+        return false
+    }
+
+    micro variant_has_constructor(self, variant: ValkyrieVariant) -> bool {
+        let mut index: usize = 0
+        while index < variant.attributes.length() {
+            if variant.attributes⁅index⁆.name == "constructor" {
+                return true
+            }
+            index = index + 1
+        }
+        return false
+    }
+
+    micro try_variant_construct(
+        mut self,
+        call_expr_id: i32,
+        call_name: utf8,
+        call_prefix: utf8,
+        argument_ids: [i32],
+        argument_types: [utf8],
+        span: ValkyrieSpan
+    ) -> utf8 {
+        let mut matches: i32 = 0
+        let mut found_type: utf8 = ""
+        let mut found_fields: [ValkyrieField] = []
+        let mut found_params: [utf8] = []
+        let mut candidate_types: [utf8] = []
+        let mut candidate_fields: [[ValkyrieField]] = []
+        let mut candidate_params: [[utf8]] = []
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut unite_index: usize = 0
+            while unite_index < module.unites.length() {
+                let item: ValkyrieUnite = module.unites⁅unite_index⁆
+                let allowed: bool = if call_prefix.length() == 0 {
+                    self.variant_namespace_allowed(module.namespace_path, call_name, module_index)
+                }
+                else {
+                    self.variant_prefix_allows(call_prefix, item)
+                }
+                if allowed {
+                    let mut variant_index: usize = 0
+                    while variant_index < item.variants.length() {
+                        let variant: ValkyrieVariant = item.variants⁅variant_index⁆
+                        if variant.name == call_name && self.variant_has_constructor(variant) {
+                            matches = matches + 1
+                            found_type = item.name.name
+                            found_fields = variant.fields
+                            found_params = item.type_parameters
+                            candidate_types = valkan_push(candidate_types, item.name.name)
+                            candidate_fields = valkan_push(candidate_fields, variant.fields)
+                            candidate_params = valkan_push(candidate_params, item.type_parameters)
+                        }
+                        variant_index = variant_index + 1
+                    }
+                }
+                unite_index = unite_index + 1
+            }
+            module_index = module_index + 1
+        }
+        if matches == 0 {
+            return ""
+        }
+        if matches > 1 && self._expected_type_hint.length() > 0 {
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+            let mut filtered: i32 = 0
+            let mut filtered_type: utf8 = ""
+            let mut filtered_fields: [ValkyrieField] = []
+            let mut filtered_params: [utf8] = []
+            let mut candidate_index: usize = 0
+            while candidate_index < candidate_types.length() {
+                let candidate_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(candidate_types⁅candidate_index⁆))
+                if candidate_base == hint_base {
+                    filtered = filtered + 1
+                    filtered_type = candidate_types⁅candidate_index⁆
+                    filtered_fields = candidate_fields⁅candidate_index⁆
+                    filtered_params = candidate_params⁅candidate_index⁆
+                }
+                candidate_index = candidate_index + 1
+            }
+            if filtered == 1 {
+                matches = 1
+                found_type = filtered_type
+                found_fields = filtered_fields
+                found_params = filtered_params
+            }
+        }
+        if matches > 1 {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_AMBIGUOUS_VARIANT_CONSTRUCTION",
+                "",
+                [DiagnosticArgument { name: "name", value: call_name }],
+                self._current_module,
+                span
+            )
+            return ""
+        }
+        if found_fields.length() != argument_ids.length() {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARITY",
+                "",
+                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                self._current_module,
+                span
+            )
+            return ""
+        }
+        let mut bindings: [utf8] = valkan_empty_strings(found_params.length())
+        let mut binding_args: [i32] = valkan_filled_i32(found_params.length(), -1)
+        let mut index: usize = 0
+        while index < found_fields.length() {
+            let declared: utf8 = valkyrie_trim_type_text(found_fields⁅index⁆.ty)
+            let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
+                declared, argument_types⁅index⁆, argument_ids⁅index⁆, found_params, bindings)
+            if !outcome.ok {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                    self._current_module,
+                    span
+                )
+                return ""
+            }
+            let mut slot_index: usize = 0
+            while slot_index < found_params.length() {
+                if bindings⁅slot_index⁆.length() == 0 && outcome.bindings⁅slot_index⁆.length() > 0 {
+                    binding_args⁅slot_index⁆ = argument_ids⁅index⁆
+                }
+                slot_index = slot_index + 1
+            }
+            bindings = outcome.bindings
+            index = index + 1
+        }
+        if found_params.length() > 0 && self._expected_type_hint.length() > 0 {
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+            if hint_base == valkyrie_type_last_segment(valkyrie_type_base(found_type)) {
+                let expected_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
+                if expected_args.length() == found_params.length() {
+                    let mut param_index: usize = 0
+                    while param_index < found_params.length() {
+                        let bound: utf8 = bindings⁅param_index⁆
+                        let mut expected: utf8 = valkyrie_trim_type_text(expected_args⁅param_index⁆)
+                        if valkyrie_type_is_self(expected) && self._current_owner_type.length() > 0 {
+                            expected = self._current_owner_type
+                        }
+                        let mut binding_arg: i32 = binding_args⁅param_index⁆
+                        if binding_arg < 0 && param_index < argument_ids.length() {
+                            binding_arg = argument_ids⁅param_index⁆
+                        }
+                        if bound.length() == 0 {
+                            bindings⁅param_index⁆ = expected
+                        }
+                        else if !self.types_compatible(expected, bound, binding_arg) {
+                            self.fail_at_with_arguments(
+                                Typecheck,
+                                "VAL_TYPECHECK_VARIANT_GENERIC_CONFLICT",
+                                "",
+                                [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                                self._current_module,
+                                span
+                            )
+                            return ""
+                        }
+                        else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
+                            && self.ast_expr_is_unsuffixed_integer(binding_arg) {
+                            bindings⁅param_index⁆ = expected
+                            self.set_expr_type(binding_arg, expected)
+                        }
+                        param_index = param_index + 1
+                    }
+                }
+            }
+        }
+        if found_params.length() > 0 {
+            let mut missing_index: usize = 0
+            while missing_index < bindings.length() {
+                if bindings⁅missing_index⁆.length() == 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "VAL_TYPECHECK_VARIANT_GENERIC_INFER",
+                        "",
+                        [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                        self._current_module,
+                        span
+                    )
+                    return ""
+                }
+                missing_index = missing_index + 1
+            }
+        }
+        index = 0
+        while index < found_fields.length() {
+            let declared: utf8 = valkyrie_substitute_type(found_fields⁅index⁆.ty, found_params, bindings)
+            if !self.types_compatible(declared, argument_types⁅index⁆, argument_ids⁅index⁆) {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "VAL_TYPECHECK_VARIANT_CONSTRUCTION_ARGS",
+                    "",
+                    [DiagnosticArgument { name: "variant", value: found_type ++ "." ++ call_name }],
+                    self._current_module,
+                    span
+                )
+                return ""
+            }
+            if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+                self.set_expr_type(argument_ids⁅index⁆, declared)
+            }
+            index = index + 1
+        }
+        let mut result_type: utf8 = found_type
+        if found_params.length() > 0 {
+            let mut generic_args: utf8 = ""
+            let mut binding_index: usize = 0
+            while binding_index < bindings.length() {
+                if binding_index > 0 {
+                    generic_args = generic_args ++ ", "
+                }
+                generic_args = generic_args ++ bindings⁅binding_index⁆
+                binding_index = binding_index + 1
+            }
+            result_type = found_type ++ "<" ++ generic_args ++ ">"
+        }
+        self.set_expr_type(call_expr_id, result_type)
+        if call_expr_id >= 0 && call_expr_id < self._variant_types.length() as i32 {
+            self._variant_types⁅call_expr_id as usize⁆ = found_type
+            self._variant_names⁅call_expr_id as usize⁆ = call_name
+        }
+        return result_type
+    }
+
+    micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
+        let mut updated: [utf8] = bindings
+        let mut used_coercion: bool = false
+        let mut inner_name: utf8 = ""
+        let mut inner_actual: utf8 = actual
+        let direct_slot: i32 = valkan_string_list_index(type_params, declared)
+        if direct_slot >= 0 {
+            inner_name = declared
+        }
+        else if declared.starts_with("[") && declared.ends_with("]") && declared.length() >= 3 {
+            if actual == "[]" {
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
+            }
+            inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 2))
+            if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
+                inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))
+            }
+            else if valkyrie_type_is_array_container(actual) {
+                # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
+                inner_actual = valkyrie_type_generic_first_arg(actual)
+                used_coercion = true
+            }
+            else {
+                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+            }
+        }
+        else if declared.starts_with("&") {
+            inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 1))
+            inner_actual = valkyrie_unwrap_reference(actual)
+        }
+        else if (declared.starts_with("micro(") || declared.starts_with("fn("))
+            && (actual.starts_with("micro(") || actual.starts_with("fn(")) {
+            let declared_arrow: i32 = valkyrie_type_arrow_index(declared)
+            let actual_arrow: i32 = valkyrie_type_arrow_index(actual)
+            if declared_arrow > 0 && actual_arrow > 0 {
+                let declared_prefix: usize = if declared.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let actual_prefix: usize = if actual.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let declared_left: utf8 = declared.slice(0, declared_arrow as usize).trim()
+                let actual_left: utf8 = actual.slice(0, actual_arrow as usize).trim()
+                if declared_left.length() >= declared_prefix + 1 && actual_left.length() >= actual_prefix + 1 {
+                    let declared_params: [utf8] = valkyrie_split_type_list(
+                        declared_left.slice(declared_prefix, declared_left.length() - declared_prefix - 1))
+                    let actual_params: [utf8] = valkyrie_split_type_list(
+                        actual_left.slice(actual_prefix, actual_left.length() - actual_prefix - 1))
+                    if declared_params.length() == actual_params.length() {
+                        let mut fn_param_index: usize = 0
+                        while fn_param_index < declared_params.length() {
+                            let param_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
+                                valkyrie_strip_mut_prefix(declared_params⁅fn_param_index⁆),
+                                valkyrie_strip_mut_prefix(actual_params⁅fn_param_index⁆),
+                                argument_id, type_params, updated)
+                            if !param_bind.ok {
+                                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+                            }
+                            updated = param_bind.bindings
+                            if param_bind.coerced {
+                                used_coercion = true
+                            }
+                            fn_param_index = fn_param_index + 1
+                        }
+                        let declared_ret: utf8 = declared.slice(declared_arrow as usize + 2, declared.length() - declared_arrow as usize - 2).trim()
+                        let actual_ret: utf8 = actual.slice(actual_arrow as usize + 2, actual.length() - actual_arrow as usize - 2).trim()
+                        let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
+                            declared_ret, actual_ret, argument_id, type_params, updated)
+                        if !ret_bind.ok {
+                            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+                        }
+                        updated = ret_bind.bindings
+                        if ret_bind.coerced {
+                            used_coercion = true
+                        }
+                        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
+                    }
+                }
+            }
+        }
+        else {
+            let declared_base: utf8 = valkyrie_type_base(declared)
+            let declared_args: [utf8] = valkyrie_type_arguments(declared)
+            let actual_base: utf8 = valkyrie_type_base(actual)
+            let actual_args: [utf8] = valkyrie_type_arguments(actual)
+            if declared_base == actual_base && declared_args.length() == 1 && actual_args.length() == 1 {
+                inner_name = declared_args⁅0⁆
+                inner_actual = actual_args⁅0⁆
+            }
+        }
+        let slot: i32 = valkan_string_list_index(type_params, inner_name)
+        if slot >= 0 {
+            let bound: utf8 = updated⁅slot as usize⁆
+            if bound.length() == 0 {
+                updated⁅slot as usize⁆ = inner_actual
+                if direct_slot >= 0 {
+                    return ValkyrieBindOutcome { ok: true, bindings: updated, expected: inner_actual, coerced: used_coercion }
+                }
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
+            }
+            if !self.types_compatible(bound, inner_actual, argument_id) {
+                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+            }
+            if direct_slot >= 0 {
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: bound, coerced: used_coercion }
+            }
+            return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
+        }
+        if !self.types_compatible(declared, actual, argument_id) {
+            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+        }
+        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
+    }
+
+    micro match_candidate(self, symbol: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> ValkyrieCandidateMatch {
+        let mut bindings: [utf8] = valkan_empty_strings(symbol.type_parameters.length())
+        let mut expected_types: [utf8] = []
+        let mut coerced: bool = false
+        let mut index: usize = 0
+        while index < symbol.param_types.length() {
+            let declared: utf8 = symbol.param_types⁅index⁆
+            let actual: utf8 = argument_types⁅index⁆
+            let outcome_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
+                declared, actual, argument_ids⁅index⁆, symbol.type_parameters, bindings)
+            if !outcome_bind.ok {
+                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+            }
+            bindings = outcome_bind.bindings
+            expected_types = valkan_push(expected_types, outcome_bind.expected)
+            if outcome_bind.coerced {
+                coerced = true
+            }
+            index = index + 1
+        }
+        let mut return_type: utf8 = symbol.return_type
+        let generic_return: i32 = valkan_string_list_index(symbol.type_parameters, return_type)
+        if generic_return >= 0 {
+            let bound_return: utf8 = bindings⁅generic_return as usize⁆
+            if bound_return.length() == 0 {
+                return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+            }
+            return_type = bound_return
+        }
+        else {
+            let mut used_params: [utf8] = []
+            let mut used_args: [utf8] = []
+            let mut tp_index: usize = 0
+            while tp_index < symbol.type_parameters.length() {
+                let bound: utf8 = bindings⁅tp_index⁆
+                if bound.length() > 0 {
+                    used_params = valkan_push(used_params, symbol.type_parameters⁅tp_index⁆)
+                    used_args = valkan_push(used_args, bound)
+                }
+                tp_index = tp_index + 1
+            }
+            if used_params.length() > 0 {
+                return_type = valkyrie_substitute_type(return_type, used_params, used_args)
+            }
+        }
+        return ValkyrieCandidateMatch {
+            ok: true,
+            return_type: return_type,
+            expected_types: expected_types,
+            coerced: coerced
+        }
+    }
+}
