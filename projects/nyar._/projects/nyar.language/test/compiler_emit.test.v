@@ -341,6 +341,64 @@ micro test_compile_request_rejects_undeclared_package_dependency() -> unit {
 }
 
 [test]
+micro test_compile_request_rejects_transitive_package_import() -> unit {
+    let math_source: utf8 = "namespace math;\n[export]\nmicro adjust(value: i64) -> i64 \{ return value + 35 \}\n"
+    let middle_source: utf8 = "namespace middle;\nmicro identity(value: i64) -> i64 \{ return value \}\n"
+    let root_source: utf8 = "namespace app;\nusing math.\{adjust\};\n[export]\nmicro ask(value: i64) -> i64 \{ return adjust(value) \}\n"
+    let math: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/math",
+        name: "math",
+        directory: "packages/math",
+        dependencies: [],
+        units: [ValkyrieFrozenSource {
+            path: "packages/math/source/adjust.v",
+            relative_path: "source/adjust.v",
+            sha256: digest_hex_text(digest_sha256(math_source.bytes())),
+            source: math_source
+        }]
+    }
+    let middle: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/middle",
+        name: "middle",
+        directory: "packages/middle",
+        dependencies: [ValkyriePackageDependency { local_name: "math", target_id: "packages/math" }],
+        units: [ValkyrieFrozenSource {
+            path: "packages/middle/source/identity.v",
+            relative_path: "source/identity.v",
+            sha256: digest_hex_text(digest_sha256(middle_source.bytes())),
+            source: middle_source
+        }]
+    }
+    let app: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/app",
+        name: "sample",
+        directory: "packages/app",
+        dependencies: [ValkyriePackageDependency { local_name: "middle", target_id: "packages/middle" }],
+        units: [ValkyrieFrozenSource {
+            path: "packages/app/source/main.v",
+            relative_path: "source/main.v",
+            sha256: digest_hex_text(digest_sha256(root_source.bytes())),
+            source: root_source
+        }]
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
+        root_package_id: "packages/app",
+        product_name: "legion",
+        target: "x86_64-pc-windows-msvc",
+        host_abi: "node-api",
+        preferred_entry: "",
+        packages: [math, middle, app],
+        locale_bundle: []
+    })
+    if result.success {
+        panic("transitive package dependency must not be directly visible")
+    }
+    if result.error.code != "valkyrie.bind.missing_dependency" {
+        panic("transitive package import must fail at bind validation: " ++ result.error.code)
+    }
+}
+
+[test]
 micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
     let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: "packages/app",
