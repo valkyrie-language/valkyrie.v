@@ -9,7 +9,7 @@ using std.data.text.valkyrie;
 # Locale 资源包：原生单文件与安装环境的正式资源装配格式。
 # 布局（全部小端）：
 #   8 字节 magic "NYARLOC1"
-#   u32 version = 1
+#   u32 version = 2（v2 起条目包含产出包字段）
 #   u32 entry_count
 #   u32 checksum（前面全部字节的 32 位 FNV-1a 截断）
 #   entry_count 条：u32 language_len + language 字节
@@ -108,7 +108,7 @@ micro valkyrie_locale_bundle_encode(resources: [LocaleResource]) -> [u8] {
     out.push(79 as u8)
     out.push(67 as u8)
     out.push(49 as u8)
-    valkyrie_locale_bundle_push_u32(out, 1 as u32)
+    valkyrie_locale_bundle_push_u32(out, 2 as u32)
     valkyrie_locale_bundle_push_u32(out, sorted.length() as u32)
     # 校验和占位，写入条目后回填。
     valkyrie_locale_bundle_push_u32(out, 0 as u32)
@@ -160,7 +160,7 @@ micro valkyrie_locale_bundle_decode(bytes: [u8]) -> Result<[LocaleResource], utf
         return Fail("locale 资源包标识不匹配")
     }
     let version: u32 = valkyrie_locale_bundle_read_u32(bytes, 8)
-    if version != 1 as u32 {
+    if version != 2 as u32 {
         return Fail("locale 资源包版本不受支持")
     }
     let expected: u32 = valkyrie_locale_bundle_read_u32(bytes, 16)

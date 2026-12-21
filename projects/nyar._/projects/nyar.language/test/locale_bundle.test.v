@@ -27,6 +27,9 @@ micro `locale bundle round trips sorted resources`() {
     if bytes.length() < 20 || bytes⁅0⁆ != 78 {
         panic("locale bundle header must carry NYARLOC1 magic")
     }
+    if bytes⁅8⁆ != 2 {
+        panic("locale bundle header must carry version 2")
+    }
     match valkyrie_locale_bundle_decode(bytes) {
         case Fine(decoded):
             if decoded.length() != 2 {
