@@ -1,7 +1,7 @@
 {
     name: "nyar.optimizer",
     version: "workspace",
-    description: "Nyar 语言无关优化骨架 — Object Algebraic / E-Graph（同构自 nyar-optimizer）",
+    description: "Nyar 语言无关的优化管线合同与可替换技术模块",
     type: "library",
     dependencies: { "std": { version: "workspace" },
         "nyar": { version: "workspace" },
