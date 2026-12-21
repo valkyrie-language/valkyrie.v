@@ -1,5 +1,7 @@
 namespace std.text;
 
+using std.types::{Option, Some, None};
+
 # `Display` 的整数/布尔/字符/文本实现，以及 `format` 的声明层重载。
 #
 # 口径：
@@ -19,6 +21,33 @@ namespace std.text;
 imply Utf8Text: Display {
     micro display(self): utf8 {
         return self
+    }
+}
+
+imply unit: Display {
+    micro display(self): utf8 {
+        return "()"
+    }
+}
+
+imply (T,): Display {
+    micro display(self): utf8
+        where T: Display
+    {
+        return "(" ++ self.0.display() ++ ",)"
+    }
+}
+
+imply Option<T>: Display {
+    micro display(self): utf8
+        where T: Display
+    {
+        match self {
+            case Some(value):
+                "Some(" ++ value.display() ++ ")"
+            case None:
+                "None"
+        }
     }
 }
 
