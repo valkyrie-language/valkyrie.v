@@ -44,7 +44,7 @@ imply ValkyrieAnalyzer {
             if param_slot >= 0 && param_slot < preliminary.length() as i32
                 && preliminary⁅param_slot as usize⁆.length() > 0 {
                 let actual_ty: utf8 = preliminary⁅param_slot as usize⁆
-                let actual_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(actual_ty))
+                let actual_base: utf8 = valkyrie_method_owner_key(actual_ty)
                 let actual_args: [utf8] = valkyrie_type_arguments(actual_ty)
                 let mut trait_texts: [utf8] = []
                 let mut trait_start: usize = 0
@@ -97,7 +97,7 @@ imply ValkyrieAnalyzer {
                                     let mut trait_impl_index: usize = 0
                                     while trait_impl_index < impl_module.trait_impls.length() {
                                         let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅trait_impl_index⁆
-                                        let item_owner_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.owner_type))
+                                        let item_owner_base: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
                                         let item_trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
                                         if item_owner_base == actual_base && item_trait_base == trait_base {
                                             let item_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
