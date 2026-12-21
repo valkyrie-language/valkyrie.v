@@ -282,8 +282,7 @@ micro test_compile_request_preserves_package_graph_root_and_product() -> unit {
         host_abi: "node-api",
         preferred_entry: "",
         packages: [math, app],
-        locale_bundle: [],
-        frozen_sources: false
+        locale_bundle: []
     })
     if !result.success {
         panic("具名双包 Node-API 请求应进入发射")
@@ -316,8 +315,7 @@ micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
                 source: "[export]\nmicro ask() -> i64 \{ return 42 \}\n"
             }]
         }],
-        locale_bundle: [],
-        frozen_sources: false
+        locale_bundle: []
     })
     if result.success || result.error.code != "valkyrie.target.host_abi_mismatch" {
         panic("Node-API 目标必须显式携带宿主 ABI")

@@ -1482,8 +1482,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         host_abi: request.host_abi,
         preferred_entry: request.preferred_logical_entry,
         packages: request.packages,
-        locale_bundle: locale_bundle,
-        frozen_sources: true
+        locale_bundle: locale_bundle
     })
     if !compiled.success {
         # 失败路径同样落盘工作量计数：特化诊断探针需要读取实例与映射统计。

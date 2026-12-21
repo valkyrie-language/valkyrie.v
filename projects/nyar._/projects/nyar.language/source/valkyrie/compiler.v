@@ -315,7 +315,7 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
         let mut source_index: usize = 0
         while source_index < entry.units.length() {
             let source: ValkyrieFrozenSource = entry.units⁅source_index⁆
-            if !request.frozen_sources && digest_hex_text(digest_sha256(source.source.bytes())) != source.sha256 {
+            if digest_hex_text(digest_sha256(source.source.bytes())) != source.sha256 {
                 return failed_compile_result(compile_error_with_owner(
                     Parse, "nyar.language.valkyrie", "valkyrie.compile.source_digest_mismatch", "",
                     [DiagnosticArgument { name: "path", value: source.relative_path }], source.path,
