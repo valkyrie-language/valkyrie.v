@@ -23,7 +23,7 @@ class SessionFormat {
 
 imply SessionFormat {
     micro new(workspace: SessionWorkspace) -> Self {
-        return SessionFormat { _workspace: workspace, _service: SessionArtifactService::new(workspace) }
+        return SessionFormat { _workspace: workspace, _service: SessionArtifactService::new(workspace, FormatOutput) }
     }
 
     micro register(mut self, provider: SessionArtifactProvider) -> bool {
@@ -63,6 +63,8 @@ imply SessionFormatPending {
         match result.value.unwrap() {
             case FormatEdits { edits }:
                 return SessionFormatResult { status: Ready, revision: result.revision, source_version: Some(source.version), edits: Some(edits), reused: result.reused }
+            else:
+                return SessionFormatResult { status: InvalidOutput, revision: result.revision, source_version: None, edits: None, reused: false }
         }
     }
 }
