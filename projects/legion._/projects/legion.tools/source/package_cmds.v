@@ -411,18 +411,65 @@ micro legion_locale_bundle_for_languages(package_dirs: [utf8], languages: [utf8]
     return valkyrie_locale_bundle_encode(resources)
 }
 
-# 由编译计划中的包目录收集资源包；目录为空时返回空包（不装配资源节）。
+# 发现单个包目录实际提供的 locale 语言：以 locale/*.von 文件名去扩展名为准，
+# 不维护固定语言清单，避免漏装或误装。
+micro legion_locale_languages_in_dir(package_dir: utf8) -> [utf8] {
+    let locale_dir: utf8 = path_join(package_dir, "locale")
+    if !std.io.directory_exists(locale_dir) {
+        return []
+    }
+    match std.io.get_files(locale_dir, "*.von", false) {
+        case Fine(files):
+            let mut languages: ArrayList<utf8> = ArrayList::new(files.length())
+            let mut index: usize = 0
+            while index < files.length() {
+                let name: utf8 = legion_last_path_segment(normalize_path(files⁅index⁆))
+                if name.ends_with(".von") && name.length() > 4 {
+                    let language: utf8 = name.slice(0, name.length() - 4)
+                    let mut exists: bool = false
+                    let mut scan: usize = 0
+                    while scan < languages.length() {
+                        if languages⁅scan⁆ == language {
+                            exists = true
+                        }
+                        scan = scan + 1
+                    }
+                    if !exists {
+                        languages.push(language)
+                    }
+                }
+                index = index + 1
+            }
+            let mut ordered: [utf8] = languages.to_array()
+            sort_texts(ordered)
+            return ordered
+        case Fail(_):
+            return []
+    }
+}
+
+# 由编译计划中的包目录收集资源包；语言从实际资源文件发现，目录为空时返回空包（不装配资源节）。
 micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8] {
     let mut dirs: [utf8] = []
+    let mut languages: [utf8] = []
     let mut index: usize = 0
     while index < packages.length() {
         let directory: utf8 = packages⁅index⁆.directory
         if directory.length() > 0 {
             dirs = push_unique_text(dirs, directory)
+            let discovered: [utf8] = legion_locale_languages_in_dir(directory)
+            let mut language_index: usize = 0
+            while language_index < discovered.length() {
+                languages = push_unique_text(languages, discovered⁅language_index⁆)
+                language_index = language_index + 1
+            }
         }
         index = index + 1
     }
-    return legion_locale_bundle_for_languages(dirs, ["zh-CN", "en-US", "ja-JP"])
+    if dirs.length() == 0 || languages.length() == 0 {
+        return []
+    }
+    return legion_locale_bundle_for_languages(dirs, languages)
 }
 
 # 从交付资源包读取指定语言诊断条目；无源码目录的安装环境使用。
