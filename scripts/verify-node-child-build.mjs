@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -21,6 +21,7 @@ writeFileSync(join(math, 'legion.von'), '{ name: "math", version: "workspace", b
 writeFileSync(join(app, 'source', 'main.v'), 'namespace sample;\nusing math.{adjust};\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
 const mathPath = join(math, 'source', 'adjust.v');
 const artifact = out => join(out, fullTarget, filename);
+const resultPath = out => join(out, fullTarget, 'backend-result.txt');
 const setDependency = expr => writeFileSync(mathPath, 'namespace math;\nmicro adjust(value: i64) -> i64 { return ' + expr + ' }\n');
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const require = createRequire(import.meta.url);
@@ -68,12 +69,40 @@ if (cliPath) {
     cliHash = hash(artifact(cliOut));
 }
 
+function readCompileFailure(out, dependencyHash) {
+    const lines = readFileSync(resultPath(out), 'utf8').split(/\r?\n/);
+    function field(name) {
+        const prefix = name + ': ';
+        const matches = lines.filter(line => line.startsWith(prefix));
+        assert.equal(matches.length, 1, 'Expected one result field ' + name);
+        return matches[0].slice(prefix.length);
+    }
+    assert.equal(field('success'), 'false');
+    assert.equal(field('diagnostic.stage'), 'parse');
+    assert.equal(field('diagnostic.relative_path'), 'source/adjust.v');
+    assert.equal(field('diagnostic.source_sha256'), dependencyHash);
+    const owner = field('diagnostic.owner');
+    const code = field('diagnostic.code');
+    const packageId = field('diagnostic.package_id');
+    const line = Number(field('diagnostic.line'));
+    const column = Number(field('diagnostic.column'));
+    assert.ok(owner && code && packageId, 'Compiler diagnostic must identify its owner, code and dependency');
+    assert.equal(line, 2, 'Expected the error on the dependency function');
+    assert.ok(Number.isSafeInteger(column) && column > 1, 'Expected the error within the dependency function');
+    return {owner, code, packageId, line, column};
+}
+
 setDependency('value +');
-assert.notEqual(buildApi(one), 0n);
+const brokenHash = hash(mathPath);
+rmSync(resultPath(one), {force: true});
+assert.equal(buildApi(one), 1n);
+const apiDiagnostic = readCompileFailure(one, brokenHash);
 assert.equal(hash(artifact(one)), oldHash);
 if (cliPath) {
+    rmSync(resultPath(cliOut), {force: true});
     const failed = buildCli();
-    assert.ok(Number.isInteger(failed.status) && failed.status !== 0, 'CLI unexpectedly accepted invalid dependency source');
+    assert.equal(failed.status, 1, 'Expected the CLI to report a compile failure: ' + failed.stderr);
+    assert.deepEqual(readCompileFailure(cliOut, brokenHash), apiDiagnostic);
     assert.equal(hash(artifact(cliOut)), cliHash);
 }
 console.log('Two generations built, checked in both load orders, and retained on compile failure.');
