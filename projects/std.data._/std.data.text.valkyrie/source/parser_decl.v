@@ -22,7 +22,7 @@ imply ValkyrieParser {
         if !self.expect_symbol("\{", "VAL_PARSE_UNITE_OPEN") {
             return
         }
-        let mut variants: [ValkyrieVariant] = []
+        let mut variants: ArrayList<ValkyrieVariant> = ArrayList::new(8)
         while !self._failed && !self.at_end() {
             if self.is_symbol("\}") {
                 self.advance()
@@ -42,7 +42,7 @@ imply ValkyrieParser {
                 return
             }
             self.advance()
-            let mut v_fields: [ValkyrieField] = []
+            let mut v_fields: ArrayList<ValkyrieField> = ArrayList::new(4)
             let mut has_payload: bool = false
             if self.consume_symbol("\{") {
                 has_payload = true
@@ -58,7 +58,7 @@ imply ValkyrieParser {
                         f_ty = self.collect_type_text(true)
                     }
                     self.consume_symbol(",")
-                    v_fields = val_push(v_fields, ValkyrieField {
+                    v_fields.push(ValkyrieField {
                         name: f_name.text,
                         ty: f_ty,
                         is_mutable: false,
@@ -75,7 +75,7 @@ imply ValkyrieParser {
                 while !self._failed && !self.at_end() && !self.is_symbol(")") {
                     let field_start: usize = self.current().span.start
                     let ty: utf8 = self.collect_type_text(false)
-                    v_fields = val_push(v_fields, ValkyrieField {
+                    v_fields.push(ValkyrieField {
                         name: "_{index}",
                         ty: ty,
                         is_mutable: false,
@@ -90,10 +90,10 @@ imply ValkyrieParser {
                     return
                 }
             }
-            variants = val_push(variants, ValkyrieVariant {
+            variants.push(ValkyrieVariant {
                 name: v_name.text,
                 attributes: attrs,
-                fields: v_fields,
+                fields: v_fields.to_array(),
                 has_payload: has_payload,
                 span: ValkyrieSpan { start: v_name.span.start, stop: self.previous_stop() }
             })
@@ -108,7 +108,7 @@ imply ValkyrieParser {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
-            variants: variants,
+            variants: variants.to_array(),
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }
@@ -125,7 +125,7 @@ imply ValkyrieParser {
         if !self.expect_symbol("\{", "VAL_PARSE_ENUM_OPEN") {
             return
         }
-        let mut variants: [utf8] = []
+        let mut variants: ArrayList<utf8> = ArrayList::new(8)
         while !self._failed && !self.at_end() {
             if self.is_symbol("\}") {
                 self.advance()
@@ -136,7 +136,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(tok, "VAL_PARSE_ENUM_VARIANT", [])
                 return
             }
-            variants = val_push(variants, tok.text)
+            variants.push(tok.text)
             self.advance()
             self.consume_symbol(",")
             self.consume_symbol(";")
@@ -148,7 +148,7 @@ imply ValkyrieParser {
         self._enums.push(ValkyrieEnum {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
-            variants: variants,
+            variants: variants.to_array(),
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }
@@ -165,7 +165,7 @@ imply ValkyrieParser {
         if !self.expect_symbol("\{", "VAL_PARSE_FLAGS_OPEN") {
             return
         }
-        let mut members: [ValkyrieFlagMember] = []
+        let mut members: ArrayList<ValkyrieFlagMember> = ArrayList::new(8)
         while !self._failed && !self.at_end() {
             if self.is_symbol("\}") {
                 self.advance()
@@ -184,7 +184,7 @@ imply ValkyrieParser {
                     return
                 }
             }
-            members = val_push(members, ValkyrieFlagMember {
+            members.push(ValkyrieFlagMember {
                 name: member_tok.text,
                 value_expr: value_expr,
                 span: ValkyrieSpan { start: member_tok.span.start, stop: self.previous_stop() }
@@ -199,7 +199,7 @@ imply ValkyrieParser {
         self._flags.push(ValkyrieFlags {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
-            members: members,
+            members: members.to_array(),
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }
