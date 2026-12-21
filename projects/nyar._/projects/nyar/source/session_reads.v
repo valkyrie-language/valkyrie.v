@@ -26,6 +26,8 @@ class SessionReads {
     _sources: ArrayList<SessionSourceRead>
     _edges: ArrayList<SessionEdgeRead>
     _options: ArrayList<SessionOptionRead>
+    _package_files: ArrayList<SessionPackageFiles>
+    _package_edges: ArrayList<SessionPackageEdges>
 }
 
 imply SessionReads {
@@ -34,7 +36,9 @@ imply SessionReads {
             _input: input,
             _sources: ArrayList::new(0),
             _edges: ArrayList::new(0),
-            _options: ArrayList::new(0)
+            _options: ArrayList::new(0),
+            _package_files: ArrayList::new(0),
+            _package_edges: ArrayList::new(0)
         }
     }
 
@@ -60,8 +64,24 @@ imply SessionReads {
         return SessionObservations {
             sources: self._sources.to_array(),
             edges: self._edges.to_array(),
-            options: self._options.to_array()
+            options: self._options.to_array(),
+            package_files: self._package_files.to_array(),
+            package_edges: self._package_edges.to_array()
         }
+    }
+
+    # These lists are observations in their own right, including empty lists.
+    # Reading file identities does not read their text or versions.
+    micro package_files(mut self, package_id: utf8) -> [SessionFileId] {
+        let observed: SessionPackageFiles = session_package_files(self._input, package_id)
+        self._package_files.push(observed)
+        return observed.files
+    }
+
+    micro package_dependencies(mut self, package_id: utf8) -> [SessionEdge] {
+        let observed: SessionPackageEdges = session_package_edges(self._input, package_id)
+        self._package_edges.push(observed)
+        return observed.edges
     }
 }
 
@@ -69,6 +89,8 @@ structure SessionObservations {
     sources: [SessionSourceRead]
     edges: [SessionEdgeRead]
     options: [SessionOptionRead]
+    package_files: [SessionPackageFiles]
+    package_edges: [SessionPackageEdges]
 }
 
 imply SessionObservations {
@@ -107,6 +129,22 @@ imply SessionObservations {
                 return false
             }
             _index_options = _index_options + 1
+        }
+        let mut file_index: usize = 0
+        while file_index < self.package_files.length() {
+            let read: SessionPackageFiles = self.package_files⁅file_index⁆
+            if !session_same_package_files(read, session_package_files(input, read.package_id)) {
+                return false
+            }
+            file_index = file_index + 1
+        }
+        let mut edge_index: usize = 0
+        while edge_index < self.package_edges.length() {
+            let read: SessionPackageEdges = self.package_edges⁅edge_index⁆
+            if !session_same_package_edges(read, session_package_edges(input, read.package_id)) {
+                return false
+            }
+            edge_index = edge_index + 1
         }
         return true
     }

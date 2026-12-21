@@ -35,6 +35,19 @@ structure SessionRequest {
     range: Option<SessionRange>
 }
 
+structure SessionPackageRequest {
+    language: utf8
+    dialect: utf8
+    root_package_id: utf8
+}
+
+imply SessionRequest {
+    # A package callback receives the root ID without a selected document.
+    micro is_package(self) -> bool {
+        return self.file.path == ""
+    }
+}
+
 structure SessionRange {
     start: usize
     end: usize
@@ -53,6 +66,7 @@ enums SessionQueryStatus {
     MissingSnapshot
     MissingProvider
     MissingSource
+    MissingPackage
     InvalidRange
     InvalidOutput
     Cancelled
@@ -147,6 +161,18 @@ imply SessionService {
     }
 
     micro prepare(mut self, request: SessionRequest) -> SessionPending {
+        return self.prepare_scope(request, false)
+    }
+
+    micro prepare_package(mut self, request: SessionPackageRequest) -> SessionPending {
+        let query: SessionRequest = SessionRequest {
+            language: request.language, dialect: request.dialect, range: None,
+            file: SessionFileId { package_id: request.root_package_id, path: "" }
+        }
+        return self.prepare_scope(query, true)
+    }
+
+    micro prepare_scope(mut self, request: SessionRequest, package_scope: bool) -> SessionPending {
         let current: Option<SessionInput> = self._workspace.snapshot()
         if current.is_none() {
             return session_pending(self._workspace, self._cache, None, MissingSnapshot, None, false)
@@ -157,24 +183,31 @@ imply SessionService {
         while index < self._providers.length() {
             let provider: SessionProvider = self._providers.to_array()⁅index⁆
             if provider.language == request.language && provider.dialect == request.dialect {
-                return self.prepare_registered(input, request, provider)
+                return self.prepare_registered(input, request, provider, package_scope)
             }
             index = index + 1
         }
         return session_pending(self._workspace, self._cache, revision, MissingProvider, None, false)
     }
 
-    micro prepare_registered(mut self, input: SessionInput, request: SessionRequest, provider: SessionProvider) -> SessionPending {
+    micro prepare_registered(mut self, input: SessionInput, request: SessionRequest, provider: SessionProvider, package_scope: bool) -> SessionPending {
         let revision: Option<u64> = Some(input.revision)
         let mut reads: SessionReads = SessionReads::new(input)
-        let source: Option<SessionSource> = reads.source(request.file)
-        if source.is_none() {
-            return session_pending(self._workspace, self._cache, revision, MissingSource, None, false)
+        if package_scope {
+            if !session_has_package(input.packages, request.file.package_id) {
+                return session_pending(self._workspace, self._cache, revision, MissingPackage, None, false)
+            }
         }
-        if request.range.is_some() {
-            let range: SessionRange = request.range.unwrap()
-            if range.start > range.end || range.end > source.unwrap().text.length() {
-                return session_pending(self._workspace, self._cache, revision, InvalidRange, None, false)
+        else {
+            let source: Option<SessionSource> = reads.source(request.file)
+            if source.is_none() {
+                return session_pending(self._workspace, self._cache, revision, MissingSource, None, false)
+            }
+            if request.range.is_some() {
+                let range: SessionRange = request.range.unwrap()
+                if range.start > range.end || range.end > source.unwrap().text.length() {
+                    return session_pending(self._workspace, self._cache, revision, InvalidRange, None, false)
+                }
             }
         }
         let cached: Option<SessionMemo> = self._cache.find(request, provider, input)
