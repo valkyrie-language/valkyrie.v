@@ -46,6 +46,10 @@ if (inheritedLeaks.length > 0) {
 }
 
 const runDir = mkdtempSync(join(tmpdir(), 'legion-g2-'));
+// 把宿主目录与临时目录重定向到本次隔离运行目录，避免接触开发缓存或旧种子产物。
+for (const key of ['HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA']) {
+    cleanEnv[key] = runDir;
+}
 const processRecord = join(runDir, 'g2-build-process.txt');
 const program = 'const a=require(process.argv[1]);' +
     'console.log("loaded_addon="+require.resolve(process.argv[1]));' +
