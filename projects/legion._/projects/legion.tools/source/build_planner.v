@@ -718,25 +718,45 @@ micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBa
     return std.io.write_file_text(backend_execution_result_snapshot_path(output_dir), builder.build())
 }
 
+# 会话输入版本哈希：把包、源路径与源文混入 32 位 FNV，确保不同冻结输入不会复用同一版本。
+micro legion_session_revision_mix(hash: u64, text: utf8) -> u64 {
+    let bytes: [u8] = text.bytes()
+    let mut current: u64 = hash
+    let mut index: usize = 0
+    while index < bytes.length() {
+        current = current ^ (bytes⁅index⁆ as u64)
+        current = current * (16777619 as u64)
+        index = index + 1
+    }
+    return current
+}
+
 micro legion_session_input_from_request(request: LegionBackendExecutionRequest) -> SessionInput {
     let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
     let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
     let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
     let mut options: ArrayList<SessionOption> = ArrayList::new(0)
+    let mut revision_hash: u64 = 2166136261 as u64
     let mut package_index: usize = 0
     while package_index < request.packages.length() {
         let package: ValkyriePackageInput = request.packages⁅package_index⁆
         packages.push(package.id)
+        revision_hash = legion_session_revision_mix(revision_hash, package.id)
+        revision_hash = legion_session_revision_mix(revision_hash, package.name)
         options.push(SessionOption { name: "package_name." ++ package.id, value: package.name })
         let mut dep_index: usize = 0
         while dep_index < package.dependencies.length() {
             let dep: ValkyriePackageDependency = package.dependencies⁅dep_index⁆
+            revision_hash = legion_session_revision_mix(revision_hash, dep.local_name)
+            revision_hash = legion_session_revision_mix(revision_hash, dep.target_id)
             edges.push(SessionEdge { from_package: package.id, local_name: dep.local_name, to_package: dep.target_id })
             dep_index = dep_index + 1
         }
         let mut unit_index: usize = 0
         while unit_index < package.units.length() {
             let unit: ValkyrieFrozenSource = package.units⁅unit_index⁆
+            revision_hash = legion_session_revision_mix(revision_hash, unit.path)
+            revision_hash = legion_session_revision_mix(revision_hash, unit.source)
             sources.push(SessionSource {
                 file: SessionFileId { package_id: package.id, path: unit.path },
                 version: 1,
@@ -746,12 +766,16 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
         }
         package_index = package_index + 1
     }
+    revision_hash = legion_session_revision_mix(revision_hash, request.canonical_target)
+    revision_hash = legion_session_revision_mix(revision_hash, request.host_abi)
+    revision_hash = legion_session_revision_mix(revision_hash, request.product_name)
+    revision_hash = legion_session_revision_mix(revision_hash, request.preferred_logical_entry)
     options.push(SessionOption { name: "target", value: request.canonical_target })
     options.push(SessionOption { name: "host_abi", value: request.host_abi })
     options.push(SessionOption { name: "product_name", value: request.product_name })
     options.push(SessionOption { name: "preferred_entry", value: request.preferred_logical_entry })
     return SessionInput {
-        revision: 1,
+        revision: revision_hash,
         packages: packages.to_array(),
         sources: sources.to_array(),
         edges: edges.to_array(),
