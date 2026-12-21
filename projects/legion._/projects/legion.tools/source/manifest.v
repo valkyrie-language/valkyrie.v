@@ -92,6 +92,12 @@ structure LegionWorkspaceManifest {
     members: [utf8]
 }
 
+# 工作区清单的完整解析结果：成员列表与工作区级 auto_link 默认值来自同一次读取。
+structure LegionWorkspaceDocument {
+    members: [utf8]
+    auto_link: WorkspaceAutoLinkResult
+}
+
 ⍝ auto_link 解析结果（core + std）
 structure AutoLinkResult {
     core: bool
@@ -396,6 +402,24 @@ micro legion_read_workspace_manifest(path: utf8, language: utf8) -> VonParseResu
     match legion_read_von_document(path, language) {
         case Fine(document):
             return legion_workspace_manifest_from_von(document, language)
+        case Fail(error):
+            return Fail(error)
+    }
+}
+
+# 一次读取同时得到成员列表与 auto_link 默认值，避免同一工作区清单被解析两次。
+micro legion_read_workspace_document(path: utf8, language: utf8) -> VonParseResult<LegionWorkspaceDocument> {
+    match legion_read_von_document(path, language) {
+        case Fine(document):
+            match legion_workspace_manifest_from_von(document, language) {
+                case Fine(manifest):
+                    return Fine(LegionWorkspaceDocument {
+                        members: manifest.members,
+                        auto_link: legion_parse_workspace_auto_link(document)
+                    })
+                case Fail(error):
+                    return Fail(error)
+            }
         case Fail(error):
             return Fail(error)
     }

@@ -415,6 +415,14 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                                         ], context.language))
                                         return 1
                                 }
+                                match write_compile_plan_stats(compile_plan) {
+                                    case Fine(written):
+                                    case Fail(error):
+                                        std.io.error(legion_resource_message("legion.build.plan_snapshot_failed", [
+                                            DiagnosticArgument { name: "path", value: compile_plan.output_dir }
+                                        ], context.language))
+                                        return 1
+                                }
                                 match write_backend_execution_request_snapshot(execution_request) {
                                     case Fine(written):
                                     case Fail(error):
