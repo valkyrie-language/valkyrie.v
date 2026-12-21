@@ -834,6 +834,8 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
         revision_hash = legion_session_revision_mix(revision_hash, package.id)
         revision_hash = legion_session_revision_mix(revision_hash, package.name)
         options.push(SessionOption { name: "package_name." ++ package.id, value: package.name })
+        options.push(SessionOption { name: "package_dir." ++ package.id, value: package.directory })
+        revision_hash = legion_session_revision_mix(revision_hash, package.directory)
         let mut dep_index: usize = 0
         while dep_index < package.dependencies.length() {
             let dep: ValkyriePackageDependency = package.dependencies⁅dep_index⁆
@@ -860,6 +862,13 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest) 
     revision_hash = legion_session_revision_mix(revision_hash, request.host_abi)
     revision_hash = legion_session_revision_mix(revision_hash, request.product_name)
     revision_hash = legion_session_revision_mix(revision_hash, request.preferred_logical_entry)
+    # 冻结资源：locale 资源包内容摘要进入会话快照，保证资源变更可区分输入版本。
+    let frozen_bundle: [u8] = legion_locale_bundle_for_packages(request.packages)
+    if frozen_bundle.length() > 0 {
+        let bundle_sha: utf8 = digest_hex_text(digest_sha256(frozen_bundle))
+        revision_hash = legion_session_revision_mix(revision_hash, bundle_sha)
+        options.push(SessionOption { name: "locale_bundle_sha256", value: bundle_sha })
+    }
     options.push(SessionOption { name: "target", value: request.canonical_target })
     options.push(SessionOption { name: "host_abi", value: request.host_abi })
     options.push(SessionOption { name: "product_name", value: request.product_name })
