@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie;
 using nyar.language.valkyrie;
+using nyar.language.valkyrie.mir;
 
 # A 线正反例：同 namespace 跨文件显式导入、零参属性式方法调用与转换比较解析。
 
@@ -133,6 +134,64 @@ micro `diagnostic keeps original file and line`() {
     }
     if result.error.path != "sample/bad.v" || result.error.line != 3 {
         panic("diagnostic must keep original file and line")
+    }
+}
+
+[test]
+micro `zero arg property and call lower to the same method form`() {
+    let source: utf8 =
+        "structure Box \{ value: i64 \}\n" ++
+        "imply Box \{\n" ++
+        "    micro size(self) -> i64 \{ return self.value \}\n" ++
+        "\}\n" ++
+        "micro run() -> i64 \{\n" ++
+        "    let item: Box = Box \{ value: 40 \}\n" ++
+        "    return item.size() + item.size\n" ++
+        "\}\n"
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([
+        binding_unit("binding_probe", "binding_probe.v", source)
+    ])
+    if !result.success {
+        panic("zero arg property form must lower: " ++ result.error.code)
+    }
+    if result.mir_modules.length() != 1 {
+        panic("expected one MIR module")
+    }
+    let module: MirModule = result.mir_modules⁅0⁆
+    let mut size_field_reads: usize = 0
+    let mut size_calls: usize = 0
+    let mut block_index: usize = 0
+    while block_index < module.functions.length() {
+        let function: MirFunction = module.functions⁅block_index⁆
+        let mut function_block: usize = 0
+        while function_block < function.blocks.length() {
+            let block: MirBlock = function.blocks⁅function_block⁆
+            let mut instruction_index: usize = 0
+            while instruction_index < block.instructions.length() {
+                let instruction: MirInstruction = block.instructions⁅instruction_index⁆
+                match instruction.kind {
+                    case FieldGet { object, field }:
+                        if field == "size" {
+                            size_field_reads = size_field_reads + 1
+                        }
+                    case Call { symbol, arguments, return_type }:
+                        if symbol.contains("size") {
+                            size_calls = size_calls + 1
+                        }
+                    else:
+                        ()
+                }
+                instruction_index = instruction_index + 1
+            }
+            function_block = function_block + 1
+        }
+        block_index = block_index + 1
+    }
+    if size_field_reads != 0 {
+        panic("property style zero arg must not lower to field read")
+    }
+    if size_calls != 2 {
+        panic("both zero arg forms must lower to method calls")
     }
 }
 
