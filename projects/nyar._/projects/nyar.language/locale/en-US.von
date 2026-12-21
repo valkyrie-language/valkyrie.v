@@ -535,5 +535,6 @@
     "legion.vendor.usage": "Usage: legion vendor login|logout|list|whoami",
     "legion.vendor.logged_in": "Logged in to {0} as {1}.",
     "legion.vendor.login_failed": "Login failed: {0}",
-    "legion.vendor.unknown_subcommand": "Unknown vendor subcommand: {0}."
+    "legion.vendor.unknown_subcommand": "Unknown vendor subcommand: {0}.",
+    "VAL_TYPECHECK_SPECIALIZATION_LIMIT": "Generic specialization instance limit exceeded: {0}."
 }

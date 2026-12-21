@@ -535,5 +535,6 @@
     "legion.vendor.usage": "用法：legion vendor login|logout|list|whoami",
     "legion.vendor.logged_in": "已登录 {0} 为 {1}",
     "legion.vendor.login_failed": "登录失败: {0}",
-    "legion.vendor.unknown_subcommand": "未知 vendor 子命令：{0}"
+    "legion.vendor.unknown_subcommand": "未知 vendor 子命令：{0}",
+    "VAL_TYPECHECK_SPECIALIZATION_LIMIT": "泛型特化实例数量超过上限：{0}"
 }

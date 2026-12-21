@@ -535,5 +535,6 @@
     "legion.vendor.usage": "使用方法：legion vendor login|logout|list|whoami",
     "legion.vendor.logged_in": "{0} に {1} としてログインしました。",
     "legion.vendor.login_failed": "ログイン失敗：{0}",
-    "legion.vendor.unknown_subcommand": "未知の vendor サブコマンド：{0}"
+    "legion.vendor.unknown_subcommand": "未知の vendor サブコマンド：{0}",
+    "VAL_TYPECHECK_SPECIALIZATION_LIMIT": "ジェネリック特化インスタンスの上限を超えました：{0}"
 }
