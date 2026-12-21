@@ -296,6 +296,48 @@ micro test_compile_request_preserves_package_graph_root_and_product() -> unit {
 }
 
 [test]
+micro test_compile_request_rejects_undeclared_package_dependency() -> unit {
+    let dependency_source: utf8 = "namespace math;\n[export]\nmicro adjust(value: i64) -> i64 \{ return value + 35 \}\n"
+    let root_source: utf8 = "namespace app;\nusing math.\{adjust\};\n[export]\nmicro ask(value: i64) -> i64 \{ return adjust(value) \}\n"
+    let math: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/math",
+        name: "math",
+        directory: "packages/math",
+        dependencies: [],
+        units: [ValkyrieFrozenSource {
+            path: "packages/math/source/adjust.v",
+            relative_path: "source/adjust.v",
+            sha256: digest_hex_text(digest_sha256(dependency_source.bytes())),
+            source: dependency_source
+        }]
+    }
+    let app: ValkyriePackageInput = ValkyriePackageInput {
+        id: "packages/app",
+        name: "sample",
+        directory: "packages/app",
+        dependencies: [],
+        units: [ValkyrieFrozenSource {
+            path: "packages/app/source/main.v",
+            relative_path: "source/main.v",
+            sha256: digest_hex_text(digest_sha256(root_source.bytes())),
+            source: root_source
+        }]
+    }
+    let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
+        root_package_id: "packages/app",
+        product_name: "legion",
+        target: "x86_64-pc-windows-msvc",
+        host_abi: "node-api",
+        preferred_entry: "",
+        packages: [math, app],
+        locale_bundle: []
+    })
+    if result.success {
+        panic("undeclared package dependency must not resolve cross package symbol")
+    }
+}
+
+[test]
 micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
     let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: "packages/app",
