@@ -7,6 +7,7 @@ using std.types::{Result};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64::{EncodedModule, x64_label_offset, x64_native_build_image};
+using std.data.binary.x64::{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
 using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
 using std.data.binary.x64::{LeaRipRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
@@ -44,6 +45,7 @@ structure ValkyrieNodeImportSlots {
     heap_alloc: usize
     heap_free: usize
     throw_type_error: usize
+    add_cleanup_hook: usize
 }
 
 micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
@@ -198,7 +200,8 @@ micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlot
         heap_get_process: x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap"),
         heap_alloc: x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc"),
         heap_free: x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree"),
-        throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error")
+        throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error"),
+        add_cleanup_hook: valkyrie_node_import_slot(state, "napi_add_env_cleanup_hook")
     }
 }
 
@@ -765,6 +768,21 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(Ret)
 }
 
+# 模块卸载清理钩子：销毁共享托管堆句柄，释放运行时持有的对象存储。
+micro valkyrie_node_emit_cleanup(state: X64LowerState) -> unit {
+    state.encoder.push(Label { name: "node:cleanup" })
+    state.encoder.push(SubRsp { imm: 40 as u32 })
+    let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
+    x64_lower_gc_destroy_heap(state, out)
+    let mut index: usize = 0
+    while index < out.length() {
+        state.encoder.push(out⁅index⁆)
+        index = index + 1
+    }
+    state.encoder.push(AddRsp { imm: 40 as u32 })
+    state.encoder.push(Ret)
+}
+
 micro valkyrie_node_emit_registration(
     state: X64LowerState,
     exports: [ValkyrieNodeExport],
@@ -780,6 +798,11 @@ micro valkyrie_node_emit_registration(
     state.encoder.push(SubRsp { imm: frame_size })
     state.encoder.push(MovRspOffsetReg32 { offset: env_offset, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: exports_offset, src: Rdx })
+    # napi_add_env_cleanup_hook(env, cleanup, NULL)：环境卸载时释放托管堆。
+    state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
+    state.encoder.push(LeaTextRelative { dst: Rdx, label: "node:cleanup" })
+    state.encoder.push(XorReg { dst: R8, src: R8 })
+    state.encoder.push(CallImport { slot: slots.add_cleanup_hook })
     let mut index: usize = 0
     while index < exports.length() {
         let export_item: ValkyrieNodeExport = exports⁅index⁆
@@ -864,6 +887,7 @@ micro valkyrie_emit_x64_node_addon(
         valkyrie_node_emit_export_wrapper(state, exports⁅export_index⁆, slots, valkyrie_node_export_error_label())
         export_index = export_index + 1
     }
+    valkyrie_node_emit_cleanup(state)
     valkyrie_node_emit_registration(state, exports, slots)
     let lowered: ValkyrieX64LoweredModule = x64_lower_finish(state)
     let entry_offset: i32 = x64_label_offset(lowered.encoded.labels, "napi_register_module_v1")
