@@ -101,6 +101,13 @@ const resultFile = join(runDir, target, 'backend-result.txt');
 assert.equal(field(resultFile, 'success'), 'true', 'G2 build must record a successful backend result');
 assert.equal(field(resultFile, 'artifact_sha256'), g2Hash, 'G2 build result digest must match the delivered artifact');
 assert.equal(resolve(field(resultFile, 'artifact_path')), resolve(g2Path), 'G2 artifact path must match the build result record');
+// 正式资源装配：交付目录 locale 资源包格式正确，且同一资源包标识已嵌入 G2 制品。
+const localeBundlePath = join(runDir, 'locale.bundle');
+if (existsSync(localeBundlePath)) {
+    const bundleBytes = readFileSync(localeBundlePath);
+    assert.ok(bundleBytes.length >= 20 && bundleBytes.subarray(0, 8).toString('latin1') === 'NYARLOC1', 'locale.bundle must start with NYARLOC1 header');
+    assert.ok(readFileSync(g2Path).includes(Buffer.from('NYARLOC1', 'latin1')), 'G2 artifact must embed the locale resource bundle');
+}
 const provenance = `isolated build loaded ${resolve(g1Path)} -> ${g2Path}`;
 require('node:fs').writeFileSync(processRecord, provenance + '\n');
 
