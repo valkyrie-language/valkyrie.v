@@ -500,10 +500,10 @@ micro valkyrie_generic_inner(ty: utf8) -> utf8 {
 }
 
 micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
-    let mut result: [utf8] = []
+    let mut result: ArrayList<utf8> = ArrayList::new(2)
     let byte_length: usize = inner.byte_length()
     if byte_length == 0 {
-        return result
+        return result.to_array()
     }
     let mut depth: i32 = 0
     let mut start: usize = 0
@@ -533,7 +533,7 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
         else if byte == 44 && depth == 0 {
             let part: utf8 = inner.slice(start, scalar_index - start).trim()
             if part.length() > 0 {
-                result = valkan_push(result, part)
+                result.push(part)
             }
             start = scalar_index + 1
         }
@@ -549,10 +549,10 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     if scalar_index > start {
         let tail: utf8 = inner.slice(start, scalar_index - start).trim()
         if tail.length() > 0 {
-            result = valkan_push(result, tail)
+            result.push(tail)
         }
     }
-    return result
+    return result.to_array()
 }
 
 # 判断类型文本是否按标识符边界引用了给定名称（类型形参名）。

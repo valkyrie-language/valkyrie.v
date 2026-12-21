@@ -36,7 +36,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let saved_locals: [ValkyrieLocal] = self._current_locals.to_array()
-        let mut covered: [utf8] = []
+        let mut covered: ArrayList<utf8> = ArrayList::new(0)
         let mut has_else: bool = false
         let mut result_type: utf8 = ""
         let mut index: usize = 0
@@ -104,7 +104,7 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 if !val_pattern_is_literal(pattern) && arm.guard < 0 {
-                    covered = valkan_push(covered, pattern.text)
+                    covered.push(pattern.text)
                 }
             }
             let body_type: utf8 = self.check_expr(arm.body)
@@ -150,7 +150,7 @@ imply ValkyrieAnalyzer {
             let enum_variants: [utf8] = self.enum_declaration_variants(scrutinee_type)
             let mut enum_variant_index: usize = 0
             while enum_variant_index < enum_variants.length() {
-                if !valkan_string_list_contains(covered, enum_variants⁅enum_variant_index⁆) {
+                if valkan_text_list_index(covered, enum_variants⁅enum_variant_index⁆) < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
@@ -166,7 +166,7 @@ imply ValkyrieAnalyzer {
             let unite_variants: [ValkyrieVariant] = self.unite_declaration_variants(scrutinee_type)
             let mut unite_variant_index: usize = 0
             while unite_variant_index < unite_variants.length() {
-                if !valkan_string_list_contains(covered, unite_variants⁅unite_variant_index⁆.name) {
+                if valkan_text_list_index(covered, unite_variants⁅unite_variant_index⁆.name) < 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_MATCH_NON_EXHAUSTIVE",
