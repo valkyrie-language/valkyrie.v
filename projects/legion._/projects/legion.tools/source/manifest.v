@@ -112,9 +112,9 @@ micro legion_read_manifest_text(path: utf8) -> VonParseResult<utf8> {
         case Fail(error):
             match std.io.io_error_kind(error) {
                 case InvalidEncoding:
-                    return Fail(new_von_diagnostic("清单文件不是有效的 UTF-8：{path}", 0, 0))
+                    return Fail(new_von_diagnostic("清单文件不是有效的 UTF-8：" ++ path, 0, 0))
                 else:
-                    return Fail(new_von_diagnostic("无法读取清单文件：{path}", 0, 0))
+                    return Fail(new_von_diagnostic("无法读取清单文件：" ++ path, 0, 0))
             }
     }
 }
