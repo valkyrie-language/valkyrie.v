@@ -117,15 +117,8 @@ micro x64_lower_string_literal(
     let total_bytes: u32 = 16 as u32 + count * 8 as u32
     let temp_heap: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_array: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
-    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    out.push(CallImport { slot: heap_slot })
-    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
-    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegImm32 { reg: R8, imm: total_bytes })
-    out.push(CallImport { slot: alloc_slot })
+    x64_lower_heap_allocate_immediate(state, total_bytes, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_array, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
     out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
@@ -138,10 +131,7 @@ micro x64_lower_string_literal(
         })
         index = index + 1
     }
-    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegImm32 { reg: R8, imm: 8 as u32 })
-    out.push(CallImport { slot: alloc_slot })
+    x64_lower_heap_allocate_immediate(state, 8 as u32, temp_heap, out)
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
@@ -170,8 +160,6 @@ micro x64_lower_concat(
     let temp_out: i32 = x64_lower_value_offset(value_count + 7, local_count, base)
     let temp_out_array: i32 = x64_lower_value_offset(value_count + 8, local_count, base)
     let temp_index: i32 = x64_lower_value_offset(value_count + 9, local_count, base)
-    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
     let left_loop: utf8 = x64_lower_next_label(state, "concat:left")
     let left_done: utf8 = left_loop ++ ":done"
     let right_loop: utf8 = x64_lower_next_label(state, "concat:right")
@@ -198,22 +186,14 @@ micro x64_lower_concat(
     out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
     out.push(AddRegReg { dst: Rax, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-    out.push(CallImport { slot: heap_slot })
-    out.push(MovRspOffsetReg32 { offset: temp_heap, src: Rax })
-    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegRspOffset { dst: R8, offset: temp_size })
-    out.push(CallImport { slot: alloc_slot })
+    x64_lower_heap_allocate(state, temp_size, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out_array, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_total })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_size })
     out.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
     # 分配 Utf8Text 对象并挂接输出数组。
-    out.push(MovRegRspOffset { dst: Rcx, offset: temp_heap })
-    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
-    out.push(MovRegImm32 { reg: R8, imm: 8 as u32 })
-    out.push(CallImport { slot: alloc_slot })
+    x64_lower_heap_allocate_immediate(state, 8 as u32, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_out_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -677,6 +657,23 @@ micro x64_lower_heap_allocate(
     out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
     out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
     out.push(MovRegRspOffset { dst: R8, offset: size_offset })
+    out.push(CallImport { slot: alloc_slot })
+}
+
+# 立即数大小的原生堆分配入口：用于编译期已知大小的文本对象与数组载体。
+micro x64_lower_heap_allocate_immediate(
+    state: X64LowerState,
+    bytes: u32,
+    heap_offset: i32,
+    mut out: ArrayList<X64Instruction>
+) -> unit {
+    let heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    out.push(CallImport { slot: heap_slot })
+    out.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
+    out.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
+    out.push(MovRegImm32 { reg: Rdx, imm: 8 as u32 })
+    out.push(MovRegImm32 { reg: R8, imm: bytes })
     out.push(CallImport { slot: alloc_slot })
 }
 
