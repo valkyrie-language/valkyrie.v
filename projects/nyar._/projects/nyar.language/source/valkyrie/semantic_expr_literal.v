@@ -198,13 +198,27 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(expr_id, "[]")
             return "[]"
         }
+        let saved_array_hint: utf8 = self._expected_type_hint
+        let array_hint: utf8 = valkyrie_trim_type_text(saved_array_hint)
+        let mut element_hint: utf8 = ""
+        if valkyrie_type_is_array_sugar(array_hint) {
+            element_hint = valkyrie_trim_type_text(array_hint.slice(1, array_hint.length() - 2))
+        }
+        if element_hint.length() > 0 {
+            self._expected_type_hint = element_hint
+        }
         let mut element_type: utf8 = self.check_expr(elements⁅0⁆)
+        self._expected_type_hint = saved_array_hint
         if self._failed {
             return ""
         }
         let mut index: usize = 1
         while index < elements.length() && !self._failed {
+            if element_hint.length() > 0 {
+                self._expected_type_hint = element_hint
+            }
             let current: utf8 = self.check_expr(elements⁅index⁆)
+            self._expected_type_hint = saved_array_hint
             if self._failed {
                 return ""
             }
@@ -326,12 +340,11 @@ imply ValkyrieAnalyzer {
         if matches > 1 && self._expected_type_hint.length() > 0 {
             let mut filtered: i32 = 0
             let mut filtered_type: utf8 = ""
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
             let mut candidate_index: usize = 0
             while candidate_index < candidate_types.length() {
                 let candidate: utf8 = candidate_types⁅candidate_index⁆
-                if self._expected_type_hint == candidate
-                    || valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint)) == candidate
-                    || self._expected_type_hint.replace(candidate, "").length() < self._expected_type_hint.length() {
+                if self._expected_type_hint == candidate || hint_base == candidate {
                     filtered = filtered + 1
                     filtered_type = candidate
                 }
@@ -417,17 +430,23 @@ imply ValkyrieAnalyzer {
         if normalized_ns == "std.types" {
             return true
         }
-        let current_module: ValkyrieModule = self._modules⁅self._current_module⁆
-        let mut index: usize = 0
-        while index < current_module.imports.length() {
-            let import_item: ValkyrieImport = current_module.imports⁅index⁆
-            let normalized_path: utf8 = import_item.path.replace("::", ".")
-            if normalized_path == normalized_ns {
-                if import_item.glob || import_item.bindings.length() == 0 || valkan_string_list_contains(import_item.bindings, variant_name) {
-                    return true
+        let current_package: utf8 = self._units⁅self._current_module⁆.package_name
+        let mut group_index: usize = 0
+        while group_index < self._modules.length() {
+            let group_unit: ValkyrieSourceUnit = self._units⁅group_index⁆
+            if group_unit.package_name == current_package && self.module_namespace(group_index) == current_ns {
+                let group_module: ValkyrieModule = self._modules⁅group_index⁆
+                let mut index: usize = 0
+                while index < group_module.imports.length() {
+                    let import_item: ValkyrieImport = group_module.imports⁅index⁆
+                    let normalized_path: utf8 = import_item.path.replace("::", ".")
+                    if normalized_path == normalized_ns {
+                        return true
+                    }
+                    index = index + 1
                 }
             }
-            index = index + 1
+            group_index = group_index + 1
         }
         return false
     }

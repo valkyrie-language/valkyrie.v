@@ -47,16 +47,13 @@ imply ValkyrieAnalyzer {
                     else:
                         return false
                 }
-                if operand < 0 || operand as usize >= self._modules⁅self._current_module⁆.expressions.length() {
+                return self.ast_expr_is_unsuffixed_integer(operand)
+            case Binary { op, left, right }:
+                if valkyrie_binary_operator_is_logical(op) || valkyrie_binary_operator_is_comparison(op)
+                    || valkyrie_binary_operator_is_range(op) || valkyrie_binary_operator_is_concat(op) {
                     return false
                 }
-                let inner: ValkyrieExpression = self._modules⁅self._current_module⁆.expressions⁅operand as usize⁆
-                match inner.kind {
-                    case IntegerLiteral { value }:
-                        return !valkyrie_has_integer_suffix(value)
-                    else:
-                        return false
-                }
+                return self.ast_expr_is_unsuffixed_integer(left) && self.ast_expr_is_unsuffixed_integer(right)
             else:
                 return false
         }

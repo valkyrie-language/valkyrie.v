@@ -348,6 +348,10 @@ imply ValkyrieAnalyzer {
                         full_arguments = combined
                     }
                 }
+                # 数值类型转换语法 `i64(x)` 在 HIR 落成显式 Cast，而非空符号调用。
+                if symbol_text.length() == 0 && full_arguments.length() == 1 && valkyrie_is_numeric_type(callee_text) {
+                    return hir_expr_cast(full_arguments⁅0⁆, callee_text)
+                }
                 return hir_expr_call(symbol_text, callee_text, full_arguments)
             case Field { object, field }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {

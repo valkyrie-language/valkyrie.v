@@ -220,6 +220,18 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "void")
             return "void"
         }
+        # 自由函数形式的数组追加：`push(array, value)` 与 `array.push(value)` 共用内建。
+        if call_prefix.length() == 0 && call_name == "push" && argument_ids.length() == 2 {
+            let receiver_type: utf8 = valkyrie_trim_type_text(argument_types⁅0⁆)
+            if valkyrie_type_is_array_sugar(receiver_type) {
+                let element_type: utf8 = valkyrie_trim_type_text(receiver_type.slice(1, receiver_type.length() - 2))
+                if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
+                    self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_push"
+                    self.set_expr_type(call_expr_id, receiver_type)
+                    return receiver_type
+                }
+            }
+        }
         if call_prefix.length() == 0 {
             let local_return: utf8 = self.try_local_function_call(call_expr_id, call_name, argument_ids, argument_types)
             if self._failed {
@@ -258,6 +270,22 @@ imply ValkyrieAnalyzer {
                 }
             }
             symbol_index = symbol_index + 1
+        }
+        if candidate_indices.length() > 1 {
+            # 同包定义遮蔽导入的同名函数。
+            let current_package: utf8 = self._units⁅self._current_module⁆.package_name
+            let mut local_indices: [i32] = []
+            let mut local_scan: usize = 0
+            while local_scan < candidate_indices.length() {
+                let candidate_index: i32 = candidate_indices⁅local_scan⁆
+                if self._symbols⁅candidate_index as usize⁆.package_name == current_package {
+                    local_indices = valkan_push(local_indices, candidate_index)
+                }
+                local_scan = local_scan + 1
+            }
+            if local_indices.length() > 0 {
+                candidate_indices = local_indices
+            }
         }
         if candidate_indices.length() == 0 {
             let associated_type: utf8 = self.try_associated_call(

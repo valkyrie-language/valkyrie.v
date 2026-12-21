@@ -390,7 +390,67 @@ imply ValkyrieAnalyzer {
         return -1
     }
 
+    micro module_declares_name(self, module: ValkyrieModule, name: utf8) -> bool {
+        let mut index: usize = 0
+        while index < module.structures.length() {
+            if module.structures⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.unites.length() {
+            if module.unites⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.enum_declarations.length() {
+            if module.enum_declarations⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.flag_declarations.length() {
+            if module.flag_declarations⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.traits.length() {
+            if module.traits⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.functions.length() {
+            if module.functions⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < module.constants.length() {
+            if module.constants⁅index⁆.name.name == name {
+                return true
+            }
+            index = index + 1
+        }
+        return false
+    }
+
     micro import_target_exists(self, path: utf8) -> bool {
+        let dot_index: i32 = valkyrie_last_separator_index(path)
+        let mut target_namespace: utf8 = path
+        let mut target_member: utf8 = ""
+        if dot_index > 0 {
+            target_namespace = path.slice(0, dot_index as usize)
+            target_member = path.slice(dot_index as usize + 1, path.length() - dot_index as usize - 1)
+        }
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -399,6 +459,11 @@ imply ValkyrieAnalyzer {
                 return true
             }
             if module.namespace_path.starts_with(path ++ ".") {
+                return true
+            }
+            if target_member.length() > 0
+                && (unit.package_name == target_namespace || module.namespace_path == target_namespace)
+                && self.module_declares_name(module, target_member) {
                 return true
             }
             module_index = module_index + 1

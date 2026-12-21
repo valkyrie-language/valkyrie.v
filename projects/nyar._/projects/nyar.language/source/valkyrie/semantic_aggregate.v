@@ -44,8 +44,10 @@ imply ValkyrieAnalyzer {
             let mut candidate_index: usize = 0
             while candidate_index < candidate_types.length() {
                 let candidate: utf8 = candidate_types⁅candidate_index⁆
-                let in_return: bool = self._current_return_type.replace(candidate, "").length() < self._current_return_type.length()
-                let in_hint: bool = self._expected_type_hint.replace(candidate, "").length() < self._expected_type_hint.length()
+                let return_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._current_return_type))
+                let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+                let in_return: bool = return_base == candidate
+                let in_hint: bool = hint_base == candidate
                 if in_return || in_hint {
                     filtered = filtered + 1
                     filtered_index = candidate_index as i32
@@ -637,20 +639,30 @@ imply ValkyrieAnalyzer {
         if current_ns.length() > 0 && symbol.namespace_name == current_ns {
             return true
         }
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let item: ValkyrieImport = module.imports⁅index⁆
-            if self.symbol_target_matches(symbol, item.path) {
-                if item.glob || item.bindings.length() == 0 {
-                    if self.symbol_visible_from(symbol, module_index) {
-                        return true
+        # 同一包同一 namespace 的多文件共享导入视图（与种子按源码组归并一致）。
+        let current_package: utf8 = unit.package_name
+        let mut group_index: usize = 0
+        while group_index < self._modules.length() {
+            let group_unit: ValkyrieSourceUnit = self._units⁅group_index⁆
+            if group_unit.package_name == current_package && self.module_namespace(group_index) == current_ns {
+                let group_module: ValkyrieModule = self._modules⁅group_index⁆
+                let mut index: usize = 0
+                while index < group_module.imports.length() {
+                    let item: ValkyrieImport = group_module.imports⁅index⁆
+                    if self.symbol_target_matches(symbol, item.path) {
+                        if item.glob || item.bindings.length() == 0 {
+                            if self.symbol_visible_from(symbol, module_index) {
+                                return true
+                            }
+                        }
+                        else if valkan_string_list_contains(item.bindings, symbol.name) && self.symbol_visible_from(symbol, module_index) {
+                            return true
+                        }
                     }
-                }
-                else if valkan_string_list_contains(item.bindings, symbol.name) && self.symbol_visible_from(symbol, module_index) {
-                    return true
+                    index = index + 1
                 }
             }
-            index = index + 1
+            group_index = group_index + 1
         }
         return false
     }

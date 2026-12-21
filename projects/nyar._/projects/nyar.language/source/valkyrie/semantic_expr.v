@@ -20,7 +20,12 @@ imply ValkyrieAnalyzer {
         let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
         match expr.kind {
             case IntegerLiteral { value }:
-                let ty: utf8 = valkyrie_integer_literal_type(value)
+                let mut ty: utf8 = valkyrie_integer_literal_type(value)
+                let literal_hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
+                if valkyrie_is_numeric_type(literal_hint) && valkyrie_type_is_default_integer(ty)
+                    && !valkyrie_has_integer_suffix(value) {
+                    ty = literal_hint
+                }
                 self.set_expr_type(expr_id, ty)
                 return ty
             case FloatLiteral { value }:
@@ -208,11 +213,15 @@ imply ValkyrieAnalyzer {
                         return "bool"
                 }
             case Binary { op, left, right }:
+                let saved_binary_hint: utf8 = self._expected_type_hint
+                self.clear_expected_type_hint()
                 let left_type: utf8 = self.check_expr(left)
                 if self._failed {
+                    self._expected_type_hint = saved_binary_hint
                     return ""
                 }
                 let right_type: utf8 = self.check_expr(right)
+                self._expected_type_hint = saved_binary_hint
                 if self._failed {
                     return ""
                 }
@@ -372,7 +381,10 @@ imply ValkyrieAnalyzer {
                 self.set_expr_type(expr_id, element_type)
                 return element_type
             case Cast { value, ty }:
+                let saved_cast_hint: utf8 = self._expected_type_hint
+                self.clear_expected_type_hint()
                 let value_type: utf8 = self.check_expr(value)
+                self._expected_type_hint = saved_cast_hint
                 if self._failed {
                     return ""
                 }
@@ -449,11 +461,16 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
+                let if_hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
                 let then_type: utf8 = self.check_block(then_block, self._expected_type_hint)
                 if self._failed {
                     return ""
                 }
                 if !has_else || else_block < 0 {
+                    if valkyrie_type_is_unit(then_type) {
+                        self.set_expr_type(expr_id, "unit")
+                        return "unit"
+                    }
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_IF_EXPR_MISSING_ELSE",
@@ -470,6 +487,12 @@ imply ValkyrieAnalyzer {
                 }
                 let unified: utf8 = self.normalize_common_type(-1, then_type, -1, else_type)
                 if then_type != else_type && unified.length() == 0 {
+                    # 语句位置的 if-else：无值期望且一侧为 unit 时整体按 unit 处理。
+                    if (if_hint.length() == 0 || valkyrie_type_is_unit(if_hint))
+                        && (valkyrie_type_is_unit(then_type) || valkyrie_type_is_unit(else_type)) {
+                        self.set_expr_type(expr_id, "unit")
+                        return "unit"
+                    }
                     self.fail_at_with_arguments(
                         Typecheck,
                         "VAL_TYPECHECK_IF_EXPR_BRANCH_MISMATCH",

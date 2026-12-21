@@ -400,6 +400,8 @@ imply ValkyrieAnalyzer {
                 return field_called
             }
         }
+        let raw_receiver_base: utf8 = valkyrie_method_owner_key(
+            valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
         let mut receiver_base: utf8 = valkyrie_method_owner_key(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
         if valkyrie_type_is_array_sugar(resolved_receiver) {
@@ -416,7 +418,8 @@ imply ValkyrieAnalyzer {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
                 let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base.length() > 0 && owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
+                if owner_base.length() > 0 && (owner_base == receiver_base || owner_base == raw_receiver_base)
+                    && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices = valkan_push(candidate_indices, symbol_index as i32)
                 }
             }
@@ -445,7 +448,7 @@ imply ValkyrieAnalyzer {
                 while trait_impl_index < impl_module.trait_impls.length() {
                     let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅trait_impl_index⁆
                     let impl_owner_base: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
-                    if impl_owner_base == receiver_base {
+                    if impl_owner_base == receiver_base || impl_owner_base == raw_receiver_base {
                         let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
                         let impl_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
                         let impl_receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
