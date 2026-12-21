@@ -6,7 +6,7 @@ using std.collection::{ArrayList};
 using std.data.text.valkyrie;
 using std.data.binary.x64::{X64Instruction, Label, LeaDataRelative, LeaRspOffset, LeaRipRelative};
 using std.data.binary.x64::{MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
-using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, CmpRegImm32, Je, Jne, CallImport};
+using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, Je, Jne, CallImport};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8};
 
 # 原生目标共享托管堆 ABI 合同（v0）。
@@ -261,7 +261,12 @@ micro x64_lower_gc_allocate(
     out.push(LeaRspOffset { dst: Rax, offset: out_offset })
     out.push(MovRspOffsetReg32 { offset: 40, src: Rax })
     out.push(CallImport { slot: alloc_slot })
-    # 分配成功后 `out_offset` 保存新对象基址；统一加载到 Rax，保持调用点契约。
+    # 输出槽仅在成功时有效：非零状态先清空输出槽，再统一加载到 Rax。
+    let alloc_ok_label: utf8 = x64_lower_next_label(state, "gc:alloc")
+    out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
+    out.push(Je { label: alloc_ok_label })
+    out.push(MovRspOffsetImm32 { offset: out_offset, value: 0 as u32 })
+    out.push(Label { name: alloc_ok_label })
     out.push(MovRegRspOffset { dst: Rax, offset: out_offset })
 }
 

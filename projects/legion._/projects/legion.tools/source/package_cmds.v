@@ -598,10 +598,18 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
     let language: utf8 = if plan.language.length() > 0 { plan.language } else { "en-US" }
     let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries(package_dirs, language)
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(plan.source_closure.files.length())
+    let mut unit_package_ids: ArrayList<utf8> = ArrayList::new(plan.source_closure.files.length())
+    let mut package_edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
     let mut lint_failed: bool = false
     let mut package_index: usize = 0
     while package_index < plan.source_closure.packages.length() {
         let package: ValkyriePackageInput = plan.source_closure.packages⁅package_index⁆
+        let mut dep_index: usize = 0
+        while dep_index < package.dependencies.length() {
+            let dep: ValkyriePackageDependency = package.dependencies⁅dep_index⁆
+            package_edges.push(ValkyriePackageEdge { from_id: package.id, to_id: dep.target_id })
+            dep_index = dep_index + 1
+        }
         let mut source_index: usize = 0
         while source_index < package.units.length() {
             let frozen: ValkyrieFrozenSource = package.units⁅source_index⁆
@@ -628,11 +636,15 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
                 path: file,
                 source: source
             })
+            unit_package_ids.push(package.id)
             source_index = source_index + 1
         }
         package_index = package_index + 1
     }
-    let result: ValkyrieCompileResult = valkyrie_run_frontend(units.to_array())
+    let result: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(
+        units.to_array(),
+        unit_package_ids.to_array(),
+        package_edges.to_array())
     if !result.success {
         std.io.error(format_compile_error_localized(result.error, entries, language))
         return false
