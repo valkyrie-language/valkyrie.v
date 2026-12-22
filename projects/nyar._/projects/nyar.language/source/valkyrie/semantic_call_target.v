@@ -388,15 +388,17 @@ imply ValkyrieAnalyzer {
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let mut free_target: utf8 = self.resolve_target_symbol(chosen)
+        let mut free_declaration: i32 = chosen.declaration_id
         # 机器算子目标按声明属性结构化判定，不检查目标文本前缀。
         if !self.symbol_resolves_x64_operator(chosen) {
-            let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types_array)
-            if specialized_free.length() > 0 {
-                free_target = specialized_free
+            let specialized_free: ValkyrieSpecializedTarget = self.specialize_free_function_target(chosen, argument_ids, argument_types_array)
+            if specialized_free.symbol.length() > 0 {
+                free_target = specialized_free.symbol
+                free_declaration = specialized_free.declaration
             }
         }
         self._call_symbols⁅call_expr_id as usize⁆ = free_target
-        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(free_target)
+        self._call_declarations⁅call_expr_id as usize⁆ = free_declaration
         # 整数未定后缀字面量在调用点按形参类型落定
         index = 0
         while index < argument_ids.length() {

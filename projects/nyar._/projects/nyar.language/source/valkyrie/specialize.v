@@ -18,6 +18,16 @@ structure ValkyrieSpecializedModule {
     map_slots: usize
 }
 
+# 特化目标：实例符号与声明身份一并返回，调用点不再经符号文本反查声明。
+structure ValkyrieSpecializedTarget {
+    symbol: utf8
+    declaration: i32
+}
+
+micro valkyrie_no_specialized_target() -> ValkyrieSpecializedTarget {
+    return ValkyrieSpecializedTarget { symbol: "", declaration: -1 }
+}
+
 # 稀疏节点映射：只按被特化函数实际触及的 AST 节点分配槽位，
 # 与来源模块总节点数无关。空槽以 -1 标记；容量翻倍时重散列。
 structure ValkyrieSpecNodeMap {
@@ -472,16 +482,16 @@ imply ValkyrieAnalyzer {
         owner_params: [utf8],
         owner_args: [utf8],
         receiver_type: utf8
-    ) -> utf8 {
+    ) -> ValkyrieSpecializedTarget {
         if chosen.module_index >= self._modules.length() {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         if chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length() {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
         if decl.bounds.length() == 0 || !decl.has_body {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let mut params_list: ArrayList<utf8> = ArrayList::new(owner_params.length())
         let mut args_list: ArrayList<utf8> = ArrayList::new(owner_args.length())
@@ -498,7 +508,7 @@ imply ValkyrieAnalyzer {
         let params: [utf8] = params_list.to_array()
         let args: [utf8] = args_list.to_array()
         if params.length() != args.length() || params.length() == 0 {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let mut suffix: utf8 = ""
         index = 0
@@ -511,7 +521,8 @@ imply ValkyrieAnalyzer {
         let existing_symbol_index: i64 = valkan_name_table_find(self._specialization_index, instance_key)
         if existing_symbol_index >= 0 {
             self._specialization_reused = self._specialization_reused + 1
-            return self._symbols⁅existing_symbol_index as usize⁆.symbol
+            let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
+            return ValkyrieSpecializedTarget { symbol: existing.symbol, declaration: existing.declaration_id }
         }
         let mut spec_symbol: utf8 = self.overload_symbol_sanitize(chosen.symbol) ++ "$sp" ++ suffix
         spec_symbol = spec_symbol.replace("(", "_")
@@ -535,7 +546,7 @@ imply ValkyrieAnalyzer {
                 self._current_module,
                 ValkyrieSpan { start: 0, stop: 0 }
             )
-            return ""
+            return valkyrie_no_specialized_target()
         }
         self._specialization_count = self._specialization_count + 1
         # 收集约束证据文本（形参: 约束列表），与实例符号一起进入证据链。
@@ -588,7 +599,7 @@ imply ValkyrieAnalyzer {
             new_name,
             remaining_params)
         if !specialized.ok {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         self._specialization_touched_nodes = self._specialization_touched_nodes + specialized.touched_nodes
         self._specialization_map_slots = self._specialization_map_slots + specialized.map_slots
@@ -647,13 +658,13 @@ imply ValkyrieAnalyzer {
         self._symbol_origin_index = valkan_name_table_put(
             self._symbol_origin_index, valkan_origin_key(new_module_index, 0), new_symbol_index)
         self._specialization_index = valkan_name_table_put(self._specialization_index, instance_key, new_symbol_index)
-        return spec_symbol
+        return ValkyrieSpecializedTarget { symbol: spec_symbol, declaration: new_symbol_index as i32 }
     }
 
-    micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> utf8 {
+    micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> ValkyrieSpecializedTarget {
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         if owner_params.length() == 0 {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let mut method_params: ArrayList<utf8> = ArrayList::new(chosen.type_parameters.length())
         let mut tp_index: usize = 0
@@ -665,15 +676,15 @@ imply ValkyrieAnalyzer {
             tp_index = tp_index + 1
         }
         if method_params.length() > 0 {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let owner_args: [utf8] = valkyrie_type_arguments(receiver_type)
         return self.ensure_specialized_function(chosen, owner_params, owner_args, valkyrie_type_canonical(receiver_type))
     }
 
-    micro specialize_free_function_target(self, chosen: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> utf8 {
+    micro specialize_free_function_target(self, chosen: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> ValkyrieSpecializedTarget {
         if chosen.type_parameters.length() == 0 {
-            return ""
+            return valkyrie_no_specialized_target()
         }
         let mut bindings: [utf8] = valkan_empty_strings(chosen.type_parameters.length())
         let mut index: usize = 0
@@ -685,7 +696,7 @@ imply ValkyrieAnalyzer {
                 chosen.type_parameters,
                 bindings)
             if !outcome.ok {
-                return ""
+                return valkyrie_no_specialized_target()
             }
             bindings = outcome.bindings
             index = index + 1
@@ -695,7 +706,7 @@ imply ValkyrieAnalyzer {
         while binding_index < bindings.length() {
             let bound: utf8 = bindings⁅binding_index⁆
             if bound.length() == 0 || valkan_string_list_contains(chosen.type_parameters, bound) {
-                return ""
+                return valkyrie_no_specialized_target()
             }
             concrete_list.push(bound)
             binding_index = binding_index + 1

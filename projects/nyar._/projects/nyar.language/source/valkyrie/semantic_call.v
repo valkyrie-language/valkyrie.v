@@ -761,12 +761,14 @@ imply ValkyrieAnalyzer {
             chosen = self._symbols⁅dispatched as usize⁆
         }
         let mut method_target: utf8 = self.resolve_target_symbol(chosen)
-        let specialized_method: utf8 = self.specialize_method_target(chosen, unwrapped_receiver)
-        if specialized_method.length() > 0 {
-            method_target = specialized_method
+        let mut method_declaration: i32 = chosen.declaration_id
+        let specialized_method: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, unwrapped_receiver)
+        if specialized_method.symbol.length() > 0 {
+            method_target = specialized_method.symbol
+            method_declaration = specialized_method.declaration
         }
         self._call_symbols⁅call_expr_id as usize⁆ = method_target
-        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(method_target)
+        self._call_declarations⁅call_expr_id as usize⁆ = method_declaration
         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
         }
