@@ -231,7 +231,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
-        let flags_receiver: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed_receiver))
+        let flags_receiver: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed_receiver))
         if self.flags_type_exists(flags_receiver) {
             let flags_method: ValkyrieFlagsMethod = parse_valkyrie_flags_method(method_name)
             match flags_method {

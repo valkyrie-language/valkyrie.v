@@ -39,8 +39,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 2 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         return item.variants
                     }
@@ -58,8 +58,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 2 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         return true
                     }
@@ -81,8 +81,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         return true
                     }
@@ -100,8 +100,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         let mut mask: i64 = 0
                         let mut member_index: usize = 0
@@ -131,8 +131,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         let mut member_index: usize = 0
                         while member_index < item.members.length() {

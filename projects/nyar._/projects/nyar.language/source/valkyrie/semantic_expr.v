@@ -136,7 +136,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        let flags_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(flags_path))
+                        let flags_type: utf8 = self.type_declaration_key(flags_path)
                         self.set_expr_type(expr_id, flags_type)
                         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
                             self._call_symbols⁅expr_id as usize⁆ = valkyrie_flags_symbol("member")
@@ -162,7 +162,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        let enum_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(enum_path))
+                        let enum_type: utf8 = self.type_declaration_key(enum_path)
                         self.set_expr_type(expr_id, enum_type)
                         if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
                             self._variant_types⁅expr_id as usize⁆ = enum_type
