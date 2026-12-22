@@ -429,7 +429,7 @@ micro valkyrie_specialize_function_module(
     let new_function: ValkyrieFunction = ValkyrieFunction {
         name: IdentifierNode { name: new_name, span: original.name.span },
         keyword: original.keyword,
-        owner_type: "",
+        owner_type: valkyrie_substitute_type(original.owner_type, type_params, type_args),
         namespace_path: original.namespace_path,
         # 泛型上下文内实例化时仍被引用的外层形参必须保留，供类型检查识别。
         type_parameters: remaining_type_params,
