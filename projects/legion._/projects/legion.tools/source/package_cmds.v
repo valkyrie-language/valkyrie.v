@@ -254,14 +254,22 @@ micro parse_lint_options(args: [utf8]) -> LegionLintOptions {
     return options
 }
 
+# 源码行数：按字节统计换行，避免逐行切分带来的平方成本。
 micro count_source_lines(source: utf8) -> usize {
-    if source.length() == 0 {
+    let bytes: usize = source.byte_length()
+    if bytes == 0 {
         return 0
     }
-    let parts: [utf8] = source.split("\n")
-    let mut count: usize = parts.length()
-    if source.ends_with("\n") && count > 0 {
-        count = count - 1
+    let mut count: usize = 0
+    let mut index: usize = 0
+    while index < bytes {
+        if source.byte_at(index) == 10 as u8 {
+            count = count + 1
+        }
+        index = index + 1
+    }
+    if source.byte_at(bytes - 1) != 10 as u8 {
+        count = count + 1
     }
     return count
 }
