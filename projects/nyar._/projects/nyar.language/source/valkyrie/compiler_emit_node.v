@@ -16,6 +16,7 @@ using std.data.binary.x64::{LeaRipRelative, LeaDataRelative, LeaRspOffset, MovRe
 using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
 using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R15};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
+using nyar.emitter.native.abi::{NativeAbi, native_abi_frame_size, native_abi_slot_offset};
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
 # `napi_register_module_v1` 注册入口，全部 N-API 符号从宿主 `node.exe` 导入。
@@ -175,7 +176,7 @@ micro valkyrie_node_export_public_name(function: MirFunction) -> utf8 {
 }
 
 micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
-    return base as i32 + (index * 8 as u32) as i32
+    return native_abi_slot_offset(base, index as usize)
 }
 
 # 附加导入请求：包装器与注册入口共用的 N-API 符号。
@@ -641,7 +642,7 @@ micro valkyrie_node_emit_export_wrapper(
     let base: u32 = if call_arg_bytes > 48 as u32 { call_arg_bytes } else { 48 as u32 }
     # 固定槽 12 个 + 每个参数 2 个 + 4 个托管堆分配描述符/大小临时槽。
     let total_slots: usize = 16 + (param_count as usize) * 2
-    let frame_size: u32 = x64_lower_frame_size(base, total_slots)
+    let frame_size: u32 = native_abi_frame_size(base, total_slots)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
     let info_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
     let argc_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
@@ -926,7 +927,7 @@ micro valkyrie_node_emit_registration(
 ) -> unit {
     # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起，互不重叠。
     let base: u32 = 48 as u32
-    let frame_size: u32 = x64_lower_frame_size(base, 4)
+    let frame_size: u32 = native_abi_frame_size(base, 4)
     let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
     let exports_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
     let function_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
@@ -1003,7 +1004,7 @@ micro valkyrie_node_export_error_label() -> utf8 {
 
 micro valkyrie_emit_x64_node_addon(
     module: MirModule,
-    abi: ValkyrieX64Abi,
+    abi: NativeAbi,
     module_name: utf8,
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {

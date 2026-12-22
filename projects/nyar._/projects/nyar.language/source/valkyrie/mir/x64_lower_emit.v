@@ -20,6 +20,7 @@ using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
 using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
 using std.data.binary.x64::{CallImport, X64TextPtrFixup};
+using nyar.emitter.native.abi::{NativeAbi, native_abi_arg_register, native_abi_arg_stack_index, native_abi_stack_arg_base, native_abi_frame_base_offset, native_abi_frame_size};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
@@ -33,7 +34,7 @@ micro x64_lower_instruction(
     locals: [utf8],
     value_types: [utf8],
     base: u32,
-    abi: ValkyrieX64Abi,
+    abi: NativeAbi,
     value_count: u32,
     result_root_slot: i32
 ) -> Result<[X64Instruction], utf8> {
@@ -479,16 +480,16 @@ micro x64_lower_max_call_args(function: MirFunction) -> usize {
 micro x64_lower_function(
     state: X64LowerState,
     function: MirFunction,
-    abi: ValkyrieX64Abi
+    abi: NativeAbi
 ) -> Result<bool, utf8> {
     let locals: [utf8] = x64_lower_collect_locals(function)
     let value_types: [utf8] = x64_lower_collect_value_types(function)
     let local_types: [utf8] = x64_lower_collect_local_types(function, locals)
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
-    let base: u32 = x64_lower_base_offset(abi, max_call_args)
+    let base: u32 = native_abi_frame_base_offset(abi, max_call_args)
     let slot_count: usize = local_count + function.value_count as usize + 16
-    let frame_size: u32 = x64_lower_frame_size(base, slot_count)
+    let frame_size: u32 = native_abi_frame_size(base, slot_count)
     let root_offsets: [i32] = x64_lower_collect_root_offsets(local_types, value_types, local_count, base)
 
     state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
@@ -502,16 +503,16 @@ micro x64_lower_function(
         if offset < 0 {
             return Fail("参数未分配槽位：" ++ param.name)
         }
-        let stack_index: i32 = x64_lower_arg_stack_index(abi, param_index)
+        let stack_index: i32 = native_abi_arg_stack_index(abi, param_index)
         if stack_index < 0 {
             state.encoder.push(MovRspOffsetReg32 {
                 offset: offset,
-                src: x64_lower_arg_register(abi, param_index)
+                src: native_abi_arg_register(abi, param_index)
             })
         } else {
             # 入栈参数位于返回地址与 shadow space 之上（调用者栈帧）。
             let incoming_offset: i32 = frame_size as i32 + 8
-                + x64_lower_stack_arg_base(abi)
+                + native_abi_stack_arg_base(abi)
                 + stack_index * 8
             state.encoder.push(MovRegRspOffset { dst: Rax, offset: incoming_offset })
             state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
@@ -716,7 +717,7 @@ micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
 # 把 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
 # 存在导出函数时只降低从导出可达的函数并只登记实际引用的外部导入；
 # 没有导出函数时保持整模块降低（兼容直接调用降低器的测试与诊断路径）。
-micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: ValkyrieX64Abi) -> Result<bool, utf8> {
+micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: NativeAbi) -> Result<bool, utf8> {
     state.types = module.types
     let pruned: bool = x64_lower_module_has_exports(module)
     let reachable: [utf8] = if pruned {
@@ -786,7 +787,7 @@ micro x64_lower_finish(mut state: X64LowerState) -> ValkyrieX64LoweredModule {
 }
 
 # 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
-micro mir_lower_module_x64_full(module: MirModule, abi: ValkyrieX64Abi) -> Result<ValkyrieX64LoweredModule, utf8> {
+micro mir_lower_module_x64_full(module: MirModule, abi: NativeAbi) -> Result<ValkyrieX64LoweredModule, utf8> {
     let state: X64LowerState = x64_lower_state()
     match mir_lower_module_into(state, module, abi) {
         case Fine(ok):
@@ -808,7 +809,7 @@ micro x64_lower_push_import(items: [ValkyrieX64Import], value: ValkyrieX64Import
 }
 
 # 兼容入口：仅返回编码结果（不含 `.rdata`）。
-micro mir_lower_module_x64(module: MirModule, abi: ValkyrieX64Abi) -> Result<EncodedModule, utf8> {
+micro mir_lower_module_x64(module: MirModule, abi: NativeAbi) -> Result<EncodedModule, utf8> {
     match mir_lower_module_x64_full(module, abi) {
         case Fine(lowered):
             return Fine(lowered.encoded)

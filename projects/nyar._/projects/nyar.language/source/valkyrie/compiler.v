@@ -9,6 +9,7 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
 using nyar.optimizer.{OptimizationPipeline, optimizer_apply, optimizer_empty_pipeline};
+using nyar.emitter.native.abi::{Win64};
 
 # Valkyrie 编译器生产入口。
 # 前端的真实执行链：解析 → 绑定/泛型/类型 → HIR → 私有 MIR（含结构验证）。

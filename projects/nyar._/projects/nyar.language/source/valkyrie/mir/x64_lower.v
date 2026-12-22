@@ -18,16 +18,12 @@ using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
 using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
 using std.data.binary.x64::{CallImport, X64TextPtrFixup};
+using nyar.emitter.native.abi::{native_abi_slot_offset};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
-# 所有 SSA 值与具名局部变量各占 8 字节栈槽；调用遵循目标 ABI 的寄存器参数约定。
+# 所有 SSA 值与具名局部变量各占 8 字节栈槽；调用约定、帧布局与对齐由 nyar.emitter 的 ABI 服务给出。
 # 未覆盖的 MIR 形状以明确错误闭合，不生成占位指令或伪造成功。
-
-enums ValkyrieX64Abi {
-    Win64
-    SysV
-}
 
 # 外部原生函数调用所需的 PE 导入项，顺序即导入槽序号。
 structure ValkyrieX64Import {
@@ -430,34 +426,6 @@ micro x64_lower_root_slot_index(offsets: [i32], target: i32) -> i32 {
     return -1
 }
 
-micro x64_lower_stack_arg_base(abi: ValkyrieX64Abi) -> i32 {
-    match abi {
-        case Win64:
-            return 32
-        case SysV:
-            return 0
-        else:
-            return 0
-    }
-}
-
-# 超出寄存器参数数量的实参在栈上的序号；返回 -1 表示走寄存器。
-micro x64_lower_arg_stack_index(abi: ValkyrieX64Abi, index: usize) -> i32 {
-    let register_count: usize = x64_lower_arg_count(abi)
-    if index < register_count {
-        return -1
-    }
-    return (index - register_count) as i32
-}
-
-micro x64_lower_stack_args_size(abi: ValkyrieX64Abi, argument_count: usize) -> u32 {
-    let register_count: usize = x64_lower_arg_count(abi)
-    if argument_count <= register_count {
-        return 0 as u32
-    }
-    return ((argument_count - register_count) * 8) as u32
-}
-
 micro x64_lower_collect_value_types(function: MirFunction) -> [utf8] {
     let mut types: ArrayList<utf8> = ArrayList::new(function.value_count as usize)
     let mut fill_index: usize = 0
@@ -511,68 +479,16 @@ micro x64_lower_encoder_push_normalize(state: X64LowerState, code: i32) -> unit 
     if code == 6 { state.encoder.push(ZeroExtend32) }
 }
 
-micro x64_lower_base_offset(abi: ValkyrieX64Abi, max_call_args: usize) -> u32 {
-    let extra: u32 = x64_lower_stack_args_size(abi, max_call_args)
-    match abi {
-        case Win64:
-            return 32 as u32 + extra
-        case SysV:
-            return extra
-        else:
-            return extra
-    }
-}
-
-micro x64_lower_arg_count(abi: ValkyrieX64Abi) -> usize {
-    match abi {
-        case Win64:
-            return 4
-        case SysV:
-            return 6
-        else:
-            return 0
-    }
-}
-
-micro x64_lower_arg_register(abi: ValkyrieX64Abi, index: usize) -> Reg64 {
-    match abi {
-        case Win64:
-            if index == 0 { return Rcx }
-            if index == 1 { return Rdx }
-            if index == 2 { return R8 }
-            if index == 3 { return R9 }
-        case SysV:
-            if index == 0 { return Rdi }
-            if index == 1 { return Rsi }
-            if index == 2 { return Rdx }
-            if index == 3 { return Rcx }
-            if index == 4 { return R8 }
-            if index == 5 { return R9 }
-        else:
-            ()
-    }
-    return Rax
-}
-
-micro x64_lower_frame_size(base: u32, slot_count: usize) -> u32 {
-    let raw: u32 = base + (slot_count * 8) as u32
-    let mut size: u32 = raw
-    while size % 16 != 8 {
-        size = size + 1
-    }
-    return size
-}
-
 micro x64_lower_local_offset(name: utf8, locals: [utf8], base: u32) -> i32 {
     let index: i32 = x64_lower_local_index(locals, name)
     if index < 0 {
         return -1
     }
-    return base as i32 + ((index as usize) * 8) as i32
+    return native_abi_slot_offset(base, index as usize)
 }
 
 micro x64_lower_value_offset(value: u32, local_count: usize, base: u32) -> i32 {
-    return base as i32 + ((local_count + value as usize) * 8) as i32
+    return native_abi_slot_offset(base, local_count + value as usize)
 }
 
 micro x64_lower_parse_i64(text: utf8) -> Result<i64, utf8> {

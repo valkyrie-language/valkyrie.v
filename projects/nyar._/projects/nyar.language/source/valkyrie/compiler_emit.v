@@ -9,6 +9,7 @@ using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset};
 using nyar.emitter.native.link::{emitter_build_pe_image};
 using std.data.binary.x64::{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
+using nyar.emitter.native.abi::{NativeAbi};
 
 # V 侧编译器发射入口：把已验证的 MIR 降低为 x86-64，再封装为 PE32+ 制品字节。
 # 当前仅覆盖 lowering 支持的 MIR 子集；未覆盖的形状由 lowering 以结构化失败返回。
@@ -31,7 +32,7 @@ micro valkyrie_emit_import_requests(imports: [ValkyrieX64Import]) -> [PeNativeIm
 
 micro valkyrie_emit_x64_dll(
     module: MirModule,
-    abi: ValkyrieX64Abi,
+    abi: NativeAbi,
     module_name: utf8,
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
@@ -138,7 +139,7 @@ micro valkyrie_emit_x64_dll(
 
 micro valkyrie_emit_x64_executable(
     module: MirModule,
-    abi: ValkyrieX64Abi,
+    abi: NativeAbi,
     entry_symbol: utf8,
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {

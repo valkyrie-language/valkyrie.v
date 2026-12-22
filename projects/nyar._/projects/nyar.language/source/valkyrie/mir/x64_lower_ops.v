@@ -18,6 +18,7 @@ using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rdi, Rsi};
 using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
 using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
 using std.data.binary.x64::{CallImport, X64TextPtrFixup};
+using nyar.emitter.native.abi::{NativeAbi, native_abi_arg_register, native_abi_arg_stack_index, native_abi_stack_arg_base};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
@@ -387,7 +388,7 @@ micro x64_lower_call(
     result: u32,
     local_count: usize,
     base: u32,
-    abi: ValkyrieX64Abi,
+    abi: NativeAbi,
     return_type: utf8,
     value_count: u32,
     value_types: [utf8]
@@ -602,16 +603,16 @@ micro x64_lower_call(
     let mut index: usize = 0
     while index < arguments.length() {
         let argument_offset: i32 = x64_lower_value_offset(arguments⁅index⁆, local_count, base)
-        let stack_index: i32 = x64_lower_arg_stack_index(abi, index)
+        let stack_index: i32 = native_abi_arg_stack_index(abi, index)
         if stack_index < 0 {
             out.push(MovRegRspOffset {
-                dst: x64_lower_arg_register(abi, index),
+                dst: native_abi_arg_register(abi, index),
                 offset: argument_offset
             })
         } else {
             out.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
             out.push(MovRspOffsetReg32 {
-                offset: x64_lower_stack_arg_base(abi) + stack_index * 8,
+                offset: native_abi_stack_arg_base(abi) + stack_index * 8,
                 src: Rax
             })
         }

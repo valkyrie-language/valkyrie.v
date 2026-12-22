@@ -5,6 +5,7 @@ using std.data.text.valkyrie::{ValkyrieSpan};
 using nyar.language.valkyrie::{valkyrie_emit_x64_dll, valkyrie_emit_x64_executable, ValkyrieEmittedImage};
 using nyar.language.valkyrie::{compile_valkyrie_project, ValkyrieCompileResult, ValkyrieSourceUnit};
 using nyar.language.valkyrie.{compile_valkyrie_request, ValkyrieCompileRequest, ValkyriePackageInput, ValkyriePackageDependency, ValkyrieFrozenSource};
+using nyar.emitter.native.abi::{Win64};
 
 # V 侧编译发射合同：MIR → x86-64 → PE32+ 制品字节的端到端接线。
 
