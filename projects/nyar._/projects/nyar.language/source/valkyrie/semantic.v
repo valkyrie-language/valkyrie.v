@@ -214,6 +214,28 @@ imply ValkyrieAnalyzer {
         }
     }
 
+    # 局部变量快照恢复：块/分支作用域退出时还原外层绑定。
+    micro restore_locals(mut self, snapshot: [ValkyrieLocal]) -> unit {
+        let mut restored: ArrayList<ValkyrieLocal> = ArrayList::new(snapshot.length())
+        let mut index: usize = 0
+        while index < snapshot.length() {
+            restored.push(snapshot⁅index⁆)
+            index = index + 1
+        }
+        self._current_locals = restored
+    }
+
+    # 调用声明槽位初始化：每个表达式槽先标记为未绑定（-1），由 Binder 决议后写入声明身份。
+    micro make_unbound_declaration_ids(self, count: usize) -> [i32] {
+        let mut ids: ArrayList<i32> = ArrayList::new(count)
+        let mut index: usize = 0
+        while index < count {
+            ids.push(-1)
+            index = index + 1
+        }
+        return ids.to_array()
+    }
+
     # 主空间：每个命名空间至多一个 `namespace!` 文件；重复声明结构化失败。
     micro collect_primary_namespaces(mut self) -> bool {
         let mut table: ValkyrieNameTable = ValkyrieNameTable::new(0)
@@ -1163,7 +1185,7 @@ imply ValkyrieAnalyzer {
             self._current_module = module_index
             self._expr_types = valkan_empty_strings(module.expressions.length())
             self._call_symbols = valkan_empty_strings(module.expressions.length())
-            self._call_declarations = valkan_empty_declarations(module.expressions.length())
+            self._call_declarations = self.make_unbound_declaration_ids(module.expressions.length())
             self._variant_types = valkan_empty_strings(module.expressions.length())
             self._variant_names = valkan_empty_strings(module.expressions.length())
             self._pattern_types = valkan_empty_strings(module.patterns.length())

@@ -783,7 +783,7 @@ imply ValkyrieAnalyzer {
                 )
             }
         }
-        self._current_locals = valkan_locals_from_array(saved_locals)
+        self.restore_locals(saved_locals)
         self._current_return_type = saved_return_type
         self._current_loop_depth = saved_loop_depth
         self._current_has_return = saved_has_return

@@ -262,7 +262,7 @@ imply ValkyrieAnalyzer {
                 self._current_loop_depth = self._current_loop_depth + 1
                 let ignored_loop_body: utf8 = self.check_block(body, "")
                 self._current_loop_depth = self._current_loop_depth - 1
-                self._current_locals = valkan_locals_from_array(saved_locals)
+                self.restore_locals(saved_locals)
             case Break:
                 if self._current_loop_depth <= 0 {
                     self.fail_at_with_arguments(

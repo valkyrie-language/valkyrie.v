@@ -192,7 +192,7 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         if self._failed {
-            self._current_locals = valkan_locals_from_array(saved_locals)
+            self.restore_locals(saved_locals)
             return ""
         }
         if block.has_tail && block.tail >= 0 {
@@ -200,10 +200,10 @@ imply ValkyrieAnalyzer {
             self._expected_type_hint = tail_hint
             let tail_type: utf8 = self.check_expr(block.tail)
             self._expected_type_hint = saved_hint
-            self._current_locals = valkan_locals_from_array(saved_locals)
+            self.restore_locals(saved_locals)
             return tail_type
         }
-        self._current_locals = valkan_locals_from_array(saved_locals)
+        self.restore_locals(saved_locals)
         return "unit"
     }
 }

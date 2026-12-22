@@ -54,7 +54,7 @@ imply ValkyrieAnalyzer {
                 return ""
             }
             let arm: ValkyrieMatchArm = module.match_arms⁅arm_id as usize⁆
-            self._current_locals = valkan_locals_from_array(saved_locals)
+            self.restore_locals(saved_locals)
             if arm.pattern < 0 {
                 if index + 1 != arms.length() {
                     self.fail_at_with_arguments(
@@ -142,7 +142,7 @@ imply ValkyrieAnalyzer {
             }
             index = index + 1
         }
-        self._current_locals = valkan_locals_from_array(saved_locals)
+        self.restore_locals(saved_locals)
         if self._failed {
             return ""
         }

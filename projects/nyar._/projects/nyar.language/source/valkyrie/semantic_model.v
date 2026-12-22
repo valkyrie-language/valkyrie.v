@@ -51,16 +51,6 @@ structure ValkyrieModuleAnnotation {
     method_receivers: [i32]
 }
 
-micro valkan_empty_declarations(count: usize) -> [i32] {
-    let mut out: ArrayList<i32> = ArrayList::new(count)
-    let mut index: usize = 0
-    while index < count {
-        out.push(-1)
-        index = index + 1
-    }
-    return out.to_array()
-}
-
 structure ValkyriePatternLayout {
     ok: bool
     message: utf8
@@ -267,17 +257,6 @@ micro valkan_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
         index = index + 1
     }
     return -1
-}
-
-# 把局部变量快照数组还原为可变容器：块作用域退出时恢复外层绑定。
-micro valkan_locals_from_array(items: [ValkyrieLocal]) -> ArrayList<ValkyrieLocal> {
-    let mut result: ArrayList<ValkyrieLocal> = ArrayList::new(items.length())
-    let mut index: usize = 0
-    while index < items.length() {
-        result.push(items⁅index⁆)
-        index = index + 1
-    }
-    return result
 }
 
 micro valkan_empty_strings(count: usize) -> [utf8] {
