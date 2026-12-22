@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.types::{Result};
+using std.collection::{ArrayList};
 using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;

@@ -4,6 +4,7 @@ using nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
 using std.text::{Utf8Builder};
+using std.collection::{ArrayList};
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
 
