@@ -439,45 +439,43 @@ imply ValkyrieAnalyzer {
         }
         let base: utf8 = valkyrie_method_owner_key(resolved)
         let receiver_args: [utf8] = valkyrie_type_arguments(resolved)
-        let mut property_cursor: i64 = valkan_name_table_find(self._symbol_index, property)
+        let mut property_cursor: i64 = self.method_candidates_head(base, property)
         while property_cursor >= 0 {
-            let symbol_index: usize = property_cursor as usize
+            let symbol_index: usize = self._method_entries⁅property_cursor as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == property && symbol.param_types.length() == 1 {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base == base && self.symbol_visible_from(symbol, self._current_module) {
-                    let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
-                    let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                    combined_params.push("Self")
-                    let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                    combined_args.push(resolved)
-                    let mut owner_index: usize = 0
-                    while owner_index < owner_params.length() {
-                        combined_params.push(owner_params⁅owner_index⁆)
-                        owner_index = owner_index + 1
-                    }
-                    owner_index = 0
-                    while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-                        combined_args.push(receiver_args⁅owner_index⁆)
-                        owner_index = owner_index + 1
-                    }
-                    let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
-                    let mut property_target: utf8 = self.resolve_target_symbol(symbol)
-                    let specialized_property: utf8 = self.specialize_method_target(symbol, resolved)
-                    if specialized_property.length() > 0 {
-                        property_target = specialized_property
-                    }
-                    if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-                        self._call_symbols⁅expr_id as usize⁆ = property_target
-                        self._call_declarations⁅expr_id as usize⁆ = self.valkan_declaration_of_symbol(property_target)
-                    }
-                    if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
-                        self._method_receivers⁅expr_id as usize⁆ = object_id
-                    }
-                    return property_return
+            if symbol.param_types.length() == 1
+                && self.symbol_visible_from(symbol, self._current_module) {
+                let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
+                let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                combined_params.push("Self")
+                let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                combined_args.push(resolved)
+                let mut owner_index: usize = 0
+                while owner_index < owner_params.length() {
+                    combined_params.push(owner_params⁅owner_index⁆)
+                    owner_index = owner_index + 1
                 }
+                owner_index = 0
+                while owner_index < owner_params.length() && owner_index < receiver_args.length() {
+                    combined_args.push(receiver_args⁅owner_index⁆)
+                    owner_index = owner_index + 1
+                }
+                let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
+                let mut property_target: utf8 = self.resolve_target_symbol(symbol)
+                let specialized_property: utf8 = self.specialize_method_target(symbol, resolved)
+                if specialized_property.length() > 0 {
+                    property_target = specialized_property
+                }
+                if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
+                    self._call_symbols⁅expr_id as usize⁆ = property_target
+                    self._call_declarations⁅expr_id as usize⁆ = self.valkan_declaration_of_symbol(property_target)
+                }
+                if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
+                    self._method_receivers⁅expr_id as usize⁆ = object_id
+                }
+                return property_return
             }
-            property_cursor = self._symbol_next⁅symbol_index⁆
+            property_cursor = self._method_next⁅property_cursor as usize⁆
         }
         return ""
     }
@@ -511,28 +509,26 @@ imply ValkyrieAnalyzer {
             }
         }
         let mut found: i32 = -1
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, index_operator_name)
+        let mut symbol_cursor: i64 = self.method_candidates_head(receiver_base, index_operator_name)
         while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
+            let symbol_index: usize = self._method_entries⁅symbol_cursor as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == index_operator_name && symbol.param_types.length() == 2 {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
-                    if found >= 0 {
-                        self.fail_at_with_arguments(
-                            Typecheck,
-                            "valkyrie.typecheck.ambiguous_index",
-                            "",
-                            [DiagnosticArgument { name: "type", value: object_type }],
-                            self._current_module,
-                            span
-                        )
-                        return ""
-                    }
-                    found = symbol_index as i32
+            if symbol.param_types.length() == 2
+                && self.symbol_visible_from(symbol, self._current_module) {
+                if found >= 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "valkyrie.typecheck.ambiguous_index",
+                        "",
+                        [DiagnosticArgument { name: "type", value: object_type }],
+                        self._current_module,
+                        span
+                    )
+                    return ""
                 }
+                found = symbol_index as i32
             }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
+            symbol_cursor = self._method_next⁅symbol_cursor as usize⁆
         }
         if found < 0 {
             return ""
@@ -584,28 +580,26 @@ imply ValkyrieAnalyzer {
             set_operator_name = "⁅ ⁆="
         }
         let mut found: i32 = -1
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, set_operator_name)
+        let mut symbol_cursor: i64 = self.method_candidates_head(receiver_base, set_operator_name)
         while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
+            let symbol_index: usize = self._method_entries⁅symbol_cursor as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == set_operator_name && symbol.param_types.length() == 3 {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base == receiver_base && self.symbol_visible_from(symbol, self._current_module) {
-                    if found >= 0 {
-                        self.fail_at_with_arguments(
-                            Typecheck,
-                            "valkyrie.typecheck.ambiguous_index_write",
-                            "",
-                            [DiagnosticArgument { name: "type", value: object_type }],
-                            self._current_module,
-                            span
-                        )
-                        return ""
-                    }
-                    found = symbol_index as i32
+            if symbol.param_types.length() == 3
+                && self.symbol_visible_from(symbol, self._current_module) {
+                if found >= 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "valkyrie.typecheck.ambiguous_index_write",
+                        "",
+                        [DiagnosticArgument { name: "type", value: object_type }],
+                        self._current_module,
+                        span
+                    )
+                    return ""
                 }
+                found = symbol_index as i32
             }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
+            symbol_cursor = self._method_next⁅symbol_cursor as usize⁆
         }
         if found < 0 {
             return ""

@@ -145,54 +145,51 @@ imply ValkyrieAnalyzer {
         let left_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(left_type))
         let mut selected: i32 = -1
         let mut selected_return: utf8 = ""
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, op_text)
+        let mut symbol_cursor: i64 = self.method_candidates_head(left_base, op_text)
         while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
+            let symbol_index: usize = self._method_entries⁅symbol_cursor as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == op_text && symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base == left_base {
-                    let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
-                    let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
-                    let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                    combined_params.push("Self")
-                    let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                    combined_args.push(left_type)
-                    let mut owner_index: usize = 0
-                    while owner_index < owner_params.length() {
-                        combined_params.push(owner_params⁅owner_index⁆)
-                        owner_index = owner_index + 1
+            if symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
+                let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
+                let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
+                let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                combined_params.push("Self")
+                let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
+                combined_args.push(left_type)
+                let mut owner_index: usize = 0
+                while owner_index < owner_params.length() {
+                    combined_params.push(owner_params⁅owner_index⁆)
+                    owner_index = owner_index + 1
+                }
+                owner_index = 0
+                while owner_index < owner_params.length() && owner_index < owner_args.length() {
+                    combined_args.push(owner_args⁅owner_index⁆)
+                    owner_index = owner_index + 1
+                }
+                let combined_params_array: [utf8] = combined_params.to_array()
+                let combined_args_array: [utf8] = combined_args.to_array()
+                let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
+                let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
+                if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
+                    if selected >= 0 {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "valkyrie.typecheck.ambiguous_operator",
+                            "",
+                            [
+                                DiagnosticArgument { name: "op", value: op_text },
+                                DiagnosticArgument { name: "type", value: left_type }
+                            ],
+                            self._current_module,
+                            self.span_of_expr(expr_id)
+                        )
+                        return ""
                     }
-                    owner_index = 0
-                    while owner_index < owner_params.length() && owner_index < owner_args.length() {
-                        combined_args.push(owner_args⁅owner_index⁆)
-                        owner_index = owner_index + 1
-                    }
-                    let combined_params_array: [utf8] = combined_params.to_array()
-                    let combined_args_array: [utf8] = combined_args.to_array()
-                    let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
-                    let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
-                    if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
-                        if selected >= 0 {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.ambiguous_operator",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "op", value: op_text },
-                                    DiagnosticArgument { name: "type", value: left_type }
-                                ],
-                                self._current_module,
-                                self.span_of_expr(expr_id)
-                            )
-                            return ""
-                        }
-                        selected = symbol_index as i32
-                        selected_return = valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
-                    }
+                    selected = symbol_index as i32
+                    selected_return = valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
                 }
             }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
+            symbol_cursor = self._method_next⁅symbol_cursor as usize⁆
         }
         if selected < 0 {
             return ""
