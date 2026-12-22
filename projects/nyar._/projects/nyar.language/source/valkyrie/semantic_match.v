@@ -240,7 +240,7 @@ imply ValkyrieAnalyzer {
         # 被匹配表达式的类型已经结算：带限定路径时先按完整路径定位枚举声明，
         # 不能截成末段再按当前文件导入的短名重查（01 §4.17）。
         let mut enum_lookup: utf8 = base_type
-        if self.enum_type_exists(scrutinee_base) {
+        if self.type_declaration_key(scrutinee_base).length() > 0 {
             enum_lookup = scrutinee_base
         }
         if self.enum_type_exists(enum_lookup) {
