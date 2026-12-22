@@ -59,6 +59,9 @@ class ValkyrieAnalyzer {
     _constructor_variant_index: ValkyrieNameTable
     _alias_names: ArrayList<utf8>
     _alias_targets: ArrayList<utf8>
+    # 每条别名的声明模块与同短名链条：别名按声明身份解析，不再全局按短名取第一条。
+    _alias_modules: ArrayList<usize>
+    _alias_next: ArrayList<i64>
     _alias_index: ValkyrieNameTable
     _expected_type_hint: utf8
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
@@ -174,6 +177,8 @@ imply ValkyrieAnalyzer {
             _constructor_variant_index: ValkyrieNameTable::new(0),
             _alias_names: ArrayList::new(0),
             _alias_targets: ArrayList::new(0),
+            _alias_modules: ArrayList::new(0),
+            _alias_next: ArrayList::new(0),
             _alias_index: ValkyrieNameTable::new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
@@ -471,6 +476,8 @@ imply ValkyrieAnalyzer {
     micro collect_alias_targets(mut self) -> unit {
         let mut names: ArrayList<utf8> = ArrayList::new(0)
         let mut targets: ArrayList<utf8> = ArrayList::new(0)
+        let mut alias_modules: ArrayList<usize> = ArrayList::new(0)
+        let mut alias_next: ArrayList<i64> = ArrayList::new(0)
         let mut alias_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
@@ -482,12 +489,13 @@ imply ValkyrieAnalyzer {
                     let alias_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(item.name.name))
                     let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
                     if alias_name.length() > 0 && target.length() > 0 && target != alias_name {
-                        if alias_table.lookup(alias_name) < 0 {
-                            let slot: i64 = names.length() as i64
-                            names.push(alias_name)
-                            targets.push(target)
-                            alias_table = alias_table.insert(alias_name, slot)
-                        }
+                        let previous: i64 = alias_table.lookup(alias_name)
+                        let slot: i64 = names.length() as i64
+                        names.push(alias_name)
+                        targets.push(target)
+                        alias_modules.push(module_index)
+                        alias_next.push(previous)
+                        alias_table = alias_table.insert(alias_name, slot)
                     }
                 }
                 structure_index = structure_index + 1
@@ -496,6 +504,8 @@ imply ValkyrieAnalyzer {
         }
         self._alias_names = names
         self._alias_targets = targets
+        self._alias_modules = alias_modules
+        self._alias_next = alias_next
         self._alias_index = alias_table
     }
 

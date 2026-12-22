@@ -724,23 +724,44 @@ imply ValkyrieAnalyzer {
     }
 
     micro valkyrie_alias_target(self, ty: utf8) -> utf8 {
-        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
-        # 64 位目标上指针宽度别名与固定宽度整数共享 impl/provider。
-        if base == "usize" {
-            return "u64"
-        }
-        if base == "isize" {
-            return "i64"
-        }
-        let alias_slot: i64 = self._alias_index.lookup(base)
-        let alias_index: usize = alias_slot as usize
-        if alias_slot >= 0 && alias_index < self._alias_targets.length() {
-            let target: utf8 = self._alias_targets⁅alias_index⁆
-            if target.length() > 0 && target != ty {
-                return target
+        let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(ty))
+        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base: utf8 = valkyrie_type_last_segment(base_text)
+        # 64 位目标上指针宽度别名与固定宽度整数共享 impl/provider；仅在没有同名声明时作为内建回落。
+        if self._type_index.lookup(base) < 0 {
+            if base_text == base {
+                if base == "usize" {
+                    return "u64"
+                }
+                if base == "isize" {
+                    return "i64"
+                }
             }
         }
-        return ""
+        # 别名按声明作用域解析：限定名要求声明命名空间一致，未限定名要求声明对当前文件可见；
+        # 同名别名指向不同目标时不作替换。
+        let mut cursor: i64 = self._alias_index.lookup(base)
+        let mut resolved: utf8 = ""
+        while cursor >= 0 {
+            let slot: usize = cursor as usize
+            if slot < self._alias_targets.length() && slot < self._alias_modules.length() {
+                let owner_module: usize = self._alias_modules⁅slot⁆
+                let owner: ValkyrieModule = self._modules⁅owner_module⁆
+                if self.type_scope_allowed_in(owner.namespace_path, ty, owner_module, self._current_module) {
+                    let target: utf8 = self._alias_targets⁅slot⁆
+                    if target.length() > 0 && target != ty {
+                        if resolved.length() == 0 {
+                            resolved = target
+                        }
+                        else if resolved != target {
+                            return ""
+                        }
+                    }
+                }
+            }
+            cursor = self._alias_next⁅slot⁆
+        }
+        return resolved
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
