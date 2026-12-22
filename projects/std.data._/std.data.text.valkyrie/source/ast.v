@@ -32,9 +32,45 @@ structure ValkyrieImport {
     span: ValkyrieSpan
 }
 
+# 类型语法节点：类型位置与表达式一样走模块级索引表，递归经子节点下标表达，
+# 保留 token 边界、每层指针权限与原始区间。`-1` 表示缺省子节点。
+unite ValkyrieTypeSyntaxKind {
+    [constructor]
+    TyNamed { path: utf8 }
+    [constructor]
+    TyApply { base: utf8, arguments: [i32] }
+    [constructor]
+    TyPointer { writable: bool, pointee: i32 }
+    [constructor]
+    TyReference { mutable: bool, target: i32 }
+    [constructor]
+    TyFunction { keyword: utf8, parameters: [i32], returns: i32 }
+    [constructor]
+    TyArray { element: i32 }
+    [constructor]
+    TyTuple { elements: [i32] }
+    TyUnit
+    [constructor]
+    TyOptional { inner: i32 }
+    TyInfer
+    TySyntaxError
+}
+
+structure ValkyrieTypeSyntax {
+    kind: ValkyrieTypeSyntaxKind
+    span: ValkyrieSpan
+}
+
+# 一次类型标注的解析结果：结构化节点下标与由节点渲染的规范显示文本。
+structure ValkyrieTypeAnnotation {
+    text: utf8
+    syntax: i32
+}
+
 structure ValkyrieParameter {
     name: IdentifierNode
     ty: utf8
+    ty_syntax: i32
     is_mutable: bool
     is_self: bool
     default_text: utf8
@@ -44,6 +80,7 @@ structure ValkyrieParameter {
 structure ValkyrieField {
     name: utf8
     ty: utf8
+    ty_syntax: i32
     is_mutable: bool
     span: ValkyrieSpan
 }
@@ -69,6 +106,7 @@ structure ValkyrieFunction {
     type_parameters: [utf8]
     parameters: [ValkyrieParameter]
     return_type: utf8
+    return_type_syntax: i32
     bounds: [ValkyrieTypeBound]
     has_body: bool
     body_block: i32
@@ -135,6 +173,7 @@ structure ValkyrieConstant {
     name: IdentifierNode
     namespace_path: utf8
     ty: utf8
+    ty_syntax: i32
     has_type: bool
     has_init: bool
     init: i32
@@ -163,6 +202,7 @@ structure ValkyrieModule {
     blocks: [ValkyrieBlock]
     patterns: [ValkyriePattern]
     match_arms: [ValkyrieMatchArm]
+    type_syntaxes: [ValkyrieTypeSyntax]
 }
 
 micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
@@ -183,6 +223,7 @@ micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
         statements: [],
         blocks: [],
         patterns: [],
-        match_arms: []
+        match_arms: [],
+        type_syntaxes: []
     }
 }

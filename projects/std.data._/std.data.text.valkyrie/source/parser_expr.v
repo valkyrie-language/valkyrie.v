@@ -221,7 +221,7 @@ imply ValkyrieParser {
             }
             if self.is_word("as") {
                 self.advance()
-                let ty: utf8 = self.collect_type_text(true)
+                let ty: utf8 = self.parse_type_annotation(true).text
                 if ty.length() == 0 && !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.cast_target", [])
                     return -1
@@ -535,12 +535,16 @@ imply ValkyrieParser {
                 let p_start: usize = p_name.span.start
                 self.advance()
                 let mut p_ty: utf8 = ""
+                let mut p_ty_syntax: i32 = -1
                 if self.consume_symbol(":") {
-                    p_ty = self.collect_type_text(true)
+                    let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+                    p_ty = annotation.text
+                    p_ty_syntax = annotation.syntax
                 }
                 params.push(ValkyrieParameter {
                     name: IdentifierNode { name: p_name.text, span: p_name.span },
                     ty: p_ty,
+                    ty_syntax: p_ty_syntax,
                     is_mutable: is_mut,
                     is_self: false,
                     default_text: "",
@@ -561,8 +565,11 @@ imply ValkyrieParser {
             return -1
         }
         let mut return_type: utf8 = "unit"
+        let mut return_type_syntax: i32 = -1
         if self.consume_symbol("->") || self.consume_symbol(":") {
-            return_type = self.collect_type_text(true)
+            let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+            return_type = annotation.text
+            return_type_syntax = annotation.syntax
             if return_type.length() == 0 && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.lambda_return_type", [])
                 return -1
@@ -585,6 +592,7 @@ imply ValkyrieParser {
             type_parameters: self._lambda_type_parameters,
             parameters: params.to_array(),
             return_type: return_type,
+            return_type_syntax: return_type_syntax,
             bounds: [],
             has_body: true,
             body_block: body_block,
@@ -912,22 +920,6 @@ imply ValkyrieParser {
         })
         return self.push_expression(BlockExpr { block: block_id }, block_span)
     }
-}
-
-micro val_type_text_delimiter(text: utf8) -> bool {
-    let delimiters: [utf8] = [
-        ",", "\{", "\}", "=", ";", "->", "=>", ":", "..",
-        "⁅", "⁆", ">=", "<=", "==", "!=",
-        "+", "-", "*", "/", "%", "&&", "||", "|", "&", "!"
-    ]
-    let mut index: usize = 0
-    while index < delimiters.length() {
-        if delimiters⁅index⁆ == text {
-            return true
-        }
-        index = index + 1
-    }
-    return false
 }
 
 micro valkyrie_attach_path(diagnostic: ValkyrieDiagnostic, path: utf8) -> ValkyrieDiagnostic {

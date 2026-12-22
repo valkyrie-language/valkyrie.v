@@ -404,6 +404,8 @@ micro valkyrie_specialize_function_module(
         parameters.push(ValkyrieParameter {
             name: param.name,
             ty: p_ty,
+            # 特化实例的类型文本已经过泛型代入，原语法节点不再对应；结构身份待 T4 重建。
+            ty_syntax: -1,
             is_mutable: param.is_mutable,
             is_self: param.is_self,
             default_text: param.default_text,
@@ -433,6 +435,7 @@ micro valkyrie_specialize_function_module(
         type_parameters: remaining_type_params,
         parameters: parameters.to_array(),
         return_type: valkyrie_substitute_type(original.return_type, type_params, type_args),
+        return_type_syntax: -1,
         bounds: remaining_bounds.to_array(),
         has_body: true,
         body_block: new_body,

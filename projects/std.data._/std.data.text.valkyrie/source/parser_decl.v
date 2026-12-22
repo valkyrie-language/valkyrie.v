@@ -54,13 +54,17 @@ imply ValkyrieParser {
                     }
                     self.advance()
                     let mut f_ty: utf8 = ""
+                    let mut f_ty_syntax: i32 = -1
                     if self.consume_symbol(":") {
-                        f_ty = self.collect_type_text(true)
+                        let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+                        f_ty = annotation.text
+                        f_ty_syntax = annotation.syntax
                     }
                     self.consume_symbol(",")
                     v_fields.push(ValkyrieField {
                         name: f_name.text,
                         ty: f_ty,
+                        ty_syntax: f_ty_syntax,
                         is_mutable: false,
                         span: ValkyrieSpan { start: f_name.span.start, stop: self.previous_stop() }
                     })
@@ -74,10 +78,11 @@ imply ValkyrieParser {
                 let mut index: usize = 0
                 while !self._failed && !self.at_end() && !self.is_symbol(")") {
                     let field_start: usize = self.current().span.start
-                    let ty: utf8 = self.collect_type_text(false)
+                    let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(false)
                     v_fields.push(ValkyrieField {
                         name: "_{index}",
-                        ty: ty,
+                        ty: annotation.text,
+                        ty_syntax: annotation.syntax,
                         is_mutable: false,
                         span: ValkyrieSpan { start: field_start, stop: self.previous_stop() }
                     })
@@ -214,10 +219,13 @@ imply ValkyrieParser {
         }
         self.advance()
         let mut ty: utf8 = ""
+        let mut ty_syntax: i32 = -1
         let mut has_type: bool = false
         if self.consume_symbol(":") {
             has_type = true
-            ty = self.collect_type_text(true)
+            let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+            ty = annotation.text
+            ty_syntax = annotation.syntax
         }
         let mut has_init: bool = false
         let mut init: i32 = -1
@@ -238,6 +246,7 @@ imply ValkyrieParser {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             ty: ty,
+            ty_syntax: ty_syntax,
             has_type: has_type,
             has_init: has_init,
             init: init,
@@ -511,7 +520,8 @@ imply ValkyrieParser {
             self.fail_with_arguments(self.current(), "valkyrie.parse.type_alias_equals", [])
             return
         }
-        let target: utf8 = self.collect_type_text(true)
+        let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+        let target: utf8 = annotation.text
         if target.length() == 0 && !self._failed {
             self.fail_with_arguments(self.current(), "valkyrie.parse.type_alias_target", [])
             return
@@ -522,6 +532,7 @@ imply ValkyrieParser {
         fields = val_push(fields, ValkyrieField {
             name: "target",
             ty: target,
+            ty_syntax: annotation.syntax,
             is_mutable: false,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
@@ -807,7 +818,7 @@ imply ValkyrieParser {
         let mut has_type: bool = false
         if self.consume_symbol(":") {
             has_type = true
-            ty = self.collect_type_text(true)
+            ty = self.parse_type_annotation(true).text
             if ty.length() == 0 && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.let_type", [])
                 return -1

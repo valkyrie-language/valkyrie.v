@@ -51,81 +51,6 @@ imply ValkyrieParser {
         return params
     }
 
-    # 从当前位置收集类型原文，遇到顶层分隔符、换行（可选）或停止词结束。
-    micro collect_type_text(mut self, stop_on_newline: bool) -> utf8 {
-        if self.at_end() {
-            return ""
-        }
-        let first: ValToken = self.current()
-        let mut collected: utf8 = ""
-        let mut last_line: usize = first.line
-        let mut last_stop: usize = 0
-        let mut depth: i32 = 0
-        let mut consumed_any: bool = false
-        while !self.at_end() && !self._failed {
-            let tok: ValToken = self.current()
-            if stop_on_newline && depth == 0 && consumed_any && tok.line > last_line {
-                break
-            }
-            if val_token_is_symbol(tok) && !consumed_any && (tok.text == "&" || tok.text == "*") {
-                collected = collected ++ tok.text
-                last_line = tok.line
-                last_stop = tok.span.stop
-                consumed_any = true
-                self.advance()
-                continue
-            }
-            if val_token_is_symbol(tok) {
-                let symbol_text: utf8 = tok.text
-                if symbol_text == "<" || symbol_text == "⟨" {
-                    # 只有紧邻类型名的尖括号才是泛型实参；空白后的 `<` 属于比较运算。
-                    if depth == 0 && tok.span.start != last_stop {
-                        break
-                    }
-                    depth = depth + 1
-                }
-                else if symbol_text == "(" || symbol_text == "[" {
-                    depth = depth + 1
-                }
-                else if symbol_text == ")" || symbol_text == "]" || symbol_text == ">" || symbol_text == "⟩" {
-                    if depth > 0 {
-                        depth = depth - 1
-                    }
-                    else {
-                        break
-                    }
-                }
-                else if depth == 0 && val_type_text_delimiter(symbol_text) {
-                    let is_function_type_arrow: bool = symbol_text == "->"
-                        && (collected.starts_with("micro(") || collected.starts_with("mezzo(")
-                            || collected.starts_with("macro(") || collected.starts_with("fn("))
-                    if !is_function_type_arrow {
-                        break
-                    }
-                }
-            }
-            if val_token_is_identifier(tok) && depth == 0 && consumed_any {
-                if tok.text == "where" || tok.text == "else" || tok.text == "case"
-                    || tok.text == "as" || tok.text == "is" {
-                    break
-                }
-            }
-            collected = collected ++ tok.text
-            last_line = tok.line
-            last_stop = tok.span.stop
-            consumed_any = true
-            self.advance()
-        }
-        if !consumed_any {
-            return ""
-        }
-        let type_text: utf8 = collected.trim()
-        if type_text == "()" {
-            return "unit"
-        }
-        return type_text
-    }
-
     # 收集平衡尖括号内的泛型实参原文（含首尾括号），用于表达式中的 turbofish。
     micro collect_generic_arguments(mut self) -> utf8 {
         if !self.is_symbol("<") && !self.is_symbol("⟨") {
@@ -199,8 +124,11 @@ imply ValkyrieParser {
                 self.advance()
                 let is_self: bool = p_name.text == "self"
                 let mut p_ty: utf8 = ""
+                let mut p_ty_syntax: i32 = -1
                 if self.consume_symbol(":") {
-                    p_ty = self.collect_type_text(true)
+                    let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+                    p_ty = annotation.text
+                    p_ty_syntax = annotation.syntax
                 }
                 let mut default_text: utf8 = ""
                 if self.consume_symbol("=") {
@@ -224,6 +152,7 @@ imply ValkyrieParser {
                 params = val_push(params, ValkyrieParameter {
                     name: IdentifierNode { name: p_name.text, span: p_name.span },
                     ty: p_ty,
+                    ty_syntax: p_ty_syntax,
                     is_mutable: is_mut,
                     is_self: is_self,
                     default_text: default_text,
@@ -245,8 +174,11 @@ imply ValkyrieParser {
         }
 
         let mut return_type: utf8 = "unit"
+        let mut return_type_syntax: i32 = -1
         if self.consume_symbol("->") || self.consume_symbol(":") {
-            return_type = self.collect_type_text(true)
+            let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+            return_type = annotation.text
+            return_type_syntax = annotation.syntax
             if return_type.length() == 0 && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.function_return_type", [])
                 return
@@ -327,6 +259,7 @@ imply ValkyrieParser {
             type_parameters: type_params,
             parameters: params,
             return_type: return_type,
+            return_type_syntax: return_type_syntax,
             bounds: bounds,
             has_body: has_body,
             body_block: body_block,
@@ -354,7 +287,8 @@ imply ValkyrieParser {
             let mut index: usize = 0
             while !self._failed && !self.at_end() && !self.is_symbol(")") {
                 let field_start: usize = self.current().span.start
-                let ty: utf8 = self.collect_type_text(false)
+                let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(false)
+                let ty: utf8 = annotation.text
                 if ty.length() == 0 && !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.structure_positional_type", [])
                     return
@@ -362,6 +296,7 @@ imply ValkyrieParser {
                 fields = val_push(fields, ValkyrieField {
                     name: "_{index}",
                     ty: ty,
+                    ty_syntax: annotation.syntax,
                     is_mutable: false,
                     span: ValkyrieSpan { start: field_start, stop: self.previous_stop() }
                 })
@@ -420,8 +355,11 @@ imply ValkyrieParser {
                 }
                 self.advance()
                 let mut f_ty: utf8 = ""
+                let mut f_ty_syntax: i32 = -1
                 if self.consume_symbol(":") {
-                    f_ty = self.collect_type_text(true)
+                    let annotation: ValkyrieTypeAnnotation = self.parse_type_annotation(true)
+                    f_ty = annotation.text
+                    f_ty_syntax = annotation.syntax
                 }
                 if self.consume_symbol("=") {
                     let ignored: i32 = self.parse_expression(0)
@@ -434,6 +372,7 @@ imply ValkyrieParser {
                 fields = val_push(fields, ValkyrieField {
                     name: f_name.text,
                     ty: f_ty,
+                    ty_syntax: f_ty_syntax,
                     is_mutable: false,
                     span: ValkyrieSpan { start: f_name.span.start, stop: self.previous_stop() }
                 })

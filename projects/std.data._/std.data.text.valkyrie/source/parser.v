@@ -86,6 +86,7 @@ class ValkyrieParser {
     _blocks: ArrayList<ValkyrieBlock>
     _patterns: ArrayList<ValkyriePattern>
     _match_arms: ArrayList<ValkyrieMatchArm>
+    _type_syntaxes: ArrayList<ValkyrieTypeSyntax>
     _parse_tokens: [ParseToken]
     _pattern_grammar: Grammar
     _lambda_owner_type: utf8
@@ -120,6 +121,7 @@ imply ValkyrieParser {
             _blocks: ArrayList::new(0),
             _patterns: ArrayList::new(0),
             _match_arms: ArrayList::new(0),
+            _type_syntaxes: ArrayList::new(0),
             _parse_tokens: val_parse_tokens(tokens),
             _pattern_grammar: build_valkyrie_pattern_grammar(),
             _lambda_owner_type: "",
@@ -392,7 +394,8 @@ imply ValkyrieParser {
             statements: self._statements.to_array(),
             blocks: self._blocks.to_array(),
             patterns: self._patterns.to_array(),
-            match_arms: self._match_arms.to_array()
+            match_arms: self._match_arms.to_array(),
+            type_syntaxes: self._type_syntaxes.to_array()
         }
     }
 
