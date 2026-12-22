@@ -947,19 +947,18 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, return_type)
             return return_type
         }
+        # 关联调用直接按所有者键命中方法候选索引，不再按短名扫描全部同名方法逐个计算 owner。
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
-        while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
+        let prefix_owner: utf8 = valkyrie_method_owner_key(normalized)
+        let mut method_cursor: i64 = self.method_candidates_head(prefix_owner, call_name)
+        while method_cursor >= 0 {
+            let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                let prefix_owner: utf8 = valkyrie_method_owner_key(normalized)
-                if owner_base.length() > 0 && owner_base == prefix_owner && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices.push(symbol_index as i32)
-                }
+            if symbol.param_types.length() == argument_ids.length()
+                && self.symbol_visible_from(symbol, self._current_module) {
+                candidate_indices.push(symbol_index as i32)
             }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
+            method_cursor = self._method_next⁅method_cursor as usize⁆
         }
         let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
         let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
@@ -1022,17 +1021,15 @@ imply ValkyrieAnalyzer {
                                 }
                                 trait_arg_index = trait_arg_index + 1
                             }
-                            let mut bound_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+                            let mut bound_symbol_cursor: i64 = self.method_candidates_head(trait_base, call_name)
                             while bound_symbol_cursor >= 0 {
-                                let bound_symbol_index: usize = bound_symbol_cursor as usize
+                                let bound_symbol_index: usize = self._method_entries⁅bound_symbol_cursor as usize⁆ as usize
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
-                                if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
-                                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                                    if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
-                                        candidate_indices.push(bound_symbol_index as i32)
-                                    }
+                                if symbol.param_types.length() == argument_ids.length()
+                                    && self.symbol_visible_from(symbol, self._current_module) {
+                                    candidate_indices.push(bound_symbol_index as i32)
                                 }
-                                bound_symbol_cursor = self._symbol_next⁅bound_symbol_index⁆
+                                bound_symbol_cursor = self._method_next⁅bound_symbol_cursor as usize⁆
                             }
                             trait_text_index = trait_text_index + 1
                         }

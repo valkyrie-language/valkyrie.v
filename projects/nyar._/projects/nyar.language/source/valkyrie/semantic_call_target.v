@@ -155,26 +155,37 @@ imply ValkyrieAnalyzer {
             }
         }
 
-        let mut hint_candidate_index: i32 = -1
-        let mut hint_candidate_count: i32 = 0
-        let mut hint_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
-        while hint_symbol_cursor >= 0 {
-            let hint_symbol_index: usize = hint_symbol_cursor as usize
-            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
-            if hint_symbol.name == call_name && hint_symbol.param_types.length() == argument_ids.length()
-                && hint_symbol.type_parameters.length() == 0 {
+        # 候选集合只由调用名、限定前缀、实参个数与当前模块决定：一次收集后，
+        # 同时服务实参期望类型提示与最终重载决议，避免同名候选被重复扫描两遍。
+        let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
+        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+        while symbol_cursor >= 0 {
+            let symbol_index: usize = symbol_cursor as usize
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+            if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                 let allowed: bool = if call_prefix.length() > 0 {
-                    self.symbol_allowed_for_qualified(hint_symbol, self._current_module, call_prefix)
+                    self.symbol_allowed_for_qualified(symbol, self._current_module, call_prefix)
                 }
                 else {
-                    self.symbol_allowed_for_unqualified(hint_symbol, self._current_module)
+                    self.symbol_allowed_for_unqualified(symbol, self._current_module)
                 }
                 if allowed {
-                    hint_candidate_count = hint_candidate_count + 1
-                    hint_candidate_index = hint_symbol_index as i32
+                    candidate_indices.push(symbol_index as i32)
                 }
             }
-            hint_symbol_cursor = self._symbol_next⁅hint_symbol_index⁆
+            symbol_cursor = self._symbol_next⁅symbol_index⁆
+        }
+        let mut hint_candidate_index: i32 = -1
+        let mut hint_candidate_count: i32 = 0
+        let mut hint_pos: usize = 0
+        while hint_pos < candidate_indices.length() {
+            let hint_symbol_index: i32 = candidate_indices⁅hint_pos⁆
+            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index as usize⁆
+            if hint_symbol.type_parameters.length() == 0 {
+                hint_candidate_count = hint_candidate_count + 1
+                hint_candidate_index = hint_symbol_index
+            }
+            hint_pos = hint_pos + 1
         }
         # 单参数构造器变体的期望提示：由外层期望类型（如 Option<T>）推导字段实参类型，
         # 让 `Some(Struct { ... })` 内的字面量拿到具体泛型实参。
@@ -265,24 +276,6 @@ imply ValkyrieAnalyzer {
             }
         }
 
-        let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
-        while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
-            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
-                let allowed: bool = if call_prefix.length() > 0 {
-                    self.symbol_allowed_for_qualified(symbol, self._current_module, call_prefix)
-                }
-                else {
-                    self.symbol_allowed_for_unqualified(symbol, self._current_module)
-                }
-                if allowed {
-                    candidate_indices.push(symbol_index as i32)
-                }
-            }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
-        }
         if candidate_indices.length() > 1 {
             # 同包定义遮蔽导入的同名函数。
             let current_package: utf8 = self._units⁅self._current_module⁆.package_name
