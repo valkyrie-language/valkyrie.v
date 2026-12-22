@@ -9,7 +9,7 @@ using nyar.language.valkyrie.hir;
 imply ValkyrieAnalyzer {
     # ── HIR 构造 ──────────────────────────────────────────────
 
-    micro build_hir_modules(self) -> [HirModule] {
+    micro build_hir_modules(mut self) -> [HirModule] {
         let mut result: ArrayList<HirModule> = ArrayList::new(self._modules.length())
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
@@ -19,7 +19,9 @@ imply ValkyrieAnalyzer {
         return result.to_array()
     }
 
-    micro build_hir_module(self, module_index: usize) -> HirModule {
+    micro build_hir_module(mut self, module_index: usize) -> HirModule {
+        # 模式字段布局按当前模块作用域判定可见性，必须先切换到本模块。
+        self._current_module = module_index
         let module: ValkyrieModule = self._modules⁅module_index⁆
         let annotation: ValkyrieModuleAnnotation = if module_index < self._annotations.length() {
             self._annotations⁅module_index⁆

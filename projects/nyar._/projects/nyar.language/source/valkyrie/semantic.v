@@ -93,9 +93,10 @@ class ValkyrieAnalyzer {
     _primary_module_index: ValkyrieNameTable
     # 有效导入索引：一次建立后按 (模块, 路径) 与 (模块, 别名/短名) 直接检索。
     _import_entries: [ValkyrieImportIndexEntry]
-    _import_path_tables: [ValkyrieNameTable]
+    # 按模块索引的可变容器：特化模块复制原模块导入，追加共享同一导入表。
+    _import_path_tables: ArrayList<ValkyrieNameTable>
     _import_path_next: [i64]
-    _import_prefix_tables: [ValkyrieNameTable]
+    _import_prefix_tables: ArrayList<ValkyrieNameTable>
     _import_prefix_next: [i64]
     _prof_types_count: i64
     _prof_known_count: i64
@@ -196,9 +197,9 @@ imply ValkyrieAnalyzer {
             _impl_next: [],
             _primary_module_index: ValkyrieNameTable::new(0),
             _import_entries: [],
-            _import_path_tables: [],
+            _import_path_tables: ArrayList::new(0),
             _import_path_next: [],
-            _import_prefix_tables: [],
+            _import_prefix_tables: ArrayList::new(0),
             _import_prefix_next: [],
             _prof_types_count: 0,
             _prof_known_count: 0,
@@ -304,8 +305,8 @@ imply ValkyrieAnalyzer {
         self._import_entries = entries.to_array()
         self._import_path_next = path_next.to_array()
         self._import_prefix_next = prefix_next.to_array()
-        self._import_path_tables = path_tables.to_array()
-        self._import_prefix_tables = prefix_tables.to_array()
+        self._import_path_tables = path_tables
+        self._import_prefix_tables = prefix_tables
     }
 
     # 当前文件所属命名空间的主空间文件下标；无主空间或当前文件即主空间文件时返回 -1。
@@ -993,7 +994,10 @@ imply ValkyrieAnalyzer {
         let mut method_cursor: usize = 0
         while method_cursor < symbol_count {
             let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
-            let owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
+            let mut owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
+            if owner_key.length() == 0 {
+                owner_key = valkyrie_free_method_owner_key()
+            }
             let mut owner_slot: i64 = method_owner_index.lookup(owner_key)
             if owner_slot < 0 {
                 method_owner_tables.push(ValkyrieNameTable::new(4))

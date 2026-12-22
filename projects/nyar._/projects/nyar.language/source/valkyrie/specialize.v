@@ -606,6 +606,15 @@ imply ValkyrieAnalyzer {
         let original_unit: ValkyrieSourceUnit = self._units⁅chosen.module_index⁆
         let new_module_index: usize = self._modules.length()
         self._modules.push(specialized.module)
+        # 特化模块复制原模块导入，直接共享原模块的导入索引表。
+        if chosen.module_index < self._import_path_tables.length() {
+            self._import_path_tables.push(self._import_path_tables⁅chosen.module_index⁆)
+            self._import_prefix_tables.push(self._import_prefix_tables⁅chosen.module_index⁆)
+        }
+        else {
+            self._import_path_tables.push(ValkyrieNameTable::new(0))
+            self._import_prefix_tables.push(ValkyrieNameTable::new(0))
+        }
         self._units.push(ValkyrieSourceUnit {
             package_name: original_unit.package_name,
             # 特化实例复用原始源码身份：诊断回到原始文件与真实行号。

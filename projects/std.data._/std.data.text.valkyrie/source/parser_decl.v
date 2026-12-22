@@ -461,6 +461,9 @@ imply ValkyrieParser {
                 }
                 trait_start = trait_scalar + 1
             }
+            if at_end {
+                break
+            }
             if !at_end {
                 let width: usize = trait_text.char_width_at(trait_byte)
                 if width == 0 {

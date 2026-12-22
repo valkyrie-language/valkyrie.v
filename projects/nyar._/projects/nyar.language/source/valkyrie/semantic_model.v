@@ -698,6 +698,11 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     return result.to_array()
 }
 
+# 无接收者自由函数（UFCS）在方法索引中的所有者键；名称表以空串表示空槽，不能使用空键。
+micro valkyrie_free_method_owner_key() -> utf8 {
+    return "__free_method"
+}
+
 # 顶层 trait 约束拆分：按顶层 `&` 分段并跳过嵌套泛型内的分隔符。
 # 按字节扫描推进，避免逐码点切片导致的重复整串扫描。
 micro valkyrie_split_trait_bounds(trait_name: utf8) -> [utf8] {
@@ -750,6 +755,9 @@ micro valkyrie_split_trait_bounds(trait_name: utf8) -> [utf8] {
                 }
             }
             start_scalar = scalar_index + 1
+        }
+        if at_end {
+            break
         }
         if !at_end {
             let width: usize = trait_name.char_width_at(byte_index)
