@@ -291,20 +291,34 @@ micro legion_build_dependency_graph(manifest: LegionProjectManifest, project_nam
     return graph
 }
 
-# 获取项目的依赖包名称列表（不含自身）
+micro legion_dependency_names_has(names: [utf8], value: utf8) -> bool {
+    let mut index: usize = 0
+    while index < names.length() {
+        if names⁅index⁆ == value {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# 获取项目的依赖包名称列表（不含自身）；同一局部名只保留一次，避免重复依赖边。
 micro legion_dependency_names(manifest: LegionProjectManifest, project_name: utf8) -> [utf8] {
     let mut result: ArrayList<utf8> = ArrayList::new(manifest.dependencies.length() + 2)
 
-    if manifest.auto_link_core {
+    if manifest.auto_link_core && !legion_dependency_names_has(result.to_array(), "core") {
         result.push("core")
     }
-    if manifest.auto_link_std {
+    if manifest.auto_link_std && !legion_dependency_names_has(result.to_array(), "std") {
         result.push("std")
     }
 
     let mut di: usize = 0
     while di < manifest.dependencies.length() {
-        result.push(manifest.dependencies⁅di⁆.name)
+        let dependency_name: utf8 = manifest.dependencies⁅di⁆.name
+        if dependency_name.length() > 0 && !legion_dependency_names_has(result.to_array(), dependency_name) {
+            result.push(dependency_name)
+        }
         di = di + 1
     }
 
