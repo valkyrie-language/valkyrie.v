@@ -103,7 +103,7 @@ unite HirExprKind {
     [constructor]
     Binary { op: ValkyrieBinaryOperator, left: i32, right: i32 }
     [constructor]
-    Call { symbol: utf8, callee_text: utf8, arguments: [i32] }
+    Call { symbol: utf8, callee_text: utf8, arguments: [i32], declaration: i32 }
     [constructor]
     Field { object: i32, field: utf8 }
     [constructor]
@@ -281,8 +281,8 @@ micro hir_expr_binary(op: ValkyrieBinaryOperator, left: i32, right: i32) -> HirE
     return Binary { op: op, left: left, right: right }
 }
 
-micro hir_expr_call(symbol: utf8, callee_text: utf8, arguments: [i32]) -> HirExprKind {
-    return Call { symbol: symbol, callee_text: callee_text, arguments: arguments }
+micro hir_expr_call(symbol: utf8, callee_text: utf8, arguments: [i32], declaration: i32) -> HirExprKind {
+    return Call { symbol: symbol, callee_text: callee_text, arguments: arguments, declaration: declaration }
 }
 
 micro hir_expr_field(object: i32, field: utf8) -> HirExprKind {

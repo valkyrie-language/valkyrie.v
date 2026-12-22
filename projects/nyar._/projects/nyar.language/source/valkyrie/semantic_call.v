@@ -761,6 +761,7 @@ imply ValkyrieAnalyzer {
                 param_index = param_index + 1
             }
             let adjusted: ValkyrieFunctionSymbol = ValkyrieFunctionSymbol {
+                declaration_id: candidate.declaration_id,
                 symbol: candidate.symbol,
                 package_name: candidate.package_name,
                 namespace_name: candidate.namespace_name,
@@ -829,6 +830,7 @@ imply ValkyrieAnalyzer {
             method_target = specialized_method
         }
         self._call_symbols⁅call_expr_id as usize⁆ = method_target
+        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(method_target)
         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
         }
@@ -1091,6 +1093,7 @@ imply ValkyrieAnalyzer {
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
+        self._call_declarations⁅call_expr_id as usize⁆ = chosen.declaration_id
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         let owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
         let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)

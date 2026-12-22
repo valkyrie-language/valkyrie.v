@@ -43,6 +43,7 @@ class ValkyrieAnalyzer {
     _current_has_return: bool
     _expr_types: [utf8]
     _call_symbols: [utf8]
+    _call_declarations: [i32]
     _variant_types: [utf8]
     _variant_names: [utf8]
     _pattern_types: [utf8]
@@ -144,6 +145,7 @@ imply ValkyrieAnalyzer {
             _current_has_return: false,
             _expr_types: [],
             _call_symbols: [],
+            _call_declarations: [],
             _variant_types: [],
             _variant_names: [],
             _pattern_types: [],
@@ -801,6 +803,7 @@ imply ValkyrieAnalyzer {
                     owner_param_index = owner_param_index + 1
                 }
                 symbols.push(ValkyrieFunctionSymbol {
+                    declaration_id: symbols.length() as i32,
                     symbol: symbol_name,
                     package_name: self._units⁅module_index⁆.package_name,
                     namespace_name: ns,
@@ -1036,6 +1039,7 @@ imply ValkyrieAnalyzer {
             self._current_module = module_index
             self._expr_types = valkan_empty_strings(module.expressions.length())
             self._call_symbols = valkan_empty_strings(module.expressions.length())
+            self._call_declarations = valkan_empty_declarations(module.expressions.length())
             self._variant_types = valkan_empty_strings(module.expressions.length())
             self._variant_names = valkan_empty_strings(module.expressions.length())
             self._pattern_types = valkan_empty_strings(module.patterns.length())
@@ -1096,6 +1100,7 @@ imply ValkyrieAnalyzer {
             self._annotations.push(ValkyrieModuleAnnotation {
                 expr_types: self._expr_types,
                 call_symbols: self._call_symbols,
+                call_declarations: self._call_declarations,
                 variant_types: self._variant_types,
                 variant_names: self._variant_names,
                 pattern_types: self._pattern_types,
@@ -1106,6 +1111,33 @@ imply ValkyrieAnalyzer {
                 std.io.print_line("valkyrie.stage module {module_index}/{self._modules.length()} {module_ms}ms spec={self._specialization_count} types={self._prof_types_ns} known={self._prof_known_ns} call={self._prof_call_ns} method={self._prof_method_ns} const={self._prof_const_ns} field={self._prof_field_ns} struct={self._prof_struct_ns} variant={self._prof_variant_ns} {module.path}")
             }
             module_index = module_index + 1
+        }
+        # 声明身份一致性断言（01 §4.17 第①步）：调用点身份所指的声明必须解析回同一调用拼写。
+        # 只校验已选中声明的调用点；字符串操作码与未选中点身份为 -1，跳过。
+        let mut assertion_module: usize = 0
+        while assertion_module < self._annotations.length() {
+            let annotation: ValkyrieModuleAnnotation = self._annotations⁅assertion_module⁆
+            let mut call_index: usize = 0
+            while call_index < annotation.call_symbols.length() {
+                let declaration: i32 = annotation.call_declarations⁅call_index⁆
+                if declaration >= 0 {
+                    let declared: ValkyrieFunctionSymbol = self._symbols⁅declaration as usize⁆
+                    let expected: utf8 = self.resolve_target_symbol(declared)
+                    if expected != annotation.call_symbols⁅call_index⁆ {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "valkyrie.internal.declaration_identity_mismatch",
+                            "声明身份与调用拼写分裂：" ++ expected,
+                            [DiagnosticArgument { name: "symbol", value: annotation.call_symbols⁅call_index⁆ }],
+                            assertion_module,
+                            ValkyrieSpan { start: 0, stop: 0 }
+                        )
+                        return
+                    }
+                }
+                call_index = call_index + 1
+            }
+            assertion_module = assertion_module + 1
         }
     }
 

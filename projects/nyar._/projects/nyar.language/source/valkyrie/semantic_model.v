@@ -29,6 +29,9 @@ structure ValkyrieFunctionSymbol {
     is_private: bool
     is_exported: bool
     has_self: bool
+    # 声明身份：全局符号表下标（01 §4.17）。`module_index + function_index` 是可重排稳定来源，
+    # 符号表下标供调用点直引；合成与临时拷贝符号继承来源声明的身份。
+    declaration_id: i32
 }
 
 structure ValkyrieLocal {
@@ -40,10 +43,22 @@ structure ValkyrieLocal {
 structure ValkyrieModuleAnnotation {
     expr_types: [utf8]
     call_symbols: [utf8]
+    # 调用点选中的声明身份（符号表下标）；-1 表示字符串操作码或未选中声明。
+    call_declarations: [i32]
     variant_types: [utf8]
     variant_names: [utf8]
     pattern_types: [utf8]
     method_receivers: [i32]
+}
+
+micro valkan_empty_declarations(count: usize) -> [i32] {
+    let mut out: ArrayList<i32> = ArrayList::new(count)
+    let mut index: usize = 0
+    while index < count {
+        out.push(-1)
+        index = index + 1
+    }
+    return out.to_array()
 }
 
 structure ValkyriePatternLayout {

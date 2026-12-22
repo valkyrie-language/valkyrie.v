@@ -469,6 +469,7 @@ imply ValkyrieAnalyzer {
                     }
                     if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
                         self._call_symbols⁅expr_id as usize⁆ = property_target
+                        self._call_declarations⁅expr_id as usize⁆ = self.valkan_declaration_of_symbol(property_target)
                     }
                     if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
                         self._method_receivers⁅expr_id as usize⁆ = object_id
@@ -538,6 +539,9 @@ imply ValkyrieAnalyzer {
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅found as usize⁆
         self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
+        if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
+            self._call_declarations⁅expr_id as usize⁆ = chosen.declaration_id
+        }
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅expr_id as usize⁆ = object_id
         }

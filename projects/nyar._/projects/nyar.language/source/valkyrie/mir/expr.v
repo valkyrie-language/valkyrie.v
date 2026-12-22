@@ -48,7 +48,7 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(Binary { op: op, left: left_value, right: right_value }, expr_type, span)
-            case Call { symbol, callee_text, arguments }:
+            case Call { symbol, callee_text, arguments, declaration }:
                 let mut argument_values: [u32] = []
                 let mut index: usize = 0
                 while index < arguments.length() && !self._failed {

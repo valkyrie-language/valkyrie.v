@@ -28,6 +28,7 @@ imply ValkyrieAnalyzer {
             ValkyrieModuleAnnotation {
                 expr_types: [],
                 call_symbols: [],
+                call_declarations: [],
                 variant_types: [],
                 variant_names: [],
                 pattern_types: [],
@@ -348,19 +349,21 @@ imply ValkyrieAnalyzer {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, path, [])
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, path, [], annotation.call_declarations⁅expr_id as usize⁆)
                 }
                 return hir_expr_name(path)
             case LocaleRef { key, arguments }:
-                return hir_expr_call("__locale.resolve", key, arguments)
+                return hir_expr_call("__locale.resolve", key, arguments, -1)
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
             case Binary { op, left, right }:
                 return hir_expr_binary(op, left, right)
             case Call { callee, arguments }:
                 let mut symbol_text: utf8 = ""
+                let mut call_declaration: i32 = -1
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 {
                     symbol_text = annotation.call_symbols⁅expr_id as usize⁆
+                    call_declaration = annotation.call_declarations⁅expr_id as usize⁆
                 }
                 let callee_text: utf8 = valkyrie_expr_path_text(module, callee)
                 if symbol_text.length() == 0 && expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 {
@@ -395,7 +398,7 @@ imply ValkyrieAnalyzer {
                 if symbol_text.length() == 0 && full_arguments.length() == 1 && valkyrie_is_numeric_type(callee_text) {
                     return hir_expr_cast(full_arguments⁅0⁆, callee_text)
                 }
-                return hir_expr_call(symbol_text, callee_text, full_arguments)
+                return hir_expr_call(symbol_text, callee_text, full_arguments, call_declaration)
             case Field { object, field }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
@@ -403,7 +406,7 @@ imply ValkyrieAnalyzer {
                 # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let receiver_arguments: [i32] = [object]
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, field, receiver_arguments)
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, field, receiver_arguments, annotation.call_declarations⁅expr_id as usize⁆)
                 }
                 return hir_expr_field(object, field)
             case Deref { value, mutable }:
@@ -411,7 +414,7 @@ imply ValkyrieAnalyzer {
             case Index { object, index, cardinal }:
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let args: [i32] = [object, index]
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, "", args)
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, "", args, annotation.call_declarations⁅expr_id as usize⁆)
                 }
                 return hir_expr_index(object, index, cardinal)
             case Cast { value, ty }:

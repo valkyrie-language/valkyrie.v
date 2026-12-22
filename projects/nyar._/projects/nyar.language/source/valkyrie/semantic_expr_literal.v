@@ -188,6 +188,7 @@ imply ValkyrieAnalyzer {
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
             self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
+            self._call_declarations⁅expr_id as usize⁆ = chosen.declaration_id
         }
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅expr_id as usize⁆ = left_id

@@ -71,6 +71,7 @@ imply ValkyrieAnalyzer {
         }
         let return_type: utf8 = valkyrie_trim_type_text(local_type.slice(arrow as usize + 2, local_type.length() - arrow as usize - 2))
         self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
+        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(symbol_name)
         self.set_expr_type(call_expr_id, return_type)
         return return_type
     }
@@ -381,6 +382,7 @@ imply ValkyrieAnalyzer {
             }
         }
         self._call_symbols⁅call_expr_id as usize⁆ = free_target
+        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(free_target)
         # 整数未定后缀字面量在调用点按形参类型落定
         index = 0
         while index < argument_ids.length() {
