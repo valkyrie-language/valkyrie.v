@@ -238,11 +238,6 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
     return -1
 }
 
-# 符号来源键：把 (模块序号, 函数序号) 映射为名称表键，供 O(1) 来源查询。
-micro valkan_origin_key(module_index: usize, function_index: usize) -> utf8 {
-    return "{module_index}:{function_index}"
-}
-
 # 导入索引键：把 (模块序号, 路径或别名) 映射为名称表键，供 O(1) 导入查询。
 micro valkan_import_key(module_index: usize, name: utf8) -> utf8 {
     return "{module_index}|{name}"

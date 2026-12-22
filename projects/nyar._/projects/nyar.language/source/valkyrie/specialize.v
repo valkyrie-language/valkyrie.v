@@ -655,8 +655,10 @@ imply ValkyrieAnalyzer {
         let previous_full_head: i64 = valkan_name_table_find(self._symbol_full_index, spec_symbol)
         self._symbol_full_next.push(previous_full_head)
         self._symbol_full_index = valkan_name_table_put(self._symbol_full_index, spec_symbol, new_symbol_index)
-        self._symbol_origin_index = valkan_name_table_put(
-            self._symbol_origin_index, valkan_origin_key(new_module_index, 0), new_symbol_index)
+        # 特化模块只有一个函数：来源索引追加对应槽位。
+        let mut specialized_origin: ArrayList<i32> = ArrayList::new(1)
+        specialized_origin.push(new_symbol_index as i32)
+        self._module_function_symbols.push(specialized_origin.to_array())
         self._specialization_index = valkan_name_table_put(self._specialization_index, instance_key, new_symbol_index)
         return ValkyrieSpecializedTarget { symbol: spec_symbol, declaration: new_symbol_index as i32 }
     }

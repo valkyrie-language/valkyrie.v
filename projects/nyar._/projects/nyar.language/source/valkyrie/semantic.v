@@ -26,7 +26,9 @@ class ValkyrieAnalyzer {
     _symbol_next: ArrayList<i64>
     _symbol_full_index: ValkyrieNameTable
     _symbol_full_next: ArrayList<i64>
-    _symbol_origin_index: ValkyrieNameTable
+    # 符号来源索引：按模块直接索引函数槽位（模块序号 → 函数序号 → 符号下标），
+    # 不再把 (模块, 函数) 拼成字符串键。
+    _module_function_symbols: ArrayList<[i32]>
     # 方法候选索引：所有者键 → 该所有者下的成员名表（成员名 → 符号下标链），
     # 两级结构键替代 `owner_key#name` 拼接文本，避免按短名扫描全部同名方法。
     _method_entries: [i32]
@@ -142,7 +144,7 @@ imply ValkyrieAnalyzer {
             _symbol_next: ArrayList::new(0),
             _symbol_full_index: valkan_name_table_new(0),
             _symbol_full_next: ArrayList::new(0),
-            _symbol_origin_index: valkan_name_table_new(0),
+            _module_function_symbols: ArrayList::new(0),
             _method_entries: [],
             _method_owner_index: valkan_name_table_new(0),
             _method_owner_tables: [],
@@ -921,7 +923,19 @@ imply ValkyrieAnalyzer {
         }
         let mut symbol_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
         let mut symbol_full_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
-        let mut symbol_origin_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut module_function_symbols: ArrayList<[i32]> = ArrayList::new(self._modules.length())
+        let mut module_slot_index: usize = 0
+        while module_slot_index < self._modules.length() {
+            let function_count: usize = self._modules⁅module_slot_index⁆.functions.length()
+            let mut slots: ArrayList<i32> = ArrayList::new(function_count)
+            let mut slot_index: usize = 0
+            while slot_index < function_count {
+                slots.push(-1)
+                slot_index = slot_index + 1
+            }
+            module_function_symbols.push(slots.to_array())
+            module_slot_index = module_slot_index + 1
+        }
         let mut index_cursor: usize = 0
         while index_cursor < symbol_count {
             let short_name: utf8 = self._symbols⁅index_cursor⁆.name
@@ -932,17 +946,22 @@ imply ValkyrieAnalyzer {
             let previous_full_head: i64 = valkan_name_table_find(symbol_full_index, full_name)
             full_next_list⁅index_cursor⁆ = previous_full_head
             symbol_full_index = valkan_name_table_put(symbol_full_index, full_name, index_cursor as i64)
-            let origin_key: utf8 = valkan_origin_key(
-                self._symbols⁅index_cursor⁆.module_index,
-                self._symbols⁅index_cursor⁆.function_index)
-            symbol_origin_index = valkan_name_table_put(symbol_origin_index, origin_key, index_cursor as i64)
+            let origin_module: usize = self._symbols⁅index_cursor⁆.module_index
+            let origin_function: usize = self._symbols⁅index_cursor⁆.function_index
+            if origin_module < module_function_symbols.length() {
+                let mut origin_slots: [i32] = module_function_symbols⁅origin_module⁆
+                if origin_function < origin_slots.length() {
+                    origin_slots⁅origin_function⁆ = index_cursor as i32
+                    module_function_symbols.set((origin_module + 1) as isize, origin_slots)
+                }
+            }
             index_cursor = index_cursor + 1
         }
         self._symbol_index = symbol_index
         self._symbol_next = next_list
         self._symbol_full_index = symbol_full_index
         self._symbol_full_next = full_next_list
-        self._symbol_origin_index = symbol_origin_index
+        self._module_function_symbols = module_function_symbols
         let mut method_entries: ArrayList<i32> = ArrayList::new(symbol_count)
         let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
         let mut method_owner_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
