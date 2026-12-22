@@ -5,6 +5,8 @@ using std.net;
 using std.io::{Reader, Writer, IoError, PartialWrite, write_all};
 using std.types::{Result, Option, Some, None, Fine, Fail};
 using std.text::{Utf8Text, Utf8Builder};
+using std.primitive.{usize};
+using std.collection.{ArrayList};
 
 # std.net: HTTP/1.1 报文层——建立在字节流协议模型之上的完整 request/response。
 #
