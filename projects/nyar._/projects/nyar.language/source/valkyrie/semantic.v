@@ -27,9 +27,11 @@ class ValkyrieAnalyzer {
     _symbol_full_index: ValkyrieNameTable
     _symbol_full_next: ArrayList<i64>
     _symbol_origin_index: ValkyrieNameTable
-    # 方法候选索引：`owner_key#method_name` → 符号下标链，避免按短名扫描全部同名方法。
+    # 方法候选索引：所有者键 → 该所有者下的成员名表（成员名 → 符号下标链），
+    # 两级结构键替代 `owner_key#name` 拼接文本，避免按短名扫描全部同名方法。
     _method_entries: [i32]
-    _method_index: ValkyrieNameTable
+    _method_owner_index: ValkyrieNameTable
+    _method_owner_tables: [ValkyrieNameTable]
     _method_next: [i64]
     _annotations: ArrayList<ValkyrieModuleAnnotation>
     _failed: bool
@@ -142,7 +144,8 @@ imply ValkyrieAnalyzer {
             _symbol_full_next: ArrayList::new(0),
             _symbol_origin_index: valkan_name_table_new(0),
             _method_entries: [],
-            _method_index: valkan_name_table_new(0),
+            _method_owner_index: valkan_name_table_new(0),
+            _method_owner_tables: [],
             _method_next: [],
             _annotations: ArrayList::new(0),
             _failed: false,
@@ -942,26 +945,43 @@ imply ValkyrieAnalyzer {
         self._symbol_origin_index = symbol_origin_index
         let mut method_entries: ArrayList<i32> = ArrayList::new(symbol_count)
         let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
-        let mut method_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut method_owner_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut method_owner_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(16)
         let mut method_cursor: usize = 0
         while method_cursor < symbol_count {
             let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
             let owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
-            let key: utf8 = owner_key ++ "#" ++ method_symbol.name
-            let previous: i64 = valkan_name_table_find(method_index, key)
+            let mut owner_slot: i64 = valkan_name_table_find(method_owner_index, owner_key)
+            if owner_slot < 0 {
+                method_owner_tables.push(valkan_name_table_new(4))
+                owner_slot = method_owner_tables.length() as i64 - 1
+                method_owner_index = valkan_name_table_put(method_owner_index, owner_key, owner_slot)
+            }
+            let mut owner_table: ValkyrieNameTable = method_owner_tables.get((owner_slot + 1) as isize).unwrap()
+            let previous: i64 = valkan_name_table_find(owner_table, method_symbol.name)
             method_next_list.push(previous)
             let entry_index: usize = method_entries.length()
             method_entries.push(method_cursor as i32)
-            method_index = valkan_name_table_put(method_index, key, entry_index as i64)
+            owner_table = valkan_name_table_put(owner_table, method_symbol.name, entry_index as i64)
+            method_owner_tables.set((owner_slot + 1) as isize, owner_table)
             method_cursor = method_cursor + 1
         }
         self._method_entries = method_entries.to_array()
         self._method_next = method_next_list.to_array()
-        self._method_index = method_index
+        self._method_owner_index = method_owner_index
+        self._method_owner_tables = method_owner_tables.to_array()
     }
 
     micro method_candidates_head(self, owner_key: utf8, name: utf8) -> i64 {
-        return valkan_name_table_find(self._method_index, owner_key ++ "#" ++ name)
+        let owner_slot: i64 = valkan_name_table_find(self._method_owner_index, owner_key)
+        if owner_slot < 0 {
+            return -1
+        }
+        let slot: usize = owner_slot as usize
+        if slot >= self._method_owner_tables.length() {
+            return -1
+        }
+        return valkan_name_table_find(self._method_owner_tables⁅slot⁆, name)
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {
