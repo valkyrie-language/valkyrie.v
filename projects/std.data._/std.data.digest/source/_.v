@@ -1,5 +1,7 @@
-namespace std.data.digest;
+namespace! std.data.digest;
 
+using std.types.{Option, Some, None, Result, Fine, Fail};
+using std.collection.{ArrayList};
 using std.data.digest;
 
 # std.data.digest — 摘要层：hash / checksum / integrity 纯函数。
