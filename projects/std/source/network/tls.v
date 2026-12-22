@@ -7,6 +7,8 @@ using std.network.tls;
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};
 using std.network::{NetHandle, TcpStream};
 using std.types::{Result, Option, Some, None, Fine, Fail};
+using std.primitive::{usize};
+using std.collection::{ArrayView};
 
 # 分层合同：
 # - `TlsStream` 与 `TcpStream` 同属 `std.io` 字节流体系：实现 `Reader` 与
