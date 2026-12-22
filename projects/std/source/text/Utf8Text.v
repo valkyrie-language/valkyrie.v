@@ -110,18 +110,17 @@ imply Utf8Text {
     }
 
     # Unicode scalar count (std). CLR host_provider must not flatten to String.get_Length.
+    # 已验证的 UTF-8 中，码点数等于非续字节（`10xxxxxx` 之外）的字节数，单趟按字节计数。
     [host_contract]
     micro length(self) -> usize {
+        let bytes: [u8] = self._repr
         let mut index: usize = 0
         let mut count: usize = 0
-        while index < self._repr.length() {
-            let width: usize = self.char_width_at(index)
-            if width == 0 {
-                break
+        while index < bytes.length() {
+            if ((bytes⁅index⁆ as u32) & 0xC0) != 0x80 {
+                count = count + 1
             }
-
-            index = index + width
-            count = count + 1
+            index = index + 1
         }
 
         return count
@@ -399,14 +398,60 @@ imply Utf8Text {
     # 各 lane 用自身宿主实现覆盖；默认实现按标量边界逐字节拷贝，越界显式失败。
     [host_contract]
     micro host_slice(self, start: usize, count: usize) -> utf8 {
-        let scalar_length: usize = self.length()
-        if start > scalar_length || count > scalar_length - start {
+        # 单趟扫描同时定位起止字节并校验码点边界，替代重复的 length/byte_offset 全量扫描。
+        let total_bytes: usize = self._repr.length()
+        let mut byte_index: usize = 0
+        let mut scalar_index: usize = 0
+        let mut start_byte: usize = total_bytes
+        let mut end_byte: usize = total_bytes
+        let mut found_start: bool = false
+        let mut found_end: bool = false
+        if count == 0 {
+            if start > 0 {
+                # 仍需校验起点不越界：走到第 start 个码点或串尾。
+                while byte_index < total_bytes && scalar_index < start {
+                    let width: usize = self.char_width_at(byte_index)
+                    if width == 0 {
+                        break
+                    }
+                    byte_index = byte_index + width
+                    scalar_index = scalar_index + 1
+                }
+                if scalar_index < start {
+                    std::types::panic("Utf8Text host_slice 越界：start/count 超出标量范围")
+                }
+            }
+            return ""
+        }
+        while byte_index < total_bytes {
+            if scalar_index == start && !found_start {
+                start_byte = byte_index
+                found_start = true
+            }
+            if scalar_index == start + count {
+                end_byte = byte_index
+                found_end = true
+                break
+            }
+            let width: usize = self.char_width_at(byte_index)
+            if width == 0 {
+                break
+            }
+            byte_index = byte_index + width
+            scalar_index = scalar_index + 1
+        }
+        if !found_start && scalar_index == start {
+            start_byte = byte_index
+            found_start = true
+        }
+        if !found_end && scalar_index == start + count {
+            end_byte = byte_index
+            found_end = true
+        }
+        if !found_start || !found_end {
             std::types::panic("Utf8Text host_slice 越界：start/count 超出标量范围")
         }
-
-        let start_byte: usize = self.byte_offset(start)
-        let end_byte: usize = self.byte_offset(start + count)
-        let mut bytes: ArrayList<u8> = ArrayList::new(0)
+        let mut bytes: ArrayList<u8> = ArrayList::new(end_byte - start_byte)
         let mut index: usize = start_byte
         while index < end_byte {
             bytes.push(self._repr⁅index⁆)
@@ -421,6 +466,13 @@ imply Utf8Text {
     # 宿主对越界区间结构化失败，兜底责任在本函数，不在宿主。
     [host_contract]
     micro slice(self, start: usize, count: usize) -> utf8 {
+        if count == 0 {
+            return ""
+        }
+        # 码点数不超过字节数：start=0 且 count 覆盖全部字节时必为整串，无需先数标量。
+        if start == 0 && count >= self._repr.length() {
+            return self
+        }
         let scalar_length: usize = self.length()
         let mut begin: usize = start
         if begin > scalar_length {
