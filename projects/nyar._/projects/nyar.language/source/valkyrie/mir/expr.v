@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie.mir;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 
+using std.collection.{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -110,17 +111,17 @@ imply MirLowerer {
             case If { condition, then_block, has_else, else_block }:
                 return self.lower_if_expression(expr_id, condition, then_block, has_else, else_block, expr_type, span)
             case ArrayLiteral { elements }:
-                let mut values: [u32] = []
+                let mut values_builder: ArrayList<u32> = ArrayList::new(elements.length())
                 let mut element_index: usize = 0
                 while element_index < elements.length() && !self._failed {
                     let element_value: u32 = self.lower_expr(elements⁅element_index⁆)
-                    values = mir_push_item(values, element_value)
+                    values_builder.push(element_value)
                     element_index = element_index + 1
                 }
                 if self._failed {
                     return 0
                 }
-                return self.emit(ArrayLiteral { elements: values }, expr_type, span)
+                return self.emit(ArrayLiteral { elements: values_builder.to_array() }, expr_type, span)
             case TupleLiteral { elements }:
                 let mut tuple_values: [u32] = []
                 let mut tuple_index: usize = 0

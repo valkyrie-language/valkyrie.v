@@ -3,13 +3,14 @@ namespace nyar.language.valkyrie.mir;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 
+using std.collection.{ArrayList};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
 class MirLowerer {
     _hir: HirModule
-    _blocks: [MirBlock]
-    _instructions: [MirInstruction]
+    _blocks: ArrayList<MirBlock>
+    _instructions: ArrayList<MirInstruction>
     _current_block: u32
     _current_label: utf8
     _next_block: u32
@@ -27,8 +28,8 @@ imply MirLowerer {
     micro new(hir: HirModule) -> Self {
         return MirLowerer {
             _hir: hir,
-            _blocks: [],
-            _instructions: [],
+            _blocks: ArrayList::new(0),
+            _instructions: ArrayList::new(0),
             _current_block: 0,
             _current_label: "entry",
             _next_block: 1,
@@ -79,7 +80,7 @@ imply MirLowerer {
     micro open_block(mut self, block_id: u32, label: utf8) -> unit {
         self._current_block = block_id
         self._current_label = label
-        self._instructions = []
+        self._instructions = ArrayList::new(0)
         self._terminated = false
     }
 
@@ -87,20 +88,20 @@ imply MirLowerer {
         if self._terminated {
             return
         }
-        self._blocks = mir_push_item(self._blocks, MirBlock {
+        self._blocks.push(MirBlock {
             id: self._current_block,
             label: self._current_label,
-            instructions: self._instructions,
+            instructions: self._instructions.to_array(),
             terminator: terminator,
             span: span
         })
-        self._instructions = []
+        self._instructions = ArrayList::new(0)
         self._terminated = true
     }
 
     micro emit(mut self, kind: MirInstructionKind, ty: utf8, span: ValkyrieSpan) -> u32 {
         let result: u32 = self.alloc_value()
-        self._instructions = mir_push_item(self._instructions, MirInstruction {
+        self._instructions.push(MirInstruction {
             result: result,
             ty: ty,
             kind: kind,
@@ -126,11 +127,16 @@ imply MirLowerer {
     micro lower_module(mut self) -> MirModule {
         let mut module: MirModule = mir_empty_module(self._hir.package_name, self._hir.name)
         module.namespace_name = self._hir.namespace_name
+        let mut imports_builder: ArrayList<utf8> = ArrayList::new(self._hir.imports.length())
         let mut import_index: usize = 0
         while import_index < self._hir.imports.length() {
-            module.imports = mir_push_item(module.imports, self._hir.imports⁅import_index⁆.path)
+            imports_builder.push(self._hir.imports⁅import_index⁆.path)
             import_index = import_index + 1
         }
+        module.imports = imports_builder.to_array()
+        let mut types_builder: ArrayList<MirTypeDecl> = ArrayList::new(
+            self._hir.structures.length() + self._hir.unites.length()
+                + self._hir.enum_declarations.length() + self._hir.flags.length())
         let mut struct_index: usize = 0
         while struct_index < self._hir.structures.length() {
             let item: HirStruct = self._hir.structures⁅struct_index⁆
@@ -145,7 +151,7 @@ imply MirLowerer {
                 }
                 field_index = field_index + 1
             }
-            module.types = mir_push_item(module.types, MirTypeDecl {
+            types_builder.push(MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Structure,
@@ -188,7 +194,7 @@ imply MirLowerer {
                 })
                 variant_index = variant_index + 1
             }
-            module.types = mir_push_item(module.types, MirTypeDecl {
+            types_builder.push(MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Unite,
@@ -204,7 +210,7 @@ imply MirLowerer {
         let mut enum_index: usize = 0
         while enum_index < self._hir.enum_declarations.length() {
             let item: HirEnum = self._hir.enum_declarations⁅enum_index⁆
-            module.types = mir_push_item(module.types, MirTypeDecl {
+            types_builder.push(MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Enum,
@@ -229,7 +235,7 @@ imply MirLowerer {
                 member_values = mir_push_item(member_values, member.value)
                 member_index = member_index + 1
             }
-            module.types = mir_push_item(module.types, MirTypeDecl {
+            types_builder.push(MirTypeDecl {
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Flags,
@@ -242,13 +248,16 @@ imply MirLowerer {
             })
             flag_index = flag_index + 1
         }
+        module.types = types_builder.to_array()
+        let mut functions_builder: ArrayList<MirFunction> = ArrayList::new(self._hir.functions.length())
         let mut function_index: usize = 0
         while function_index < self._hir.functions.length() {
             let f: HirFunction = self._hir.functions⁅function_index⁆
             let lowered: MirFunction = self.lower_function(f)
-            module.functions = mir_push_item(module.functions, lowered)
+            functions_builder.push(lowered)
             function_index = function_index + 1
         }
+        module.functions = functions_builder.to_array()
         return module
     }
 
@@ -284,8 +293,8 @@ imply MirLowerer {
                 attributes: function.attributes
             }
         }
-        self._blocks = []
-        self._instructions = []
+        self._blocks = ArrayList::new(0)
+        self._instructions = ArrayList::new(0)
         self._next_block = 1
         self._next_value = 0
         self._terminated = false
@@ -295,7 +304,7 @@ imply MirLowerer {
         self._current_block = 0
         self._current_label = entry_label
         self._current_block = 0
-        self._instructions = []
+        self._instructions = ArrayList::new(0)
         self._terminated = false
 
         let span: ValkyrieSpan = function.span
@@ -342,7 +351,7 @@ imply MirLowerer {
             params: params,
             return_type: function.return_type,
             entry_block: 0,
-            blocks: self._blocks,
+            blocks: self._blocks.to_array(),
             value_count: self._next_value,
             is_exported: function.is_exported,
             attributes: function.attributes
