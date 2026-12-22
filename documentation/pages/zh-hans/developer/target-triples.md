@@ -209,7 +209,7 @@ arch-impl-spec[-abi]
 
 | CanonicalTarget | 含义 | 常用运行约定 |
 |:---|:---|:---|
-| `wasm32-unknown-wasi-wasi` | WASI Component Model | 按 component model 生成入口 |
+| `wasm32-unknown-wasi-wasip3` | WASI Preview 3 组件（`.wasi`） | Component Model 入口；无 JS 胶水，拒绝 Preview 1/2，不降级 |
 
 ### 6.6 原生平台
 
@@ -268,15 +268,15 @@ arch-impl-spec[-abi]
 
 | 短别名 | 展开为 CanonicalTarget |
 |:---|:---|
-| `ovm` | `ovm-unknown-unknown-managed` |
+| `ovm` | `ovm-unknown-unknown` |
 | `gnosis` | `gnosis-unknown-native` |
 | `wasm` | `wasm32-unknown-unknown-wasm` |
 | `browser` | `wasm32-unknown-browser-wasm` |
 | `wechat` | `wasm32-wechat-unknown-wasm` |
-| `node` | `x86_64-pc-windows-msvc-node-api`（Windows x64 示例） |
+| `node` | `x86_64-pc-windows-msvc` + 宿主合同 `node-api`（Windows x64 示例；平台与宿主独立，不拼接伪目标） |
 | `deno` | `wasm32-deno-unknown-wasm` |
 | `bun` | `wasm32-bun-unknown-wasm` |
-| `wasi` | `wasm32-unknown-wasi-wasi` |
+| `wasi` | `wasm32-unknown-wasi-wasip3` |
 | `clr` | `clr-microsoft-unknown-managed` |
 | `jvm` | `jvm-openjdk-unknown-managed` |
 

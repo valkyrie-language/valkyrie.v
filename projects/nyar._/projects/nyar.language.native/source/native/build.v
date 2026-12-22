@@ -31,21 +31,8 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
             [DiagnosticArgument { name: "target", value: request.target }], "",
             ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
     }
-    let target: utf8 = if request.target == "x86_64-pc-windows-msvc" && request.host_abi == "node-api" {
-        "x86_64-pc-windows-msvc-node-api"
-    }
-    else if request.host_abi.length() > 0 || request.target == "x86_64-pc-windows-msvc-node-api" {
-        ""
-    }
-    else {
-        request.target
-    }
-    if target.length() == 0 {
-        return failed_compile_result(compile_error_with_owner(
-            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_mismatch", "",
-            [DiagnosticArgument { name: "host_abi", value: request.host_abi }], "",
-            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
-    }
+    # 01 §2.4：平台与宿主合同是独立结构化事实，内部不再拼接伪目标。
+    let target: utf8 = request.target
     let mut root_found: bool = false
     let mut root_name: utf8 = ""
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
@@ -114,15 +101,33 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
         units.to_array(),
         request.locale_bundle,
         unit_package_ids.to_array(),
-        package_edges.to_array())
+        package_edges.to_array(),
+        request.host_abi)
     return compiled
 }
 
 micro compile_valkyrie_project(target: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
+    return compile_valkyrie_project_with_host(target, "", units)
+}
+
+# 显式宿主合同快捷入口：与完整请求入口共用同一目标、宿主校验与发射路径（01 §2.4）。
+micro compile_valkyrie_project_with_host(target: utf8, host_abi: utf8, units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
+    if host_abi.length() > 0 && host_abi != "node-api" {
+        return failed_compile_result(compile_error_with_owner(
+            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_unsupported", "",
+            [DiagnosticArgument { name: "host_abi", value: host_abi }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    if host_abi == "node-api" && target != "x86_64-pc-windows-msvc" {
+        return failed_compile_result(compile_error_with_owner(
+            Target, "nyar.language.valkyrie", "valkyrie.target.host_abi_mismatch", "",
+            [DiagnosticArgument { name: "target", value: target }], "",
+            ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
     let product_name: utf8 = if units.length() > 0 { units⁅0⁆.package_name } else { "module" }
     let no_ids: [utf8] = []
     let no_edges: [ValkyriePackageEdge] = []
-    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [], no_ids, no_edges)
+    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [], no_ids, no_edges, host_abi)
 }
 
 micro compile_valkyrie_project_for_product(
@@ -133,7 +138,8 @@ micro compile_valkyrie_project_for_product(
     units: [ValkyrieSourceUnit],
     locale_bundle: [u8],
     unit_package_ids: [utf8],
-    package_edges: [ValkyriePackageEdge]
+    package_edges: [ValkyriePackageEdge],
+    host_abi: utf8
 ) -> ValkyrieCompileResult {
     let frontend: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(units, unit_package_ids, package_edges)
     if !frontend.success {
@@ -162,7 +168,7 @@ micro compile_valkyrie_project_for_product(
             stats: frontend.stats
         }
     }
-    if target == "x86_64-pc-windows-msvc" || target == "x86_64-pc-windows-msvc-node-api" {
+    if target == "x86_64-pc-windows-msvc" {
         let all_functions: [MirFunction] = valkyrie_merge_mir_functions(frontend.mir_modules)
         let mut projected: ArrayList<MirFunction> = ArrayList::new(all_functions.length())
         let mut exports: ArrayList<utf8> = ArrayList::new(0)
@@ -206,7 +212,7 @@ micro compile_valkyrie_project_for_product(
         })
         let functions: [MirFunction] = optimized_module.functions
         let package_name: utf8 = product_name
-        let node_addon: bool = target == "x86_64-pc-windows-msvc-node-api"
+        let node_addon: bool = host_abi == "node-api"
         let module_name: utf8 = if node_addon {
             if package_name.length() > 0 { package_name ++ ".node" } else { "module.node" }
         }

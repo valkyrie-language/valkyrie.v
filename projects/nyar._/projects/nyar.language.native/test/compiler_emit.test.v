@@ -228,7 +228,7 @@ micro test_compile_project_emits_node_addon_registration() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro answer() -> i64 \{ return 42 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("Node-API 导出应完成发射")
     }
@@ -401,7 +401,7 @@ micro test_compile_request_rejects_transitive_package_import() -> unit {
 }
 
 [test]
-micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
+micro test_compile_request_rejects_pseudo_target() -> unit {
     let result: ValkyrieCompileResult = compile_valkyrie_request(ValkyrieCompileRequest {
         root_package_id: "packages/app",
         product_name: "legion",
@@ -422,8 +422,8 @@ micro test_compile_request_rejects_implicit_node_host_abi() -> unit {
         }],
         locale_bundle: []
     })
-    if result.success || result.error.code != "valkyrie.target.host_abi_mismatch" {
-        panic("Node-API 目标必须显式携带宿主 ABI")
+    if result.success || result.error.code != "valkyrie.target.unsupported" {
+        panic("拼接宿主后缀的伪目标必须按未注册目标拒绝")
     }
 }
 
@@ -434,7 +434,7 @@ micro test_compile_project_emits_node_addon_bigint_parameter() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro add(a: i64, b: i64) -> i64 \{ return a + b \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("整数参数 Node-API 导出应完成发射")
     }
@@ -456,7 +456,7 @@ micro test_compile_project_emits_struct_field_access() -> unit {
         path: "node_probe.v",
         source: "structure Pair \{ left: i64, right: i64 \}\n[export]\nmicro score() -> i64 \{ let p: Pair = Pair \{ left: 3, right: 4 \}; return p.left * 10 + p.right \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("结构构造与字段访问应完成发射")
     }
@@ -472,7 +472,7 @@ micro test_compile_project_emits_array_literal_and_index() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro first_item() -> i64 \{ let items: [i64] = [7, 9]; return items[1] \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("数组字面量与下标读取应完成发射")
     }
@@ -485,7 +485,7 @@ micro test_compile_project_emits_unsigned_binary() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro above() -> bool \{ let x: u64 = (0 - 1) as u64; return x > 1 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("无符号比较应完成发射")
     }
@@ -498,7 +498,7 @@ micro test_compile_project_emits_enum_match() -> unit {
         path: "node_probe.v",
         source: "enums Action \{\nStart\nStop\n\}\n[export]\nmicro action_score() -> i64 \{ let a: Action = Stop; match a \{ case Start: return 17 case Stop: return 41 \} \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("枚举构造与 match 测试应完成发射")
     }
@@ -511,7 +511,7 @@ micro test_compile_project_emits_unite_payload() -> unit {
         path: "node_probe.v",
         source: "unite Shape \{\n[constructor]\nPoint \{ x: i64, y: i64 \},\nEmpty,\n\}\n[export]\nmicro shape_score() -> i64 \{ let s: Shape = Point \{ x: 3, y: 4 \}; match s \{ case Point \{ x, y \}: return x * 10 + y case Empty: return 0 \} \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("联合体构造与字段绑定应完成发射")
     }
@@ -524,7 +524,7 @@ micro test_compile_project_emits_node_addon_stack_parameters() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro sum5(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 \{ return a + b + c + d + e \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("超过四个整数参数的 Node-API 导出应完成发射")
     }
@@ -537,7 +537,7 @@ micro test_compile_project_emits_struct_field_set() -> unit {
         path: "node_probe.v",
         source: "structure Counter \{ value: i64 \}\n[export]\nmicro bump(start: i64) -> i64 \{ let mut c: Counter = Counter \{ value: start \}; c.value = c.value + 5; return c.value \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("结构字段写入应完成发射")
     }
@@ -550,7 +550,7 @@ micro test_compile_project_emits_array_set() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro array_mut(a: i64, b: i64) -> i64 \{ let mut items: [i64] = [a, b]; items[0] = items[0] + items[1]; return items[0] \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("数组元素写入应完成发射")
     }
@@ -563,7 +563,7 @@ micro test_compile_project_emits_narrow_integer_normalization() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro add_u8(a: u8, b: u8) -> u8 \{ return a + b \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("窄整数运算规范化应完成发射")
     }
@@ -576,7 +576,7 @@ micro test_compile_project_emits_node_addon_bool_parameter() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro pick(flag: bool, a: i64, b: i64) -> i64 \{ if flag \{ return a \} return b \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("布尔参数与无 else 的 if 应完成发射")
     }
@@ -592,7 +592,7 @@ micro test_compile_project_emits_node_addon_array_parameter() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro pair_sum(values: [i64]) -> i64 \{ return values[0] * 10 + values[1] \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("整数数组参数 Node-API 导出应完成发射")
     }
@@ -611,7 +611,7 @@ micro test_compile_project_emits_node_addon_array_return() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro make_pair(a: i64, b: i64) -> [i64] \{ let items: [i64] = [a, b]; return items \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("整数数组返回 Node-API 导出应完成发射")
     }
@@ -627,7 +627,7 @@ micro test_compile_project_emits_node_addon_utf8_boundary() -> unit {
         path: "node_probe.v",
         source: """[export]\nmicro echo(text: utf8) -> utf8 \{ return text \}\n[export]\nmicro greeting() -> utf8 \{ return \"hi\" \}\n"""
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("utf8 参数与返回值应完成发射")
     }
@@ -646,7 +646,7 @@ micro test_compile_project_emits_node_addon_unit_return() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro nothing() -> unit \{ \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("unit 返回的 Node-API 导出应完成发射")
     }
@@ -659,7 +659,7 @@ micro test_compile_project_emits_char_literal() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro char_code() -> u8 \{ let c: char = 'A'; return c as u8 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("字符常量应完成发射")
     }
@@ -685,7 +685,7 @@ micro test_compile_project_mangles_overloaded_method_symbols() -> unit {
         path: "node_probe.v",
         source: "structure Over \{ value: i64 \}\nimply Over \{ micro pick(self, x: i64) -> i64 \{ return x + 1 \} micro pick(self, x: bool) -> i64 \{ if x \{ return 2 \} return 3 \} \}\n[export]\nmicro answer() -> i64 \{ let o: Over = Over \{ value: 0 \}; return o.pick(1) + o.pick(true) \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("同名不同参数类型的重载方法应生成唯一链接符号并完成发射")
     }
@@ -711,7 +711,7 @@ micro test_compile_project_emits_char_cast() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro next_letter(x: u32) -> u32 \{ let c: char = x as char; return c as u32 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("char 转换应完成发射")
     }
@@ -724,7 +724,7 @@ micro test_compile_project_emits_tuple_literal() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro pair_score(a: i64, b: i64) -> i64 \{ let pair = (a, b); return pair.0 * 10 + pair.1 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("元组字面量与字段访问应完成发射")
     }
@@ -737,7 +737,7 @@ micro test_compile_project_emits_node_export_camel_case_projection() -> unit {
         path: "node_probe.v",
         source: """[export]\nmicro move_zeroes(x: i64) -> i64 \{ return x + 1 \}\n[export(case: \"snake_case\")]\nmicro two_sum(a: i64, b: i64) -> i64 \{ return a + b \}\n"""
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !result.success {
         panic("Node-API 导出命名投影应完成发射")
     }
@@ -756,7 +756,7 @@ micro test_compile_project_rejects_node_export_name_collision() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro foo_bar(x: i64) -> i64 \{ return x \}\n[export]\nmicro fooBar(x: i64) -> i64 \{ return x \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if result.success {
         panic("Node 导出投影冲突必须在写出前拒绝")
     }
@@ -778,7 +778,7 @@ micro test_compile_project_rejects_node_addon_unsupported_signature() -> unit {
         path: "node_probe.v",
         source: "[export]\nmicro greet(weight: f64) -> i64 \{ return 1 \}\n"
     }
-    let result: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let result: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if result.success {
         panic("浮点参数的 Node-API 导出当前必须结构化拒绝")
     }
@@ -811,7 +811,7 @@ micro test_production_compile_routes_dll_and_node_through_optimizer_pipeline() -
         source: "[export] micro answer() -> i64 \{ return 42 \}\n"
     }
     let dll: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc", [unit])
-    let node: ValkyrieCompileResult = compile_valkyrie_project("x86_64-pc-windows-msvc-node-api", [unit])
+    let node: ValkyrieCompileResult = compile_valkyrie_project_with_host("x86_64-pc-windows-msvc", "node-api", [unit])
     if !dll.success || !node.success {
         panic("DLL 与 Node-API 生产入口都应完成空优化管线后的发射")
     }

@@ -1513,8 +1513,11 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
         return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid_dos", [], language))
     }
-    let suffix: utf8 = if request.host_abi == "node-api" { ".win32-x64-msvc.node" } else { ".dll" }
-    let artifact_path: utf8 = path_join(request.output_dir, request.product_name ++ suffix)
+    let artifact_name: utf8 = legion_artifact_file_name(request.product_name, request.canonical_target, request.host_abi)
+    if artifact_name.length() == 0 {
+        return legion_backend_failure("产物名称无法由目标描述解析：" ++ request.canonical_target)
+    }
+    let artifact_path: utf8 = path_join(request.output_dir, artifact_name)
     let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
     let artifact_sha256: utf8 = digest_hex_text(digest_sha256(compiled.artifact))
     # 同代提交：扩展与 locale 资源一起发布，任一失败恢复上一完整代。

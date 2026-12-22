@@ -108,7 +108,7 @@ repository = "https://github.com/user/repo"
 # 构建目标列表，每个元素指定一个 canonical triple
 [build]
 {target: "wasm32-unknown-browser-wasm"}
-{target: "wasm32-unknown-wasi-wasi"}
+{target: "wasm32-unknown-wasi-wasip3"}
 
 [dependencies]
 some-package = "^1.0"
@@ -147,7 +147,7 @@ tag = "latest"
 
 | 短别名 | 展开为 | 说明 |
 |:---|:---|:---|
-| `ovm` | `ovm-unknown-unknown-managed` | OVM 字节码（默认） |
+| `ovm` | `ovm-unknown-unknown` | OVM 字节码（默认） |
 | `gnosis` | `gnosis-unknown-native` | GnosisVM 字节码 |
 | `wasm` | `wasm32-unknown-unknown-wasm` | 中性 WASM（不选任何宿主 provider） |
 | `browser` | `wasm32-unknown-browser-wasm` | WebAssembly（浏览器宿主） |
@@ -155,7 +155,7 @@ tag = "latest"
 | `node` | 原生 Node-API 动态库 | 由目标平台与 Node-API ABI 确定 |
 | `deno` | `wasm32-deno-unknown-wasm` | WebAssembly（Deno） |
 | `bun` | `wasm32-bun-unknown-wasm` | WebAssembly（Bun） |
-| `wasi` | `wasm32-unknown-wasi-wasi` | WASI Component Model |
+| `wasi` | `wasm32-unknown-wasi-wasip3` | WASI Preview 3 组件（`.wasi`，无 JS 胶水） |
 | `clr` | `clr-microsoft-unknown-managed` | CLR 托管程序集 |
 | `jvm` | `jvm-openjdk-unknown-managed` | JVM 类文件 |
 | `native` | 宿主平台对应的 canonical triple | 原生二进制 |
@@ -167,8 +167,8 @@ tag = "latest"
 ```von
 [build]
 {target: "wasm32-unknown-browser-wasm"}
-{target: "x86_64-pc-windows-msvc-node-api"}
-{target: "wasm32-unknown-wasi-wasi"}
+{target: "x86_64-pc-windows-msvc", host_abi: "node-api"}
+{target: "wasm32-unknown-wasi-wasip3"}
 {target: "clr-unity-windows-il2cpp"}
 ```
 

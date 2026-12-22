@@ -16,9 +16,6 @@ micro valkyrie_target_is_supported(target: utf8) -> bool {
     if target == "x86_64-pc-windows-msvc" || target == "x86_64-unknown-linux-gnu" {
         return true
     }
-    if target == "x86_64-pc-windows-msvc-node-api" {
-        return true
-    }
     if target == "wasm" || target == "wasm32-unknown-unknown-wasm" {
         return true
     }

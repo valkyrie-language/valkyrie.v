@@ -87,8 +87,9 @@ micro legion_normalize_short_target(value: utf8) -> utf8 {
     if value == "bun" || value == "wasm32-bun-unknown-wasm" {
         return "wasm32-bun-unknown-wasm"
     }
-    if value == "wasi" || value == "wasm32-unknown-wasi-wasi" {
-        return "wasm32-unknown-wasi-wasi"
+    # wasi 是独立的组件交付目标（01 §2.4）：Preview 3，无 JS 胶水，不降级到 Preview 1/2。
+    if value == "wasi" || value == "wasm32-unknown-wasi-wasip3" {
+        return "wasm32-unknown-wasi-wasip3"
     }
     if value == "ovm" || value == "ovm-unknown-unknown" {
         return "ovm-unknown-unknown"
@@ -110,6 +111,44 @@ micro legion_canonical_target(target: utf8) -> utf8 {
     let parts: [utf8] = value.split("-")
     if parts.length() == 3 || parts.length() == 4 {
         return value
+    }
+    return ""
+}
+
+# 产物名称由解析后的目标描述决定（01 §2.4）：平台、宿主、交付种类各贡献一次，
+# 调用方不得手写平台后缀或按 host_abi 推导产物形态。未登记交付返回空串。
+micro legion_artifact_file_name(product: utf8, canonical_target: utf8, host_abi: utf8) -> utf8 {
+    let parsed: Option<CanonicalTarget> = parse_target(canonical_target)
+    if parsed.is_none() {
+        return ""
+    }
+    let target: CanonicalTarget = parsed.unwrap()
+    if target.family == "wasm" {
+        return product ++ ".wasm"
+    }
+    if target.family == "wasi" {
+        return product ++ ".wasi"
+    }
+    if target.family == "native" {
+        if host_abi == "node-api" {
+            if target.architecture == "x86_64" && target.system == "windows" {
+                return product ++ ".win32-x64-msvc.node"
+            }
+            if target.architecture == "x86_64" && target.system == "linux" {
+                return product ++ ".linux-x64-gnu.node"
+            }
+            return ""
+        }
+        if host_abi.length() > 0 {
+            return ""
+        }
+        if target.system == "windows" {
+            return product ++ ".dll"
+        }
+        if target.system == "linux" {
+            return product ++ ".so"
+        }
+        return ""
     }
     return ""
 }
