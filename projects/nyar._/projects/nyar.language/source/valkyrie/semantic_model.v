@@ -248,6 +248,23 @@ micro valkan_import_key(module_index: usize, name: utf8) -> utf8 {
     return "{module_index}|{name}"
 }
 
+# 特殊调用目标名：语义层唯一的字符串物化点；其余位置只传类别或名称。
+micro valkyrie_builtin_symbol(name: utf8) -> utf8 {
+    return "__builtin." ++ name
+}
+
+micro valkyrie_flags_symbol(name: utf8) -> utf8 {
+    return "__flags." ++ name
+}
+
+micro valkyrie_closure_symbol(name: utf8) -> utf8 {
+    return "__closure." ++ name
+}
+
+micro valkyrie_locale_resolve_symbol() -> utf8 {
+    return "__locale.resolve"
+}
+
 # 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。
 micro valkan_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
     let mut index: usize = 0

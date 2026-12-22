@@ -353,7 +353,7 @@ imply ValkyrieAnalyzer {
                 }
                 return hir_expr_name(path)
             case LocaleRef { key, arguments }:
-                return hir_expr_call("__locale.resolve", key, arguments, -1)
+                return hir_expr_call(valkyrie_locale_resolve_symbol(), key, arguments, -1)
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
             case Binary { op, left, right }:

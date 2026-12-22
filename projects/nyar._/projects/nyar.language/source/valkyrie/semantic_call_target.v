@@ -97,7 +97,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let local_type: utf8 = self._current_locals.get((local_index as usize + 1) as isize).unwrap().ty
-        return self.try_function_value_call(call_expr_id, "__closure." ++ call_name, local_type, argument_ids, argument_types)
+        return self.try_function_value_call(call_expr_id, valkyrie_closure_symbol(call_name), local_type, argument_ids, argument_types)
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
@@ -258,7 +258,7 @@ imply ValkyrieAnalyzer {
         }
 
         if call_prefix.length() == 0 && call_name == "raise" {
-            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.raise"
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("raise")
             self.set_expr_type(call_expr_id, "void")
             return "void"
         }
@@ -268,7 +268,7 @@ imply ValkyrieAnalyzer {
             if valkyrie_type_is_array_sugar(receiver_type) {
                 let element_type: utf8 = valkyrie_trim_type_text(receiver_type.slice(1, receiver_type.length() - 2))
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
-                    self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_push"
+                    self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
                     self.set_expr_type(call_expr_id, receiver_type)
                     return receiver_type
                 }

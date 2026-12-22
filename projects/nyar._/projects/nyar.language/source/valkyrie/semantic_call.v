@@ -251,7 +251,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -274,7 +274,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -297,7 +297,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -320,7 +320,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -329,7 +329,7 @@ imply ValkyrieAnalyzer {
                     }
                 case IsEmpty:
                     if argument_ids.length() == 0 {
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -338,7 +338,7 @@ imply ValkyrieAnalyzer {
                     }
                 case Bits:
                     if argument_ids.length() == 0 {
-                        self._call_symbols⁅call_expr_id as usize⁆ = "__flags." ++ method_name
+                        self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol(method_name)
                         if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                             self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                         }
@@ -350,7 +350,7 @@ imply ValkyrieAnalyzer {
             }
         }
         if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
-            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.length"
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("length")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
             }
@@ -358,7 +358,7 @@ imply ValkyrieAnalyzer {
             return "usize"
         }
         if method_name == "is_empty" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
-            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.is_empty"
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("is_empty")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
             }
@@ -369,7 +369,7 @@ imply ValkyrieAnalyzer {
             let array_element_type: utf8 = valkyrie_trim_type_text(trimmed_receiver.slice(1, trimmed_receiver.length() - 2))
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_push"
+                self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
                 if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                     self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                 }
@@ -378,7 +378,7 @@ imply ValkyrieAnalyzer {
             }
             if method_name == "concat" && argument_ids.length() == 1
                 && self.types_compatible(trimmed_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.array_concat"
+                self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_concat")
                 if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                     self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
                 }
@@ -389,7 +389,7 @@ imply ValkyrieAnalyzer {
         let unwrapped_receiver: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type))
         if argument_ids.length() == 0 && valkyrie_is_integer_type(unwrapped_receiver)
             && (method_name == "leading_zeros" || method_name == "trailing_zeros" || method_name == "count_ones" || method_name == "count_zeros") {
-            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin." ++ method_name
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol(method_name)
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
             }
@@ -398,7 +398,7 @@ imply ValkyrieAnalyzer {
         }
         if argument_ids.length() == 0 && method_name == "to_bits" && (unwrapped_receiver == "f64" || unwrapped_receiver == "f32") {
             let bits_type: utf8 = if unwrapped_receiver == "f64" { "u64" } else { "u32" }
-            self._call_symbols⁅call_expr_id as usize⁆ = "__builtin.to_bits"
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("to_bits")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
             }
@@ -420,7 +420,7 @@ imply ValkyrieAnalyzer {
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
         if field_function_type.starts_with("micro(") || field_function_type.starts_with("fn(") {
             let field_called: utf8 = self.try_function_value_call(
-                call_expr_id, "__closure." ++ method_name, field_function_type, argument_ids, argument_types.to_array())
+                call_expr_id, valkyrie_closure_symbol(method_name), field_function_type, argument_ids, argument_types.to_array())
             if self._failed {
                 return ""
             }
@@ -878,7 +878,7 @@ imply ValkyrieAnalyzer {
                         ()
                 }
             }
-            self._call_symbols⁅call_expr_id as usize⁆ = "__flags.from_bits"
+            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol("from_bits")
             let return_type: utf8 = prefix_last ++ "?"
             self.set_expr_type(call_expr_id, return_type)
             return return_type

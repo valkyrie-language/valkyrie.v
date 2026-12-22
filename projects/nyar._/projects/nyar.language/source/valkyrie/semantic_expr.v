@@ -139,7 +139,7 @@ imply ValkyrieAnalyzer {
                         let flags_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(flags_path))
                         self.set_expr_type(expr_id, flags_type)
                         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-                            self._call_symbols⁅expr_id as usize⁆ = "__flags.member"
+                            self._call_symbols⁅expr_id as usize⁆ = valkyrie_flags_symbol("member")
                         }
                         return flags_type
                     }
