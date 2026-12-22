@@ -5,6 +5,7 @@ using legion;
 using std.data.text.von;
 using std.io;
 using std.collection;
+using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie;
 

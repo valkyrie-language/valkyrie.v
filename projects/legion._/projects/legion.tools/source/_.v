@@ -6,6 +6,7 @@ using std.data.text.von;
 using std.io;
 using std.collection;
 using std.types::{Result};
+using std.diagnostic::{Diagnostic};
 using std.data.text.valkyrie;
 
 structure BuildRequest {
