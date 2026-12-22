@@ -415,9 +415,10 @@ imply ValkyrieAnalyzer {
                         full_arguments = combined.to_array()
                     }
                 }
-                # 数值类型转换语法 `i64(x)` 在 HIR 落成显式 Cast，而非空符号调用。
-                if symbol_text.length() == 0 && full_arguments.length() == 1 && valkyrie_is_numeric_type(callee_text) {
-                    return hir_expr_cast(full_arguments⁅0⁆, callee_text)
+                # 数值类型转换语法 `i64(x)` 与数值透明别名 `Count(x)` 在 HIR 落成显式 Cast，而非空符号调用。
+                if symbol_text.length() == 0 && full_arguments.length() == 1 && self.type_is_numeric_identity(callee_text) {
+                    let cast_target: utf8 = self.resolve_transparent_alias(callee_text)
+                    return hir_expr_cast(full_arguments⁅0⁆, cast_target)
                 }
                 return hir_expr_call(symbol_text, callee_text, full_arguments, call_declaration)
             case Field { object, field }:

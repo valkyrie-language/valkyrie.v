@@ -159,8 +159,9 @@ imply ValkyrieAnalyzer {
             }
         }
 
-        # 类型构造/转换语法：`i64(x)` 形式在无同名函数且单参数时按显式转换处理
-        if call_prefix.length() == 0 && valkyrie_is_numeric_type(call_name) {
+        # 类型构造/转换语法：`i64(x)` 及数值透明别名 `Count(x)` 在无同名函数、局部值与变体且单参数时按显式转换处理
+        if call_prefix.length() == 0 && self.type_is_numeric_identity(call_name)
+            && self.find_local(call_name) < 0 && self._constructor_variant_index.lookup(call_name) < 0 {
             let direct: i32 = self.find_call_candidate(call_name, call_prefix, argument_ids.length())
             if direct < 0 && argument_ids.length() == 1 {
                 let value_type: utf8 = self.check_expr(argument_ids⁅0⁆)
