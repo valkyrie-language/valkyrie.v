@@ -915,18 +915,28 @@ imply ValkyrieAnalyzer {
                     }
                     owner_param_index = owner_param_index + 1
                 }
+                # 符号携带限定类型身份：跨模块调用按声明命名空间比较类型，不再只比较短名。
+                let symbol_type_params: [utf8] = type_params_list.to_array()
+                let mut qualified_param_types: ArrayList<utf8> = ArrayList::new(param_types.length())
+                let mut qualified_param_index: usize = 0
+                while qualified_param_index < param_types.length() {
+                    qualified_param_types.push(self.qualify_type_identity(param_types⁅qualified_param_index⁆, module_index, symbol_type_params))
+                    qualified_param_index = qualified_param_index + 1
+                }
+                let qualified_owner_type: utf8 = self.qualify_type_identity(function_decl.owner_type, module_index, symbol_type_params)
+                let qualified_return_type: utf8 = self.qualify_type_identity(valkyrie_trim_type_text(function_decl.return_type), module_index, symbol_type_params)
                 symbols.push(ValkyrieFunctionSymbol {
                     declaration_id: symbols.length() as i32,
                     symbol: symbol_name,
                     package_name: self._units⁅module_index⁆.package_name,
                     namespace_name: ns,
-                    owner_type: function_decl.owner_type,
+                    owner_type: qualified_owner_type,
                     name: function_decl.name.name,
                     module_index: module_index,
                     function_index: function_index,
                     param_names: param_names,
-                    param_types: param_types,
-                    return_type: valkyrie_trim_type_text(function_decl.return_type),
+                    param_types: qualified_param_types.to_array(),
+                    return_type: qualified_return_type,
                     type_parameters: type_params_list.to_array(),
                     is_private: function_decl.is_private,
                     is_exported: is_exported,

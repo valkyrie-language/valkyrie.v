@@ -485,6 +485,59 @@ imply ValkyrieAnalyzer {
         return base
     }
 
+    # 把类型文本顶层与泛型实参中、在指定模块作用域可见的名义类型改写为限定身份（命名空间.名字）。
+    # 供跨模块函数符号携带声明身份，避免不同命名空间的同名类型在文本上相撞。
+    # 内建类型、类型参数、指针/函数/元组等形式保持原样。
+    micro qualify_type_identity(self, type_text: utf8, module_index: usize, type_params: [utf8]) -> utf8 {
+        let trimmed: utf8 = valkyrie_trim_type_text(type_text)
+        if trimmed.length() == 0 || valkyrie_type_arrow_index(trimmed) > 0 || trimmed.starts_with("(")
+            || trimmed.starts_with("◆") || trimmed.starts_with("◇") || trimmed.starts_with("&") {
+            return trimmed
+        }
+        let raw_base: utf8 = valkyrie_type_base(trimmed)
+        let base: utf8 = valkyrie_type_last_segment(raw_base)
+        if base.length() == 0 {
+            return trimmed
+        }
+        let mut rewritten_base: utf8 = raw_base
+        if raw_base == base && valkan_string_list_index(type_params, base) < 0 {
+            let mut resolved: utf8 = ""
+            let mut ambiguous: bool = false
+            let mut cursor: i64 = self._type_index.lookup(base)
+            while cursor >= 0 {
+                let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+                if entry.name == base && self.type_scope_allowed_in(module.namespace_path, trimmed, entry.module_index, module_index) {
+                    let key: utf8 = valkyrie_normalize_separators(self.module_namespace(entry.module_index)) ++ "." ++ entry.name
+                    if resolved.length() == 0 {
+                        resolved = key
+                    }
+                    else if resolved != key {
+                        ambiguous = true
+                    }
+                }
+                cursor = self._type_next⁅cursor as usize⁆
+            }
+            if !ambiguous && resolved.length() > 0 {
+                rewritten_base = resolved
+            }
+        }
+        let args: [utf8] = valkyrie_type_arguments(trimmed)
+        if args.length() == 0 {
+            return rewritten_base
+        }
+        let mut out: utf8 = rewritten_base ++ "<"
+        let mut arg_index: usize = 0
+        while arg_index < args.length() {
+            if arg_index > 0 {
+                out = out ++ ", "
+            }
+            out = out ++ self.qualify_type_identity(args⁅arg_index⁆, module_index, type_params)
+            arg_index = arg_index + 1
+        }
+        return out ++ ">"
+    }
+
     micro types_compatible_impl(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
         if valkyrie_trim_type_text(expected) == valkyrie_trim_type_text(actual) {
             return true
