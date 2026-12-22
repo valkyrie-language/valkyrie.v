@@ -1235,7 +1235,9 @@ micro valkyrie_flags_eval(module: ValkyrieModule, flags_decl: ValkyrieFlags, exp
             let sep: i32 = valkyrie_last_separator_index(normalized)
             if sep >= 0 {
                 let prefix: utf8 = normalized.slice(0, sep as usize)
-                if valkyrie_type_last_segment(prefix) != flags_decl.name.name {
+                let short_prefix: utf8 = flags_decl.name.name
+                let qualified_prefix: utf8 = valkyrie_normalize_separators(module.namespace_path) ++ "." ++ short_prefix
+                if prefix != short_prefix && prefix != qualified_prefix {
                     return -1
                 }
             }
