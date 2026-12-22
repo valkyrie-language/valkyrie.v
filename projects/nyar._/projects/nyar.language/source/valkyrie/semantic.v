@@ -692,11 +692,15 @@ imply ValkyrieAnalyzer {
         return out
     }
 
+    # 过渡期重载合成名：元数前缀 + `#` 分隔的规范类型文本，保证不同签名不再拼出同一字符串
+    # （旧方案把参数用 `_` 连接，`i64_i64` 结构与 `i64, i64` 双参数会碰撞）。
+    # `#` 不可能出现在类型文本中（注释前缀），元数前缀消除参数个数歧义。
+    # 最终身份归 DeclarationId/ItemInstanceId 直引迁移（S 组），届时本函数整体退场。
     micro overload_symbol(self, base_symbol: utf8, param_types: [utf8]) -> utf8 {
-        let mut suffix: utf8 = ""
+        let mut suffix: utf8 = "{param_types.length()}"
         let mut index: usize = 0
         while index < param_types.length() {
-            suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(param_types⁅index⁆)
+            suffix = suffix ++ "#" ++ valkyrie_trim_type_text(param_types⁅index⁆)
             index = index + 1
         }
         return base_symbol ++ "$ov" ++ suffix
