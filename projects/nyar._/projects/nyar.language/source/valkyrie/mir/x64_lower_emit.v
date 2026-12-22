@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie.mir;
 
 using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
 using std.types::{Result};
@@ -735,6 +736,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
         extern_index = extern_index + 1
     }
     let mut function_index: usize = 0
+    let mut defined_symbols: ArrayList<utf8> = ArrayList::new(module.functions.length())
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
         if function.blocks.length() == 0 {
@@ -745,6 +747,11 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Valkyr
             function_index = function_index + 1
             continue
         }
+        # 同一布局内重复定义必须结构化失败，禁止标签静默覆盖产生错误制品。
+        if valkan_string_list_contains(defined_symbols.to_array(), function.symbol) {
+            return Fail("重复的函数定义标签：fn:" ++ function.symbol)
+        }
+        defined_symbols.push(function.symbol)
         match x64_lower_function(state, function, abi) {
             case Fine(unit_value):
                 ()
