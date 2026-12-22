@@ -5,6 +5,7 @@ using nyar.language.valkyrie;
 using std.collection::{ArrayList};
 using std.io;
 using std.data.text.valkyrie;
+using std.text::{Utf8Builder};
 using nyar.language.valkyrie.hir;
 
 # Valkyrie 语义分析：跨包符号绑定、泛型实例化、类型检查与 HIR 构造。
@@ -100,6 +101,9 @@ class ValkyrieAnalyzer {
     _prof_field_count: i64
     _prof_struct_count: i64
     _prof_variant_count: i64
+    # 候选搜索工作量：同名候选链访问次数与通过可见性过滤的候选数（P0-5 观测）。
+    _prof_candidate_visits: i64
+    _prof_candidate_hits: i64
     # 阶段观测开关（账本 P0-3）：默认关闭，开启后输出阶段计时与工作量。
     _stage_log: bool
 }
@@ -199,6 +203,8 @@ imply ValkyrieAnalyzer {
             _prof_field_count: 0,
             _prof_struct_count: 0,
             _prof_variant_count: 0,
+            _prof_candidate_visits: 0,
+            _prof_candidate_hits: 0,
             _stage_log: false
         }
     }
@@ -703,7 +709,7 @@ imply ValkyrieAnalyzer {
             return false
         }
         if self._stage_log {
-            std.io.print_line("valkyrie.stage typecheck_all {std.io.monotonic() - t3}ms modules={self._modules.length()} types={self._prof_types_count} known={self._prof_known_count} call={self._prof_call_count} method={self._prof_method_count} const={self._prof_const_count} field={self._prof_field_count} struct={self._prof_struct_count} variant={self._prof_variant_count}")
+            std.io.print_line("valkyrie.stage typecheck_all {std.io.monotonic() - t3}ms modules={self._modules.length()} types={self._prof_types_count} known={self._prof_known_count} call={self._prof_call_count} method={self._prof_method_count} const={self._prof_const_count} field={self._prof_field_count} struct={self._prof_struct_count} variant={self._prof_variant_count} candidate_visits={self._prof_candidate_visits} candidate_hits={self._prof_candidate_hits}")
         }
         return true
     }
@@ -743,21 +749,32 @@ imply ValkyrieAnalyzer {
     }
 
     # 链接符号中的类型片段只保留稳定标识字符，避免标签集出现空白或分隔符。
+    # 按字节扫描并写入构建器，避免逐码点切片与逐字符拼接的平方成本。
     micro overload_symbol_sanitize(self, text: utf8) -> utf8 {
-        let mut out: utf8 = ""
-        let mut index: usize = 0
-        while index < text.length() {
-            let ch: utf8 = text.slice(index, 1)
-            if ch == "&" || ch == "<" || ch == ">" || ch == "," || ch == "[" || ch == "]"
-                || ch == " " || ch == "." || ch == ":" || ch == "/" || ch == "\\" || ch == "\{" || ch == "\}" || ch == "\t" || ch == "\n" || ch == "\r" {
-                out = out ++ "_"
+        let bytes: usize = text.byte_length()
+        let mut builder: Utf8Builder = Utf8Builder::new(bytes)
+        let mut byte_index: usize = 0
+        while byte_index < bytes {
+            let byte: u8 = text.byte_at(byte_index)
+            let replace: bool = byte == 38 || byte == 60 || byte == 62 || byte == 44
+                || byte == 91 || byte == 93 || byte == 32 || byte == 46 || byte == 58
+                || byte == 47 || byte == 92 || byte == 123 || byte == 125
+                || byte == 9 || byte == 10 || byte == 13
+            if replace {
+                builder.append('_')
             }
             else {
-                out = out ++ ch
+                builder.append(text.character_at_byte(byte_index))
             }
-            index = index + 1
+            let width: usize = text.char_width_at(byte_index)
+            if width == 0 {
+                byte_index = byte_index + 1
+            }
+            else {
+                byte_index = byte_index + width
+            }
         }
-        return out
+        return builder.build()
     }
 
     # 过渡期重载合成名：元数前缀 + `#` 分隔的规范类型文本，保证不同签名不再拼出同一字符串

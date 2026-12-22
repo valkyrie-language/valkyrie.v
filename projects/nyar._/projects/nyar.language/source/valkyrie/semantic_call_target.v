@@ -21,13 +21,22 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let mut arrow: i32 = -1
-        let mut scan: usize = 0
-        while scan + 1 < local_type.length() {
-            if local_type.slice(scan, 2) == "->" {
-                arrow = scan as i32
+        let mut scan_byte: usize = 0
+        let mut scan_scalar: usize = 0
+        let scan_bytes: usize = local_type.byte_length()
+        while scan_byte + 1 < scan_bytes {
+            if local_type.byte_at(scan_byte) == 45 as u8 && local_type.byte_at(scan_byte + 1) == 62 as u8 {
+                arrow = scan_scalar as i32
                 break
             }
-            scan = scan + 1
+            let width: usize = local_type.char_width_at(scan_byte)
+            if width == 0 {
+                scan_byte = scan_byte + 1
+            }
+            else {
+                scan_byte = scan_byte + width
+            }
+            scan_scalar = scan_scalar + 1
         }
         if arrow < 0 {
             return ""
@@ -127,13 +136,22 @@ imply ValkyrieAnalyzer {
         let call_prefix: utf8 = if sep > 0 { normalized.slice(0, sep as usize) } else { "" }
         if call_prefix.length() == 0 {
             let mut lt_index: i32 = -1
-            let mut scan: usize = 0
-            while scan < call_name.length() {
-                if call_name.slice(scan, 1) == "<" {
-                    lt_index = scan as i32
+            let mut scan_byte: usize = 0
+            let mut scan_scalar: usize = 0
+            let scan_bytes: usize = call_name.byte_length()
+            while scan_byte < scan_bytes {
+                if call_name.byte_at(scan_byte) == 60 as u8 {
+                    lt_index = scan_scalar as i32
                     break
                 }
-                scan = scan + 1
+                let width: usize = call_name.char_width_at(scan_byte)
+                if width == 0 {
+                    scan_byte = scan_byte + 1
+                }
+                else {
+                    scan_byte = scan_byte + width
+                }
+                scan_scalar = scan_scalar + 1
             }
             if lt_index > 0 {
                 call_name = call_name.slice(0, lt_index as usize)
@@ -161,6 +179,7 @@ imply ValkyrieAnalyzer {
         let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
         while symbol_cursor >= 0 {
             let symbol_index: usize = symbol_cursor as usize
+            self._prof_candidate_visits = self._prof_candidate_visits + 1
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == call_name && symbol.param_types.length() == argument_ids.length() {
                 let allowed: bool = if call_prefix.length() > 0 {
@@ -170,6 +189,7 @@ imply ValkyrieAnalyzer {
                     self.symbol_allowed_for_unqualified(symbol, self._current_module)
                 }
                 if allowed {
+                    self._prof_candidate_hits = self._prof_candidate_hits + 1
                     candidate_indices.push(symbol_index as i32)
                 }
             }

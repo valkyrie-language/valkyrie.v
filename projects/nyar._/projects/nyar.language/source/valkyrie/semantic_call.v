@@ -48,47 +48,16 @@ imply ValkyrieAnalyzer {
                 let actual_ty: utf8 = preliminary⁅param_slot as usize⁆
                 let actual_base: utf8 = valkyrie_method_owner_key(actual_ty)
                 let actual_args: [utf8] = valkyrie_type_arguments(actual_ty)
-                let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
-                let mut trait_start: usize = 0
-                let mut trait_depth: i32 = 0
-                let mut trait_scan: usize = 0
-                while trait_scan <= bound.trait_name.length() {
-                    let at_end: bool = trait_scan == bound.trait_name.length()
-                    let ch: utf8 = if at_end { "" } else { bound.trait_name.slice(trait_scan, 1) }
-                    if !at_end && (ch == "<" || ch == "⟨") {
-                        trait_depth = trait_depth + 1
-                    }
-                    else if !at_end && (ch == ">" || ch == "⟩") {
-                        if trait_depth > 0 {
-                            trait_depth = trait_depth - 1
-                        }
-                    }
-                    if at_end || (ch == "&" && trait_depth == 0) {
-                        let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
-                        if segment.length() > 0 {
-                            trait_texts.push(segment)
-                        }
-                        trait_start = trait_scan + 1
-                    }
-                    trait_scan = trait_scan + 1
-                }
+                let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
                 let mut trait_text_index: usize = 0
                 while trait_text_index < trait_texts.length() {
-                    let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
+                    let trait_text: utf8 = trait_texts⁅trait_text_index⁆
                     let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                     let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                     let mut trait_arg_index: usize = 0
                     while trait_arg_index < trait_args.length() {
                         let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                        let mut eq_pos: i32 = -1
-                        let mut scan: usize = 0
-                        while scan < arg_text.length() {
-                            if arg_text.slice(scan, 1) == "=" {
-                                eq_pos = scan as i32
-                                break
-                            }
-                            scan = scan + 1
-                        }
+                        let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
                         if eq_pos > 0 {
                             let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                             let assoc_target: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
@@ -541,47 +510,16 @@ imply ValkyrieAnalyzer {
                 while bound_index < fn_decl.bounds.length() {
                     let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
                     if bound.parameter == receiver_type {
-                        let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
-                        let mut trait_start: usize = 0
-                        let mut trait_depth: i32 = 0
-                        let mut trait_scan: usize = 0
-                        while trait_scan <= bound.trait_name.length() {
-                            let at_end: bool = trait_scan == bound.trait_name.length()
-                            let ch: utf8 = if at_end { "" } else { bound.trait_name.slice(trait_scan, 1) }
-                            if !at_end && (ch == "<" || ch == "⟨") {
-                                trait_depth = trait_depth + 1
-                            }
-                            else if !at_end && (ch == ">" || ch == "⟩") {
-                                if trait_depth > 0 {
-                                    trait_depth = trait_depth - 1
-                                }
-                            }
-                            if at_end || (ch == "&" && trait_depth == 0) {
-                                let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
-                                if segment.length() > 0 {
-                                    trait_texts.push(segment)
-                                }
-                                trait_start = trait_scan + 1
-                            }
-                            trait_scan = trait_scan + 1
-                        }
+                        let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
+                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
                             while trait_arg_index < trait_args.length() {
                                 let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                                let mut eq_pos: i32 = -1
-                                let mut scan: usize = 0
-                                while scan < arg_text.length() {
-                                    if arg_text.slice(scan, 1) == "=" {
-                                        eq_pos = scan as i32
-                                        break
-                                    }
-                                    scan = scan + 1
-                                }
+                                let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
                                 if eq_pos > 0 {
                                     let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                                     let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
@@ -953,9 +891,11 @@ imply ValkyrieAnalyzer {
         let mut method_cursor: i64 = self.method_candidates_head(prefix_owner, call_name)
         while method_cursor >= 0 {
             let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆ as usize
+            self._prof_candidate_visits = self._prof_candidate_visits + 1
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.param_types.length() == argument_ids.length()
                 && self.symbol_visible_from(symbol, self._current_module) {
+                self._prof_candidate_hits = self._prof_candidate_hits + 1
                 candidate_indices.push(symbol_index as i32)
             }
             method_cursor = self._method_next⁅method_cursor as usize⁆
@@ -970,47 +910,16 @@ imply ValkyrieAnalyzer {
                 while bound_index < fn_decl.bounds.length() {
                     let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
                     if bound.parameter == effective_prefix {
-                        let mut trait_texts: ArrayList<utf8> = ArrayList::new(2)
-                        let mut trait_start: usize = 0
-                        let mut trait_depth: i32 = 0
-                        let mut trait_scan: usize = 0
-                        while trait_scan <= bound.trait_name.length() {
-                            let at_end: bool = trait_scan == bound.trait_name.length()
-                            let ch: utf8 = if at_end { "" } else { bound.trait_name.slice(trait_scan, 1) }
-                            if !at_end && (ch == "<" || ch == "⟨") {
-                                trait_depth = trait_depth + 1
-                            }
-                            else if !at_end && (ch == ">" || ch == "⟩") {
-                                if trait_depth > 0 {
-                                    trait_depth = trait_depth - 1
-                                }
-                            }
-                            if at_end || (ch == "&" && trait_depth == 0) {
-                                let segment: utf8 = bound.trait_name.slice(trait_start, trait_scan - trait_start).trim()
-                                if segment.length() > 0 {
-                                    trait_texts.push(segment)
-                                }
-                                trait_start = trait_scan + 1
-                            }
-                            trait_scan = trait_scan + 1
-                        }
+                        let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts.get((trait_text_index + 1) as isize).unwrap()
+                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
                             let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
                             while trait_arg_index < trait_args.length() {
                                 let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                                let mut eq_pos: i32 = -1
-                                let mut scan: usize = 0
-                                while scan < arg_text.length() {
-                                    if arg_text.slice(scan, 1) == "=" {
-                                        eq_pos = scan as i32
-                                        break
-                                    }
-                                    scan = scan + 1
-                                }
+                                let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
                                 if eq_pos > 0 {
                                     let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                                     let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()

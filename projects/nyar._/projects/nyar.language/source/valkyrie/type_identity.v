@@ -19,24 +19,43 @@ micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
     return prefix == "◇" || prefix == "◆"
 }
 
+# 顶层逗号判定：按字节扫描推进，避免逐码点切片带来的 O(n²) 成本。
 micro valkyrie_type_has_top_level_comma(inner: utf8) -> bool {
-    let length: usize = inner.length()
+    let bytes: usize = inner.byte_length()
     let mut depth: i32 = 0
-    let mut index: usize = 0
-    while index < length {
-        let ch: utf8 = inner.slice(index, 1)
-        if ch == "<" || ch == "⟨" || ch == "(" || ch == "[" {
+    let mut byte_index: usize = 0
+    while byte_index < bytes {
+        let byte: u8 = inner.byte_at(byte_index)
+        if byte == 60 as u8 || byte == 40 as u8 || byte == 91 as u8 {
             depth = depth + 1
         }
-        else if ch == ">" || ch == "⟩" || ch == ")" || ch == "]" {
+        else if byte == 62 as u8 || byte == 41 as u8 || byte == 93 as u8 {
             if depth > 0 {
                 depth = depth - 1
             }
         }
-        else if ch == "," && depth == 0 {
+        else if byte == 44 as u8 && depth == 0 {
             return true
         }
-        index = index + 1
+        else if byte == 0xE2 as u8 && byte_index + 2 < bytes
+            && inner.byte_at(byte_index + 1) == 0x9F as u8 {
+            let third: u8 = inner.byte_at(byte_index + 2)
+            if third == 0xA8 as u8 {
+                depth = depth + 1
+            }
+            else if third == 0xA9 as u8 {
+                if depth > 0 {
+                    depth = depth - 1
+                }
+            }
+        }
+        let width: usize = inner.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
     }
     return false
 }

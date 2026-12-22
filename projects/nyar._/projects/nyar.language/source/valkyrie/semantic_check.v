@@ -599,23 +599,15 @@ imply ValkyrieAnalyzer {
         if field.length() == 0 {
             return ""
         }
-        let digits: [utf8] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
         let mut index: i32 = 0
+        let field_bytes: usize = field.byte_length()
         let mut cursor: usize = 0
-        while cursor < field.length() {
-            let ch: utf8 = field.slice(cursor, 1)
-            let mut digit_value: i32 = -1
-            let mut d_index: usize = 0
-            while d_index < digits.length() {
-                if digits⁅d_index⁆ == ch {
-                    digit_value = d_index as i32
-                }
-                d_index = d_index + 1
-            }
-            if digit_value < 0 {
+        while cursor < field_bytes {
+            let byte: u8 = field.byte_at(cursor)
+            if byte < 48 as u8 || byte > 57 as u8 {
                 return ""
             }
-            index = index * 10 + digit_value
+            index = index * 10 + (byte as i32 - 48)
             cursor = cursor + 1
         }
         let inner: utf8 = ty.slice(1, ty.length() - 2)

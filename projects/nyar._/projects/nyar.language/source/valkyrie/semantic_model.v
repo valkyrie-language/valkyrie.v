@@ -710,6 +710,94 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     return result.to_array()
 }
 
+# 顶层 trait 约束拆分：按顶层 `&` 分段并跳过嵌套泛型内的分隔符。
+# 按字节扫描推进，避免逐码点切片导致的重复整串扫描。
+micro valkyrie_split_trait_bounds(trait_name: utf8) -> [utf8] {
+    let mut result: ArrayList<utf8> = ArrayList::new(2)
+    let bytes: usize = trait_name.byte_length()
+    let mut start_scalar: usize = 0
+    let mut depth: i32 = 0
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index <= bytes {
+        let at_end: bool = byte_index == bytes
+        let mut is_open: bool = false
+        let mut is_close: bool = false
+        let mut is_separator: bool = false
+        if !at_end {
+            let byte: u8 = trait_name.byte_at(byte_index)
+            if byte == 60 as u8 {
+                is_open = true
+            }
+            else if byte == 62 as u8 {
+                is_close = true
+            }
+            else if byte == 38 as u8 && depth == 0 {
+                is_separator = true
+            }
+            else if byte == 0xE2 as u8 && byte_index + 2 < bytes
+                && trait_name.byte_at(byte_index + 1) == 0x9F as u8 {
+                let third: u8 = trait_name.byte_at(byte_index + 2)
+                if third == 0xA8 as u8 {
+                    is_open = true
+                }
+                else if third == 0xA9 as u8 {
+                    is_close = true
+                }
+            }
+        }
+        if !at_end && is_open {
+            depth = depth + 1
+        }
+        else if !at_end && is_close {
+            if depth > 0 {
+                depth = depth - 1
+            }
+        }
+        else if at_end || is_separator {
+            if scalar_index > start_scalar {
+                let segment: utf8 = trait_name.slice(start_scalar, scalar_index - start_scalar).trim()
+                if segment.length() > 0 {
+                    result.push(segment)
+                }
+            }
+            start_scalar = scalar_index + 1
+        }
+        if !at_end {
+            let width: usize = trait_name.char_width_at(byte_index)
+            if width == 0 {
+                byte_index = byte_index + 1
+            }
+            else {
+                byte_index = byte_index + width
+            }
+            scalar_index = scalar_index + 1
+        }
+    }
+    return result.to_array()
+}
+
+# 关联类型绑定 `Name=Type` 中 `=` 的码点下标；无绑定时返回 -1。按字节扫描不切片。
+micro valkyrie_type_binding_equals_index(text: utf8) -> i32 {
+    let bytes: usize = text.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < bytes {
+        if text.byte_at(byte_index) == 61 as u8 {
+            return scalar_index as i32
+        }
+        let width: usize = text.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
+    }
+    return -1
+}
+
 # 判断类型文本是否按标识符边界引用了给定名称（类型形参名）。
 micro valkyrie_type_references_name(ty: utf8, name: utf8) -> bool {
     let target: usize = name.byte_length()
@@ -745,10 +833,19 @@ micro valkyrie_type_references_name(ty: utf8, name: utf8) -> bool {
             continue
         }
         if run_start_scalar >= 0 {
-            let run_scalar: usize = scalar_index - run_start_scalar as usize
-            if byte_index - run_start_byte == target
-                && ty.slice(run_start_scalar as usize, run_scalar) == name {
-                return true
+            if byte_index - run_start_byte == target {
+                let mut match_index: usize = 0
+                let mut same: bool = true
+                while match_index < target {
+                    if ty.byte_at(run_start_byte + match_index) != name.byte_at(match_index) {
+                        same = false
+                        break
+                    }
+                    match_index = match_index + 1
+                }
+                if same {
+                    return true
+                }
             }
             run_start_scalar = -1
         }
@@ -916,13 +1013,22 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
     }
     if trimmed.starts_with("micro(") || trimmed.starts_with("fn(") {
         let mut arrow: i32 = -1
-        let mut arrow_scan: usize = 0
-        while arrow_scan + 1 < trimmed.length() {
-            if trimmed.slice(arrow_scan, 2) == "->" {
-                arrow = arrow_scan as i32
+        let arrow_bytes: usize = trimmed.byte_length()
+        let mut arrow_byte: usize = 0
+        let mut arrow_scalar: usize = 0
+        while arrow_byte + 1 < arrow_bytes {
+            if trimmed.byte_at(arrow_byte) == 45 as u8 && trimmed.byte_at(arrow_byte + 1) == 62 as u8 {
+                arrow = arrow_scalar as i32
                 break
             }
-            arrow_scan = arrow_scan + 1
+            let width: usize = trimmed.char_width_at(arrow_byte)
+            if width == 0 {
+                arrow_byte = arrow_byte + 1
+            }
+            else {
+                arrow_byte = arrow_byte + width
+            }
+            arrow_scalar = arrow_scalar + 1
         }
         if arrow >= 0 {
             let prefix_len: usize = if trimmed.starts_with("micro(") { 6 as usize } else { 3 as usize }
@@ -1006,18 +1112,18 @@ micro valkyrie_has_integer_suffix(text: utf8) -> bool {
 
 micro valkyrie_integer_literal_type(text: utf8) -> utf8 {
     let text_trimmed: utf8 = text.trim()
-    if text_trimmed == "" {
+    let trimmed_bytes: usize = text_trimmed.byte_length()
+    if trimmed_bytes == 0 {
         return "i64"
     }
-    let last: utf8 = text_trimmed.slice(text_trimmed.length() - 1, 1)
-    if last == "l" {
+    if text_trimmed.ends_with("l") {
         return "i64"
     }
     let mut suffixes: [utf8] = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize"]
     let mut index: usize = 0
     while index < suffixes.length() {
         let suffix: utf8 = suffixes⁅index⁆
-        if text_trimmed.length() > suffix.length() && text_trimmed.ends_with(suffix) {
+        if trimmed_bytes > suffix.byte_length() && text_trimmed.ends_with(suffix) {
             return suffix
         }
         index = index + 1
