@@ -5,7 +5,7 @@ using legion;
 using nyar;
 using std.collection;
 using std.io.{IoError};
-using std.types::{Result, Fine, Fail};
+using std.types::{Result, Fine, Fail, Option, Some, None};
 using std.data.text.valkyrie;
 
 enums LegionArchitecture {
