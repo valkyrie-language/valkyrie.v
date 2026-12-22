@@ -726,11 +726,15 @@ imply ValkyrieAnalyzer {
     }
 
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
+        # 形参和实参都先沿透明别名解析到结构类型，再按数组、引用、函数结构本身绑定泛型；
+        # 别名只是声明侧的书签，不能决定这里的分派。
+        let resolved_declared: utf8 = self.resolve_transparent_alias(declared)
+        let resolved_actual: utf8 = self.resolve_transparent_alias(actual)
         if type_params.length() == 0
-            && !declared.starts_with("[")
-            && !declared.starts_with("&")
-            && !declared.starts_with("micro(")
-            && !declared.starts_with("fn(") {
+            && !resolved_declared.starts_with("[")
+            && !resolved_declared.starts_with("&")
+            && !resolved_declared.starts_with("micro(")
+            && !resolved_declared.starts_with("fn(") {
             if !self.types_compatible(declared, actual, argument_id) {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
@@ -744,13 +748,13 @@ imply ValkyrieAnalyzer {
         if direct_slot >= 0 {
             inner_name = declared
         }
-        else if declared.starts_with("[") && declared.ends_with("]") && declared.length() >= 3 {
-            if actual == "[]" {
+        else if resolved_declared.starts_with("[") && resolved_declared.ends_with("]") && resolved_declared.length() >= 3 {
+            if resolved_actual == "[]" {
                 return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
-            inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 2))
-            if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
-                inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))
+            inner_name = valkyrie_trim_type_text(resolved_declared.slice(1, resolved_declared.length() - 2))
+            if resolved_actual.starts_with("[") && resolved_actual.ends_with("]") && resolved_actual.length() >= 3 {
+                inner_actual = valkyrie_trim_type_text(resolved_actual.slice(1, resolved_actual.length() - 2))
             }
             else if self.type_is_std_array_container(actual) {
                 # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
@@ -761,19 +765,19 @@ imply ValkyrieAnalyzer {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
         }
-        else if declared.starts_with("&") {
-            inner_name = valkyrie_trim_type_text(declared.slice(1, declared.length() - 1))
+        else if resolved_declared.starts_with("&") {
+            inner_name = valkyrie_trim_type_text(resolved_declared.slice(1, resolved_declared.length() - 1))
             inner_actual = valkyrie_unwrap_reference(actual)
         }
-        else if (declared.starts_with("micro(") || declared.starts_with("fn("))
-            && (actual.starts_with("micro(") || actual.starts_with("fn(")) {
-            let declared_arrow: i32 = valkyrie_type_arrow_index(declared)
-            let actual_arrow: i32 = valkyrie_type_arrow_index(actual)
+        else if (resolved_declared.starts_with("micro(") || resolved_declared.starts_with("fn("))
+            && (resolved_actual.starts_with("micro(") || resolved_actual.starts_with("fn(")) {
+            let declared_arrow: i32 = valkyrie_type_arrow_index(resolved_declared)
+            let actual_arrow: i32 = valkyrie_type_arrow_index(resolved_actual)
             if declared_arrow > 0 && actual_arrow > 0 {
-                let declared_prefix: usize = if declared.starts_with("micro(") { 6 as usize } else { 3 as usize }
-                let actual_prefix: usize = if actual.starts_with("micro(") { 6 as usize } else { 3 as usize }
-                let declared_left: utf8 = declared.slice(0, declared_arrow as usize).trim()
-                let actual_left: utf8 = actual.slice(0, actual_arrow as usize).trim()
+                let declared_prefix: usize = if resolved_declared.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let actual_prefix: usize = if resolved_actual.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let declared_left: utf8 = resolved_declared.slice(0, declared_arrow as usize).trim()
+                let actual_left: utf8 = resolved_actual.slice(0, actual_arrow as usize).trim()
                 if declared_left.length() >= declared_prefix + 1 && actual_left.length() >= actual_prefix + 1 {
                     let declared_params: [utf8] = valkyrie_split_type_list(
                         declared_left.slice(declared_prefix, declared_left.length() - declared_prefix - 1))
@@ -795,8 +799,8 @@ imply ValkyrieAnalyzer {
                             }
                             fn_param_index = fn_param_index + 1
                         }
-                        let declared_ret: utf8 = declared.slice(declared_arrow as usize + 2, declared.length() - declared_arrow as usize - 2).trim()
-                        let actual_ret: utf8 = actual.slice(actual_arrow as usize + 2, actual.length() - actual_arrow as usize - 2).trim()
+                        let declared_ret: utf8 = resolved_declared.slice(declared_arrow as usize + 2, resolved_declared.length() - declared_arrow as usize - 2).trim()
+                        let actual_ret: utf8 = resolved_actual.slice(actual_arrow as usize + 2, resolved_actual.length() - actual_arrow as usize - 2).trim()
                         let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
                             declared_ret, actual_ret, argument_id, type_params, updated)
                         if !ret_bind.ok {
