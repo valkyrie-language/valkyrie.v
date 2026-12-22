@@ -374,6 +374,14 @@ micro legion_text_table_put(mut table: LegionTextTable, key: utf8, value: i64) -
     legion_text_table_insert_raw(table.keys, table.values, key, value)
 }
 
+# 工作区成员 SDK 事实：建条目时从已解析成员清单捕获，供 SDK 查找直接扫描，
+# 不再为每个成员以另一组 auto_link 标志回读并重解析清单。
+structure LegionWorkspaceSdkMember {
+    name: utf8
+    sdk_kind: LegionSdkKind
+    sdk_targets: [utf8]
+}
+
 # 工作区条目：成员依赖名（清单名与目录基名）到成员目录的索引，
 # flat_dirs 为按成员顺序深度优先展开的成员目录，供 SDK 查找复用。
 class LegionWorkspaceEntry {
@@ -384,6 +392,7 @@ class LegionWorkspaceEntry {
     names: ArrayList<utf8>
     dirs: ArrayList<utf8>
     flat_dirs: ArrayList<utf8>
+    sdk_members: ArrayList<LegionWorkspaceSdkMember>
 }
 
 # 工程会话索引：所有缓存的键都是本次构建内的确定性输入。
@@ -587,6 +596,7 @@ micro legion_workspace_entry(
             let mut names: ArrayList<utf8> = ArrayList::new(document.members.length())
             let mut dirs: ArrayList<utf8> = ArrayList::new(document.members.length())
             let mut flat_dirs: ArrayList<utf8> = ArrayList::new(document.members.length())
+            let mut sdk_members: ArrayList<LegionWorkspaceSdkMember> = ArrayList::new(document.members.length())
             let mut member_index: usize = 0
             while member_index < document.members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, document.members⁅member_index⁆)
@@ -610,6 +620,11 @@ micro legion_workspace_entry(
                                 legion_workspace_entry_bind_member(names_table, names, dirs, member_basename, member_dir)
                             }
                             flat_dirs.push(member_dir)
+                            sdk_members.push(LegionWorkspaceSdkMember {
+                                name: member_manifest.name,
+                                sdk_kind: member_manifest.sdk_kind,
+                                sdk_targets: member_manifest.sdk_targets
+                            })
                         case Fail(_):
                             ()
                     }
@@ -635,6 +650,11 @@ micro legion_workspace_entry(
                                 flat_dirs.push(nested_entry.flat_dirs⁅nested_flat_index⁆)
                                 nested_flat_index = nested_flat_index + 1
                             }
+                            let mut nested_sdk_index: usize = 0
+                            while nested_sdk_index < nested_entry.sdk_members.length() {
+                                sdk_members.push(nested_entry.sdk_members⁅nested_sdk_index⁆)
+                                nested_sdk_index = nested_sdk_index + 1
+                            }
                         }
                     }
                 }
@@ -648,7 +668,8 @@ micro legion_workspace_entry(
                 name_table: names_table,
                 names: names,
                 dirs: dirs,
-                flat_dirs: flat_dirs
+                flat_dirs: flat_dirs,
+                sdk_members: sdk_members
             }
             index.workspace_entries.push(entry)
             let entry_slot: i64 = index.workspace_entries.length() as i64
@@ -882,29 +903,23 @@ micro legion_find_default_sdk_in_workspace_cached(
     if entry_index >= 0 {
         let entry: LegionWorkspaceEntry = index.workspace_entries⁅entry_index as usize⁆
         let mut member_index: usize = 0
-        while member_index < entry.flat_dirs.length() && result.length() == 0 {
-            let member_dir: utf8 = entry.flat_dirs⁅member_index⁆
-            let member_manifest_path: utf8 = path_join(member_dir, "legion.von")
-            match legion_project_manifest_cached(index, member_manifest_path, false, false, false, language) {
-                case Fine(member_manifest):
-                    match member_manifest.sdk_kind {
-                        case DistributionDefault:
-                            if member_manifest.sdk_targets.length() == 0 {
-                                result = member_manifest.name
-                            }
-                            else {
-                                let mut target_index: usize = 0
-                                while target_index < member_manifest.sdk_targets.length() && result.length() == 0 {
-                                    if legion_canonical_target(member_manifest.sdk_targets⁅target_index⁆) == canonical_target {
-                                        result = member_manifest.name
-                                    }
-                                    target_index = target_index + 1
-                                }
-                            }
-                        else:
-                            ()
+        while member_index < entry.sdk_members.length() && result.length() == 0 {
+            let member: LegionWorkspaceSdkMember = entry.sdk_members⁅member_index⁆
+            match member.sdk_kind {
+                case DistributionDefault:
+                    if member.sdk_targets.length() == 0 {
+                        result = member.name
                     }
-                case Fail(_):
+                    else {
+                        let mut target_index: usize = 0
+                        while target_index < member.sdk_targets.length() && result.length() == 0 {
+                            if legion_canonical_target(member.sdk_targets⁅target_index⁆) == canonical_target {
+                                result = member.name
+                            }
+                            target_index = target_index + 1
+                        }
+                    }
+                else:
                     ()
             }
             member_index = member_index + 1
@@ -943,6 +958,17 @@ micro legion_root_default_sdk(
 }
 
 micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionSourceClosurePlan> {
+    let index: LegionWorkspaceIndex = legion_workspace_index_new()
+    return collect_source_closure_with_index(context, manifest, index)
+}
+
+# 复用构建会话内的工作区索引：同一命令内的多个编译计划共享清单与成员索引，
+# 不再为每个计划重新遍历工作区、重读并重解析清单。
+micro collect_source_closure_with_index(
+    context: LegionBuildContext,
+    manifest: LegionProjectManifest,
+    index: LegionWorkspaceIndex
+) -> VonParseResult<LegionSourceClosurePlan> {
     let state: SourceClosureState = SourceClosureState {
         visited_package_ids: ArrayList::new(0),
         visited_table: legion_text_table_new(16),
@@ -954,7 +980,6 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
         file_table: legion_text_table_new(256),
         packages: ArrayList::new(16)
     }
-    let mut index: LegionWorkspaceIndex = legion_workspace_index_new()
     let default_sdk: utf8 = legion_root_default_sdk(index, context.project_dir, context.canonical_target, context.language)
     let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
 
@@ -983,7 +1008,16 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
 }
 
 micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionCompilePlan> {
-    match collect_source_closure(context, manifest) {
+    let index: LegionWorkspaceIndex = legion_workspace_index_new()
+    return build_compile_plan_with_index(context, manifest, index)
+}
+
+micro build_compile_plan_with_index(
+    context: LegionBuildContext,
+    manifest: LegionProjectManifest,
+    index: LegionWorkspaceIndex
+) -> VonParseResult<LegionCompilePlan> {
+    match collect_source_closure_with_index(context, manifest, index) {
         case Fine(source_closure):
             if source_closure.files.length() == 0 {
                 return Fail(new_von_diagnostic(legion_resource_message("legion.plan.no_sources", [], context.language), 0, 0))

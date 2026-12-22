@@ -322,7 +322,14 @@ micro try_load_workspace_auto_link(project_dir: utf8, language: utf8) -> Workspa
     }
 }
 
-micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
+micro emit_single_project_build(
+    project_dir: utf8,
+    requested_target: utf8,
+    output: utf8,
+    verbose: bool,
+    session: LegionToolResourceSession,
+    build_index: LegionWorkspaceIndex
+) -> i32 {
     let effective_language: utf8 = session.language
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, effective_language)
@@ -402,7 +409,7 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             }
                         }
 
-                        match build_compile_plan(context, manifest) {
+                        match build_compile_plan_with_index(context, manifest, build_index) {
                             case Fine(compile_plan):
                                 let execution_request: LegionBackendExecutionRequest = build_backend_execution_request(compile_plan, verbose)
                                 if std.io.create_directory(compile_plan.output_dir).is_some() && !std.io.directory_exists(compile_plan.output_dir) {
@@ -515,20 +522,34 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
     return 1
 }
 
-micro emit_workspace_member(member_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
+micro emit_workspace_member(
+    member_dir: utf8,
+    requested_target: utf8,
+    output: utf8,
+    verbose: bool,
+    session: LegionToolResourceSession,
+    build_index: LegionWorkspaceIndex
+) -> i32 {
     let nested_manifest: utf8 = path_join(member_dir, "legions.von")
     if std.io.file_exists(nested_manifest) {
-        return emit_workspace_build(member_dir, requested_target, output, verbose, session)
+        return emit_workspace_build(member_dir, requested_target, output, verbose, session, build_index)
     }
 
     let project_manifest: utf8 = path_join(member_dir, "legion.von")
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(member_dir, requested_target, output, verbose, session)
+        return emit_single_project_build(member_dir, requested_target, output, verbose, session, build_index)
     }
     return 0
 }
 
-micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
+micro emit_workspace_build(
+    project_dir: utf8,
+    requested_target: utf8,
+    output: utf8,
+    verbose: bool,
+    session: LegionToolResourceSession,
+    build_index: LegionWorkspaceIndex
+) -> i32 {
     let language: utf8 = session.language
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
@@ -548,7 +569,7 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
             let mut member_index: usize = 0
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
-                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose, session)
+                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose, session, build_index)
                 if code != 0 {
                     return code
                 }
@@ -607,13 +628,14 @@ micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose:
     }
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
+    let build_index: LegionWorkspaceIndex = legion_workspace_index_new()
 
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(project_dir, target, output, verbose, session)
+        return emit_single_project_build(project_dir, target, output, verbose, session, build_index)
     }
 
     if workspace_manifest.length() > 0 {
-        return emit_workspace_build(project_dir, target, output, verbose, session)
+        return emit_workspace_build(project_dir, target, output, verbose, session, build_index)
     }
 
     std.io.error(legion_session_message(session, "legion.build.manifest_missing", []))

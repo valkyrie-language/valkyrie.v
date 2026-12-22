@@ -689,7 +689,15 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions, sessi
     return true
 }
 
-micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: bool, language: utf8, lint: LegionLintOptions, session: LegionToolResourceSession) -> bool {
+micro check_single_project(
+    project_dir: utf8,
+    requested_target: utf8,
+    verbose: bool,
+    language: utf8,
+    lint: LegionLintOptions,
+    session: LegionToolResourceSession,
+    build_index: LegionWorkspaceIndex
+) -> bool {
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, language)
     match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, language) {
@@ -706,7 +714,7 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
                     let mut ok: bool = true
                     let mut context_index: usize = 0
                     while context_index < contexts.length() {
-                        match build_compile_plan(contexts⁅context_index⁆, manifest) {
+                        match build_compile_plan_with_index(contexts⁅context_index⁆, manifest, build_index) {
                             case Fine(plan):
                                 if !check_plan_sources(plan, lint, session) {
                                     ok = false
@@ -734,7 +742,15 @@ micro check_single_project(project_dir: utf8, requested_target: utf8, verbose: b
     }
 }
 
-micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, language: utf8, lint: LegionLintOptions, session: LegionToolResourceSession) -> bool {
+micro check_workspace(
+    project_dir: utf8,
+    requested_target: utf8,
+    verbose: bool,
+    language: utf8,
+    lint: LegionLintOptions,
+    session: LegionToolResourceSession,
+    build_index: LegionWorkspaceIndex
+) -> bool {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
         std.io.error(legion_session_message(session, "legion.check.missing_workspace_manifest", []))
@@ -753,12 +769,12 @@ micro check_workspace(project_dir: utf8, requested_target: utf8, verbose: bool, 
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
                 if std.io.file_exists(path_join(member_dir, "legions.von")) {
-                    if !check_workspace(member_dir, requested_target, verbose, language, lint, session) {
+                    if !check_workspace(member_dir, requested_target, verbose, language, lint, session, build_index) {
                         ok = false
                     }
                 }
                 else if std.io.file_exists(path_join(member_dir, "legion.von")) {
-                    if !check_single_project(member_dir, requested_target, verbose, language, lint, session) {
+                    if !check_single_project(member_dir, requested_target, verbose, language, lint, session, build_index) {
                         ok = false
                     }
                 }
@@ -782,14 +798,15 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions)
             return 1
     }
     let session: LegionToolResourceSession = legion_tool_resource_session(request.language)
+    let build_index: LegionWorkspaceIndex = legion_workspace_index_new()
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let mut ok: bool = false
     if std.io.file_exists(project_manifest) {
-        ok = check_single_project(project_dir, request.target, request.verbose, request.language, lint, session)
+        ok = check_single_project(project_dir, request.target, request.verbose, request.language, lint, session, build_index)
     }
     else if workspace_manifest.length() > 0 {
-        ok = check_workspace(project_dir, request.target, request.verbose, request.language, lint, session)
+        ok = check_workspace(project_dir, request.target, request.verbose, request.language, lint, session, build_index)
     }
     else {
         std.io.error(legion_session_message(session, "legion.check.missing_manifest", []))
