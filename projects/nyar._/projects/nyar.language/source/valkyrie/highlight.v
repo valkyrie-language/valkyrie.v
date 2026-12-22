@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.types::{Option, Some, None};
 using std.data.text.valkyrie;
 using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 
