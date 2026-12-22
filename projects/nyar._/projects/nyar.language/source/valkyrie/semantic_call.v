@@ -231,6 +231,8 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
+        let unwrapped_receiver: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type))
+        let resolved_receiver: utf8 = self.resolve_transparent_alias(unwrapped_receiver)
         let flags_receiver: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed_receiver))
         if self.flags_type_exists(flags_receiver) {
             let flags_method: ValkyrieFlagsMethod = parse_valkyrie_flags_method(method_name)
@@ -349,7 +351,7 @@ imply ValkyrieAnalyzer {
                     ()
             }
         }
-        if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
+        if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(resolved_receiver) {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("length")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
@@ -357,7 +359,7 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "usize")
             return "usize"
         }
-        if method_name == "is_empty" && argument_ids.length() == 0 && self.is_builtin_length_receiver(trimmed_receiver) {
+        if method_name == "is_empty" && argument_ids.length() == 0 && self.is_builtin_length_receiver(resolved_receiver) {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("is_empty")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
@@ -365,8 +367,8 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "bool")
             return "bool"
         }
-        if valkyrie_type_is_array_sugar(trimmed_receiver) {
-            let array_element_type: utf8 = valkyrie_trim_type_text(trimmed_receiver.slice(1, trimmed_receiver.length() - 2))
+        if valkyrie_type_is_array_sugar(resolved_receiver) {
+            let array_element_type: utf8 = valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2))
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
@@ -377,7 +379,7 @@ imply ValkyrieAnalyzer {
                 return trimmed_receiver
             }
             if method_name == "concat" && argument_ids.length() == 1
-                && self.types_compatible(trimmed_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
+                && self.types_compatible(resolved_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_concat")
                 if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                     self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
@@ -386,8 +388,7 @@ imply ValkyrieAnalyzer {
                 return trimmed_receiver
             }
         }
-        let unwrapped_receiver: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type))
-        if argument_ids.length() == 0 && valkyrie_is_integer_type(unwrapped_receiver)
+        if argument_ids.length() == 0 && valkyrie_is_integer_type(resolved_receiver)
             && (method_name == "leading_zeros" || method_name == "trailing_zeros" || method_name == "count_ones" || method_name == "count_zeros") {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol(method_name)
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
@@ -396,26 +397,14 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "i64")
             return "i64"
         }
-        if argument_ids.length() == 0 && method_name == "to_bits" && (unwrapped_receiver == "f64" || unwrapped_receiver == "f32") {
-            let bits_type: utf8 = if unwrapped_receiver == "f64" { "u64" } else { "u32" }
+        if argument_ids.length() == 0 && method_name == "to_bits" && (resolved_receiver == "f64" || resolved_receiver == "f32") {
+            let bits_type: utf8 = if resolved_receiver == "f64" { "u64" } else { "u32" }
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("to_bits")
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
                 self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
             }
             self.set_expr_type(call_expr_id, bits_type)
             return bits_type
-        }
-        let mut resolved_receiver: utf8 = unwrapped_receiver
-        let mut alias_guard: i32 = 0
-        while alias_guard < 8 {
-            let alias: utf8 = self.valkyrie_alias_target(resolved_receiver)
-            if alias.length() > 0 {
-                resolved_receiver = alias
-                alias_guard = alias_guard + 1
-            }
-            else {
-                break
-            }
         }
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
         if field_function_type.starts_with("micro(") || field_function_type.starts_with("fn(") {

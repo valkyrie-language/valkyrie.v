@@ -826,6 +826,21 @@ imply ValkyrieAnalyzer {
         return resolved
     }
 
+    # 透明别名按声明可见性解析到最终类型；供内建方法与自由调用按结构身份判定。
+    micro resolve_transparent_alias(self, raw_type: utf8) -> utf8 {
+        let mut resolved: utf8 = valkyrie_trim_type_text(raw_type)
+        let mut alias_guard: i32 = 0
+        while alias_guard < 8 {
+            let target: utf8 = self.valkyrie_alias_target(resolved)
+            if target.length() == 0 {
+                break
+            }
+            resolved = target
+            alias_guard = alias_guard + 1
+        }
+        return resolved
+    }
+
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         if !ty.starts_with("(") || !ty.ends_with(")") || ty.length() < 3 {
