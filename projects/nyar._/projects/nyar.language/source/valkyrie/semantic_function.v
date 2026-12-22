@@ -130,11 +130,13 @@ imply ValkyrieAnalyzer {
                 self.set_expr_type(right_id, left_ty)
                 return left_ty
             }
-            if left_ty == "f32" && right_ty == "f64" && self.ast_expr_is_unsuffixed_float(right_id) {
+            let resolved_left_numeric: utf8 = self.resolve_transparent_alias(left_ty)
+            let resolved_right_numeric: utf8 = self.resolve_transparent_alias(right_ty)
+            if resolved_left_numeric == "f32" && resolved_right_numeric == "f64" && self.ast_expr_is_unsuffixed_float(right_id) {
                 self.set_expr_type(right_id, left_ty)
                 return left_ty
             }
-            if right_ty == "f32" && left_ty == "f64" && self.ast_expr_is_unsuffixed_float(left_id) {
+            if resolved_right_numeric == "f32" && resolved_left_numeric == "f64" && self.ast_expr_is_unsuffixed_float(left_id) {
                 self.set_expr_type(left_id, right_ty)
                 return right_ty
             }
