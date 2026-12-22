@@ -75,7 +75,7 @@ imply ValkyrieAnalyzer {
                     if self.type_is_numeric_identity(declared) && valkyrie_type_is_default_integer(init_type) && self.ast_expr_is_unsuffixed_integer(init) {
                         self.set_expr_type(init, declared)
                     }
-                    if declared.starts_with("[") && valkyrie_type_is_empty_array(init_type) {
+                    if self.type_is_array_sugar_identity(declared) && valkyrie_type_is_empty_array(init_type) {
                         self.set_expr_type(init, declared)
                     }
                 }
@@ -113,7 +113,7 @@ imply ValkyrieAnalyzer {
                     if self.type_is_numeric_identity(target_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, target_type)
                     }
-                    if target_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
+                    if self.type_is_array_sugar_identity(target_type) && valkyrie_type_is_empty_array(value_type) {
                         self.set_expr_type(value, target_type)
                     }
                 }
@@ -186,7 +186,7 @@ imply ValkyrieAnalyzer {
                     if self.type_is_numeric_identity(self._current_return_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, self._current_return_type)
                     }
-                    if self._current_return_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
+                    if self.type_is_array_sugar_identity(self._current_return_type) && valkyrie_type_is_empty_array(value_type) {
                         self.set_expr_type(value, self._current_return_type)
                     }
                     self._current_has_return = true
@@ -648,7 +648,7 @@ imply ValkyrieAnalyzer {
         if self.type_is_numeric_identity(exp_norm) && valkyrie_type_is_default_integer(act_norm) && self.ast_expr_is_unsuffixed_integer(expr_id) {
             return true
         }
-        if exp_norm.starts_with("[") && exp_norm.ends_with("]") && valkyrie_type_is_empty_array(act_norm) {
+        if self.type_is_array_sugar_identity(exp_norm) && valkyrie_type_is_empty_array(act_norm) {
             return true
         }
         if valkyrie_type_is_array_sugar(exp_norm) && self.type_is_std_array_container(act_norm) {
@@ -873,6 +873,12 @@ imply ValkyrieAnalyzer {
     micro type_is_unit_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
         return valkyrie_type_is_unit(resolved)
+    }
+
+    # 数组结构身份的声明判定：透明别名沿声明链解析到最终数组类型；用户类别名不因别名取得数组待遇。
+    micro type_is_array_sugar_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return valkyrie_type_is_array_sugar(resolved)
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {

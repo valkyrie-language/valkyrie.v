@@ -642,9 +642,9 @@ imply ValkyrieAnalyzer {
     }
 
     micro index_result_type(self, raw_type: utf8) -> utf8 {
-        let ty: utf8 = valkyrie_trim_type_text(raw_type)
+        let ty: utf8 = self.resolve_transparent_alias(raw_type)
         if ty.starts_with("[") && ty.ends_with("]") && ty.length() >= 3 {
-            return ty.slice(1, ty.length() - 2)
+            return valkyrie_trim_type_text(ty.slice(1, ty.length() - 2))
         }
         return ""
     }

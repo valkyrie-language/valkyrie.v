@@ -78,7 +78,9 @@ imply ValkyrieAnalyzer {
             if left_encoding.length() > 0 && left_encoding == self.type_text_encoding(right_type) {
                 return left_encoding
             }
-            if left_type == right_type && left_type.starts_with("[") {
+            let left_array: utf8 = self.resolve_transparent_alias(left_type)
+            let right_array: utf8 = self.resolve_transparent_alias(right_type)
+            if left_array == right_array && valkyrie_type_is_array_sugar(left_array) {
                 return left_type
             }
             self.fail_at_with_arguments(
