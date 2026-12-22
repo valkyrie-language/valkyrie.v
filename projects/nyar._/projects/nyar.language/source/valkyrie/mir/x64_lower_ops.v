@@ -396,7 +396,7 @@ micro x64_lower_call(
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
     if symbol == "__builtin.raise" {
-        let raise_slot: usize = x64_lower_ensure_import(state, "@win32:RaiseException", "kernel32.dll", "RaiseException")
+        let raise_slot: usize = state.imports.ensure("@win32:RaiseException", "kernel32.dll", "RaiseException")
         out.push(MovRegImm32 { reg: Rcx, imm: 0xC0000409 as u32 })
         out.push(XorReg { dst: Rdx, src: Rdx })
         out.push(XorReg { dst: R8, src: R8 })
@@ -630,7 +630,7 @@ micro x64_lower_call(
         out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
         return Fine(out.to_array())
     }
-    let import_slot: i32 = x64_lower_import_slot(state, symbol)
+    let import_slot: i32 = state.imports.slot(symbol)
     if import_slot >= 0 {
         out.push(CallImport { slot: import_slot as usize })
     }

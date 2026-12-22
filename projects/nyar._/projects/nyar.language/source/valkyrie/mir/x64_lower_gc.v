@@ -1158,9 +1158,9 @@ micro x64_lower_gc_emit_runtime(mut state: X64LowerState) -> unit {
         return
     }
     state.gc_runtime_emitted = true
-    let proc_heap_slot: usize = x64_lower_ensure_import(state, "@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
-    let heap_alloc_slot: usize = x64_lower_ensure_import(state, "@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
-    let heap_free_slot: usize = x64_lower_ensure_import(state, "@win32:HeapFree", "kernel32.dll", "HeapFree")
+    let proc_heap_slot: usize = state.imports.ensure("@win32:GetProcessHeap", "kernel32.dll", "GetProcessHeap")
+    let heap_alloc_slot: usize = state.imports.ensure("@win32:HeapAlloc", "kernel32.dll", "HeapAlloc")
+    let heap_free_slot: usize = state.imports.ensure("@win32:HeapFree", "kernel32.dll", "HeapFree")
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_emit_create(proc_heap_slot, heap_alloc_slot, out)
     x64_lower_gc_emit_destroy(heap_free_slot, out)

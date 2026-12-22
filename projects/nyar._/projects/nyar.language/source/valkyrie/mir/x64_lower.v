@@ -19,17 +19,13 @@ using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Gre
 using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
 using std.data.binary.x64::{CallImport, X64TextPtrFixup};
 using nyar.emitter.native.abi::{native_abi_slot_offset};
+using nyar.emitter.native.link::{EmitterImportBinder, emitter_import_binder};
+using std.data.binary.pe::{PeNativeImportRequest};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。
 # 所有 SSA 值与具名局部变量各占 8 字节栈槽；调用约定、帧布局与对齐由 nyar.emitter 的 ABI 服务给出。
 # 未覆盖的 MIR 形状以明确错误闭合，不生成占位指令或伪造成功。
-
-# 外部原生函数调用所需的 PE 导入项，顺序即导入槽序号。
-structure ValkyrieX64Import {
-    dll: utf8
-    function: utf8
-}
 
 structure ValkyrieX64LoweredModule {
     encoded: EncodedModule
@@ -38,7 +34,7 @@ structure ValkyrieX64LoweredModule {
     data: [u8]
     rdata_labels: [X64Label]
     data_labels: [X64Label]
-    imports: [ValkyrieX64Import]
+    imports: [PeNativeImportRequest]
     text_ptr_fixups: [X64TextPtrFixup]
 }
 
@@ -50,10 +46,7 @@ class X64LowerState {
     data_labels: ArrayList<X64Label>
     string_count: usize
     label_count: usize
-    import_symbols: ArrayList<utf8>
-    import_slots: ArrayList<usize>
-    import_dlls: ArrayList<utf8>
-    import_functions: ArrayList<utf8>
+    imports: EmitterImportBinder
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
     types: [MirTypeDecl]
     gc_runtime_emitted: bool
@@ -69,10 +62,7 @@ micro x64_lower_state() -> X64LowerState {
         data_labels: ArrayList::new(0),
         string_count: 0,
         label_count: 0,
-        import_symbols: ArrayList::new(0),
-        import_slots: ArrayList::new(0),
-        import_dlls: ArrayList::new(0),
-        import_functions: ArrayList::new(0),
+        imports: emitter_import_binder(),
         text_ptr_fixups: ArrayList::new(0),
         types: [],
         gc_runtime_emitted: false,
@@ -210,33 +200,11 @@ micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {
     return offset
 }
 
-# 登记一条 PE 导入并按首次出现顺序分配槽号；同一 `(dll, function)` 复用已有槽。
-micro x64_lower_ensure_import(mut state: X64LowerState, symbol: utf8, dll: utf8, function: utf8) -> usize {
-    let known_slot: i32 = x64_lower_import_slot(state, symbol)
-    if known_slot >= 0 {
-        return known_slot as usize
-    }
-    let mut slot: usize = 0
-    while slot < state.import_dlls.length() {
-        if state.import_dlls⁅slot⁆ == dll && state.import_functions⁅slot⁆ == function {
-            break
-        }
-        slot = slot + 1
-    }
-    if slot == state.import_dlls.length() {
-        state.import_dlls.push(dll)
-        state.import_functions.push(function)
-    }
-    state.import_symbols.push(symbol)
-    state.import_slots.push(slot)
-    return slot
-}
-
-# 登记 `[c("dll", "symbol")]` 外部函数：同一 MIR 符号只分配一个导入槽。
+# 登记 `[c("dll", "symbol")]` 外部函数：导入槽绑定归 `nyar.emitter` 的链接服务。
 micro x64_lower_register_external(mut state: X64LowerState, function: MirFunction) -> unit {
     match mir_function_external_import(function) {
         case Fine(import_item):
-            let slot: usize = x64_lower_ensure_import(state, function.symbol, import_item.dll, import_item.function)
+            let slot: usize = state.imports.ensure(function.symbol, import_item.dll, import_item.function)
             if slot > 0 {
                 ()
             }
@@ -269,17 +237,6 @@ micro x64_lower_add_text_ptr(mut state: X64LowerState, slot_label: utf8, text_la
         index = index + 1
     }
     state.text_ptr_fixups.push(X64TextPtrFixup { offset: offset, label: text_label })
-}
-
-micro x64_lower_import_slot(state: X64LowerState, symbol: utf8) -> i32 {
-    let mut index: usize = 0
-    while index < state.import_symbols.length() {
-        if state.import_symbols⁅index⁆ == symbol {
-            return state.import_slots⁅index⁆ as i32
-        }
-        index = index + 1
-    }
-    return -1
 }
 
 # 生成模块内唯一的控制流标签名。

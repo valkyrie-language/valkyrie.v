@@ -181,7 +181,7 @@ micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
 
 # 附加导入请求：包装器与注册入口共用的 N-API 符号。
 micro valkyrie_node_import_slot(state: X64LowerState, function: utf8) -> usize {
-    return x64_lower_ensure_import(state, "@node:" ++ function, "node.exe", function)
+    return state.imports.ensure("@node:" ++ function, "node.exe", function)
 }
 
 micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlots {
@@ -1105,7 +1105,7 @@ micro valkyrie_emit_x64_node_addon(
     }
     native_export_list.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
     let native_exports: [PeNativeExport] = native_export_list.to_array()
-    let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
+    let imports: [PeNativeImportRequest] = lowered.imports
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
         [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
     }

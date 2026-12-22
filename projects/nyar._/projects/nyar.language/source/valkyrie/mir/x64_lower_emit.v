@@ -766,22 +766,13 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
 
 micro x64_lower_finish(mut state: X64LowerState) -> ValkyrieX64LoweredModule {
     x64_lower_gc_emit_runtime(state)
-    let mut imports: [ValkyrieX64Import] = []
-    let mut import_index: usize = 0
-    while import_index < state.import_dlls.length() {
-        imports = x64_lower_push_import(imports, ValkyrieX64Import {
-            dll: state.import_dlls⁅import_index⁆,
-            function: state.import_functions⁅import_index⁆
-        })
-        import_index = import_index + 1
-    }
     return ValkyrieX64LoweredModule {
         encoded: state.encoder.finish(),
         rdata: state.rdata.to_array(),
         data: state.data.to_array(),
         rdata_labels: state.rdata_labels.to_array(),
         data_labels: state.data_labels.to_array(),
-        imports: imports,
+        imports: state.imports.requests(),
         text_ptr_fixups: state.text_ptr_fixups.to_array()
     }
 }
@@ -795,17 +786,6 @@ micro mir_lower_module_x64_full(module: MirModule, abi: NativeAbi) -> Result<Val
         case Fail(error):
             return Fail(error)
     }
-}
-
-micro x64_lower_push_import(items: [ValkyrieX64Import], value: ValkyrieX64Import) -> [ValkyrieX64Import] {
-    let mut list: ArrayList<ValkyrieX64Import> = ArrayList::new(items.length() + 1)
-    let mut index: usize = 0
-    while index < items.length() {
-        list.push(items⁅index⁆)
-        index = index + 1
-    }
-    list.push(value)
-    return list.to_array()
 }
 
 # 兼容入口：仅返回编码结果（不含 `.rdata`）。

@@ -19,17 +19,6 @@ structure ValkyrieEmittedImage {
     exports: [utf8]
 }
 
-micro valkyrie_emit_import_requests(imports: [ValkyrieX64Import]) -> [PeNativeImportRequest] {
-    let mut list: ArrayList<PeNativeImportRequest> = ArrayList::new(imports.length())
-    let mut index: usize = 0
-    while index < imports.length() {
-        let item: ValkyrieX64Import = imports⁅index⁆
-        list.push(PeNativeImportRequest { dll: item.dll, function: item.function })
-        index = index + 1
-    }
-    return list.to_array()
-}
-
 micro valkyrie_emit_x64_dll(
     module: MirModule,
     abi: NativeAbi,
@@ -106,7 +95,7 @@ micro valkyrie_emit_x64_dll(
         return Fail("缺少统计查询函数标签")
     }
     exports.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
-    let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
+    let imports: [PeNativeImportRequest] = lowered.imports
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
         [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
     }
@@ -155,7 +144,7 @@ micro valkyrie_emit_x64_executable(
         return Fail("缺少入口标签：" ++ entry_symbol)
     }
     let empty_fixups: [X64TextPtrFixup] = lowered.text_ptr_fixups
-    let imports: [PeNativeImportRequest] = valkyrie_emit_import_requests(lowered.imports)
+    let imports: [PeNativeImportRequest] = lowered.imports
     let empty_exports: [PeNativeExport] = []
     let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
         [PeResourceEntry { id: 1 as u32, data: locale_bundle }]

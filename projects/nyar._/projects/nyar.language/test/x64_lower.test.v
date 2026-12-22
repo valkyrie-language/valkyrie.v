@@ -705,12 +705,12 @@ micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() ->
 [test]
 micro test_x64_lower_keeps_distinct_providers_in_distinct_slots() -> unit {
     let state: X64LowerState = x64_lower_state()
-    let first_slot: usize = x64_lower_ensure_import(state, "native.first", "kernel32.dll", "GetCurrentProcessId")
-    let second_slot: usize = x64_lower_ensure_import(state, "native.second", "kernel32.dll", "GetCurrentThreadId")
-    if first_slot != 0 || second_slot != 1 || state.import_dlls.length() != 2 {
+    let first_slot: usize = state.imports.ensure("native.first", "kernel32.dll", "GetCurrentProcessId")
+    let second_slot: usize = state.imports.ensure("native.second", "kernel32.dll", "GetCurrentThreadId")
+    if first_slot != 0 || second_slot != 1 || state.imports.count() != 2 {
         panic("不同 DLL export 必须保留独立导入槽")
     }
-    if x64_lower_import_slot(state, "native.first") != 0 || x64_lower_import_slot(state, "native.second") != 1 {
+    if state.imports.slot("native.first") != 0 || state.imports.slot("native.second") != 1 {
         panic("每个 MIR symbol 必须映射到自己的 provider slot")
     }
 }
