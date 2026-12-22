@@ -117,11 +117,11 @@ structure ValkyrieNameTable {
 }
 
 micro valkan_name_hash(text: utf8) -> usize {
-    let bytes: [u8] = text.bytes()
+    let length: usize = text.byte_length()
     let mut hash: usize = 2166136261
     let mut index: usize = 0
-    while index < bytes.length() {
-        hash = hash ^ (bytes⁅index⁆ as usize)
+    while index < length {
+        hash = hash ^ (text.byte_at(index) as usize)
         hash = hash * 16777619
         index = index + 1
     }
@@ -307,6 +307,11 @@ micro valkyrie_type_base(ty: utf8) -> utf8 {
         if byte == 0xE2 && byte_index + 2 < byte_length
             && text.byte_at(byte_index + 1) == 0x9F && text.byte_at(byte_index + 2) == 0xA8 {
             return text.slice(0, scalar_index)
+        }
+        if byte < 0x80 {
+            byte_index = byte_index + 1
+            scalar_index = scalar_index + 1
+            continue
         }
         let width: usize = text.char_width_at(byte_index)
         if width == 0 {
@@ -652,6 +657,103 @@ micro valkyrie_type_references_name(ty: utf8, name: utf8) -> bool {
     return false
 }
 
+# 仅在存在 `::` 时归一化为 `.`，常见点分路径直接复用原文本避免分配。
+micro valkyrie_normalize_separators(text: utf8) -> utf8 {
+    let bytes: usize = text.byte_length()
+    let mut index: usize = 0
+    while index + 1 < bytes {
+        if text.byte_at(index) == 58 as u8 && text.byte_at(index + 1) == 58 as u8 {
+            return text.replace("::", ".")
+        }
+        index = index + 1
+    }
+    return text
+}
+
+# 命名空间前缀判定：`prefix` 为 `path` 的完整段前缀（`.`/`::` 等价）。
+micro valkyrie_namespace_is_prefix(prefix: utf8, path: utf8) -> bool {
+    let prefix_bytes: usize = prefix.byte_length()
+    if prefix_bytes == 0 {
+        return true
+    }
+    let path_bytes: usize = path.byte_length()
+    let mut i: usize = 0
+    let mut j: usize = 0
+    while i < prefix_bytes {
+        while i < prefix_bytes && (prefix.byte_at(i) == 46 as u8 || prefix.byte_at(i) == 58 as u8) {
+            i = i + 1
+        }
+        if i >= prefix_bytes {
+            break
+        }
+        while j < path_bytes && (path.byte_at(j) == 46 as u8 || path.byte_at(j) == 58 as u8) {
+            j = j + 1
+        }
+        if j >= path_bytes {
+            return false
+        }
+        if prefix.byte_at(i) != path.byte_at(j) {
+            return false
+        }
+        i = i + 1
+        j = j + 1
+    }
+    # 前缀必须停在段边界：路径结束或下一字节是分隔符，不能截断同一段名。
+    if j >= path_bytes {
+        return true
+    }
+    let next: u8 = path.byte_at(j)
+    return next == 46 as u8 || next == 58 as u8
+}
+
+# 命名空间路径比较：`.` 与 `::` 等价，按字节扫描不分配临时字符串。
+micro valkyrie_namespace_path_equal(left: utf8, right: utf8) -> bool {
+    let left_bytes: usize = left.byte_length()
+    let right_bytes: usize = right.byte_length()
+    let mut i: usize = 0
+    let mut j: usize = 0
+    while true {
+        while i < left_bytes {
+            let c: u8 = left.byte_at(i)
+            if c == 46 as u8 {
+                i = i + 1
+                continue
+            }
+            if c == 58 as u8 && i + 1 < left_bytes && left.byte_at(i + 1) == 58 as u8 {
+                i = i + 2
+                continue
+            }
+            break
+        }
+        while j < right_bytes {
+            let c: u8 = right.byte_at(j)
+            if c == 46 as u8 {
+                j = j + 1
+                continue
+            }
+            if c == 58 as u8 && j + 1 < right_bytes && right.byte_at(j + 1) == 58 as u8 {
+                j = j + 2
+                continue
+            }
+            break
+        }
+        if i >= left_bytes || j >= right_bytes {
+            break
+        }
+        let lc: u8 = left.byte_at(i)
+        let rc: u8 = right.byte_at(j)
+        if lc == 46 as u8 || lc == 58 as u8 || rc == 46 as u8 || rc == 58 as u8 {
+            return false
+        }
+        if lc != rc {
+            return false
+        }
+        i = i + 1
+        j = j + 1
+    }
+    return i >= left_bytes && j >= right_bytes
+}
+
 micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
     let trimmed: utf8 = valkyrie_trim_type_text(owner_type)
     if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
@@ -660,10 +762,35 @@ micro valkyrie_owner_type_parameters(owner_type: utf8) -> [utf8] {
     return valkyrie_split_type_list(valkyrie_generic_inner(owner_type))
 }
 
+micro valkyrie_type_has_generic_args(ty: utf8) -> bool {
+    let bytes: usize = ty.byte_length()
+    let mut index: usize = 0
+    while index < bytes {
+        let byte: u8 = ty.byte_at(index)
+        if byte == 60 as u8 {
+            return true
+        }
+        if byte == 0xE2 as u8 && index + 2 < bytes && ty.byte_at(index + 1) == 0x9F as u8 && ty.byte_at(index + 2) == 0xA8 as u8 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# 保守判定：复合类型（如 [Self]、Option<Self>、&Self）中出现 Self 也视为提及，
+# 使调用解析回退到完整替换路径，避免快速路径漏代入。
+micro valkyrie_type_mentions_self(ty: utf8) -> bool {
+    return ty.contains("Self")
+}
+
 micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
     let trimmed: utf8 = valkyrie_trim_type_text(type_name)
     if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
         return valkyrie_split_type_list(trimmed.slice(1, trimmed.length() - 2))
+    }
+    if !valkyrie_type_has_generic_args(trimmed) {
+        return []
     }
     return valkyrie_split_type_list(valkyrie_generic_inner(type_name))
 }

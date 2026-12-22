@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -90,6 +91,11 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
+        self._prof_call_ns = self._prof_call_ns + 1
+        return self.check_call_impl(call_expr_id, callee_expr_id, argument_ids)
+    }
+
+    micro check_call_impl(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if callee_expr_id >= 0 && callee_expr_id < module.expressions.length() as i32 {
             let callee_expr: ValkyrieExpression = module.expressions⁅callee_expr_id as usize⁆
@@ -114,7 +120,7 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
-        let normalized: utf8 = callee_text.replace("::", ".")
+        let normalized: utf8 = valkyrie_normalize_separators(callee_text)
         let sep: i32 = valkyrie_last_separator_index(normalized)
         let mut call_name: utf8 = if sep >= 0 { normalized.slice(sep as usize + 1, normalized.length() - sep as usize - 1) } else { normalized }
         let call_prefix: utf8 = if sep > 0 { normalized.slice(0, sep as usize) } else { "" }
@@ -247,7 +253,7 @@ imply ValkyrieAnalyzer {
         }
 
         # 构造器变体先于同名包装函数解析，避免 `Some(x)` 命中同名辅助函数形成自递归。
-        if valkan_text_list_index(self._constructor_variants, call_name) >= 0 {
+        if valkan_name_table_find(self._constructor_variant_index, call_name) >= 0 {
             let variant_first: utf8 = self.try_variant_construct(
                 call_expr_id, call_name, call_prefix, argument_ids, argument_types.to_array(), self.span_of_expr(call_expr_id))
             if self._failed {
@@ -440,12 +446,12 @@ imply ValkyrieAnalyzer {
         if prefix.length() == 0 {
             return true
         }
-        let normalized: utf8 = prefix.replace("::", ".")
+        let normalized: utf8 = valkyrie_normalize_separators(prefix)
         let last: utf8 = valkyrie_last_segment_after_dot(normalized)
         if item.name.name == prefix || item.name.name == normalized || item.name.name == last {
             return true
         }
-        if item.namespace_path.replace("::", ".") == normalized {
+        if valkyrie_namespace_path_equal(item.namespace_path, normalized) {
             return true
         }
         return false
@@ -681,6 +687,16 @@ imply ValkyrieAnalyzer {
     }
 
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
+        if type_params.length() == 0
+            && !declared.starts_with("[")
+            && !declared.starts_with("&")
+            && !declared.starts_with("micro(")
+            && !declared.starts_with("fn(") {
+            if !self.types_compatible(declared, actual, argument_id) {
+                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+            }
+            return ValkyrieBindOutcome { ok: true, bindings: bindings, expected: declared, coerced: false }
+        }
         let mut updated: [utf8] = bindings
         let mut used_coercion: bool = false
         let mut inner_name: utf8 = ""
@@ -791,6 +807,31 @@ imply ValkyrieAnalyzer {
     }
 
     micro match_candidate(self, symbol: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> ValkyrieCandidateMatch {
+        if symbol.type_parameters.length() == 0 {
+            let mut expected_fast: ArrayList<utf8> = ArrayList::new(symbol.param_types.length())
+            let mut coerced_fast: bool = false
+            let mut fast_index: usize = 0
+            while fast_index < symbol.param_types.length() {
+                let declared_fast: utf8 = symbol.param_types⁅fast_index⁆
+                let actual_fast: utf8 = argument_types⁅fast_index⁆
+                let outcome_fast: ValkyrieBindOutcome = self.bind_generic_pattern(
+                    declared_fast, actual_fast, argument_ids⁅fast_index⁆, symbol.type_parameters, [])
+                if !outcome_fast.ok {
+                    return ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+                }
+                expected_fast.push(outcome_fast.expected)
+                if outcome_fast.coerced {
+                    coerced_fast = true
+                }
+                fast_index = fast_index + 1
+            }
+            return ValkyrieCandidateMatch {
+                ok: true,
+                return_type: symbol.return_type,
+                expected_types: expected_fast.to_array(),
+                coerced: coerced_fast
+            }
+        }
         let mut bindings: [utf8] = valkan_empty_strings(symbol.type_parameters.length())
         let mut expected_types: ArrayList<utf8> = ArrayList::new(symbol.param_types.length())
         let mut coerced: bool = false

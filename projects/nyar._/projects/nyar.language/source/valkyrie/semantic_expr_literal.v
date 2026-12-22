@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -300,7 +301,12 @@ imply ValkyrieAnalyzer {
     }
 
     micro try_bare_variant(mut self, expr_id: i32, path: utf8) -> utf8 {
-        let normalized: utf8 = path.replace("::", ".")
+        self._prof_variant_ns = self._prof_variant_ns + 1
+        return self.try_bare_variant_impl(expr_id, path)
+    }
+
+    micro try_bare_variant_impl(mut self, expr_id: i32, path: utf8) -> utf8 {
+        let normalized: utf8 = valkyrie_normalize_separators(path)
         if valkyrie_last_separator_index(normalized) >= 0 {
             return ""
         }
@@ -324,25 +330,19 @@ imply ValkyrieAnalyzer {
             }
             variant_cursor = self._variant_next⁅variant_cursor as usize⁆
         }
-        let mut type_cursor: usize = 0
-        while type_cursor < self._type_entries.length() {
-            let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor⁆
-            if type_entry.kind == 2 as i32 {
-                let module: ValkyrieModule = self._modules⁅type_entry.module_index⁆
-                let item: ValkyrieEnum = module.enum_declarations⁅type_entry.decl_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, type_entry.module_index) {
-                    let mut variant_index: usize = 0
-                    while variant_index < item.variants.length() {
-                        if item.variants⁅variant_index⁆ == normalized {
-                            matches = matches + 1
-                            found_type = item.name.name
-                            candidate_types.push(item.name.name)
-                        }
-                        variant_index = variant_index + 1
-                    }
+        let mut enum_cursor: i64 = valkan_name_table_find(self._enum_variant_index, normalized)
+        while enum_cursor >= 0 {
+            let enum_entry: ValkyrieVariantIndexEntry = self._enum_variant_entries⁅enum_cursor as usize⁆
+            if enum_entry.name == normalized {
+                let module: ValkyrieModule = self._modules⁅enum_entry.module_index⁆
+                let item: ValkyrieEnum = module.enum_declarations⁅enum_entry.unite_index⁆
+                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, enum_entry.module_index) {
+                    matches = matches + 1
+                    found_type = item.name.name
+                    candidate_types.push(item.name.name)
                 }
             }
-            type_cursor = type_cursor + 1
+            enum_cursor = self._enum_variant_next⁅enum_cursor as usize⁆
         }
         if matches > 1 && self._expected_type_hint.length() > 0 {
             let mut filtered: i32 = 0
@@ -425,18 +425,22 @@ imply ValkyrieAnalyzer {
         return text
     }
 
-    # 变体短名可见性：同文件（含特化实例）或本文件显式导入的命名空间；绑定导入需引入类型名或变体名。
+    # 变体短名可见性：同文件（含特化实例）、主空间或显式导入的命名空间；绑定导入需引入类型名或变体名。
     micro variant_namespace_allowed(self, item_ns: utf8, type_name: utf8, variant_name: utf8, module_index: usize) -> bool {
         if self.same_file_scope(module_index, self._current_module) {
             return true
         }
-        let normalized_ns: utf8 = item_ns.replace("::", ".")
+        if self.is_primary_namespace(item_ns) {
+            return true
+        }
+        if self.primary_import_allows(item_ns, variant_name, type_name) {
+            return true
+        }
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         let mut index: usize = 0
         while index < module.imports.length() {
             let import_item: ValkyrieImport = module.imports⁅index⁆
-            let normalized_path: utf8 = import_item.path.replace("::", ".")
-            if normalized_path == normalized_ns {
+            if valkyrie_namespace_path_equal(import_item.path, item_ns) {
                 if import_item.glob || import_item.bindings.length() == 0 {
                     return true
                 }

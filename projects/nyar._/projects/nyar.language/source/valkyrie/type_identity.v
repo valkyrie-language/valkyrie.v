@@ -111,7 +111,7 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
     let base: utf8 = valkyrie_type_base(trimmed)
     let args: [utf8] = valkyrie_type_arguments(trimmed)
     if args.length() > 0 {
-        let mut result: utf8 = base ++ "<"
+        let mut result: utf8 = ""
         let mut index: usize = 0
         while index < args.length() {
             if index > 0 {
@@ -120,8 +120,7 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
             result = result ++ valkyrie_type_canonical(args⁅index⁆)
             index = index + 1
         }
-        result = result ++ ">"
-        return result
+        return base ++ "<" ++ result ++ ">"
     }
     return trimmed
 }

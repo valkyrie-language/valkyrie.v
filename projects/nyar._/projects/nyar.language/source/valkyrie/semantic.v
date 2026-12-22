@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -16,6 +17,7 @@ class ValkyrieAnalyzer {
     # 每个源码单元所属的包实例身份与显式依赖边；为空表示未提供工程图。
     _unit_package_ids: ArrayList<utf8>
     _package_edges: ArrayList<ValkyriePackageEdge>
+    _package_edge_index: ValkyrieNameTable
     _package_graph_active: bool
     _modules: ArrayList<ValkyrieModule>
     _symbols: ArrayList<ValkyrieFunctionSymbol>
@@ -24,6 +26,10 @@ class ValkyrieAnalyzer {
     _symbol_full_index: ValkyrieNameTable
     _symbol_full_next: ArrayList<i64>
     _symbol_origin_index: ValkyrieNameTable
+    # 方法候选索引：`owner_key#method_name` → 符号下标链，避免按短名扫描全部同名方法。
+    _method_entries: [i32]
+    _method_index: ValkyrieNameTable
+    _method_next: [i64]
     _annotations: ArrayList<ValkyrieModuleAnnotation>
     _failed: bool
     _error: ValkyrieCompileError
@@ -44,8 +50,10 @@ class ValkyrieAnalyzer {
     _constant_names: ArrayList<utf8>
     _constant_types: ArrayList<utf8>
     _constructor_variants: ArrayList<utf8>
+    _constructor_variant_index: ValkyrieNameTable
     _alias_names: ArrayList<utf8>
     _alias_targets: ArrayList<utf8>
+    _alias_index: ValkyrieNameTable
     _expected_type_hint: utf8
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
     _specialization_count: usize
@@ -67,10 +75,25 @@ class ValkyrieAnalyzer {
     _variant_entries: [ValkyrieVariantIndexEntry]
     _variant_index: ValkyrieNameTable
     _variant_next: [i64]
+    # 枚举成员索引：成员名 → 枚举声明与模块；短名成员解析按名命中。
+    _enum_variant_entries: [ValkyrieVariantIndexEntry]
+    _enum_variant_index: ValkyrieNameTable
+    _enum_variant_next: [i64]
     # trait 实现索引：所有者类型键 → 实现声明链。
     _impl_entries: [ValkyrieTraitImplIndexEntry]
     _impl_owner_index: ValkyrieNameTable
     _impl_next: [i64]
+    # 主空间 `namespace!` 与主空间共享导入 `using!` 的全局可见集合。
+    _primary_namespaces: [utf8]
+    _primary_imports: [ValkyrieImport]
+    _prof_types_ns: i64
+    _prof_known_ns: i64
+    _prof_call_ns: i64
+    _prof_method_ns: i64
+    _prof_const_ns: i64
+    _prof_field_ns: i64
+    _prof_struct_ns: i64
+    _prof_variant_ns: i64
 }
 
 imply ValkyrieAnalyzer {
@@ -97,6 +120,7 @@ imply ValkyrieAnalyzer {
             _units: unit_list,
             _unit_package_ids: unit_package_ids,
             _package_edges: ArrayList::new(0),
+            _package_edge_index: valkan_name_table_new(0),
             _package_graph_active: false,
             _modules: module_list,
             _symbols: ArrayList::new(0),
@@ -105,6 +129,9 @@ imply ValkyrieAnalyzer {
             _symbol_full_index: valkan_name_table_new(0),
             _symbol_full_next: ArrayList::new(0),
             _symbol_origin_index: valkan_name_table_new(0),
+            _method_entries: [],
+            _method_index: valkan_name_table_new(0),
+            _method_next: [],
             _annotations: ArrayList::new(0),
             _failed: false,
             _error: empty_compile_error(),
@@ -125,8 +152,10 @@ imply ValkyrieAnalyzer {
             _constant_names: ArrayList::new(0),
             _constant_types: ArrayList::new(0),
             _constructor_variants: ArrayList::new(0),
+            _constructor_variant_index: valkan_name_table_new(0),
             _alias_names: ArrayList::new(0),
             _alias_targets: ArrayList::new(0),
+            _alias_index: valkan_name_table_new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0,
@@ -141,10 +170,49 @@ imply ValkyrieAnalyzer {
             _variant_entries: [],
             _variant_index: valkan_name_table_new(0),
             _variant_next: [],
+            _enum_variant_entries: [],
+            _enum_variant_index: valkan_name_table_new(0),
+            _enum_variant_next: [],
             _impl_entries: [],
             _impl_owner_index: valkan_name_table_new(0),
-            _impl_next: []
+            _impl_next: [],
+            _primary_namespaces: [],
+            _primary_imports: [],
+            _prof_types_ns: 0,
+            _prof_known_ns: 0,
+            _prof_call_ns: 0,
+            _prof_method_ns: 0,
+            _prof_const_ns: 0,
+            _prof_field_ns: 0,
+            _prof_struct_ns: 0,
+            _prof_variant_ns: 0
         }
+    }
+
+    micro collect_primary_visibility(mut self) -> unit {
+        let mut namespaces: ArrayList<utf8> = ArrayList::new(0)
+        let mut imports: ArrayList<ValkyrieImport> = ArrayList::new(0)
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            if module.is_primary_namespace {
+                let ns: utf8 = module.namespace_path
+                if ns.length() > 0 && valkan_string_list_index(namespaces.to_array(), ns) < 0 {
+                    namespaces.push(ns)
+                }
+            }
+            let mut import_index: usize = 0
+            while import_index < module.imports.length() {
+                let item: ValkyrieImport = module.imports⁅import_index⁆
+                if item.is_primary {
+                    imports.push(item)
+                }
+                import_index = import_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._primary_namespaces = namespaces.to_array()
+        self._primary_imports = imports.to_array()
     }
 
     micro clear_expected_type_hint(mut self) -> unit {
@@ -164,11 +232,17 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         self._package_edges = ArrayList::new(edges.length())
+        let mut edge_table: ValkyrieNameTable = valkan_name_table_new(edges.length())
         let mut edge_index: usize = 0
         while edge_index < edges.length() {
-            self._package_edges.push(edges⁅edge_index⁆)
+            let edge: ValkyriePackageEdge = edges⁅edge_index⁆
+            self._package_edges.push(edge)
+            if edge.from_id.length() > 0 && edge.to_id.length() > 0 {
+                edge_table = valkan_name_table_put(edge_table, edge.from_id ++ "|" ++ edge.to_id, 1)
+            }
             edge_index = edge_index + 1
         }
+        self._package_edge_index = edge_table
         # 只要调用方提供了包实例 ID，就视为已提供工程包图；零条边表示互不可见。
         self._package_graph_active = unit_package_ids.length() > 0
     }
@@ -180,15 +254,7 @@ imply ValkyrieAnalyzer {
         if from_id == to_id {
             return true
         }
-        let mut index: usize = 0
-        while index < self._package_edges.length() {
-            let edge: ValkyriePackageEdge = self._package_edges⁅index⁆
-            if edge.from_id == from_id && edge.to_id == to_id {
-                return true
-            }
-            index = index + 1
-        }
-        return false
+        return valkan_name_table_find(self._package_edge_index, from_id ++ "|" ++ to_id) >= 0
     }
 
     micro failed(self) -> bool {
@@ -267,6 +333,7 @@ imply ValkyrieAnalyzer {
 
     micro collect_constructor_variant_names(mut self) -> unit {
         let mut names: ArrayList<utf8> = ArrayList::new(0)
+        let mut name_table: ValkyrieNameTable = valkan_name_table_new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -276,8 +343,10 @@ imply ValkyrieAnalyzer {
                 let mut variant_index: usize = 0
                 while variant_index < item.variants.length() {
                     let variant: ValkyrieVariant = item.variants⁅variant_index⁆
-                    if self.variant_has_constructor(variant) && valkan_text_list_index(names, variant.name) < 0 {
+                    if self.variant_has_constructor(variant)
+                        && valkan_name_table_find(name_table, variant.name) < 0 {
                         names.push(variant.name)
+                        name_table = valkan_name_table_put(name_table, variant.name, 1)
                     }
                     variant_index = variant_index + 1
                 }
@@ -286,11 +355,13 @@ imply ValkyrieAnalyzer {
             module_index = module_index + 1
         }
         self._constructor_variants = names
+        self._constructor_variant_index = name_table
     }
 
     micro collect_alias_targets(mut self) -> unit {
         let mut names: ArrayList<utf8> = ArrayList::new(0)
         let mut targets: ArrayList<utf8> = ArrayList::new(0)
+        let mut alias_table: ValkyrieNameTable = valkan_name_table_new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -301,10 +372,11 @@ imply ValkyrieAnalyzer {
                     let alias_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(item.name.name))
                     let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
                     if alias_name.length() > 0 && target.length() > 0 && target != alias_name {
-                        let slot: i32 = valkan_text_list_index(names, alias_name)
-                        if slot < 0 {
+                        if valkan_name_table_find(alias_table, alias_name) < 0 {
+                            let slot: i64 = names.length() as i64
                             names.push(alias_name)
                             targets.push(target)
+                            alias_table = valkan_name_table_put(alias_table, alias_name, slot)
                         }
                     }
                 }
@@ -314,6 +386,7 @@ imply ValkyrieAnalyzer {
         }
         self._alias_names = names
         self._alias_targets = targets
+        self._alias_index = alias_table
     }
 
     micro collect_type_declarations(mut self) -> unit {
@@ -437,6 +510,9 @@ imply ValkyrieAnalyzer {
         let mut entries: ArrayList<ValkyrieVariantIndexEntry> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
         let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut enum_entries: ArrayList<ValkyrieVariantIndexEntry> = ArrayList::new(0)
+        let mut enum_next_list: ArrayList<i64> = ArrayList::new(0)
+        let mut enum_index_table: ValkyrieNameTable = valkan_name_table_new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -461,11 +537,34 @@ imply ValkyrieAnalyzer {
                 }
                 unite_index = unite_index + 1
             }
+            let mut enum_index: usize = 0
+            while enum_index < module.enum_declarations.length() {
+                let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
+                let mut member_index: usize = 0
+                while member_index < item.variants.length() {
+                    let name: utf8 = item.variants⁅member_index⁆
+                    let previous: i64 = valkan_name_table_find(enum_index_table, name)
+                    enum_next_list.push(previous)
+                    let entry_index: usize = enum_entries.length()
+                    enum_entries.push(ValkyrieVariantIndexEntry {
+                        name: name,
+                        module_index: module_index,
+                        unite_index: enum_index,
+                        variant_index: member_index
+                    })
+                    enum_index_table = valkan_name_table_put(enum_index_table, name, entry_index as i64)
+                    member_index = member_index + 1
+                }
+                enum_index = enum_index + 1
+            }
             module_index = module_index + 1
         }
         self._variant_entries = entries.to_array()
         self._variant_next = next_list.to_array()
         self._variant_index = index_table
+        self._enum_variant_entries = enum_entries.to_array()
+        self._enum_variant_next = enum_next_list.to_array()
+        self._enum_variant_index = enum_index_table
     }
 
     micro collect_host_providers(mut self) -> unit {
@@ -498,20 +597,29 @@ imply ValkyrieAnalyzer {
     }
 
     micro analyze(mut self) -> bool {
+        let t0: i64 = std.io.monotonic()
+        self.collect_primary_visibility()
         self.collect_type_declarations()
         self.collect_variant_declarations()
         self.collect_trait_impls()
         self.collect_constructor_variant_names()
         self.collect_alias_targets()
+        std.io.print_line("valkyrie.stage collect_indexes {std.io.monotonic() - t0}ms")
+        let t1: i64 = std.io.monotonic()
         self.collect_symbols()
         if self._failed {
             return false
         }
+        std.io.print_line("valkyrie.stage collect_symbols {std.io.monotonic() - t1}ms")
+        let t2: i64 = std.io.monotonic()
         self.collect_host_providers()
+        std.io.print_line("valkyrie.stage collect_host {std.io.monotonic() - t2}ms")
+        let t3: i64 = std.io.monotonic()
         self.typecheck_all()
         if self._failed {
             return false
         }
+        std.io.print_line("valkyrie.stage typecheck_all {std.io.monotonic() - t3}ms modules={self._modules.length()} types={self._prof_types_ns} known={self._prof_known_ns} call={self._prof_call_ns} method={self._prof_method_ns} const={self._prof_const_ns} field={self._prof_field_ns} struct={self._prof_struct_ns} variant={self._prof_variant_ns}")
         return true
     }
 
@@ -725,6 +833,28 @@ imply ValkyrieAnalyzer {
         self._symbol_full_index = symbol_full_index
         self._symbol_full_next = full_next_list
         self._symbol_origin_index = symbol_origin_index
+        let mut method_entries: ArrayList<i32> = ArrayList::new(symbol_count)
+        let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
+        let mut method_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut method_cursor: usize = 0
+        while method_cursor < symbol_count {
+            let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
+            let owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
+            let key: utf8 = owner_key ++ "#" ++ method_symbol.name
+            let previous: i64 = valkan_name_table_find(method_index, key)
+            method_next_list.push(previous)
+            let entry_index: usize = method_entries.length()
+            method_entries.push(method_cursor as i32)
+            method_index = valkan_name_table_put(method_index, key, entry_index as i64)
+            method_cursor = method_cursor + 1
+        }
+        self._method_entries = method_entries.to_array()
+        self._method_next = method_next_list.to_array()
+        self._method_index = method_index
+    }
+
+    micro method_candidates_head(self, owner_key: utf8, name: utf8) -> i64 {
+        return valkan_name_table_find(self._method_index, owner_key ++ "#" ++ name)
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {
@@ -881,6 +1011,7 @@ imply ValkyrieAnalyzer {
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
             let module: ValkyrieModule = self._modules⁅module_index⁆
+            let module_started: i64 = std.io.monotonic()
             self._current_module = module_index
             self._expr_types = valkan_empty_strings(module.expressions.length())
             self._call_symbols = valkan_empty_strings(module.expressions.length())
@@ -932,7 +1063,13 @@ imply ValkyrieAnalyzer {
             }
             let mut function_index: usize = 0
             while function_index < module.functions.length() && !self._failed {
+                let function_started: i64 = std.io.monotonic()
                 self.check_function(module_index, function_index)
+                let function_ms: i64 = std.io.monotonic() - function_started
+                if function_ms >= 5 {
+                    let done_name: utf8 = module.functions⁅function_index⁆.name.name
+                    std.io.print_line("valkyrie.stage fnmod {module_index}/{function_index} {function_ms}ms {done_name}")
+                }
                 function_index = function_index + 1
             }
             self._annotations.push(ValkyrieModuleAnnotation {
@@ -943,6 +1080,10 @@ imply ValkyrieAnalyzer {
                 pattern_types: self._pattern_types,
                 method_receivers: self._method_receivers
             })
+            let module_ms: i64 = std.io.monotonic() - module_started
+            if module_index % 20 == 0 || module_index >= 210 {
+                std.io.print_line("valkyrie.stage module {module_index}/{self._modules.length()} {module_ms}ms spec={self._specialization_count} types={self._prof_types_ns} known={self._prof_known_ns} call={self._prof_call_ns} method={self._prof_method_ns} const={self._prof_const_ns} field={self._prof_field_ns} struct={self._prof_struct_ns} variant={self._prof_variant_ns} {module.path}")
+            }
             module_index = module_index + 1
         }
     }

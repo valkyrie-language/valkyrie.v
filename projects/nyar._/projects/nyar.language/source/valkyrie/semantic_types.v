@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -281,7 +282,12 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro type_is_known(self, raw_type: utf8) -> bool {
+    micro type_is_known(mut self, raw_type: utf8) -> bool {
+        self._prof_known_ns = self._prof_known_ns + 1
+        return self.type_is_known_impl(raw_type)
+    }
+
+    micro type_is_known_impl(self, raw_type: utf8) -> bool {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         if ty.length() == 0 {
             return true
@@ -620,7 +626,12 @@ imply ValkyrieAnalyzer {
             return
         }
 
+        let body_started: i64 = std.io.monotonic()
         let body_type: utf8 = self.check_block(function_decl.body_block, self._current_return_type)
+        let body_ms: i64 = std.io.monotonic() - body_started
+        if body_ms >= 20 {
+            std.io.print_line("valkyrie.stage fnbody {module_index}/{function_index} {body_ms}ms {function_decl.name.name} exprs={self._modules⁅module_index⁆.expressions.length()} stmts={self._modules⁅module_index⁆.statements.length()}")
+        }
         if self._failed {
             return
         }

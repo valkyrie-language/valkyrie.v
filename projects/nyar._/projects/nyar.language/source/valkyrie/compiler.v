@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.types::{Result};
+using std.io;
 using std.data.digest.{digest_hex_text, digest_sha256};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
@@ -66,6 +67,8 @@ micro valkyrie_run_frontend_with_graph(
             1))
     }
 
+    let parse_started: i64 = std.io.monotonic()
+    std.io.print_line("valkyrie.stage parse.begin units={units.length()}")
     let mut parsed_modules_list: ArrayList<ValkyrieModule> = ArrayList::new(units.length())
     let mut unit_index: usize = 0
     while unit_index < units.length() {
@@ -90,8 +93,11 @@ micro valkyrie_run_frontend_with_graph(
     }
 
     let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
+    std.io.print_line("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
     analyzer.configure_package_graph(unit_package_ids, package_edges)
+    let analyze_started: i64 = std.io.monotonic()
+    std.io.print_line("valkyrie.stage analyze.begin")
     if !analyzer.analyze() {
         return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
             specialization_instances: analyzer.specialization_count(),
@@ -101,7 +107,11 @@ micro valkyrie_run_frontend_with_graph(
         })
     }
 
+    std.io.print_line("valkyrie.stage analyze.end {std.io.monotonic() - analyze_started}ms")
+    let hir_started: i64 = std.io.monotonic()
     let hir_modules: [HirModule] = analyzer.build_hir_modules()
+    std.io.print_line("valkyrie.stage hir.end {std.io.monotonic() - hir_started}ms modules={hir_modules.length()}")
+    let mir_started: i64 = std.io.monotonic()
     let mut mir_modules_list: ArrayList<MirModule> = ArrayList::new(hir_modules.length())
     let mut hir_index: usize = 0
     while hir_index < hir_modules.length() {
@@ -131,6 +141,7 @@ micro valkyrie_run_frontend_with_graph(
         hir_index = hir_index + 1
     }
 
+    std.io.print_line("valkyrie.stage mir.end {std.io.monotonic() - mir_started}ms modules={mir_modules_list.length()}")
     let mir_modules: [MirModule] = mir_modules_list.to_array()
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
     let entry_symbol: utf8 = if exported.length() > 0 { exported⁅0⁆ } else { "" }
@@ -434,6 +445,8 @@ micro compile_valkyrie_project_for_product(
                 1,
                 1), frontend.stats)
         }
+        let optimize_started: i64 = std.io.monotonic()
+        std.io.print_line("valkyrie.stage optimize.begin functions={all_functions.length()}")
         let pipeline: OptimizationPipeline = optimizer_empty_pipeline()
         let optimized_module: MirModule = optimizer_apply(pipeline, MirModule {
             package_name: product_name,
@@ -453,12 +466,16 @@ micro compile_valkyrie_project_for_product(
             if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
         }
         let merged: MirModule = optimized_module
+        std.io.print_line("valkyrie.stage optimize.end {std.io.monotonic() - optimize_started}ms functions={functions.length}")
+        let emit_started: i64 = std.io.monotonic()
+        std.io.print_line("valkyrie.stage emit.begin")
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
             valkyrie_emit_x64_node_addon(merged, Win64, module_name, locale_bundle)
         }
         else {
             valkyrie_emit_x64_dll(merged, Win64, module_name, locale_bundle)
         }
+        std.io.print_line("valkyrie.stage emit.end {std.io.monotonic() - emit_started}ms")
         match emitted {
             case Fine(image):
                 return ValkyrieCompileResult {

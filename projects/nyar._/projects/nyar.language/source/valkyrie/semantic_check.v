@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -390,7 +391,15 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro types_compatible(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
+    micro types_compatible(mut self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
+        self._prof_types_ns = self._prof_types_ns + 1
+        return self.types_compatible_impl(expected, actual, expr_id)
+    }
+
+    micro types_compatible_impl(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
+        if valkyrie_trim_type_text(expected) == valkyrie_trim_type_text(actual) {
+            return true
+        }
         let exp_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(expected))
         let act_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(actual))
         if exp_norm == act_norm {
@@ -571,7 +580,7 @@ imply ValkyrieAnalyzer {
         if base == "isize" {
             return "i64"
         }
-        let alias_slot: i32 = valkan_text_list_index(self._alias_names, base)
+        let alias_slot: i64 = valkan_name_table_find(self._alias_index, base)
         let alias_index: usize = alias_slot as usize
         if alias_slot >= 0 && alias_index < self._alias_targets.length() {
             let target: utf8 = self._alias_targets⁅alias_index⁆

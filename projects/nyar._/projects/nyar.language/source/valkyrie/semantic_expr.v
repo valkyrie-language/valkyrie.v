@@ -116,7 +116,7 @@ imply ValkyrieAnalyzer {
                 if bare_variant.length() > 0 {
                     return bare_variant
                 }
-                let normalized_enum_path: utf8 = path.replace("::", ".")
+                let normalized_enum_path: utf8 = valkyrie_normalize_separators(path)
                 let enum_sep: i32 = valkyrie_last_separator_index(normalized_enum_path)
                 if enum_sep > 0 {
                     let flags_path: utf8 = normalized_enum_path.slice(0, enum_sep as usize)

@@ -3,6 +3,7 @@
 namespace std.adaptor.windows.io;
 
 using std.adaptor.windows.io;
+using std.adaptor.windows;
 
 [host_provider(std::io::now)]
 micro time_ms() -> i64 {

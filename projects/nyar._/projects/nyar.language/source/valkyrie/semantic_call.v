@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -180,6 +181,18 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_method_call(
+        mut self,
+        call_expr_id: i32,
+        receiver_id: i32,
+        method_name: utf8,
+        argument_ids: [i32],
+        span: ValkyrieSpan
+    ) -> utf8 {
+        self._prof_method_ns = self._prof_method_ns + 1
+        return self.check_method_call_impl(call_expr_id, receiver_id, method_name, argument_ids, span)
+    }
+
+    micro check_method_call_impl(
         mut self,
         call_expr_id: i32,
         receiver_id: i32,
@@ -460,25 +473,36 @@ imply ValkyrieAnalyzer {
             receiver_args = [valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2))]
         }
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
-        while symbol_cursor >= 0 {
-            let symbol_index: usize = symbol_cursor as usize
+        let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
+        while method_chain >= 0 {
+            let symbol_index: usize = self._method_entries⁅method_chain as usize⁆ as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                if owner_base.length() > 0 && (owner_base == receiver_base || owner_base == raw_receiver_base)
-                    && self.symbol_visible_from(symbol, self._current_module) {
+                if self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices.push(symbol_index as i32)
                 }
             }
-            symbol_cursor = self._symbol_next⁅symbol_index⁆
+            method_chain = self._method_next⁅method_chain as usize⁆
+        }
+        if raw_receiver_base != receiver_base {
+            let mut raw_chain: i64 = self.method_candidates_head(raw_receiver_base, method_name)
+            while raw_chain >= 0 {
+                let symbol_index: usize = self._method_entries⁅raw_chain as usize⁆ as usize
+                let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
+                    if self.symbol_visible_from(symbol, self._current_module) {
+                        candidate_indices.push(symbol_index as i32)
+                    }
+                }
+                raw_chain = self._method_next⁅raw_chain as usize⁆
+            }
         }
         let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
         let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
         if candidate_indices.length() == 0 {
-            let mut free_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+            let mut free_symbol_cursor: i64 = self.method_candidates_head("", method_name)
             while free_symbol_cursor >= 0 {
-                let free_symbol_index: usize = free_symbol_cursor as usize
+                let free_symbol_index: usize = self._method_entries⁅free_symbol_cursor as usize⁆ as usize
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅free_symbol_index⁆
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && symbol.owner_type.length() == 0 && symbol.has_self
@@ -486,7 +510,7 @@ imply ValkyrieAnalyzer {
                     && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices.push(free_symbol_index as i32)
                 }
-                free_symbol_cursor = self._symbol_next⁅free_symbol_index⁆
+                free_symbol_cursor = self._method_next⁅free_symbol_cursor as usize⁆
             }
         }
         if candidate_indices.length() == 0 {
@@ -568,17 +592,16 @@ imply ValkyrieAnalyzer {
                                 }
                                 trait_arg_index = trait_arg_index + 1
                             }
-                            let mut bound_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+                            let mut bound_symbol_cursor: i64 = self.method_candidates_head(trait_base, method_name)
                             while bound_symbol_cursor >= 0 {
-                                let bound_symbol_index: usize = bound_symbol_cursor as usize
+                                let bound_symbol_index: usize = self._method_entries⁅bound_symbol_cursor as usize⁆ as usize
                                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
                                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
-                                    if owner_base == trait_base && self.symbol_visible_from(symbol, self._current_module) {
+                                    if self.symbol_visible_from(symbol, self._current_module) {
                                         candidate_indices.push(bound_symbol_index as i32)
                                     }
                                 }
-                                bound_symbol_cursor = self._symbol_next⁅bound_symbol_index⁆
+                                bound_symbol_cursor = self._method_next⁅bound_symbol_cursor as usize⁆
                             }
                             trait_text_index = trait_text_index + 1
                         }
@@ -634,6 +657,59 @@ imply ValkyrieAnalyzer {
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get((candidate_pos + 1) as isize).unwrap() as usize⁆
+            let mut simple_self: bool = false
+            let mut simple_param_index: usize = 1
+            while simple_param_index < candidate.param_types.length() {
+                if valkyrie_type_mentions_self(candidate.param_types⁅simple_param_index⁆) {
+                    simple_self = true
+                }
+                simple_param_index = simple_param_index + 1
+            }
+            if !valkyrie_type_has_generic_args(candidate.owner_type)
+                && candidate.type_parameters.length() == 0
+                && bound_assoc_params.length() == 0
+                && bound_assoc_args.length() == 0
+                && !valkyrie_type_mentions_self(candidate.return_type)
+                && !simple_self {
+                let mut adjusted_simple: ValkyrieFunctionSymbol = candidate
+                if candidate.param_types.length() > 0 && candidate.param_types⁅0⁆ != receiver_type {
+                    let mut simple_params: ArrayList<utf8> = ArrayList::new(candidate.param_types.length())
+                    simple_params.push(receiver_type)
+                    let mut copy_index: usize = 1
+                    while copy_index < candidate.param_types.length() {
+                        simple_params.push(candidate.param_types⁅copy_index⁆)
+                        copy_index = copy_index + 1
+                    }
+                    adjusted_simple.param_types = simple_params.to_array()
+                }
+                let simple_outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted_simple, full_ids_array, full_types_array)
+                if simple_outcome.ok {
+                    if selected < 0 {
+                        selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
+                        selected_match = simple_outcome
+                    }
+                    else if simple_outcome.coerced == selected_match.coerced {
+                        self.fail_at_with_arguments(
+                            Typecheck,
+                            "valkyrie.typecheck.ambiguous_method",
+                            "",
+                            [
+                                DiagnosticArgument { name: "receiver", value: receiver_type },
+                                DiagnosticArgument { name: "method", value: method_name }
+                            ],
+                            self._current_module,
+                            span
+                        )
+                        return ""
+                    }
+                    else if !simple_outcome.coerced {
+                        selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
+                        selected_match = simple_outcome
+                    }
+                }
+                candidate_pos = candidate_pos + 1
+                continue
+            }
             let owner_params: [utf8] = valkyrie_owner_type_parameters(candidate.owner_type)
             let mut method_type_params: ArrayList<utf8> = ArrayList::new(candidate.type_parameters.length())
             let mut method_tp_index: usize = 0
@@ -824,7 +900,7 @@ imply ValkyrieAnalyzer {
         else {
             call_prefix
         }
-        let normalized: utf8 = effective_prefix.replace("::", ".")
+        let normalized: utf8 = valkyrie_normalize_separators(effective_prefix)
         let prefix_last: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized))
         if self.flags_type_exists(prefix_last) && call_name == "from_bits" && argument_ids.length() == 1 {
             if !valkyrie_is_integer_type(argument_types⁅0⁆) {

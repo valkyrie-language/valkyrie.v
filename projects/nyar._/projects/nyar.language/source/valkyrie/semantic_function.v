@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
@@ -144,8 +145,13 @@ imply ValkyrieAnalyzer {
         return ""
     }
 
-    micro try_constant_type(self, path: utf8) -> utf8 {
-        let normalized: utf8 = path.replace("::", ".")
+    micro try_constant_type(mut self, path: utf8) -> utf8 {
+        self._prof_const_ns = self._prof_const_ns + 1
+        return self.try_constant_type_impl(path)
+    }
+
+    micro try_constant_type_impl(self, path: utf8) -> utf8 {
+        let normalized: utf8 = valkyrie_normalize_separators(path)
         let last: utf8 = valkyrie_last_segment_after_dot(normalized)
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
