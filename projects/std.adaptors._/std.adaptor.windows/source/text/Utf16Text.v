@@ -7,6 +7,7 @@
 namespace std.adaptor.windows.text;
 
 using std.adaptor.windows.text;
+using std.text.{utf16, Utf16Text};
 
 [host_provider(std::text::Utf16Text::length)]
 micro host_length(value: std.text.utf16): usize {
