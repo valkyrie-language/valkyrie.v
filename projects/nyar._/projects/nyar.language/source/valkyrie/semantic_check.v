@@ -412,8 +412,7 @@ imply ValkyrieAnalyzer {
         let mut other_visible: bool = false
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-            if entry.name == base && self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+            if entry.name == base && self.type_declaration_matches_key(type_name, entry.module_index, entry.name) {
                 let entry_namespace: utf8 = valkyrie_normalize_separators(self.module_namespace(entry.module_index))
                 let is_expected: bool = valkyrie_namespace_path_equal(entry_namespace, expected_namespace)
                 if self.same_file_scope(entry.module_index, self._current_module) {
