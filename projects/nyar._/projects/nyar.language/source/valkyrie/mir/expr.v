@@ -228,7 +228,13 @@ imply MirLowerer {
             else {
                 let pattern: HirMatchPattern = self._hir.match_patterns⁅pattern_index as usize⁆
                 if hir_pattern_is_literal(pattern) {
-                    let literal_value: u32 = self.lower_literal_pattern(pattern.text, self.hir_expr_type(scrutinee), span)
+                    let literal_type: utf8 = if pattern.type_name.length() > 0 {
+                        pattern.type_name
+                    }
+                    else {
+                        self.hir_expr_type(scrutinee)
+                    }
+                    let literal_value: u32 = self.lower_literal_pattern(pattern.text, literal_type, span)
                     if self._failed {
                         return 0
                     }
@@ -338,7 +344,7 @@ imply MirLowerer {
         if text.length() == 0 {
             return self.emit(ConstNull, ty, span)
         }
-        if valkyrie_type_is_text(ty) {
+        if valkyrie_text_encoding_for_key(ty).length() > 0 {
             return self.emit(ConstString { value: text }, ty, span)
         }
         if valkyrie_type_is_char(ty) {

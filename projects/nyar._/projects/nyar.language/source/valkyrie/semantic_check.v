@@ -445,6 +445,25 @@ imply ValkyrieAnalyzer {
         return self.type_namespace_resolves_to(type_name, "std.collection")
     }
 
+    # 文本类型的编码身份：内建文本拼写与标准文本声明的规范限定名共用同一编码，
+    # 其他同名用户类型不因短名取得文本待遇（01 §5.4）。
+    micro type_text_encoding(self, type_name: utf8) -> utf8 {
+        if type_name == "utf8" || type_name == "string" {
+            return "utf8"
+        }
+        if type_name == "utf16" {
+            return "utf16"
+        }
+        if !type_name.ends_with("Utf8Text") && !type_name.ends_with("Utf16Text") {
+            return ""
+        }
+        if self.valkyrie_alias_target(type_name).length() > 0 {
+            return ""
+        }
+        let key: utf8 = self.type_declaration_key(type_name)
+        return valkyrie_text_encoding_for_key(key)
+    }
+
     # 类型名的声明身份键：限定名取规范化路径；未限定名解析到当前作用域可见声明的命名空间。
     # 不同命名空间的同名声明得到不同键；内建类型与泛型参数不进索引，按自身短名返回；无法解析时为空串。
     # 期望类型文本是否指向该命名空间中的这份声明：限定名按完整路径，未限定名按当前作用域唯一解析。
@@ -588,8 +607,17 @@ imply ValkyrieAnalyzer {
                 return true
             }
         }
-        if valkyrie_type_is_text(exp_norm) && valkyrie_type_is_text(act_norm) {
+        let exp_is_builtin_text: bool = exp_norm == "utf8" || exp_norm == "string"
+        let act_is_builtin_text: bool = act_norm == "utf8" || act_norm == "string"
+        if exp_is_builtin_text && act_is_builtin_text {
             return true
+        }
+        let exp_may_be_text: bool = exp_is_builtin_text || exp_norm == "utf16" || exp_norm == "std.text.Utf8Text" || exp_norm == "std.text.Utf16Text" || exp_norm == "Utf8Text" || exp_norm == "Utf16Text"
+        if exp_may_be_text {
+            let exp_text_encoding: utf8 = self.type_text_encoding(exp_norm)
+            if exp_text_encoding.length() > 0 && exp_text_encoding == self.type_text_encoding(act_norm) {
+                return true
+            }
         }
         if valkyrie_type_is_unit(exp_norm) && valkyrie_type_is_unit(act_norm) {
             return true

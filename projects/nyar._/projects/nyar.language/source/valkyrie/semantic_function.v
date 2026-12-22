@@ -139,8 +139,11 @@ imply ValkyrieAnalyzer {
                 return right_ty
             }
         }
-        if valkyrie_type_is_text(left_ty) && valkyrie_type_is_text(right_ty) {
-            return "utf8"
+        if left_ty == "utf8" || left_ty == "string" || left_ty == "utf16" || left_ty == "std.text.Utf8Text" || left_ty == "std.text.Utf16Text" || left_ty == "Utf8Text" || left_ty == "Utf16Text" {
+            let left_encoding: utf8 = self.type_text_encoding(left_ty)
+            if left_encoding.length() > 0 && left_encoding == self.type_text_encoding(right_ty) {
+                return left_encoding
+            }
         }
         return ""
     }

@@ -74,8 +74,9 @@ imply ValkyrieAnalyzer {
             return "range"
         }
         if valkyrie_binary_operator_is_concat(op) {
-            if valkyrie_type_is_text(left_type) && valkyrie_type_is_text(right_type) {
-                return "utf8"
+            let left_encoding: utf8 = self.type_text_encoding(left_type)
+            if left_encoding.length() > 0 && left_encoding == self.type_text_encoding(right_type) {
+                return left_encoding
             }
             if left_type == right_type && left_type.starts_with("[") {
                 return left_type
