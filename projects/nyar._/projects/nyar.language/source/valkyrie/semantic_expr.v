@@ -265,7 +265,7 @@ imply ValkyrieAnalyzer {
                                     )
                                     return ""
                                 }
-                                let enum_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(path))
+                                let enum_type: utf8 = self.type_declaration_key(path)
                                 self.set_expr_type(expr_id, enum_type)
                                 if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
                                     self._variant_types⁅expr_id as usize⁆ = enum_type
