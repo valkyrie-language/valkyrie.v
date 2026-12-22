@@ -283,7 +283,7 @@ imply ValkyrieAnalyzer {
                 }
                 let trimmed_object: utf8 = valkyrie_trim_type_text(object_type)
                 if field == "length" && (valkyrie_type_is_array_sugar(trimmed_object)
-                    || valkyrie_type_is_array_container(trimmed_object)) {
+                    || self.type_is_std_array_container(trimmed_object)) {
                     self.set_expr_type(expr_id, "usize")
                     return "usize"
                 }

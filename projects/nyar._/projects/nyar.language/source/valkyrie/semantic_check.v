@@ -396,6 +396,56 @@ imply ValkyrieAnalyzer {
         return self.types_compatible_impl(expected, actual, expr_id)
     }
 
+    # ── 标准库类型的声明身份 ─────────────────────────────────
+    # 只有解析到指定标准命名空间声明的类型名，才获得 Option / 数组容器的特殊类型规则。
+    # 其他包或本文件中的同名类型不能仅凭短名相同取得这些待遇。
+
+    micro type_namespace_resolves_to(self, type_name: utf8, expected_namespace: utf8) -> bool {
+        let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
+        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base: utf8 = valkyrie_type_last_segment(base_text)
+        if base.length() == 0 {
+            return false
+        }
+        let mut cursor: i64 = self._type_index.lookup(base)
+        let mut expected_visible: bool = false
+        let mut other_visible: bool = false
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+            if entry.name == base && self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
+                let entry_namespace: utf8 = valkyrie_normalize_separators(self.module_namespace(entry.module_index))
+                let is_expected: bool = valkyrie_namespace_path_equal(entry_namespace, expected_namespace)
+                if self.same_file_scope(entry.module_index, self._current_module) {
+                    # 本文件声明遮蔽导入的标准类型。
+                    return is_expected
+                }
+                if is_expected {
+                    expected_visible = true
+                }
+                else {
+                    other_visible = true
+                }
+            }
+            cursor = self._type_next⁅cursor as usize⁆
+        }
+        return expected_visible && !other_visible
+    }
+
+    micro type_is_std_option(self, type_name: utf8) -> bool {
+        if !valkyrie_type_is_option(type_name) {
+            return false
+        }
+        return self.type_namespace_resolves_to(type_name, "std.types")
+    }
+
+    micro type_is_std_array_container(self, type_name: utf8) -> bool {
+        if !valkyrie_type_is_array_container(type_name) {
+            return false
+        }
+        return self.type_namespace_resolves_to(type_name, "std.collection")
+    }
+
     micro types_compatible_impl(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
         if valkyrie_trim_type_text(expected) == valkyrie_trim_type_text(actual) {
             return true
@@ -432,10 +482,10 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_unit(exp_norm) && valkyrie_type_is_unit(act_norm) {
             return true
         }
-        if valkyrie_type_is_null(act_norm) && valkyrie_type_is_option(exp_norm) {
+        if valkyrie_type_is_null(act_norm) && self.type_is_std_option(exp_norm) {
             return true
         }
-        if valkyrie_type_is_option(exp_norm) && !valkyrie_type_is_option(act_norm) {
+        if self.type_is_std_option(exp_norm) && !self.type_is_std_option(act_norm) {
             let exp_option_inner: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if exp_option_inner.length() > 0 && self.types_compatible(exp_option_inner, act_norm, expr_id) {
                 return true
@@ -447,14 +497,14 @@ imply ValkyrieAnalyzer {
         if exp_norm.starts_with("[") && exp_norm.ends_with("]") && valkyrie_type_is_empty_array(act_norm) {
             return true
         }
-        if valkyrie_type_is_array_sugar(exp_norm) && valkyrie_type_is_array_container(act_norm) {
+        if valkyrie_type_is_array_sugar(exp_norm) && self.type_is_std_array_container(act_norm) {
             let exp_element: utf8 = exp_norm.slice(1, exp_norm.length() - 2)
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {
                 return true
             }
         }
-        if valkyrie_type_is_array_sugar(act_norm) && valkyrie_type_is_array_container(exp_norm) {
+        if valkyrie_type_is_array_sugar(act_norm) && self.type_is_std_array_container(exp_norm) {
             let act_element: utf8 = act_norm.slice(1, act_norm.length() - 2)
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if self.types_compatible(exp_element, act_element, expr_id) {

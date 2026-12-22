@@ -732,7 +732,7 @@ imply ValkyrieAnalyzer {
             if actual.starts_with("[") && actual.ends_with("]") && actual.length() >= 3 {
                 inner_actual = valkyrie_trim_type_text(actual.slice(1, actual.length() - 2))
             }
-            else if valkyrie_type_is_array_container(actual) {
+            else if self.type_is_std_array_container(actual) {
                 # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
                 inner_actual = valkyrie_type_generic_first_arg(actual)
                 used_coercion = true

@@ -417,7 +417,7 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_array_sugar(ty) {
             return ty.slice(1, ty.length() - 2)
         }
-        if valkyrie_type_is_array_container(ty) {
+        if self.type_is_std_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)
         }
         if valkyrie_is_integer_type(ty) {
