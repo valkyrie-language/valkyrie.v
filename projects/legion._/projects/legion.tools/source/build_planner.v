@@ -9,6 +9,7 @@ using std.io;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.text::{Utf8Builder};
 using std.data.digest.{digest_hex_text, digest_sha256};
+using std.data.text.von;
 using std.data.text.valkyrie.{DiagnosticArgument, DiagnosticMessageEntry};
 using std.collection::{ArrayList, sort};
 using std.types::{Result, Option, Some, None};
