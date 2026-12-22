@@ -156,8 +156,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 1 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         return item.variants
                     }
@@ -199,8 +199,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 1 as i32 {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, type_name, entry.module_index) {
-                    let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
                     if item.name.name == base || item.name.name == type_name {
                         return item.type_parameters
                     }

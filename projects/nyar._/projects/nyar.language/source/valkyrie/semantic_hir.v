@@ -183,7 +183,13 @@ imply ValkyrieAnalyzer {
                     ()
             }
             let pattern_type_name: utf8 = if pattern_type.length() > 0 {
-                valkyrie_type_last_segment(valkyrie_type_base(pattern_type))
+                let pattern_key: utf8 = self.type_declaration_key(pattern_type)
+                if pattern_key.length() > 0 {
+                    pattern_key
+                }
+                else {
+                    valkyrie_type_last_segment(valkyrie_type_base(pattern_type))
+                }
             }
             else {
                 ""

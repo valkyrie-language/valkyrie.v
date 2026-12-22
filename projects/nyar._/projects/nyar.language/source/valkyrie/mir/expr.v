@@ -297,7 +297,7 @@ imply MirLowerer {
                 let mut unite_index: usize = 0
                 while unite_index < self._hir.unites.length() && field_name.length() == 0 {
                     let item: HirUnite = self._hir.unites⁅unite_index⁆
-                    if item.name == pattern.type_name {
+                    if item.name == pattern.type_name || valkyrie_namespace_path_equal(item.namespace_name ++ "." ++ item.name, pattern.type_name) {
                         let mut variant_index: usize = 0
                         while variant_index < item.variants.length() && field_name.length() == 0 {
                             let variant: HirVariant = item.variants⁅variant_index⁆

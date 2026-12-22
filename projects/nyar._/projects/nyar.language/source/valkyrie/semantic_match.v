@@ -274,7 +274,11 @@ imply ValkyrieAnalyzer {
             }
             return
         }
-        if !self.unite_has_variant(enum_lookup, pattern.text) {
+        let mut unite_lookup: utf8 = base_type
+        if self.type_declaration_key(scrutinee_base).length() > 0 {
+            unite_lookup = scrutinee_base
+        }
+        if !self.unite_has_variant(unite_lookup, pattern.text) {
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.pattern_unknown_variant",
