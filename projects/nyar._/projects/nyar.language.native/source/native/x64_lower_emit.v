@@ -750,7 +750,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
             continue
         }
         # 同一布局内重复定义必须结构化失败，禁止标签静默覆盖产生错误制品。
-        if valkan_string_list_contains(defined_symbols.to_array(), function.symbol) {
+        if defined_symbols.contains(function.symbol) {
             return Fail("重复的函数定义标签：fn:" ++ function.symbol)
         }
         defined_symbols.push(function.symbol)
