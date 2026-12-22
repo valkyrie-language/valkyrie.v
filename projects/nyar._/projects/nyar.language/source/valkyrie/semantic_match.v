@@ -180,7 +180,7 @@ imply ValkyrieAnalyzer {
                 unite_variant_index = unite_variant_index + 1
             }
         }
-        if valkyrie_type_is_default_integer(result_type) && valkyrie_is_integer_type(self._expected_type_hint) {
+        if valkyrie_type_is_default_integer(result_type) && self.type_is_integer_identity(self._expected_type_hint) {
             result_type = self._expected_type_hint
         }
         self.set_expr_type(expr_id, result_type)
@@ -200,16 +200,16 @@ imply ValkyrieAnalyzer {
         }
         let dot_index: i32 = valkyrie_last_separator_index(text)
         let float_like: bool = dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64")
-        if valkyrie_is_integer_type(ty) {
+        if self.type_is_integer_identity(ty) {
             if float_like {
                 return false
             }
             if valkyrie_has_integer_suffix(text) {
-                return valkyrie_integer_literal_type(text) == ty
+                return valkyrie_integer_literal_type(text) == self.resolve_transparent_alias(ty)
             }
             return true
         }
-        if valkyrie_is_float_type(ty) {
+        if self.type_is_float_identity(ty) {
             return float_like || !valkyrie_has_integer_suffix(text)
         }
         return false

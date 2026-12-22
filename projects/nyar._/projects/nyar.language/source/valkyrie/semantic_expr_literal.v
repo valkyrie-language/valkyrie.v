@@ -95,13 +95,13 @@ imply ValkyrieAnalyzer {
             return ""
         }
         # 算术与位运算
-        if valkyrie_is_numeric_type(left_type) && valkyrie_is_numeric_type(right_type) {
+        if self.type_is_numeric_identity(left_type) && self.type_is_numeric_identity(right_type) {
             let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
             if common.length() > 0 {
                 return common
             }
         }
-        if valkyrie_binary_operator_is_bitwise(op) && valkyrie_is_integer_type(left_type) && valkyrie_is_integer_type(right_type) {
+        if valkyrie_binary_operator_is_bitwise(op) && self.type_is_integer_identity(left_type) && self.type_is_integer_identity(right_type) {
             let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
             if common.length() > 0 {
                 return common
@@ -300,7 +300,7 @@ imply ValkyrieAnalyzer {
             }
             if has_hint_tuple {
                 let expected_element: utf8 = valkyrie_trim_type_text(hint_parts⁅index⁆)
-                if valkyrie_is_numeric_type(expected_element) && valkyrie_type_is_default_integer(element_type)
+                if self.type_is_numeric_identity(expected_element) && valkyrie_type_is_default_integer(element_type)
                     && self.ast_expr_is_unsuffixed_integer(elements⁅index⁆) {
                     element_type = expected_element
                     self.set_expr_type(elements⁅index⁆, expected_element)
@@ -433,7 +433,7 @@ imply ValkyrieAnalyzer {
         if self.type_is_std_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)
         }
-        if valkyrie_is_integer_type(ty) {
+        if self.type_is_integer_identity(ty) {
             return ty
         }
         return "any"

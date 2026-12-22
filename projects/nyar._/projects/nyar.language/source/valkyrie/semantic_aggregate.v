@@ -213,7 +213,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
+                        else if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(bound)
                             && self.ast_expr_is_unsuffixed_integer(binding_args⁅param_index⁆) {
                             bindings⁅param_index⁆ = expected
                             self.set_expr_type(binding_args⁅param_index⁆, expected)
@@ -268,7 +268,7 @@ imply ValkyrieAnalyzer {
                 )
                 return ""
             }
-            if valkyrie_is_numeric_type(declared_resolved) && valkyrie_type_is_default_integer(value_type)
+            if self.type_is_numeric_identity(declared_resolved) && valkyrie_type_is_default_integer(value_type)
                 && self.ast_expr_is_unsuffixed_integer(field_values⁅index⁆) {
                 self.set_expr_type(field_values⁅index⁆, declared_resolved)
             }

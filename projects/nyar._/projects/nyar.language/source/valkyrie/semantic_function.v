@@ -121,7 +121,7 @@ imply ValkyrieAnalyzer {
                 return resolved_left
             }
         }
-        if valkyrie_is_numeric_type(left_ty) && valkyrie_is_numeric_type(right_ty) {
+        if self.type_is_numeric_identity(left_ty) && self.type_is_numeric_identity(right_ty) {
             if valkyrie_type_is_default_integer(left_ty) && self.ast_expr_is_unsuffixed_integer(left_id) {
                 self.set_expr_type(left_id, right_ty)
                 return right_ty

@@ -388,7 +388,7 @@ imply ValkyrieAnalyzer {
                 return trimmed_receiver
             }
         }
-        if argument_ids.length() == 0 && valkyrie_is_integer_type(resolved_receiver)
+        if argument_ids.length() == 0 && self.type_is_integer_identity(resolved_receiver)
             && (method_name == "leading_zeros" || method_name == "trailing_zeros" || method_name == "count_ones" || method_name == "count_zeros") {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol(method_name)
             if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
@@ -748,7 +748,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index + 1⁆
-            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types.get((index + 1) as isize).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(argument_types.get((index + 1) as isize).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
             }
             index = index + 1
@@ -816,7 +816,7 @@ imply ValkyrieAnalyzer {
         let normalized: utf8 = valkyrie_normalize_separators(effective_prefix)
         let prefix_last: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized))
         if self.flags_type_exists(normalized) && call_name == "from_bits" && argument_ids.length() == 1 {
-            if !valkyrie_is_integer_type(argument_types⁅0⁆) {
+            if !self.type_is_integer_identity(argument_types⁅0⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
                     "valkyrie.typecheck.flags_bits_source",

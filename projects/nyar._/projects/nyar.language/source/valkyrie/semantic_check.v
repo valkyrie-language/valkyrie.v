@@ -72,7 +72,7 @@ imply ValkyrieAnalyzer {
                         )
                         return
                     }
-                    if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(init_type) && self.ast_expr_is_unsuffixed_integer(init) {
+                    if self.type_is_numeric_identity(declared) && valkyrie_type_is_default_integer(init_type) && self.ast_expr_is_unsuffixed_integer(init) {
                         self.set_expr_type(init, declared)
                     }
                     if declared.starts_with("[") && valkyrie_type_is_empty_array(init_type) {
@@ -110,7 +110,7 @@ imply ValkyrieAnalyzer {
                         )
                         return
                     }
-                    if valkyrie_is_numeric_type(target_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
+                    if self.type_is_numeric_identity(target_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, target_type)
                     }
                     if target_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
@@ -118,7 +118,7 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 else {
-                    if !valkyrie_is_numeric_type(target_type) {
+                    if !self.type_is_numeric_identity(target_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.compound_assignment_numeric_target",
@@ -183,7 +183,7 @@ imply ValkyrieAnalyzer {
                         )
                         return
                     }
-                    if valkyrie_is_numeric_type(self._current_return_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
+                    if self.type_is_numeric_identity(self._current_return_type) && valkyrie_type_is_default_integer(value_type) && self.ast_expr_is_unsuffixed_integer(value) {
                         self.set_expr_type(value, self._current_return_type)
                     }
                     if self._current_return_type.starts_with("[") && valkyrie_type_is_empty_array(value_type) {
@@ -347,7 +347,7 @@ imply ValkyrieAnalyzer {
                 }
                 let mut element_type: utf8 = self.index_result_type(object_type)
                 if element_type.length() > 0 {
-                    if !valkyrie_is_integer_type(index_type) {
+                    if !self.type_is_integer_identity(index_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.index_not_integer",
@@ -645,7 +645,7 @@ imply ValkyrieAnalyzer {
                 return true
             }
         }
-        if valkyrie_is_numeric_type(exp_norm) && valkyrie_type_is_default_integer(act_norm) && self.ast_expr_is_unsuffixed_integer(expr_id) {
+        if self.type_is_numeric_identity(exp_norm) && valkyrie_type_is_default_integer(act_norm) && self.ast_expr_is_unsuffixed_integer(expr_id) {
             return true
         }
         if exp_norm.starts_with("[") && exp_norm.ends_with("]") && valkyrie_type_is_empty_array(act_norm) {
@@ -747,7 +747,7 @@ imply ValkyrieAnalyzer {
                     let exp_arg: utf8 = exp_args⁅arg_index⁆
                     let act_arg: utf8 = act_args⁅arg_index⁆
                     if exp_arg != act_arg {
-                        let inferred_literal: bool = valkyrie_is_integer_type(exp_arg) && valkyrie_type_is_default_integer(act_arg)
+                        let inferred_literal: bool = self.type_is_integer_identity(exp_arg) && valkyrie_type_is_default_integer(act_arg)
                             && self.expr_has_unsuffixed_integer_literal(expr_id)
                         if !inferred_literal && !self.types_compatible(exp_arg, act_arg, -1) {
                             all_ok = false
@@ -851,6 +851,22 @@ imply ValkyrieAnalyzer {
     micro type_is_char_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
         return resolved == "char"
+    }
+
+    # 数值身份的声明判定：透明别名沿声明链解析到最终数值类型；同名用户类型不因拼写获得数值待遇。
+    micro type_is_integer_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return valkyrie_is_integer_type(resolved)
+    }
+
+    micro type_is_float_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return valkyrie_is_float_type(resolved)
+    }
+
+    micro type_is_numeric_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return valkyrie_is_numeric_type(resolved)
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {

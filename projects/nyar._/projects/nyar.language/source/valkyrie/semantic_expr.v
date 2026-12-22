@@ -25,7 +25,7 @@ imply ValkyrieAnalyzer {
             case IntegerLiteral { value }:
                 let mut ty: utf8 = valkyrie_integer_literal_type(value)
                 let literal_hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
-                if valkyrie_is_numeric_type(literal_hint) && valkyrie_type_is_default_integer(ty)
+                if self.type_is_numeric_identity(literal_hint) && valkyrie_type_is_default_integer(ty)
                     && !valkyrie_has_integer_suffix(value) {
                     ty = literal_hint
                 }
@@ -187,7 +187,7 @@ imply ValkyrieAnalyzer {
                 }
                 match op {
                     case Negate:
-                        if !valkyrie_is_numeric_type(operand_type) {
+                        if !self.type_is_numeric_identity(operand_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "valkyrie.typecheck.unary_negate",
@@ -352,7 +352,7 @@ imply ValkyrieAnalyzer {
                 }
                 let mut element_type: utf8 = self.index_result_type(object_type)
                 if element_type.length() > 0 {
-                    if !valkyrie_is_integer_type(index_type) {
+                    if !self.type_is_integer_identity(index_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.index_not_integer",
@@ -403,11 +403,11 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let value_castable: bool = valkyrie_is_numeric_type(value_type)
+                let value_castable: bool = self.type_is_numeric_identity(value_type)
                     || self.type_is_char_identity(value_type)
                     || valkyrie_type_is_raw_pointer(value_type)
                     || valkyrie_trim_type_text(value_type) == "any"
-                let target_castable: bool = valkyrie_is_numeric_type(target_type)
+                let target_castable: bool = self.type_is_numeric_identity(target_type)
                     || self.type_is_char_identity(target_type)
                     || valkyrie_type_is_raw_pointer(target_type)
                     || target_type == "any"

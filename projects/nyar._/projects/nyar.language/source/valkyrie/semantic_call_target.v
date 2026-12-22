@@ -73,7 +73,7 @@ imply ValkyrieAnalyzer {
                 )
                 return ""
             }
-            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅param_index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
+            if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(argument_types⁅param_index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅param_index⁆) {
                 self.set_expr_type(argument_ids⁅param_index⁆, expected)
             }
             param_index = param_index + 1
@@ -167,7 +167,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if valkyrie_is_numeric_type(value_type) {
+                if self.type_is_numeric_identity(value_type) {
                     self.set_expr_type(call_expr_id, call_name)
                     return call_name
                 }
@@ -408,7 +408,7 @@ imply ValkyrieAnalyzer {
         index = 0
         while index < argument_ids.length() {
             let expected: utf8 = selected_match.expected_types⁅index⁆
-            if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, expected)
                 argument_types⁅index⁆ = expected
             }
@@ -651,7 +651,7 @@ imply ValkyrieAnalyzer {
                             )
                             return ""
                         }
-                        else if valkyrie_is_numeric_type(expected) && valkyrie_type_is_default_integer(bound)
+                        else if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(bound)
                             && self.ast_expr_is_unsuffixed_integer(binding_arg) {
                             bindings⁅param_index⁆ = expected
                             self.set_expr_type(binding_arg, expected)
@@ -692,7 +692,7 @@ imply ValkyrieAnalyzer {
                 )
                 return ""
             }
-            if valkyrie_is_numeric_type(declared) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
+            if self.type_is_numeric_identity(declared) && valkyrie_type_is_default_integer(argument_types⁅index⁆) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
                 self.set_expr_type(argument_ids⁅index⁆, declared)
             }
             index = index + 1
