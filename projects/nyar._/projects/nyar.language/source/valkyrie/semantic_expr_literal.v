@@ -332,6 +332,8 @@ imply ValkyrieAnalyzer {
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
+        # 候选类型的声明身份键（命名空间.名字）：期望类型按声明消歧，不按短名。
+        let mut candidate_keys: ArrayList<utf8> = ArrayList::new(4)
         let mut variant_cursor: i64 = self._variant_index.lookup(normalized)
         while variant_cursor >= 0 {
             let variant_entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
@@ -344,6 +346,7 @@ imply ValkyrieAnalyzer {
                         matches = matches + 1
                         found_type = item.name.name
                         candidate_types.push(item.name.name)
+                        candidate_keys.push(valkyrie_normalize_separators(self.module_namespace(variant_entry.module_index)) ++ "." ++ item.name.name)
                     }
                 }
             }
@@ -359,6 +362,7 @@ imply ValkyrieAnalyzer {
                     matches = matches + 1
                     found_type = item.name.name
                     candidate_types.push(item.name.name)
+                    candidate_keys.push(valkyrie_normalize_separators(self.module_namespace(enum_entry.module_index)) ++ "." ++ item.name.name)
                 }
             }
             enum_cursor = self._enum_variant_next⁅enum_cursor as usize⁆
@@ -366,11 +370,11 @@ imply ValkyrieAnalyzer {
         if matches > 1 && self._expected_type_hint.length() > 0 {
             let mut filtered: i32 = 0
             let mut filtered_type: utf8 = ""
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+            let hint_key: utf8 = self.type_declaration_key(self._expected_type_hint)
             let mut candidate_index: usize = 0
             while candidate_index < candidate_types.length() {
                 let candidate: utf8 = candidate_types⁅candidate_index⁆
-                if self._expected_type_hint == candidate || hint_base == candidate {
+                if hint_key.length() > 0 && candidate_keys⁅candidate_index⁆ == hint_key {
                     filtered = filtered + 1
                     filtered_type = candidate
                 }
