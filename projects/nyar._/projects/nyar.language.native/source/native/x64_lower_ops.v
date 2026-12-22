@@ -676,23 +676,155 @@ micro x64_lower_type_base_name(type_name: utf8) -> utf8 {
     return head.slice(start, head.length() - start)
 }
 
-# 在当前模块的类型声明中定位结构布局；兼容限定名、泛型实例与裸名。
-micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
-    let base_name: utf8 = x64_lower_type_base_name(type_name)
+micro x64_lower_name_ends_with_dot(text: utf8, name: utf8) -> bool {
+    let text_len: usize = text.byte_length()
+    let name_len: usize = name.byte_length()
+    if name_len == 0 || text_len <= name_len {
+        return false
+    }
+    if text.byte_at(text_len - name_len - 1) != 46 as u8 {
+        return false
+    }
     let mut index: usize = 0
-    while index < state.types.length() {
-        let decl: MirTypeDecl = state.types⁅index⁆
-        if decl.name == type_name {
-            return index as i32
-        }
-        if decl.name == base_name {
-            return index as i32
-        }
-        if type_name.ends_with("." ++ decl.name) {
-            return index as i32
+    while index < name_len {
+        if text.byte_at(text_len - name_len + index) != name.byte_at(index) {
+            return false
         }
         index = index + 1
     }
+    return true
+}
+
+micro x64_lower_type_alias_target(decl: MirTypeDecl) -> utf8 {
+    if decl.fields.length() == 1 && decl.fields⁅0⁆.name == "target" {
+        return decl.fields⁅0⁆.ty
+    }
+    return ""
+}
+
+micro x64_lower_type_hash(text: utf8) -> usize {
+    let length: usize = text.byte_length()
+    let mut hash: usize = 2166136261
+    let mut index: usize = 0
+    while index < length {
+        hash = hash ^ (text.byte_at(index) as usize)
+        hash = hash * 16777619
+        index = index + 1
+    }
+    return hash
+}
+
+micro x64_lower_type_slot(state: X64LowerState, name: utf8) -> i32 {
+    if state.type_capacity == 0 || name.length() == 0 {
+        return -1
+    }
+    let mut slot: usize = x64_lower_type_hash(name) % state.type_capacity
+    let mut probes: usize = 0
+    while probes < state.type_capacity {
+        let current: utf8 = state.type_keys⁅slot⁆
+        if current.length() == 0 {
+            return -1
+        }
+        if current == name {
+            return slot as i32
+        }
+        slot = (slot + 1) % state.type_capacity
+        probes = probes + 1
+    }
+    return -1
+}
+
+# 建立类型名索引：同名保留首项与备选项，单字段 `target` 别名记录目标类型。
+micro x64_lower_index_types(mut state: X64LowerState) -> unit {
+    let mut capacity: usize = 16
+    while capacity < state.types.length() * 2 + 8 {
+        capacity = capacity * 2
+    }
+    let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
+    let mut first: ArrayList<i32> = ArrayList::new(capacity)
+    let mut alt: ArrayList<i32> = ArrayList::new(capacity)
+    let mut alias: ArrayList<utf8> = ArrayList::new(capacity)
+    let mut fill: usize = 0
+    while fill < capacity {
+        keys.push("")
+        first.push(-1)
+        alt.push(-1)
+        alias.push("")
+        fill = fill + 1
+    }
+    let mut index: usize = 0
+    while index < state.types.length() {
+        let decl: MirTypeDecl = state.types⁅index⁆
+        let name: utf8 = decl.name
+        if name.length() > 0 {
+            let mut slot: usize = x64_lower_type_hash(name) % capacity
+            let mut probes: usize = 0
+            while probes < capacity && keys⁅slot⁆.length() > 0 && keys⁅slot⁆ != name {
+                slot = (slot + 1) % capacity
+                probes = probes + 1
+            }
+            if keys⁅slot⁆.length() == 0 {
+                keys⁅slot⁆ = name
+            }
+            let alias_target: utf8 = x64_lower_type_alias_target(decl)
+            if alias_target.length() > 0 {
+                if alias⁅slot⁆.length() == 0 {
+                    alias⁅slot⁆ = alias_target
+                }
+            }
+            else if first⁅slot⁆ < 0 {
+                first⁅slot⁆ = index as i32
+            }
+            else if alt⁅slot⁆ < 0 {
+                alt⁅slot⁆ = index as i32
+            }
+        }
+        index = index + 1
+    }
+    state.type_keys = keys.to_array()
+    state.type_first = first.to_array()
+    state.type_alt = alt.to_array()
+    state.type_alias = alias.to_array()
+    state.type_capacity = capacity
+}
+
+# 在当前模块的类型声明中定位结构布局；兼容限定名、泛型实例与裸名。
+micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
+    let mut query: utf8 = type_name
+    let mut alias_guard: i32 = 0
+    while alias_guard < 8 {
+        let exact_slot: i32 = x64_lower_type_slot(state, query)
+        if exact_slot >= 0 {
+            let slot: usize = exact_slot as usize
+            if state.type_first⁅slot⁆ >= 0 {
+                return state.type_first⁅slot⁆
+            }
+            let alias_target: utf8 = state.type_alias⁅slot⁆
+            if alias_target.length() > 0 {
+                query = alias_target
+                alias_guard = alias_guard + 1
+                continue
+            }
+        }
+        let base_name: utf8 = x64_lower_type_base_name(query)
+        if base_name != query {
+            let base_slot: i32 = x64_lower_type_slot(state, base_name)
+            if base_slot >= 0 {
+                let slot: usize = base_slot as usize
+                if state.type_first⁅slot⁆ >= 0 {
+                    return state.type_first⁅slot⁆
+                }
+                let alias_target: utf8 = state.type_alias⁅slot⁆
+                if alias_target.length() > 0 {
+                    query = alias_target
+                    alias_guard = alias_guard + 1
+                    continue
+                }
+            }
+        }
+        break
+    }
+    let base_name: utf8 = x64_lower_type_base_name(query)
     # 内建文本别名：`type utf8 = Utf8Text;` / `type utf16 = Utf16Text;`。
     let mut alias_name: utf8 = ""
     if base_name == "utf8" || base_name == "string" {
@@ -702,13 +834,26 @@ micro x64_lower_type_decl(state: X64LowerState, type_name: utf8) -> i32 {
         alias_name = "Utf16Text"
     }
     if alias_name.length() > 0 {
-        let mut alias_index: usize = 0
-        while alias_index < state.types.length() {
-            if state.types⁅alias_index⁆.name == alias_name {
-                return alias_index as i32
+        let alias_slot: i32 = x64_lower_type_slot(state, alias_name)
+        if alias_slot >= 0 {
+            let slot: usize = alias_slot as usize
+            if state.type_first⁅slot⁆ >= 0 {
+                return state.type_first⁅slot⁆
             }
-            alias_index = alias_index + 1
         }
+    }
+    return -1
+}
+
+micro x64_lower_type_alt_decl(state: X64LowerState, type_name: utf8) -> i32 {
+    let base_name: utf8 = x64_lower_type_base_name(type_name)
+    let slot_value: i32 = x64_lower_type_slot(state, base_name)
+    if slot_value < 0 {
+        return -1
+    }
+    let slot: usize = slot_value as usize
+    if slot < state.type_alt.length() {
+        return state.type_alt⁅slot⁆
     }
     return -1
 }
@@ -729,7 +874,80 @@ micro x64_lower_struct_field_offset(state: X64LowerState, type_name: utf8, field
         }
         index = index + 1
     }
+    # 同短名跨命名空间的结构可能字段不同：首个声明缺字段时再查备选声明。
+    let alt_value: i32 = x64_lower_type_alt_decl(state, type_name)
+    if alt_value >= 0 {
+        let alt_index: usize = alt_value as usize
+        if alt_index < state.types.length() {
+            let candidate: MirTypeDecl = state.types⁅alt_index⁆
+            let mut field_index: usize = 0
+            while field_index < candidate.fields.length() {
+                if candidate.fields⁅field_index⁆.name == field {
+                    return (field_index * 8) as i32
+                }
+                field_index = field_index + 1
+            }
+        }
+    }
     return -1
+}
+
+# 结构字面量布局：同短名多声明时，优先选择包含全部给定字段的声明。
+micro x64_lower_type_decl_for_fields(state: X64LowerState, type_name: utf8, field_names: [utf8]) -> i32 {
+    let fallback: i32 = x64_lower_type_decl(state, type_name)
+    if fallback >= 0 {
+        let fallback_decl: MirTypeDecl = state.types⁅fallback as usize⁆
+        let mut all_found: bool = true
+        let mut field_index: usize = 0
+        while field_index < field_names.length() {
+            let mut found: bool = false
+            let mut decl_index: usize = 0
+            while decl_index < fallback_decl.fields.length() {
+                if fallback_decl.fields⁅decl_index⁆.name == field_names⁅field_index⁆ {
+                    found = true
+                    break
+                }
+                decl_index = decl_index + 1
+            }
+            if !found {
+                all_found = false
+                break
+            }
+            field_index = field_index + 1
+        }
+        if all_found {
+            return fallback
+        }
+    }
+    let alt_value: i32 = x64_lower_type_alt_decl(state, type_name)
+    if alt_value >= 0 {
+        let alt_index: usize = alt_value as usize
+        if alt_index < state.types.length() {
+            let decl: MirTypeDecl = state.types⁅alt_index⁆
+            let mut all_found: bool = true
+            let mut field_index: usize = 0
+            while field_index < field_names.length() {
+                let mut found: bool = false
+                let mut decl_index: usize = 0
+                while decl_index < decl.fields.length() {
+                    if decl.fields⁅decl_index⁆.name == field_names⁅field_index⁆ {
+                        found = true
+                        break
+                    }
+                    decl_index = decl_index + 1
+                }
+                if !found {
+                    all_found = false
+                    break
+                }
+                field_index = field_index + 1
+            }
+            if all_found {
+                return alt_index as i32
+            }
+        }
+    }
+    return fallback
 }
 
 # 元组字段布局：与数组字面量共用 16 字节头，第 n 个字段位于 `16 + n * 8`。
@@ -771,7 +989,7 @@ micro x64_lower_struct_new(
     base: u32,
     value_count: u32
 ) -> Result<[X64Instruction], utf8> {
-    let type_index: i32 = x64_lower_type_decl(state, type_name)
+    let type_index: i32 = x64_lower_type_decl_for_fields(state, type_name, field_names)
     if type_index < 0 {
         return Fail("MIR 结构类型未声明：" ++ type_name)
     }

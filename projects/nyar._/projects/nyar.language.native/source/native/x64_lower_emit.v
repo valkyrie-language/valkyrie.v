@@ -720,6 +720,7 @@ micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
 # 没有导出函数时保持整模块降低（兼容直接调用降低器的测试与诊断路径）。
 micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: NativeAbi) -> Result<bool, utf8> {
     state.types = module.types
+    x64_lower_index_types(state)
     let pruned: bool = x64_lower_module_has_exports(module)
     let reachable: [utf8] = if pruned {
         x64_lower_module_reachable(module)

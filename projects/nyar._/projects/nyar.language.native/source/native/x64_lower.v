@@ -50,6 +50,11 @@ class X64LowerState {
     imports: EmitterImportBinder
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
     types: [MirTypeDecl]
+    type_keys: [utf8]
+    type_first: [i32]
+    type_alt: [i32]
+    type_alias: [utf8]
+    type_capacity: usize
     gc_runtime_emitted: bool
     gc_context_register: bool
 }
@@ -66,6 +71,11 @@ micro x64_lower_state() -> X64LowerState {
         imports: emitter_import_binder(),
         text_ptr_fixups: ArrayList::new(0),
         types: [],
+        type_keys: [],
+        type_first: [],
+        type_alt: [],
+        type_alias: [],
+        type_capacity: 0,
         gc_runtime_emitted: false,
         gc_context_register: false
     }

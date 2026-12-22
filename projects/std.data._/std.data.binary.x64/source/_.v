@@ -2,8 +2,8 @@ namespace std.data.binary.x64;
 
 using std.data.binary.x64;
 
-using std.collection::{ArrayList};
-using std.types::{Result};
+using std.collection::{ArrayList, HashMap};
+using std.types::{Result, Option};
 
 # std.data.binary.x64 — x86-64 指令编码（V 侧原生后端的第二块）。
 # 只拥有指令到机器码的两遍编码、标签与 fixup 记录、以及布局确定后的回填。
@@ -689,12 +689,23 @@ imply X64Encoder {
         let mut out: X64ByteWriter = x64_byte_writer()
         let mut fixups: ArrayList<X64Fixup> = ArrayList::new(0)
         let mut labels: ArrayList<X64Label> = ArrayList::new(0)
+        let mut label_indices: HashMap<utf8, i32> = HashMap::new(self.instructions.length() / 8)
         let mut index: usize = 0
         while index < self.instructions.length() {
             let instruction: X64Instruction = self.instructions⁅index⁆
             match instruction {
                 case Label { name }:
-                    x64_set_label(labels, name, out.position() as u32)
+                    let position: u32 = out.position() as u32
+                    let existing: Option<i32> = label_indices.get(name)
+                    if existing.is_some() {
+                        let slot: usize = existing.unwrap() as usize
+                        labels⁅slot⁆ = X64Label { name: name, offset: position }
+                    }
+                    else {
+                        let slot: i32 = labels.length() as i32
+                        labels.push(X64Label { name: name, offset: position })
+                        let ignored_index: Option<i32> = label_indices.insert(name, slot)
+                    }
                 case SubRsp { imm }:
                     x64_emit_sub_rsp(out, imm)
                 case AddRsp { imm }:
@@ -887,12 +898,43 @@ micro x64_apply_fixups(
     out.push_bytes(module.text)
     let min_disp: i64 = 0 - 2147483647 - 1
     let max_disp: i64 = 2147483647
+    let mut text_labels: HashMap<utf8, i32> = HashMap::new(module.labels.length())
+    let mut text_label_index: usize = 0
+    while text_label_index < module.labels.length() {
+        let label: X64Label = module.labels⁅text_label_index⁆
+        if text_labels.get(label.name).is_none() {
+            let ignored_text: Option<i32> = text_labels.insert(label.name, label.offset as i32)
+        }
+        text_label_index = text_label_index + 1
+    }
+    let mut rdata_label_map: HashMap<utf8, i32> = HashMap::new(rdata_offsets.length())
+    let mut rdata_label_index: usize = 0
+    while rdata_label_index < rdata_offsets.length() {
+        let label: X64Label = rdata_offsets⁅rdata_label_index⁆
+        if rdata_label_map.get(label.name).is_none() {
+            let ignored_rdata: Option<i32> = rdata_label_map.insert(label.name, label.offset as i32)
+        }
+        rdata_label_index = rdata_label_index + 1
+    }
+    let mut data_label_map: HashMap<utf8, i32> = HashMap::new(data_offsets.length())
+    let mut data_label_index: usize = 0
+    while data_label_index < data_offsets.length() {
+        let label: X64Label = data_offsets⁅data_label_index⁆
+        if data_label_map.get(label.name).is_none() {
+            let ignored_data: Option<i32> = data_label_map.insert(label.name, label.offset as i32)
+        }
+        data_label_index = data_label_index + 1
+    }
     let mut index: usize = 0
     while index < module.fixups.length() {
         let fixup: X64Fixup = module.fixups⁅index⁆
         match fixup.kind {
             case RipRelativeRData { label }:
-                let target_offset: i32 = x64_label_offset(rdata_offsets, label)
+                let target_slot: Option<i32> = rdata_label_map.get(label)
+                if target_slot.is_none() {
+                    return Fail("缺少 .rdata 标签：" ++ label)
+                }
+                let target_offset: i32 = target_slot.unwrap()
                 if target_offset < 0 {
                     return Fail("缺少 .rdata 标签：" ++ label)
                 }
@@ -905,7 +947,11 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case RipRelativeData { label }:
-                let target_offset: i32 = x64_label_offset(data_offsets, label)
+                let target_slot: Option<i32> = data_label_map.get(label)
+                if target_slot.is_none() {
+                    return Fail("缺少 .data 标签：" ++ label)
+                }
+                let target_offset: i32 = target_slot.unwrap()
                 if target_offset < 0 {
                     return Fail("缺少 .data 标签：" ++ label)
                 }
@@ -930,7 +976,11 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case TextRelative { label }:
-                let target_offset: i32 = x64_label_offset(module.labels, label)
+                let target_slot: Option<i32> = text_labels.get(label)
+                if target_slot.is_none() {
+                    return Fail("缺少 .text 标签：" ++ label)
+                }
+                let target_offset: i32 = target_slot.unwrap()
                 if target_offset < 0 {
                     return Fail("缺少 .text 标签：" ++ label)
                 }
