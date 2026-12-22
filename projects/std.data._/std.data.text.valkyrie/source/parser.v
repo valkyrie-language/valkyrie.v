@@ -69,6 +69,7 @@ class ValkyrieParser {
     _diagnostic: ValkyrieDiagnostic
     _namespace: utf8
     _root_namespace: utf8
+    _primary_namespace: bool
     _namespace_stack: [utf8]
     _namespace_depth: i32
     _imports: ArrayList<ValkyrieImport>
@@ -102,6 +103,7 @@ imply ValkyrieParser {
             _diagnostic: empty_valkyrie_diagnostic(),
             _namespace: "",
             _root_namespace: "",
+            _primary_namespace: false,
             _namespace_stack: [],
             _namespace_depth: 0,
             _imports: ArrayList::new(0),
@@ -376,6 +378,7 @@ imply ValkyrieParser {
         return ValkyrieModule {
             path: self._path,
             namespace_path: self._root_namespace,
+            is_primary_namespace: self._primary_namespace,
             imports: self._imports.to_array(),
             functions: self._functions.to_array(),
             structures: self._structures.to_array(),
@@ -532,8 +535,16 @@ imply ValkyrieParser {
     }
 
     micro parse_namespace_declaration(mut self) -> unit {
+        let kw: ValToken = self.current()
         self.advance()
-        self.consume_symbol("!")
+        let primary: bool = self.consume_symbol("!")
+        if primary {
+            if self._primary_namespace {
+                self.fail_with_arguments(kw, "valkyrie.parse.namespace_primary_duplicate", [])
+                return
+            }
+            self._primary_namespace = true
+        }
         let path: utf8 = self.parse_path_text()
         if self._failed {
             return
@@ -587,6 +598,11 @@ imply ValkyrieParser {
     micro parse_using_declaration(mut self) -> unit {
         let kw: ValToken = self.current()
         self.advance()
+        let primary: bool = self.consume_symbol("!")
+        if primary && !self._primary_namespace {
+            self.fail_with_arguments(kw, "valkyrie.parse.using_primary_outside_primary", [])
+            return
+        }
         let path: utf8 = self.parse_path_text()
         if self._failed {
             return
@@ -686,6 +702,7 @@ imply ValkyrieParser {
             bindings: bindings,
             glob: glob,
             alias: alias,
+            is_primary: primary,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }

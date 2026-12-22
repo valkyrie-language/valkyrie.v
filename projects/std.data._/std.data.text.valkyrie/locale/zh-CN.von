@@ -14,6 +14,8 @@
     "valkyrie.parse.path": "需要路径标识符",
     "valkyrie.parse.using_binding": "using 绑定需要标识符",
     "valkyrie.parse.using_alias": "using 别名需要标识符",
+    "valkyrie.parse.using_primary_outside_primary": "主空间导入 using! 只能出现在主空间 namespace! 内",
+    "valkyrie.parse.namespace_primary_duplicate": "单个文件最多只能声明一处主空间 namespace!",
     "valkyrie.parse.generic_param": "泛型参数需要标识符",
     "valkyrie.parse.function_name": "函数声明需要函数名",
     "valkyrie.parse.function_param": "函数参数需要参数名",

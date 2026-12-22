@@ -28,6 +28,7 @@ structure ValkyrieImport {
     bindings: [utf8]
     glob: bool
     alias: utf8
+    is_primary: bool
     span: ValkyrieSpan
 }
 
@@ -147,6 +148,7 @@ structure ValkyrieRoot {
 structure ValkyrieModule {
     path: utf8
     namespace_path: utf8
+    is_primary_namespace: bool
     imports: [ValkyrieImport]
     functions: [ValkyrieFunction]
     structures: [ValkyrieStructure]
@@ -167,6 +169,7 @@ micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
     return ValkyrieModule {
         path: path,
         namespace_path: "",
+        is_primary_namespace: false,
         imports: [],
         functions: [],
         structures: [],
