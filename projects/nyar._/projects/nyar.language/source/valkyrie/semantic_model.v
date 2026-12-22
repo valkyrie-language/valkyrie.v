@@ -238,11 +238,6 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
     return -1
 }
 
-# 导入索引键：把 (模块序号, 路径或别名) 映射为名称表键，供 O(1) 导入查询。
-micro valkan_import_key(module_index: usize, name: utf8) -> utf8 {
-    return "{module_index}|{name}"
-}
-
 # 特殊调用目标名：语义层唯一的字符串物化点；其余位置只传类别或名称。
 micro valkyrie_builtin_symbol(name: utf8) -> utf8 {
     return "__builtin." ++ name

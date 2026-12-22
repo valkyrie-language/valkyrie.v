@@ -718,9 +718,11 @@ imply ValkyrieAnalyzer {
         if target_path.length() == 0 {
             return false
         }
+        if module_index >= self._import_path_tables.length() {
+            return false
+        }
         let normalized: utf8 = valkyrie_normalize_separators(target_path)
-        let key: utf8 = valkan_import_key(module_index, normalized)
-        let mut cursor: i64 = valkan_name_table_find(self._import_path_index, key)
+        let mut cursor: i64 = valkan_name_table_find(self._import_path_tables⁅module_index⁆, normalized)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.import_entry_allows_name(entry, name) {
@@ -796,9 +798,11 @@ imply ValkyrieAnalyzer {
         if !self.symbol_visible_from(symbol, module_index) {
             return false
         }
-        let key: utf8 = valkan_import_key(module_index, prefix)
+        if module_index >= self._import_path_tables.length() {
+            return false
+        }
         # 别名或路径末段命中的导入项。
-        let mut cursor: i64 = valkan_name_table_find(self._import_prefix_index, key)
+        let mut cursor: i64 = valkan_name_table_find(self._import_prefix_tables⁅module_index⁆, prefix)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.symbol_target_matches(symbol, entry.path)
@@ -808,7 +812,7 @@ imply ValkyrieAnalyzer {
             cursor = self._import_prefix_next⁅cursor as usize⁆
         }
         # 显式完整导入路径命中的导入项。
-        cursor = valkan_name_table_find(self._import_path_index, key)
+        cursor = valkan_name_table_find(self._import_path_tables⁅module_index⁆, prefix)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.symbol_target_matches(symbol, entry.path)

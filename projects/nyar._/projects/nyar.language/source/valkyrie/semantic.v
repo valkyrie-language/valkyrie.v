@@ -93,9 +93,9 @@ class ValkyrieAnalyzer {
     _primary_module_index: ValkyrieNameTable
     # 有效导入索引：一次建立后按 (模块, 路径) 与 (模块, 别名/短名) 直接检索。
     _import_entries: [ValkyrieImportIndexEntry]
-    _import_path_index: ValkyrieNameTable
+    _import_path_tables: [ValkyrieNameTable]
     _import_path_next: [i64]
-    _import_prefix_index: ValkyrieNameTable
+    _import_prefix_tables: [ValkyrieNameTable]
     _import_prefix_next: [i64]
     _prof_types_count: i64
     _prof_known_count: i64
@@ -196,9 +196,9 @@ imply ValkyrieAnalyzer {
             _impl_next: [],
             _primary_module_index: valkan_name_table_new(0),
             _import_entries: [],
-            _import_path_index: valkan_name_table_new(0),
+            _import_path_tables: [],
             _import_path_next: [],
-            _import_prefix_index: valkan_name_table_new(0),
+            _import_prefix_tables: [],
             _import_prefix_next: [],
             _prof_types_count: 0,
             _prof_known_count: 0,
@@ -247,11 +247,13 @@ imply ValkyrieAnalyzer {
         let mut entries: ArrayList<ValkyrieImportIndexEntry> = ArrayList::new(0)
         let mut path_next: ArrayList<i64> = ArrayList::new(0)
         let mut prefix_next: ArrayList<i64> = ArrayList::new(0)
-        let mut path_index: ValkyrieNameTable = valkan_name_table_new(0)
-        let mut prefix_index: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut path_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(self._modules.length())
+        let mut prefix_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(self._modules.length())
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut path_table: ValkyrieNameTable = valkan_name_table_new(module.imports.length())
+            let mut prefix_table: ValkyrieNameTable = valkan_name_table_new(module.imports.length())
             let mut import_index: usize = 0
             while import_index < module.imports.length() {
                 let item: ValkyrieImport = module.imports⁅import_index⁆
@@ -265,23 +267,23 @@ imply ValkyrieAnalyzer {
                     glob: item.glob,
                     bindings: item.bindings
                 })
-                let path_key: utf8 = valkan_import_key(module_index, normalized_path)
-                let previous_path: i64 = valkan_name_table_find(path_index, path_key)
+                let previous_path: i64 = valkan_name_table_find(path_table, normalized_path)
                 path_next.push(previous_path)
-                path_index = valkan_name_table_put(path_index, path_key, entry_index)
-                let prefix_key: utf8 = valkan_import_key(module_index, short_name)
-                let previous_prefix: i64 = valkan_name_table_find(prefix_index, prefix_key)
+                path_table = valkan_name_table_put(path_table, normalized_path, entry_index)
+                let previous_prefix: i64 = valkan_name_table_find(prefix_table, short_name)
                 prefix_next.push(previous_prefix)
-                prefix_index = valkan_name_table_put(prefix_index, prefix_key, entry_index)
+                prefix_table = valkan_name_table_put(prefix_table, short_name, entry_index)
                 import_index = import_index + 1
             }
+            path_tables.push(path_table)
+            prefix_tables.push(prefix_table)
             module_index = module_index + 1
         }
         self._import_entries = entries.to_array()
         self._import_path_next = path_next.to_array()
         self._import_prefix_next = prefix_next.to_array()
-        self._import_path_index = path_index
-        self._import_prefix_index = prefix_index
+        self._import_path_tables = path_tables.to_array()
+        self._import_prefix_tables = prefix_tables.to_array()
     }
 
     # 当前文件所属命名空间的主空间文件下标；无主空间或当前文件即主空间文件时返回 -1。
