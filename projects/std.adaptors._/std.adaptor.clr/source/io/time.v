@@ -7,7 +7,13 @@ micro now(): i64 {
 
 [host_provider(std::io::monotonic)]
 micro monotonic(): i64 {
-    return __stopwatch_get_timestamp()
+    # Stopwatch.GetTimestamp 为 100ns 刻度，合同单位毫秒。
+    return __stopwatch_get_timestamp() / 10000
+}
+
+[host_provider(std::io::monotonic_ns)]
+micro monotonic_ns(): i64 {
+    return __stopwatch_get_timestamp() * 100
 }
 
 [host_provider(std::io::sleep)]

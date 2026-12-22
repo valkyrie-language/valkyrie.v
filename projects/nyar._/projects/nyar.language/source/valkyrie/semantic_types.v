@@ -283,7 +283,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro type_is_known(mut self, raw_type: utf8) -> bool {
-        self._prof_known_ns = self._prof_known_ns + 1
+        self._prof_known_count = self._prof_known_count + 1
         return self.type_is_known_impl(raw_type)
     }
 
@@ -632,7 +632,9 @@ imply ValkyrieAnalyzer {
         let body_type: utf8 = self.check_block(function_decl.body_block, self._current_return_type)
         let body_ms: i64 = std.io.monotonic() - body_started
         if body_ms >= 20 {
-            std.io.print_line("valkyrie.stage fnbody {module_index}/{function_index} {body_ms}ms {function_decl.name.name} exprs={self._modules⁅module_index⁆.expressions.length()} stmts={self._modules⁅module_index⁆.statements.length()}")
+            if self._stage_log {
+                std.io.print_line("valkyrie.stage fnbody {module_index}/{function_index} {body_ms}ms {function_decl.name.name} exprs={self._modules⁅module_index⁆.expressions.length()} stmts={self._modules⁅module_index⁆.statements.length()}")
+            }
         }
         if self._failed {
             return

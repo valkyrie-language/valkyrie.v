@@ -146,7 +146,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro try_constant_type(mut self, path: utf8) -> utf8 {
-        self._prof_const_ns = self._prof_const_ns + 1
+        self._prof_const_count = self._prof_const_count + 1
         return self.try_constant_type_impl(path)
     }
 

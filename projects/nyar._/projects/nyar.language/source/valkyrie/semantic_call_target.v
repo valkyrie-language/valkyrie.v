@@ -92,7 +92,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
-        self._prof_call_ns = self._prof_call_ns + 1
+        self._prof_call_count = self._prof_call_count + 1
         return self.check_call_impl(call_expr_id, callee_expr_id, argument_ids)
     }
 

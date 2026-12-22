@@ -102,7 +102,8 @@ micro compile_valkyrie_request(request: ValkyrieCompileRequest) -> ValkyrieCompi
         request.locale_bundle,
         unit_package_ids.to_array(),
         package_edges.to_array(),
-        request.host_abi)
+        request.host_abi,
+        request.stage_log)
     return compiled
 }
 
@@ -127,7 +128,7 @@ micro compile_valkyrie_project_with_host(target: utf8, host_abi: utf8, units: [V
     let product_name: utf8 = if units.length() > 0 { units⁅0⁆.package_name } else { "module" }
     let no_ids: [utf8] = []
     let no_edges: [ValkyriePackageEdge] = []
-    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [], no_ids, no_edges, host_abi)
+    return compile_valkyrie_project_for_product(target, product_name, "", "", units, [], no_ids, no_edges, host_abi, false)
 }
 
 micro compile_valkyrie_project_for_product(
@@ -139,9 +140,10 @@ micro compile_valkyrie_project_for_product(
     locale_bundle: [u8],
     unit_package_ids: [utf8],
     package_edges: [ValkyriePackageEdge],
-    host_abi: utf8
+    host_abi: utf8,
+    stage_log: bool
 ) -> ValkyrieCompileResult {
-    let frontend: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(units, unit_package_ids, package_edges)
+    let frontend: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(units, unit_package_ids, package_edges, stage_log)
     if !frontend.success {
         return frontend
     }
@@ -200,7 +202,9 @@ micro compile_valkyrie_project_for_product(
                 1), frontend.stats)
         }
         let optimize_started: i64 = std.io.monotonic()
-        std.io.print_line("valkyrie.stage optimize.begin functions={all_functions.length()}")
+        if stage_log {
+            std.io.print_line("valkyrie.stage optimize.begin functions={all_functions.length()}")
+        }
         let pipeline: OptimizationPipeline = optimizer_empty_pipeline()
         let optimized_module: MirModule = optimizer_apply(pipeline, MirModule {
             package_name: product_name,
@@ -220,16 +224,22 @@ micro compile_valkyrie_project_for_product(
             if package_name.length() > 0 { package_name ++ ".dll" } else { "module.dll" }
         }
         let merged: MirModule = optimized_module
-        std.io.print_line("valkyrie.stage optimize.end {std.io.monotonic() - optimize_started}ms functions={functions.length}")
+        if stage_log {
+            std.io.print_line("valkyrie.stage optimize.end {std.io.monotonic() - optimize_started}ms functions={functions.length}")
+        }
         let emit_started: i64 = std.io.monotonic()
-        std.io.print_line("valkyrie.stage emit.begin")
+        if stage_log {
+            std.io.print_line("valkyrie.stage emit.begin")
+        }
         let emitted: Result<ValkyrieEmittedImage, utf8> = if node_addon {
             valkyrie_emit_x64_node_addon(merged, Win64, module_name, locale_bundle)
         }
         else {
             valkyrie_emit_x64_dll(merged, Win64, module_name, locale_bundle)
         }
-        std.io.print_line("valkyrie.stage emit.end {std.io.monotonic() - emit_started}ms")
+        if stage_log {
+            std.io.print_line("valkyrie.stage emit.end {std.io.monotonic() - emit_started}ms")
+        }
         match emitted {
             case Fine(image):
                 return ValkyrieCompileResult {

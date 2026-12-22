@@ -84,6 +84,8 @@ structure ValkyrieCompileRequest {
     packages: [ValkyriePackageInput]
     # 原生交付资源包：编码后的 locale 资源，空表示不嵌入资源节。
     locale_bundle: [u8]
+    # 阶段观测开关：由构建请求的 verbose 派生，正常构建不向 stdout 打印调试信息。
+    stage_log: bool
 }
 
 structure ValkyrieCompileError {

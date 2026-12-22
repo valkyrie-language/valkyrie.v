@@ -15,6 +15,11 @@ micro monotonic_ms(): i64 {
     return i64(perf_now())
 }
 
+[host_provider(std::io::monotonic_ns)]
+micro monotonic_ns(): i64 {
+    return i64(perf_now()) * 1000000
+}
+
 [host_provider(std::io::sleep)]
 micro sleep_ms(ms: i32): unit {
     set_timeout(0, ms)

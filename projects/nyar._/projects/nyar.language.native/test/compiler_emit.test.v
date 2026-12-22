@@ -284,7 +284,8 @@ micro test_compile_request_preserves_package_graph_root_and_product() -> unit {
         host_abi: "node-api",
         preferred_entry: "",
         packages: [math, app],
-        locale_bundle: []
+        locale_bundle: [],
+        stage_log: false
     })
     if !result.success {
         panic("具名双包 Node-API 请求应进入发射")
@@ -332,7 +333,8 @@ micro test_compile_request_rejects_undeclared_package_dependency() -> unit {
         host_abi: "node-api",
         preferred_entry: "",
         packages: [math, app],
-        locale_bundle: []
+        locale_bundle: [],
+        stage_log: false
     })
     if result.success {
         panic("undeclared package dependency must not resolve cross package symbol")
@@ -390,7 +392,8 @@ micro test_compile_request_rejects_transitive_package_import() -> unit {
         host_abi: "node-api",
         preferred_entry: "",
         packages: [math, middle, app],
-        locale_bundle: []
+        locale_bundle: [],
+        stage_log: false
     })
     if result.success {
         panic("transitive package dependency must not be directly visible")
@@ -420,7 +423,8 @@ micro test_compile_request_rejects_pseudo_target() -> unit {
                 source: "[export]\nmicro ask() -> i64 \{ return 42 \}\n"
             }]
         }],
-        locale_bundle: []
+        locale_bundle: [],
+        stage_log: false
     })
     if result.success || result.error.code != "valkyrie.target.unsupported" {
         panic("拼接宿主后缀的伪目标必须按未注册目标拒绝")

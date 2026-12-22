@@ -667,7 +667,8 @@ micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions) -> bo
     let result: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(
         units.to_array(),
         unit_package_ids.to_array(),
-        package_edges.to_array())
+        package_edges.to_array(),
+        false)
     if !result.success {
         std.io.error(format_compile_error_localized(result.error, entries, language))
         return false

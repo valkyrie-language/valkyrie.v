@@ -1480,6 +1480,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
         host_abi: request.host_abi,
         preferred_entry: request.preferred_logical_entry,
         packages: request.packages,
+        stage_log: request.verbose,
         locale_bundle: locale_bundle
     })
     if !compiled.success {

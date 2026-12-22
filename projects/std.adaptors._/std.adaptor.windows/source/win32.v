@@ -83,6 +83,15 @@ micro win_sleep(ms: u32): unit
 [c("kernel32", "GetTickCount")]
 micro win_get_tick_count(): u32
 
+[c("kernel32", "QueryPerformanceFrequency")]
+micro win_query_performance_frequency(frequency: ◆i64): i32
+
+[c("kernel32", "QueryPerformanceCounter")]
+micro win_query_performance_counter(counter: ◆i64): i32
+
+[c("kernel32", "GetSystemTimeAsFileTime")]
+micro win_get_system_time_as_file_time(file_time: ◆i64): unit
+
 #endregion
 
 #region COM 接口

@@ -12,6 +12,11 @@ micro monotonic_ms(): i64 {
     return 0
 }
 
+[host_provider(std::io::monotonic_ns)]
+micro monotonic_ns(): i64 {
+    return 0
+}
+
 [host_provider(std::io::sleep)]
 micro sleep_ms(ms: i32) {
     return

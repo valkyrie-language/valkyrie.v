@@ -86,14 +86,16 @@ class ValkyrieAnalyzer {
     _impl_next: [i64]
     # 主空间 `namespace!`：每个命名空间至多一个主空间文件，其普通 `using` 对该命名空间的所有文件共享。
     _primary_module_index: ValkyrieNameTable
-    _prof_types_ns: i64
-    _prof_known_ns: i64
-    _prof_call_ns: i64
-    _prof_method_ns: i64
-    _prof_const_ns: i64
-    _prof_field_ns: i64
-    _prof_struct_ns: i64
-    _prof_variant_ns: i64
+    _prof_types_count: i64
+    _prof_known_count: i64
+    _prof_call_count: i64
+    _prof_method_count: i64
+    _prof_const_count: i64
+    _prof_field_count: i64
+    _prof_struct_count: i64
+    _prof_variant_count: i64
+    # 阶段观测开关（账本 P0-3）：默认关闭，开启后输出阶段计时与工作量。
+    _stage_log: bool
 }
 
 imply ValkyrieAnalyzer {
@@ -178,14 +180,15 @@ imply ValkyrieAnalyzer {
             _impl_owner_index: valkan_name_table_new(0),
             _impl_next: [],
             _primary_module_index: valkan_name_table_new(0),
-            _prof_types_ns: 0,
-            _prof_known_ns: 0,
-            _prof_call_ns: 0,
-            _prof_method_ns: 0,
-            _prof_const_ns: 0,
-            _prof_field_ns: 0,
-            _prof_struct_ns: 0,
-            _prof_variant_ns: 0
+            _prof_types_count: 0,
+            _prof_known_count: 0,
+            _prof_call_count: 0,
+            _prof_method_count: 0,
+            _prof_const_count: 0,
+            _prof_field_count: 0,
+            _prof_struct_count: 0,
+            _prof_variant_count: 0,
+            _stage_log: false
         }
     }
 
@@ -623,22 +626,30 @@ imply ValkyrieAnalyzer {
         self.collect_trait_impls()
         self.collect_constructor_variant_names()
         self.collect_alias_targets()
-        std.io.print_line("valkyrie.stage collect_indexes {std.io.monotonic() - t0}ms")
+        if self._stage_log {
+            std.io.print_line("valkyrie.stage collect_indexes {std.io.monotonic() - t0}ms")
+        }
         let t1: i64 = std.io.monotonic()
         self.collect_symbols()
         if self._failed {
             return false
         }
-        std.io.print_line("valkyrie.stage collect_symbols {std.io.monotonic() - t1}ms")
+        if self._stage_log {
+            std.io.print_line("valkyrie.stage collect_symbols {std.io.monotonic() - t1}ms")
+        }
         let t2: i64 = std.io.monotonic()
         self.collect_host_providers()
-        std.io.print_line("valkyrie.stage collect_host {std.io.monotonic() - t2}ms")
+        if self._stage_log {
+            std.io.print_line("valkyrie.stage collect_host {std.io.monotonic() - t2}ms")
+        }
         let t3: i64 = std.io.monotonic()
         self.typecheck_all()
         if self._failed {
             return false
         }
-        std.io.print_line("valkyrie.stage typecheck_all {std.io.monotonic() - t3}ms modules={self._modules.length()} types={self._prof_types_ns} known={self._prof_known_ns} call={self._prof_call_ns} method={self._prof_method_ns} const={self._prof_const_ns} field={self._prof_field_ns} struct={self._prof_struct_ns} variant={self._prof_variant_ns}")
+        if self._stage_log {
+            std.io.print_line("valkyrie.stage typecheck_all {std.io.monotonic() - t3}ms modules={self._modules.length()} types={self._prof_types_count} known={self._prof_known_count} call={self._prof_call_count} method={self._prof_method_count} const={self._prof_const_count} field={self._prof_field_count} struct={self._prof_struct_count} variant={self._prof_variant_count}")
+        }
         return true
     }
 
@@ -1093,7 +1104,9 @@ imply ValkyrieAnalyzer {
                 let function_ms: i64 = std.io.monotonic() - function_started
                 if function_ms >= 5 {
                     let done_name: utf8 = module.functions⁅function_index⁆.name.name
-                    std.io.print_line("valkyrie.stage fnmod {module_index}/{function_index} {function_ms}ms {done_name}")
+                    if self._stage_log {
+                        std.io.print_line("valkyrie.stage fnmod {module_index}/{function_index} {function_ms}ms {done_name}")
+                    }
                 }
                 function_index = function_index + 1
             }
@@ -1108,7 +1121,9 @@ imply ValkyrieAnalyzer {
             })
             let module_ms: i64 = std.io.monotonic() - module_started
             if module_index % 20 == 0 || module_index >= 210 {
-                std.io.print_line("valkyrie.stage module {module_index}/{self._modules.length()} {module_ms}ms spec={self._specialization_count} types={self._prof_types_ns} known={self._prof_known_ns} call={self._prof_call_ns} method={self._prof_method_ns} const={self._prof_const_ns} field={self._prof_field_ns} struct={self._prof_struct_ns} variant={self._prof_variant_ns} {module.path}")
+                if self._stage_log {
+                    std.io.print_line("valkyrie.stage module {module_index}/{self._modules.length()} {module_ms}ms spec={self._specialization_count} types={self._prof_types_count} known={self._prof_known_count} call={self._prof_call_count} method={self._prof_method_count} const={self._prof_const_count} field={self._prof_field_count} struct={self._prof_struct_count} variant={self._prof_variant_count} {module.path}")
+                }
             }
             module_index = module_index + 1
         }

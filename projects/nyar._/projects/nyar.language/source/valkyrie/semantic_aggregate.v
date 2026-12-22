@@ -287,7 +287,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_struct_literal(mut self, expr_id: i32, type_name: utf8, field_names: [utf8], field_values: [i32], span: ValkyrieSpan) -> utf8 {
-        self._prof_struct_ns = self._prof_struct_ns + 1
+        self._prof_struct_count = self._prof_struct_count + 1
         return self.check_struct_literal_impl(expr_id, type_name, field_names, field_values, span)
     }
 
@@ -382,7 +382,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro struct_field_type(mut self, raw_type: utf8, field: utf8) -> utf8 {
-        self._prof_field_ns = self._prof_field_ns + 1
+        self._prof_field_count = self._prof_field_count + 1
         return self.struct_field_type_impl(raw_type, field)
     }
 

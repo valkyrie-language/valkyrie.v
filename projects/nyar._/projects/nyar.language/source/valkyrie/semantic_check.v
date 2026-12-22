@@ -392,7 +392,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro types_compatible(mut self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
-        self._prof_types_ns = self._prof_types_ns + 1
+        self._prof_types_count = self._prof_types_count + 1
         return self.types_compatible_impl(expected, actual, expr_id)
     }
 

@@ -41,13 +41,14 @@ micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     let no_ids: [utf8] = []
     let no_edges: [ValkyriePackageEdge] = []
-    return valkyrie_run_frontend_with_graph(units, no_ids, no_edges)
+    return valkyrie_run_frontend_with_graph(units, no_ids, no_edges, false)
 }
 
 micro valkyrie_run_frontend_with_graph(
     units: [ValkyrieSourceUnit],
     unit_package_ids: [utf8],
-    package_edges: [ValkyriePackageEdge]
+    package_edges: [ValkyriePackageEdge],
+    stage_log: bool
 ) -> ValkyrieCompileResult {
     if units.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
@@ -63,7 +64,9 @@ micro valkyrie_run_frontend_with_graph(
     }
 
     let parse_started: i64 = std.io.monotonic()
-    std.io.print_line("valkyrie.stage parse.begin units={units.length()}")
+    if stage_log {
+        std.io.print_line("valkyrie.stage parse.begin units={units.length()}")
+    }
     let mut parsed_modules_list: ArrayList<ValkyrieModule> = ArrayList::new(units.length())
     let mut unit_index: usize = 0
     while unit_index < units.length() {
@@ -88,11 +91,16 @@ micro valkyrie_run_frontend_with_graph(
     }
 
     let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
-    std.io.print_line("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
+    if stage_log {
+        std.io.print_line("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
+    }
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
+    analyzer._stage_log = stage_log
     analyzer.configure_package_graph(unit_package_ids, package_edges)
     let analyze_started: i64 = std.io.monotonic()
-    std.io.print_line("valkyrie.stage analyze.begin")
+    if stage_log {
+        std.io.print_line("valkyrie.stage analyze.begin")
+    }
     if !analyzer.analyze() {
         return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
             specialization_instances: analyzer.specialization_count(),
@@ -102,10 +110,14 @@ micro valkyrie_run_frontend_with_graph(
         })
     }
 
-    std.io.print_line("valkyrie.stage analyze.end {std.io.monotonic() - analyze_started}ms")
+    if stage_log {
+        std.io.print_line("valkyrie.stage analyze.end {std.io.monotonic() - analyze_started}ms")
+    }
     let hir_started: i64 = std.io.monotonic()
     let hir_modules: [HirModule] = analyzer.build_hir_modules()
-    std.io.print_line("valkyrie.stage hir.end {std.io.monotonic() - hir_started}ms modules={hir_modules.length()}")
+    if stage_log {
+        std.io.print_line("valkyrie.stage hir.end {std.io.monotonic() - hir_started}ms modules={hir_modules.length()}")
+    }
     let mir_started: i64 = std.io.monotonic()
     let mut mir_modules_list: ArrayList<MirModule> = ArrayList::new(hir_modules.length())
     let mut hir_index: usize = 0
@@ -136,7 +148,9 @@ micro valkyrie_run_frontend_with_graph(
         hir_index = hir_index + 1
     }
 
-    std.io.print_line("valkyrie.stage mir.end {std.io.monotonic() - mir_started}ms modules={mir_modules_list.length()}")
+    if stage_log {
+        std.io.print_line("valkyrie.stage mir.end {std.io.monotonic() - mir_started}ms modules={mir_modules_list.length()}")
+    }
     let mir_modules: [MirModule] = mir_modules_list.to_array()
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
     let entry_symbol: utf8 = if exported.length() > 0 { exported⁅0⁆ } else { "" }

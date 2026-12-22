@@ -7,6 +7,12 @@ micro now(): i64 {
 
 [host_provider(std::io::monotonic)]
 micro monotonic(): i64 {
+    # System.nanoTime 返回纳秒，合同单位毫秒。
+    return __system_nano_time() / 1000000
+}
+
+[host_provider(std::io::monotonic_ns)]
+micro monotonic_ns(): i64 {
     return __system_nano_time()
 }
 

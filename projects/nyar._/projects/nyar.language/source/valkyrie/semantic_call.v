@@ -188,7 +188,7 @@ imply ValkyrieAnalyzer {
         argument_ids: [i32],
         span: ValkyrieSpan
     ) -> utf8 {
-        self._prof_method_ns = self._prof_method_ns + 1
+        self._prof_method_count = self._prof_method_count + 1
         return self.check_method_call_impl(call_expr_id, receiver_id, method_name, argument_ids, span)
     }
 

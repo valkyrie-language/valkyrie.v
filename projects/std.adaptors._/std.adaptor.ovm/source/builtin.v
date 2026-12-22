@@ -58,6 +58,11 @@ micro monotonic_time(): i64 {
     return __monotonic_ms()
 }
 
+[host_provider(std::io::monotonic_ns)]
+micro monotonic_time_ns(): i64 {
+    return __monotonic_ms() * 1000000
+}
+
 [host_provider(std::io::sleep)]
 micro sleep(ms: i32): unit {
     sleep_ms(ms)

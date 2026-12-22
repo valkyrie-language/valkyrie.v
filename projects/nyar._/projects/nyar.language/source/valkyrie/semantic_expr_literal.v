@@ -302,7 +302,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro try_bare_variant(mut self, expr_id: i32, path: utf8) -> utf8 {
-        self._prof_variant_ns = self._prof_variant_ns + 1
+        self._prof_variant_count = self._prof_variant_count + 1
         return self.try_bare_variant_impl(expr_id, path)
     }
 
