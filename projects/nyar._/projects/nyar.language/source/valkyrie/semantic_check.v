@@ -154,8 +154,8 @@ imply ValkyrieAnalyzer {
                     if self._failed {
                         return
                     }
-                    if valkyrie_type_is_unit(self._current_return_type) {
-                        if !valkyrie_type_is_unit(value_type) {
+                    if self.type_is_unit_identity(self._current_return_type) {
+                        if !self.type_is_unit_identity(value_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "valkyrie.typecheck.return_value_in_unit",
@@ -192,7 +192,7 @@ imply ValkyrieAnalyzer {
                     self._current_has_return = true
                 }
                 else {
-                    if !valkyrie_type_is_unit(self._current_return_type) {
+                    if !self.type_is_unit_identity(self._current_return_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.return_missing",
@@ -633,7 +633,7 @@ imply ValkyrieAnalyzer {
                 return true
             }
         }
-        if valkyrie_type_is_unit(exp_norm) && valkyrie_type_is_unit(act_norm) {
+        if self.type_is_unit_identity(exp_norm) && self.type_is_unit_identity(act_norm) {
             return true
         }
         if valkyrie_type_is_null(act_norm) && self.type_is_std_option(exp_norm) {
@@ -867,6 +867,12 @@ imply ValkyrieAnalyzer {
     micro type_is_numeric_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
         return valkyrie_is_numeric_type(resolved)
+    }
+
+    # 单元身份的声明判定：透明别名沿声明链解析到 unit/void；同名用户类型不获得单元待遇。
+    micro type_is_unit_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return valkyrie_type_is_unit(resolved)
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {

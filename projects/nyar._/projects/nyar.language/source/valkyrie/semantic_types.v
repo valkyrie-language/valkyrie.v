@@ -691,8 +691,8 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return
         }
-        let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
-        if !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
+        let returns_unit: bool = self.type_is_unit_identity(self._current_return_type)
+        if !returns_unit && !self.type_is_unit_identity(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at_with_arguments(
                     Typecheck,
@@ -709,7 +709,7 @@ imply ValkyrieAnalyzer {
             }
             self._current_has_return = true
         }
-        if !valkyrie_type_is_unit(self._current_return_type) && !self._current_has_return {
+        if !self.type_is_unit_identity(self._current_return_type) && !self._current_has_return {
             # 种子语义：host_contract 注解加空体等同外部声明，由 provider 在链接期绑定，豁免 return 检查。
             let is_host_declaration: bool = val_has_attribute(function_decl.attributes, "host_contract")
                 && self.host_declaration_empty_body(module_index, function_decl)
@@ -759,8 +759,8 @@ imply ValkyrieAnalyzer {
             param_index = param_index + 1
         }
         let body_type: utf8 = self.check_block(fn_decl.body_block, self._current_return_type)
-        let returns_unit: bool = valkyrie_type_is_unit(self._current_return_type)
-        if !self._failed && !returns_unit && !valkyrie_type_is_unit(body_type) && body_type.length() > 0 {
+        let returns_unit: bool = self.type_is_unit_identity(self._current_return_type)
+        if !self._failed && !returns_unit && !self.type_is_unit_identity(body_type) && body_type.length() > 0 {
             if !self.types_compatible(self._current_return_type, body_type, -1) {
                 self.fail_at_with_arguments(
                     Typecheck,

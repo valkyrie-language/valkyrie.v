@@ -470,7 +470,7 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 if !has_else || else_block < 0 {
-                    if valkyrie_type_is_unit(then_type) {
+                    if self.type_is_unit_identity(then_type) {
                         self.set_expr_type(expr_id, "unit")
                         return "unit"
                     }
@@ -491,8 +491,8 @@ imply ValkyrieAnalyzer {
                 let unified: utf8 = self.normalize_common_type(-1, then_type, -1, else_type)
                 if then_type != else_type && unified.length() == 0 {
                     # 语句位置的 if-else：无值期望且一侧为 unit 时整体按 unit 处理。
-                    if (if_hint.length() == 0 || valkyrie_type_is_unit(if_hint))
-                        && (valkyrie_type_is_unit(then_type) || valkyrie_type_is_unit(else_type)) {
+                    if (if_hint.length() == 0 || self.type_is_unit_identity(if_hint))
+                        && (self.type_is_unit_identity(then_type) || self.type_is_unit_identity(else_type)) {
                         self.set_expr_type(expr_id, "unit")
                         return "unit"
                     }

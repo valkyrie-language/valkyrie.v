@@ -114,10 +114,10 @@ imply ValkyrieAnalyzer {
             if index == 0 {
                 result_type = body_type
             }
-            else if valkyrie_type_is_unit(body_type) {
+            else if self.type_is_unit_identity(body_type) {
                 # 发散分支不约束 match 结果类型
             }
-            else if valkyrie_type_is_unit(result_type) {
+            else if self.type_is_unit_identity(result_type) {
                 result_type = body_type
             }
             else {
