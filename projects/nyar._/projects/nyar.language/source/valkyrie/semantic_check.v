@@ -448,6 +448,16 @@ imply ValkyrieAnalyzer {
 
     # 类型名的声明身份键：限定名取规范化路径；未限定名解析到当前作用域可见声明的命名空间。
     # 不同命名空间的同名声明得到不同键；内建类型与泛型参数不进索引，按自身短名返回；无法解析时为空串。
+    # 期望类型文本是否指向该命名空间中的这份声明：限定名按完整路径，未限定名按当前作用域唯一解析。
+    micro type_declaration_matches_key(self, type_name: utf8, module_index: usize, decl_name: utf8) -> bool {
+        let expected_key: utf8 = self.type_declaration_key(type_name)
+        if expected_key.length() == 0 {
+            return false
+        }
+        let candidate_key: utf8 = valkyrie_normalize_separators(self.module_namespace(module_index)) ++ "." ++ decl_name
+        return expected_key == candidate_key
+    }
+
     micro type_declaration_key(self, type_name: utf8) -> utf8 {
         let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
         let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))

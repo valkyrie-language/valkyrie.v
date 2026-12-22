@@ -212,8 +212,10 @@ imply ValkyrieAnalyzer {
         # 让 `Some(Struct { ... })` 内的字面量拿到具体泛型实参。
         let mut variant_arg_hint: utf8 = ""
         if hint_candidate_count == 0 && argument_ids.length() == 1 && self._expected_type_hint.length() > 0 {
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
-            let hint_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
+            # 期望提示按完整限定路径校验声明命名空间，不能只看同短名的其他包声明。
+            let hint_text: utf8 = valkyrie_normalize_separators(self._expected_type_hint)
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(hint_text))
+            let hint_args: [utf8] = valkyrie_type_arguments(hint_text)
             let mut type_cursor: i64 = self._type_index.lookup(hint_base)
             while type_cursor >= 0 && variant_arg_hint.length() == 0 {
                 let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor as usize⁆
@@ -221,7 +223,7 @@ imply ValkyrieAnalyzer {
                     let scan: ValkyrieModule = self._modules⁅type_entry.module_index⁆
                     let item: ValkyrieUnite = scan.unites⁅type_entry.decl_index⁆
                     if item.name.name == hint_base && item.type_parameters.length() == hint_args.length()
-                        && self.type_scope_allowed(scan.namespace_path, hint_base, type_entry.module_index) {
+                        && self.type_declaration_matches_key(hint_text, type_entry.module_index, item.name.name) {
                         let mut variant_index: usize = 0
                         while variant_index < item.variants.length() {
                             let variant: ValkyrieVariant = item.variants⁅variant_index⁆
@@ -498,6 +500,7 @@ imply ValkyrieAnalyzer {
     ) -> utf8 {
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
+        let mut found_key: utf8 = ""
         let mut found_fields: [ValkyrieField] = []
         let mut found_params: [utf8] = []
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
@@ -523,6 +526,7 @@ imply ValkyrieAnalyzer {
                     if variant.name == call_name && self.variant_has_constructor(variant) {
                         matches = matches + 1
                         found_type = item.name.name
+                        found_key = valkyrie_normalize_separators(self.module_namespace(entry.module_index)) ++ "." ++ item.name.name
                         found_fields = variant.fields
                         found_params = item.type_parameters
                         candidate_types.push(item.name.name)
@@ -541,6 +545,7 @@ imply ValkyrieAnalyzer {
             let hint_key: utf8 = self.type_declaration_key(self._expected_type_hint)
             let mut filtered: i32 = 0
             let mut filtered_type: utf8 = ""
+            let mut filtered_key: utf8 = ""
             let mut filtered_fields: [ValkyrieField] = []
             let mut filtered_params: [utf8] = []
             let mut candidate_index: usize = 0
@@ -549,6 +554,7 @@ imply ValkyrieAnalyzer {
                 if hint_key.length() > 0 && candidate_key == hint_key {
                     filtered = filtered + 1
                     filtered_type = candidate_types⁅candidate_index⁆
+                    filtered_key = candidate_key
                     filtered_fields = candidate_fields⁅candidate_index⁆
                     filtered_params = candidate_params⁅candidate_index⁆
                 }
@@ -557,6 +563,7 @@ imply ValkyrieAnalyzer {
             if filtered == 1 {
                 matches = 1
                 found_type = filtered_type
+                found_key = filtered_key
                 found_fields = filtered_fields
                 found_params = filtered_params
             }
@@ -689,6 +696,9 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         let mut result_type: utf8 = found_type
+        if found_key.length() > 0 {
+            result_type = found_key
+        }
         if found_params.length() > 0 {
             let mut generic_args: utf8 = ""
             let mut binding_index: usize = 0
@@ -699,11 +709,14 @@ imply ValkyrieAnalyzer {
                 generic_args = generic_args ++ bindings⁅binding_index⁆
                 binding_index = binding_index + 1
             }
-            result_type = found_type ++ "<" ++ generic_args ++ ">"
+            result_type = result_type ++ "<" ++ generic_args ++ ">"
         }
         self.set_expr_type(call_expr_id, result_type)
         if call_expr_id >= 0 && call_expr_id < self._variant_types.length() as i32 {
             self._variant_types⁅call_expr_id as usize⁆ = found_type
+            if found_key.length() > 0 {
+                self._variant_types⁅call_expr_id as usize⁆ = found_key
+            }
             self._variant_names⁅call_expr_id as usize⁆ = call_name
         }
         return result_type

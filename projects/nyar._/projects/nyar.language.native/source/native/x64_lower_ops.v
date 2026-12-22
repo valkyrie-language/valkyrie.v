@@ -779,6 +779,19 @@ micro x64_lower_index_types(mut state: X64LowerState) -> unit {
                 alt⁅slot⁆ = index as i32
             }
         }
+        if decl.namespace_name.length() > 0 && name.length() > 0 {
+            let qualified: utf8 = decl.namespace_name ++ "." ++ name
+            let mut qualified_slot: usize = x64_lower_type_hash(qualified) % capacity
+            let mut qualified_probes: usize = 0
+            while qualified_probes < capacity && keys⁅qualified_slot⁆.length() > 0 && keys⁅qualified_slot⁆ != qualified {
+                qualified_slot = (qualified_slot + 1) % capacity
+                qualified_probes = qualified_probes + 1
+            }
+            if keys⁅qualified_slot⁆.length() == 0 {
+                keys⁅qualified_slot⁆ = qualified
+                first⁅qualified_slot⁆ = index as i32
+            }
+        }
         index = index + 1
     }
     state.type_keys = keys.to_array()
