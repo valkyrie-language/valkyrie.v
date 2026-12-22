@@ -63,92 +63,98 @@ micro legion_host_target() -> utf8 {
     }
 }
 
-# 将短目标名归一化为完整三元组前缀，供 legion_canonical_target 使用。
-# 这里只做短名展开，不做结构化解析，结构化解析交给 nyar.parse_target。
-micro legion_normalize_short_target(value: utf8) -> utf8 {
-    if value == "clr" || value == "clr-microsoft-unknown-managed" {
-        return "clr-microsoft-unknown-managed"
+# 简写、字段词汇与目标族规则统一在 nyar 目标解析（01 §2.4）；Legion 不再维护平行目标知识。
+# `legion_canonical_target` 是解析结果的规范渲染；解析失败返回空串，由调用方结构化失败。
+micro legion_canonical_target(input: utf8) -> utf8 {
+    let outcome: TargetResolution = resolve_target(input, legion_host_target())
+    match outcome {
+        case Resolved { target }:
+            return canonical_target_text(target)
+        else:
+            return ""
     }
-    if value == "jvm" || value == "jvm-openjdk-unknown-managed" {
-        return "jvm-openjdk-unknown-managed"
-    }
-    if value == "wasm" || value == "wasm32-unknown-unknown-wasm" {
-        return "wasm32-unknown-unknown-wasm"
-    }
-    if value == "browser" || value == "wasm32-unknown-browser-wasm" {
-        return "wasm32-unknown-browser-wasm"
-    }
-    if value == "node" {
-        return legion_host_target()
-    }
-    if value == "deno" || value == "wasm32-deno-unknown-wasm" {
-        return "wasm32-deno-unknown-wasm"
-    }
-    if value == "bun" || value == "wasm32-bun-unknown-wasm" {
-        return "wasm32-bun-unknown-wasm"
-    }
-    # wasi 是独立的组件交付目标（01 §2.4）：Preview 3，无 JS 胶水，不降级到 Preview 1/2。
-    if value == "wasi" || value == "wasm32-unknown-wasi-wasip3" {
-        return "wasm32-unknown-wasi-wasip3"
-    }
-    if value == "ovm" || value == "ovm-unknown-unknown" {
-        return "ovm-unknown-unknown"
-    }
-    return ""
 }
 
-# 已删除 `legion_parse_canonical_target`：未知 target 不得回落到 `default_target()` 成功。
-# 目标解析只有一条路径 `legion_canonical_target`（未支持返回空串，由调用方结构化失败）。
-
-# 展开作者面目标名；结构化目标由 nyar 解析。
-micro legion_canonical_target(target: utf8) -> utf8 {
-    let value: utf8 = target.trim().to_lower()
-    let short: utf8 = legion_normalize_short_target(value)
-    if short.length() > 0 {
-        return short
-    }
-    # 已写成规范三/四元组的目标（如 `x86_64-pc-windows-msvc`）直接交给 parse_target 结构化校验。
-    let parts: [utf8] = value.split("-")
-    if parts.length() == 3 || parts.length() == 4 {
-        return value
-    }
-    return ""
+# 分类解析入口：语法错误、未知字段与组合冲突分别可判（账本 P0-2）。
+micro legion_resolve_target(target: utf8) -> TargetResolution {
+    return resolve_target(target, legion_host_target())
 }
 
-# 产物名称由解析后的目标描述决定（01 §2.4）：平台、宿主、交付种类各贡献一次，
-# 调用方不得手写平台后缀或按 host_abi 推导产物形态。未登记交付返回空串。
-micro legion_artifact_file_name(product: utf8, canonical_target: utf8, host_abi: utf8) -> utf8 {
-    let parsed: Option<CanonicalTarget> = parse_target(canonical_target)
-    if parsed.is_none() {
-        return ""
+# 解析层诊断枚举 → 工具 locale 键；文案只在 locale 三件套维护（01 §6.1.2）。
+micro legion_target_syntax_key(issue: TargetSyntaxIssue) -> utf8 {
+    match issue {
+        case EmptyInput:
+            return "legion.build.target_empty_input"
+        case SegmentCount:
+            return "legion.build.target_segment_count"
+        case EmptySegment:
+            return "legion.build.target_empty_segment"
+        case EmptyAbi:
+            return "legion.build.target_empty_abi"
     }
-    let target: CanonicalTarget = parsed.unwrap()
-    if target.family == "wasm" {
+}
+
+micro legion_target_conflict_key(conflict: TargetConflict) -> utf8 {
+    match conflict {
+        case AbiIncompatible:
+            return "legion.build.target_abi_incompatible"
+        case AbiRequired:
+            return "legion.build.target_abi_required"
+    }
+}
+
+# 产物名称消费已解析的结构化目标（01 §2.4）：平台标签按架构、系统、ABI 字段渲染，
+# 扩展名按目标族与宿主合同决定；不再解析字符串，也不手写组合白名单。
+micro legion_artifact_file_name(product: utf8, target: CanonicalTarget, host_abi: utf8) -> utf8 {
+    if target.family == TargetFamily.Wasm {
         return product ++ ".wasm"
     }
-    if target.family == "wasi" {
+    if target.family == TargetFamily.Wasi {
         return product ++ ".wasi"
     }
-    if target.family == "native" {
-        if host_abi == "node-api" {
-            if target.architecture == "x86_64" && target.system == "windows" {
-                return product ++ ".win32-x64-msvc.node"
-            }
-            if target.architecture == "x86_64" && target.system == "linux" {
-                return product ++ ".linux-x64-gnu.node"
-            }
-            return ""
-        }
-        if host_abi.length() > 0 {
-            return ""
-        }
-        if target.system == "windows" {
-            return product ++ ".dll"
-        }
-        if target.system == "linux" {
-            return product ++ ".so"
-        }
+    if !(target.family == TargetFamily.Native) {
         return ""
+    }
+    let system_tag: utf8 = if target.system == "windows" {
+        "win32"
+    }
+    else if target.system == "linux" {
+        "linux"
+    }
+    else if target.system == "darwin" {
+        "macos"
+    }
+    else {
+        ""
+    }
+    let arch_tag: utf8 = if target.architecture == "x86_64" {
+        "x64"
+    }
+    else if target.architecture == "aarch64" {
+        "arm64"
+    }
+    else {
+        ""
+    }
+    if system_tag.length() == 0 || arch_tag.length() == 0 {
+        return ""
+    }
+    if host_abi == "node-api" {
+        match target.abi {
+            case Some(value):
+                return product ++ "." ++ system_tag ++ "-" ++ arch_tag ++ "-" ++ value ++ ".node"
+            case None:
+                return ""
+        }
+    }
+    if host_abi.length() > 0 {
+        return ""
+    }
+    if target.system == "windows" {
+        return product ++ ".dll"
+    }
+    if target.system == "linux" {
+        return product ++ ".so"
     }
     return ""
 }
@@ -402,22 +408,28 @@ micro legion_build_contexts(
     let mut i: usize = 0
     while i < targets.length() {
         let requested: utf8 = targets⁅i⁆
-        let canonical: utf8 = legion_canonical_target(requested)
-        if canonical.length() == 0 {
-            return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_unsupported", [
-                DiagnosticArgument { name: "target", value: requested }
-            ], request.language), 0, 0))
+        # 解析一次（01 §2.4）：语法错误、未知字段与组合冲突分类报告；
+        # 规范渲染统一供输出目录、清单匹配与缓存键使用。
+        let resolution: TargetResolution = legion_resolve_target(requested)
+        let parsed: CanonicalTarget = match resolution {
+            case Resolved { target }:
+                target
+            case UnknownField { field, value }:
+                return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_field_unknown", [
+                    DiagnosticArgument { name: "field", value: field },
+                    DiagnosticArgument { name: "value", value: value }
+                ], request.language), 0, 0))
+            case Incompatible { conflict, value }:
+                return Fail(new_von_diagnostic(legion_resource_message(legion_target_conflict_key(conflict), [
+                    DiagnosticArgument { name: "target", value: requested },
+                    DiagnosticArgument { name: "value", value: value }
+                ], request.language), 0, 0))
+            case SyntaxError { issue }:
+                return Fail(new_von_diagnostic(legion_resource_message(legion_target_syntax_key(issue), [
+                    DiagnosticArgument { name: "target", value: requested }
+                ], request.language), 0, 0))
         }
-
-        # declared options 只在 manifest 声明确实存在该 target 时赋值；
-        # 未声明即失败，不得使用合成的空 options 继续构建。
-        let target_parts: Option<CanonicalTarget> = parse_target(canonical)
-        if target_parts.is_none() {
-            return Fail(new_von_diagnostic(legion_resource_message("legion.build.canonical_target_invalid", [
-                DiagnosticArgument { name: "target", value: canonical }
-            ], request.language), 0, 0))
-        }
-        let parsed: CanonicalTarget = target_parts.unwrap()
+        let canonical: utf8 = canonical_target_text(parsed)
         let host_abi: utf8 = if manifest.host_abi.length() > 0 {
             manifest.host_abi
         }
@@ -427,6 +439,8 @@ micro legion_build_contexts(
         else {
             ""
         }
+        # declared options 只在 manifest 声明确实存在该 target 时赋值；
+        # 未声明即失败，不得使用合成的空 options 继续构建。
         let mut declared: bool = false
         let mut declared_options: LegionBuildTargetOptions = legion_empty_build_target_options()
         let mut ti: usize = 0
@@ -456,7 +470,7 @@ micro legion_build_contexts(
             dependency_names: dep_names,
             dependency_order: build_order.to_array(),
             arch_tag: arch,
-            abi: parsed.abi,
+            abi: canonical_abi_text(parsed.abi),
             backend_family: legion_backend_family(arch),
             verbose: request.verbose,
             preferred_logical_entry: "",

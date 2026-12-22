@@ -1514,9 +1514,11 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
     if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
         return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid_dos", [], language))
     }
-    let artifact_name: utf8 = legion_artifact_file_name(request.product_name, request.canonical_target, request.host_abi)
+    let artifact_name: utf8 = legion_artifact_file_name(request.product_name, request.resolved_target, request.host_abi)
     if artifact_name.length() == 0 {
-        return legion_backend_failure("产物名称无法由目标描述解析：" ++ request.canonical_target)
+        return legion_backend_failure(legion_resource_message("legion.backend.artifact_name_unresolved", [
+            DiagnosticArgument { name: "target", value: request.canonical_target }
+        ], language))
     }
     let artifact_path: utf8 = path_join(request.output_dir, artifact_name)
     let bundle_path: utf8 = path_join(request.output_dir, "locale.bundle")
