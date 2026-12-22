@@ -302,15 +302,7 @@ imply ValkyrieAnalyzer {
             return true
         }
         if ty.starts_with("micro(") || ty.starts_with("fn(") {
-            let mut arrow: i32 = -1
-            let mut arrow_scan: usize = 0
-            while arrow_scan + 1 < ty.length() {
-                if ty.slice(arrow_scan, 2) == "->" {
-                    arrow = arrow_scan as i32
-                    break
-                }
-                arrow_scan = arrow_scan + 1
-            }
+            let arrow: i32 = valkyrie_type_arrow_index(ty)
             if arrow < 0 {
                 return false
             }

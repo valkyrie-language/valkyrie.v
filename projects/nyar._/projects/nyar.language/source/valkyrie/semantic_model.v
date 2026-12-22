@@ -325,13 +325,49 @@ micro valkyrie_type_base(ty: utf8) -> utf8 {
     return text
 }
 
+# 顶层函数类型箭头：按括号深度扫描，`->` 视为整体 token，嵌套签名内的箭头不参与。
 micro valkyrie_type_arrow_index(ty: utf8) -> i32 {
-    let mut index: usize = 0
-    while index + 1 < ty.length() {
-        if ty.slice(index, 2) == "->" {
-            return index as i32
+    let byte_length: usize = ty.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut depth: i32 = 0
+    while byte_index < byte_length {
+        let byte: u8 = ty.byte_at(byte_index)
+        if byte == 45 && byte_index + 1 < byte_length && ty.byte_at(byte_index + 1) == 62 {
+            if depth == 0 {
+                return scalar_index as i32
+            }
+            byte_index = byte_index + 2
+            scalar_index = scalar_index + 2
+            continue
         }
-        index = index + 1
+        if byte == 40 || byte == 91 || byte == 60 {
+            depth = depth + 1
+        }
+        else if byte == 41 || byte == 93 || byte == 62 {
+            if depth > 0 {
+                depth = depth - 1
+            }
+        }
+        else if byte == 0xE2 && byte_index + 2 < byte_length && ty.byte_at(byte_index + 1) == 0x9F {
+            let third: u8 = ty.byte_at(byte_index + 2)
+            if third == 0xA8 {
+                depth = depth + 1
+            }
+            else if third == 0xA9 {
+                if depth > 0 {
+                    depth = depth - 1
+                }
+            }
+        }
+        let width: usize = ty.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
     }
     return -1
 }
