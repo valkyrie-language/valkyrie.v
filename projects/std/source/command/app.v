@@ -1,6 +1,9 @@
 namespace std.command;
 
-using std.command;
+using std.command.{ParsedCommand};
+
+using std.collection.{ArrayList};
+using std.primitive.{usize};
 
 structure CommandApp {
     name: utf8,

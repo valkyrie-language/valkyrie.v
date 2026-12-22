@@ -1,3 +1,3 @@
-namespace std.command;
+namespace! std.command;
 
-using std.command;
+using std.command.{CommandModel};
