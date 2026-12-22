@@ -4,8 +4,7 @@
     description: "x86-64 指令编码 — 两遍编码与 fixup 回填",
     type: "library",
     dependencies: {
-        "std": { version: "workspace" },
-        "std.data.binary.pe": { version: "workspace" }
+        "std": { version: "workspace" }
     },
     build: [
         { target: "x86_64-pc-windows-msvc" },

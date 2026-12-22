@@ -16,7 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // that silently selects no profile for one of these is not a source closure.
 const requiredGroups = [
     'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language',
-    'nyar.analyzer', 'nyar.optimizer', 'nyar.package_manager', 'nyar.package_registry',
+    'nyar.analyzer', 'nyar.optimizer', 'nyar.emitter', 'nyar.package_manager', 'nyar.package_registry',
     'std.data.text.valkyrie', 'std.data.text.von',
 ];
 const {values} = parseArgs({options: {legion: {type: 'string'}, output: {type: 'string'}, target: {type: 'string', default: 'node'}, help: {type: 'boolean'}}});

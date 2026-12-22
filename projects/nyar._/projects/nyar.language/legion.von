@@ -10,7 +10,8 @@
         "std.data.digest": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" },
         "std.data.binary.x64": { version: "workspace" },
-        "std.data.binary.pe": { version: "workspace" }
+        "std.data.binary.pe": { version: "workspace" },
+        "nyar.emitter": { version: "workspace" }
     },
     build: [
         { target: "x86_64-pc-windows-msvc" },

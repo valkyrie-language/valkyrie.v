@@ -1,20 +1,17 @@
-namespace std.data.binary.x64;
+namespace nyar.emitter.native.link;
 
-using std.data.binary.x64;
+using nyar.emitter.native.link;
 
 using std.collection::{ArrayList};
 using std.types::{Result};
+using std.data.binary.x64;
 using std.data.binary.pe;
 
-# 原生 PE 镜像构建器：把 x86-64 指令、`.rdata` 与导入槽编排为可执行文件或 DLL。
-# 只负责编码结果到容器字节的接线；入口语义、导出集合与 MIR 降低由上层拥有。
+# 原生 PE 镜像装配：把 x86-64 编码结果、数据段与导入请求编排为可执行文件或 DLL 字节。
+# 指令编码归 std.data.binary.x64，容器读写归 std.data.binary.pe，跨格式组合归本层。
+# 入口语义、导出集合与语言侧降低由上层适配器拥有，本层不认识任何语言 IR。
 
-structure X64TextPtrFixup {
-    offset: u32
-    label: utf8
-}
-
-class X64NativeImageBuilder {
+class EmitterPeImageBuilder {
     encoder: X64Encoder
     rdata: ArrayList<u8>
     rdata_labels: ArrayList<X64Label>
@@ -22,9 +19,9 @@ class X64NativeImageBuilder {
     import_order: ArrayList<PeNativeImportRequest>
 }
 
-imply X64NativeImageBuilder {
+imply EmitterPeImageBuilder {
     micro new() -> Self {
-        return X64NativeImageBuilder {
+        return EmitterPeImageBuilder {
             encoder: x64_encoder(),
             rdata: ArrayList::new(0),
             rdata_labels: ArrayList::new(0),
@@ -106,7 +103,7 @@ imply X64NativeImageBuilder {
             return Fail("缺少入口标签：" ++ entry_label)
         }
         let empty_exports: [PeNativeExport] = []
-        return x64_native_build_image(
+        return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
             [],
@@ -124,7 +121,7 @@ imply X64NativeImageBuilder {
     # 写出 PE32+ DLL；导出符号的偏移由调用方给出。
     micro build_dll(self, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
         let encoded: EncodedModule = self.encoder.finish()
-        return x64_native_build_image(
+        return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
             [],
@@ -139,9 +136,9 @@ imply X64NativeImageBuilder {
             [])
     }
 
-    # 由已编码模块直接写出 DLL（供上层编译器接入自己的编码结果）。
+    # 由已编码模块直接写出 DLL（供上层适配器接入自己的编码结果）。
     micro build_encoded_dll(self, encoded: EncodedModule, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
-        return x64_native_build_image(
+        return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
             [],
@@ -163,7 +160,7 @@ imply X64NativeImageBuilder {
             return Fail("缺少入口标签：" ++ entry_label)
         }
         let empty_exports: [PeNativeExport] = []
-        return x64_native_build_image(
+        return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
             [],
@@ -179,7 +176,7 @@ imply X64NativeImageBuilder {
     }
 }
 
-micro x64_native_find_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> i32 {
+micro emitter_find_import_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> i32 {
     let mut index: usize = 0
     while index < table.slot_offsets.length() {
         if table.slot_dlls⁅index⁆ == dll && table.slot_functions⁅index⁆ == function {
@@ -190,7 +187,7 @@ micro x64_native_find_slot(table: PeNativeImportTable, dll: utf8, function: utf8
     return -1
 }
 
-micro x64_native_build_image(
+micro emitter_build_pe_image(
     encoded: EncodedModule,
     rdata_bytes: [u8],
     data_bytes: [u8],
@@ -224,7 +221,7 @@ micro x64_native_build_image(
     let mut order_index: usize = 0
     while order_index < import_order.length() {
         let request: PeNativeImportRequest = import_order⁅order_index⁆
-        let slot_offset: i32 = x64_native_find_slot(table, request.dll, request.function)
+        let slot_offset: i32 = emitter_find_import_slot(table, request.dll, request.function)
         if slot_offset < 0 {
             return Fail("缺少导入槽：" ++ request.dll ++ "!" ++ request.function)
         }

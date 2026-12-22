@@ -1,0 +1,17 @@
+{
+    name: "nyar.emitter",
+    version: "workspace",
+    description: "Nyar 原生发射与链接 — 目标装配、重定位与容器构建",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.binary.x64": { version: "workspace" },
+        "std.data.binary.pe": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "wasm" },
+        { target: "ovm" }
+    ]
+}

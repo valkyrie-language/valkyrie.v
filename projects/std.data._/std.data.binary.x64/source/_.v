@@ -228,6 +228,12 @@ structure EncodedModule {
     labels: [X64Label]
 }
 
+# `.text` 标签指针修复记录：容器装配层在数据段指定偏移写入目标标签地址。
+structure X64TextPtrFixup {
+    offset: u32
+    label: utf8
+}
+
 class X64ByteWriter {
     bytes: ArrayList<u8>
 }

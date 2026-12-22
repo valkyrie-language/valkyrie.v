@@ -5,7 +5,8 @@ using nyar.language.valkyrie;
 using std.collection::{ArrayList};
 using std.types::{Result};
 using nyar.language.valkyrie.mir;
-using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset, x64_native_build_image};
+using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset};
+using nyar.emitter.native.link::{emitter_build_pe_image};
 using std.data.binary.x64::{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
 using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 
@@ -111,7 +112,7 @@ micro valkyrie_emit_x64_dll(
     else {
         []
     }
-    let image_bytes: [u8] = match x64_native_build_image(
+    let image_bytes: [u8] = match emitter_build_pe_image(
         encoded,
         lowered.rdata,
         lowered.data,
@@ -161,7 +162,7 @@ micro valkyrie_emit_x64_executable(
     else {
         []
     }
-    let image_bytes: [u8] = match x64_native_build_image(
+    let image_bytes: [u8] = match emitter_build_pe_image(
         encoded,
         lowered.rdata,
         lowered.data,
