@@ -455,37 +455,13 @@ imply ValkyrieAnalyzer {
             return true
         }
         let shared: i64 = self.primary_shared_module(self._current_module)
-        if shared >= 0 {
-            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
-            let mut shared_index: usize = 0
-            while shared_index < shared_module.imports.length() {
-                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if valkyrie_namespace_path_equal(shared_item.path, item_ns) {
-                    if shared_item.glob || shared_item.bindings.length() == 0 {
-                        return true
-                    }
-                    if valkan_string_list_contains(shared_item.bindings, variant_name)
-                        || valkan_string_list_contains(shared_item.bindings, type_name) {
-                        return true
-                    }
-                }
-                shared_index = shared_index + 1
-            }
+        if shared >= 0 && (self.import_path_allows_name(shared as usize, item_ns, variant_name)
+            || self.import_path_allows_name(shared as usize, item_ns, type_name)) {
+            return true
         }
-        let module: ValkyrieModule = self._modules⁅self._current_module⁆
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let import_item: ValkyrieImport = module.imports⁅index⁆
-            if valkyrie_namespace_path_equal(import_item.path, item_ns) {
-                if import_item.glob || import_item.bindings.length() == 0 {
-                    return true
-                }
-                if valkan_string_list_contains(import_item.bindings, variant_name)
-                    || valkan_string_list_contains(import_item.bindings, type_name) {
-                    return true
-                }
-            }
-            index = index + 1
+        if self.import_path_allows_name(self._current_module, item_ns, variant_name)
+            || self.import_path_allows_name(self._current_module, item_ns, type_name) {
+            return true
         }
         return false
     }

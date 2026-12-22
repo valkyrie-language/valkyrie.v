@@ -86,6 +86,12 @@ class ValkyrieAnalyzer {
     _impl_next: [i64]
     # 主空间 `namespace!`：每个命名空间至多一个主空间文件，其普通 `using` 对该命名空间的所有文件共享。
     _primary_module_index: ValkyrieNameTable
+    # 有效导入索引：一次建立后按 (模块, 路径) 与 (模块, 别名/短名) 直接检索。
+    _import_entries: [ValkyrieImportIndexEntry]
+    _import_path_index: ValkyrieNameTable
+    _import_path_next: [i64]
+    _import_prefix_index: ValkyrieNameTable
+    _import_prefix_next: [i64]
     _prof_types_count: i64
     _prof_known_count: i64
     _prof_call_count: i64
@@ -180,6 +186,11 @@ imply ValkyrieAnalyzer {
             _impl_owner_index: valkan_name_table_new(0),
             _impl_next: [],
             _primary_module_index: valkan_name_table_new(0),
+            _import_entries: [],
+            _import_path_index: valkan_name_table_new(0),
+            _import_path_next: [],
+            _import_prefix_index: valkan_name_table_new(0),
+            _import_prefix_next: [],
             _prof_types_count: 0,
             _prof_known_count: 0,
             _prof_call_count: 0,
@@ -217,6 +228,49 @@ imply ValkyrieAnalyzer {
         }
         self._primary_module_index = table
         return true
+    }
+
+    # 有效导入索引：把每个文件的 `using` 导入规范化一次，建立按目标路径与别名/短名的检索链。
+    # 候选符号可见性查询只做哈希命中，不再逐候选重扫导入并重复替换、切分路径文本。
+    micro collect_import_index(mut self) -> unit {
+        let mut entries: ArrayList<ValkyrieImportIndexEntry> = ArrayList::new(0)
+        let mut path_next: ArrayList<i64> = ArrayList::new(0)
+        let mut prefix_next: ArrayList<i64> = ArrayList::new(0)
+        let mut path_index: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut prefix_index: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let mut import_index: usize = 0
+            while import_index < module.imports.length() {
+                let item: ValkyrieImport = module.imports⁅import_index⁆
+                let normalized_path: utf8 = valkyrie_normalize_separators(item.path)
+                let last_path: utf8 = valkyrie_last_segment_after_dot(normalized_path)
+                let short_name: utf8 = if item.alias.length() > 0 { item.alias } else { last_path }
+                let entry_index: i64 = entries.length() as i64
+                entries.push(ValkyrieImportIndexEntry {
+                    path: normalized_path,
+                    short_name: short_name,
+                    glob: item.glob,
+                    bindings: item.bindings
+                })
+                let path_key: utf8 = valkan_import_key(module_index, normalized_path)
+                let previous_path: i64 = valkan_name_table_find(path_index, path_key)
+                path_next.push(previous_path)
+                path_index = valkan_name_table_put(path_index, path_key, entry_index)
+                let prefix_key: utf8 = valkan_import_key(module_index, short_name)
+                let previous_prefix: i64 = valkan_name_table_find(prefix_index, prefix_key)
+                prefix_next.push(previous_prefix)
+                prefix_index = valkan_name_table_put(prefix_index, prefix_key, entry_index)
+                import_index = import_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._import_entries = entries.to_array()
+        self._import_path_next = path_next.to_array()
+        self._import_prefix_next = prefix_next.to_array()
+        self._import_path_index = path_index
+        self._import_prefix_index = prefix_index
     }
 
     # 当前文件所属命名空间的主空间文件下标；无主空间或当前文件即主空间文件时返回 -1。
@@ -621,6 +675,7 @@ imply ValkyrieAnalyzer {
         if !self.collect_primary_namespaces() {
             return false
         }
+        self.collect_import_index()
         self.collect_type_declarations()
         self.collect_variant_declarations()
         self.collect_trait_impls()

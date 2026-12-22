@@ -709,6 +709,47 @@ imply ValkyrieAnalyzer {
         return left_path.length() > 0 && left_path == self._units⁅right_module⁆.path
     }
 
+    # 导入项是否把该名称引入当前文件：glob 或整命名空间导入引入全部名称，绑定导入只引入列名。
+    micro import_entry_allows_name(self, entry: ValkyrieImportIndexEntry, name: utf8) -> bool {
+        if entry.glob || entry.bindings.length() == 0 {
+            return true
+        }
+        return valkan_string_list_contains(entry.bindings, name)
+    }
+
+    # 按有效导入索引查询：该模块是否存在指向 target_path 且允许 name 的导入项。
+    micro import_path_allows_name(self, module_index: usize, target_path: utf8, name: utf8) -> bool {
+        if target_path.length() == 0 {
+            return false
+        }
+        let normalized: utf8 = valkyrie_normalize_separators(target_path)
+        let key: utf8 = valkan_import_key(module_index, normalized)
+        let mut cursor: i64 = valkan_name_table_find(self._import_path_index, key)
+        while cursor >= 0 {
+            let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
+            if self.import_entry_allows_name(entry, name) {
+                return true
+            }
+            cursor = self._import_path_next⁅cursor as usize⁆
+        }
+        return false
+    }
+
+    # 候选符号可命中的导入目标：包名、命名空间及命名空间的各级段前缀。
+    micro import_path_allows_symbol(self, module_index: usize, symbol: ValkyrieFunctionSymbol) -> bool {
+        if self.import_path_allows_name(module_index, symbol.package_name, symbol.name) {
+            return true
+        }
+        let mut path: utf8 = symbol.namespace_name
+        while path.length() > 0 {
+            if self.import_path_allows_name(module_index, path, symbol.name) {
+                return true
+            }
+            path = valkyrie_namespace_parent(path)
+        }
+        return false
+    }
+
     # 类型名可见性：同文件声明、显式限定路径，或本文件与主空间文件的普通 `using` 导入；绑定导入需引入该类型名。
     micro type_scope_allowed(self, item_ns: utf8, type_name: utf8, module_index: usize) -> bool {
         if self.same_file_scope(module_index, self._current_module) {
@@ -726,45 +767,10 @@ imply ValkyrieAnalyzer {
             return true
         }
         let shared: i64 = self.primary_shared_module(self._current_module)
-        if shared >= 0 {
-            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
-            let mut shared_index: usize = 0
-            while shared_index < shared_module.imports.length() {
-                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if valkyrie_namespace_path_equal(shared_item.path, item_ns) {
-                    if shared_item.glob || shared_item.bindings.length() == 0 {
-                        return true
-                    }
-                    if valkan_string_list_contains(shared_item.bindings, base) {
-                        return true
-                    }
-                }
-                shared_index = shared_index + 1
-            }
-        }
-        let module: ValkyrieModule = self._modules⁅self._current_module⁆
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let item: ValkyrieImport = module.imports⁅index⁆
-            if valkyrie_namespace_path_equal(item.path, item_ns) {
-                if item.glob || item.bindings.length() == 0 {
-                    return true
-                }
-                if valkan_string_list_contains(item.bindings, base) {
-                    return true
-                }
-            }
-            index = index + 1
-        }
-        return false
-    }
-
-    # 导入项是否把该名称引入当前文件：glob 或整命名空间导入引入全部名称，绑定导入只引入列名。
-    micro import_allows_symbol_name(self, item: ValkyrieImport, name: utf8) -> bool {
-        if item.glob || item.bindings.length() == 0 {
+        if shared >= 0 && self.import_path_allows_name(shared as usize, item_ns, base) {
             return true
         }
-        return valkan_string_list_contains(item.bindings, name)
+        return self.import_path_allows_name(self._current_module, item_ns, base)
     }
 
     micro symbol_allowed_for_unqualified(self, symbol: ValkyrieFunctionSymbol, module_index: usize) -> bool {
@@ -772,36 +778,17 @@ imply ValkyrieAnalyzer {
         if self.same_file_scope(symbol.module_index, module_index) {
             return true
         }
+        if !self.symbol_visible_from(symbol, module_index) {
+            return false
+        }
         let shared: i64 = self.primary_shared_module(module_index)
-        if shared >= 0 {
-            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
-            let mut shared_index: usize = 0
-            while shared_index < shared_module.imports.length() {
-                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if self.symbol_target_matches(symbol, shared_item.path)
-                    && self.import_allows_symbol_name(shared_item, symbol.name)
-                    && self.symbol_visible_from(symbol, module_index) {
-                    return true
-                }
-                shared_index = shared_index + 1
-            }
+        if shared >= 0 && self.import_path_allows_symbol(shared as usize, symbol) {
+            return true
         }
-        let module: ValkyrieModule = self._modules⁅module_index⁆
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let item: ValkyrieImport = module.imports⁅index⁆
-            if self.symbol_target_matches(symbol, item.path)
-                && self.import_allows_symbol_name(item, symbol.name)
-                && self.symbol_visible_from(symbol, module_index) {
-                return true
-            }
-            index = index + 1
-        }
-        return false
+        return self.import_path_allows_symbol(module_index, symbol)
     }
 
     micro symbol_allowed_for_qualified(self, symbol: ValkyrieFunctionSymbol, module_index: usize, prefix: utf8) -> bool {
-        let module: ValkyrieModule = self._modules⁅module_index⁆
         let current_ns: utf8 = self.module_namespace(module_index)
         if prefix == current_ns && current_ns.length() > 0 {
             return true
@@ -810,21 +797,29 @@ imply ValkyrieAnalyzer {
         if self.symbol_target_matches(symbol, prefix) {
             return self.symbol_visible_from(symbol, module_index)
         }
-        let mut index: usize = 0
-        while index < module.imports.length() {
-            let item: ValkyrieImport = module.imports⁅index⁆
-            let normalized_path: utf8 = item.path.replace("::", ".")
-            let last_path: utf8 = valkyrie_last_segment_after_dot(normalized_path)
-            let matches_alias: bool = (item.alias.length() > 0 && item.alias == prefix)
-                || (item.alias.length() == 0 && last_path == prefix)
-                || normalized_path == prefix
-            if matches_alias && self.symbol_target_matches(symbol, normalized_path)
-                && self.import_allows_symbol_name(item, symbol.name) {
-                if self.symbol_visible_from(symbol, module_index) {
-                    return true
-                }
+        if !self.symbol_visible_from(symbol, module_index) {
+            return false
+        }
+        let key: utf8 = valkan_import_key(module_index, prefix)
+        # 别名或路径末段命中的导入项。
+        let mut cursor: i64 = valkan_name_table_find(self._import_prefix_index, key)
+        while cursor >= 0 {
+            let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
+            if self.symbol_target_matches(symbol, entry.path)
+                && self.import_entry_allows_name(entry, symbol.name) {
+                return true
             }
-            index = index + 1
+            cursor = self._import_prefix_next⁅cursor as usize⁆
+        }
+        # 显式完整导入路径命中的导入项。
+        cursor = valkan_name_table_find(self._import_path_index, key)
+        while cursor >= 0 {
+            let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
+            if self.symbol_target_matches(symbol, entry.path)
+                && self.import_entry_allows_name(entry, symbol.name) {
+                return true
+            }
+            cursor = self._import_path_next⁅cursor as usize⁆
         }
         return false
     }

@@ -112,6 +112,16 @@ structure ValkyrieTypeIndexEntry {
     decl_index: usize
 }
 
+# 有效导入索引项：每个文件的 `using` 导入在收集阶段规范化一次，
+# 保留目标路径、别名/短名与选择集，候选可见性查询直接按索引命中，
+# 不再为每个候选重扫导入并重复替换、切分路径文本。
+structure ValkyrieImportIndexEntry {
+    path: utf8
+    short_name: utf8
+    glob: bool
+    bindings: [utf8]
+}
+
 # 泛型特化证据记录：实例符号、来源符号、泛型实参与约束证据、候选实现。
 structure ValkyrieSpecializationRecord {
     symbol: utf8
@@ -231,6 +241,11 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
 # 符号来源键：把 (模块序号, 函数序号) 映射为名称表键，供 O(1) 来源查询。
 micro valkan_origin_key(module_index: usize, function_index: usize) -> utf8 {
     return "{module_index}:{function_index}"
+}
+
+# 导入索引键：把 (模块序号, 路径或别名) 映射为名称表键，供 O(1) 导入查询。
+micro valkan_import_key(module_index: usize, name: utf8) -> utf8 {
+    return "{module_index}|{name}"
 }
 
 # 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。
@@ -521,17 +536,61 @@ micro valkyrie_type_last_segment(name: utf8) -> utf8 {
     return name.slice(last_start, last_count)
 }
 
+# 最后一个 `.` 的码点下标：按字节扫描，避免逐码点切片带来的重复整串扫描。
 micro valkyrie_last_separator_index(text: utf8) -> i32 {
+    let bytes: usize = text.byte_length()
     let mut last: i32 = -1
-    let mut index: usize = 0
-    while index < text.length() {
-        let ch: utf8 = text.slice(index, 1)
-        if ch == "." {
-            last = index as i32
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < bytes {
+        if text.byte_at(byte_index) == 46 as u8 {
+            last = scalar_index as i32
         }
-        index = index + 1
+        let width: usize = text.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
     }
     return last
+}
+
+# 命名空间路径的父路径：截到最后一个 `.` 或 `::` 分隔符之前，无分隔符时返回空串。
+micro valkyrie_namespace_parent(path: utf8) -> utf8 {
+    let bytes: usize = path.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    let mut cut_scalar: i32 = -1
+    while byte_index < bytes {
+        let c: u8 = path.byte_at(byte_index)
+        if c == 46 as u8 {
+            cut_scalar = scalar_index as i32
+            byte_index = byte_index + 1
+            scalar_index = scalar_index + 1
+        }
+        else if c == 58 as u8 && byte_index + 1 < bytes && path.byte_at(byte_index + 1) == 58 as u8 {
+            cut_scalar = scalar_index as i32
+            byte_index = byte_index + 2
+            scalar_index = scalar_index + 2
+        }
+        else {
+            let width: usize = path.char_width_at(byte_index)
+            if width == 0 {
+                byte_index = byte_index + 1
+            }
+            else {
+                byte_index = byte_index + width
+            }
+            scalar_index = scalar_index + 1
+        }
+    }
+    if cut_scalar <= 0 {
+        return ""
+    }
+    return path.slice(0, cut_scalar as usize)
 }
 
 micro valkyrie_generic_inner(ty: utf8) -> utf8 {
