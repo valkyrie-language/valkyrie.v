@@ -210,7 +210,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                if !valkyrie_type_is_bool(condition_type) {
+                if !self.type_is_bool_identity(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.if_condition",
@@ -233,7 +233,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                if !valkyrie_type_is_bool(condition_type) {
+                if !self.type_is_bool_identity(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.while_condition",
@@ -839,6 +839,12 @@ imply ValkyrieAnalyzer {
             alias_guard = alias_guard + 1
         }
         return resolved
+    }
+
+    # 布尔身份的声明判定：透明别名沿声明链解析到 bool；同名用户类型不因拼写获得布尔待遇。
+    micro type_is_bool_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return resolved == "bool"
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {

@@ -91,7 +91,7 @@ imply ValkyrieAnalyzer {
                     if self._failed {
                         return ""
                     }
-                    if !valkyrie_type_is_bool(guard_type) {
+                    if !self.type_is_bool_identity(guard_type) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.match_guard",
@@ -196,7 +196,7 @@ imply ValkyrieAnalyzer {
             return true
         }
         if text == "true" || text == "false" {
-            return valkyrie_type_is_bool(ty)
+            return self.type_is_bool_identity(ty)
         }
         let dot_index: i32 = valkyrie_last_separator_index(text)
         let float_like: bool = dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64")

@@ -10,7 +10,7 @@ using nyar.language.valkyrie.hir;
 imply ValkyrieAnalyzer {
     micro check_binary_type(mut self, expr_id: i32, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
         if valkyrie_binary_operator_is_logical(op) {
-            if !valkyrie_type_is_bool(left_type) || !valkyrie_type_is_bool(right_type) {
+            if !self.type_is_bool_identity(left_type) || !self.type_is_bool_identity(right_type) {
                 self.fail_at_with_arguments(
                     Typecheck,
                     "valkyrie.typecheck.binary_logical",

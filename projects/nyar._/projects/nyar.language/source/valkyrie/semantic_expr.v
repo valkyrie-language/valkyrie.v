@@ -201,7 +201,7 @@ imply ValkyrieAnalyzer {
                         self.set_expr_type(expr_id, operand_type)
                         return operand_type
                     case LogicalNot:
-                        if !valkyrie_type_is_bool(operand_type) {
+                        if !self.type_is_bool_identity(operand_type) {
                             self.fail_at_with_arguments(
                                 Typecheck,
                                 "valkyrie.typecheck.unary_logical_not",
@@ -453,7 +453,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if !valkyrie_type_is_bool(condition_type) {
+                if !self.type_is_bool_identity(condition_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.if_expr_condition",
