@@ -7,6 +7,7 @@
         "projects/nyar.optimizer",
         "projects/nyar.emitter",
         "projects/nyar.language",
+        "projects/nyar.language.native",
         "projects/nyar.package_manager",
         "projects/nyar.package_registry"
     ],

@@ -7,6 +7,7 @@
         "nyar.analyzer": { version: "workspace" },
         "nyar.optimizer": { version: "workspace" },
         "nyar.language": { version: "workspace" },
+        "nyar.language.native": { version: "workspace" },
         "nyar.package_manager": { version: "workspace" },
         "nyar.package_registry": { version: "workspace" },
         "std.data.digest": { version: "workspace" },

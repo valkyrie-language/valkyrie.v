@@ -1,4 +1,7 @@
-namespace nyar.language.valkyrie.mir;
+namespace nyar.language.native.mir;
+
+using nyar.language.native.mir;
+using nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie::{ValkyrieSpan, ValkyrieAttribute};
 using std.data.binary.x64::{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset};

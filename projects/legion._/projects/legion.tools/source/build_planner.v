@@ -4,6 +4,7 @@ using legion;
 
 using nyar;
 using nyar.language.valkyrie;
+using nyar.language.native;
 using std.io;
 using std.text::{Utf8Builder};
 using std.data.digest.{digest_hex_text, digest_sha256};

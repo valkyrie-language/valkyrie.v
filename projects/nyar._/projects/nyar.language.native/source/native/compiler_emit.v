@@ -1,5 +1,7 @@
-namespace nyar.language.valkyrie;
+namespace nyar.language.native;
 
+using nyar.language.native;
+using nyar.language.native.mir;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};

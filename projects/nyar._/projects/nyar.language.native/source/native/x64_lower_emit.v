@@ -1,5 +1,6 @@
-namespace nyar.language.valkyrie.mir;
+namespace nyar.language.native.mir;
 
+using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie;
 

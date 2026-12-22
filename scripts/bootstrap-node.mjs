@@ -15,7 +15,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Intentional workspace dependencies for a source-produced compiler. A plan
 // that silently selects no profile for one of these is not a source closure.
 const requiredGroups = [
-    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language',
+    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language', 'nyar.language.native',
     'nyar.analyzer', 'nyar.optimizer', 'nyar.emitter', 'nyar.package_manager', 'nyar.package_registry',
     'std.data.text.valkyrie', 'std.data.text.von',
 ];
