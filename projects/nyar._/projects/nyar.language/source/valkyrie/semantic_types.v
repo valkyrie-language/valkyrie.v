@@ -445,16 +445,6 @@ imply ValkyrieAnalyzer {
     }
 
     # 调用目标解析：x86_64 算子声明映射到后端内建符号，无函数体主机合同映射到提供者。
-    # 过渡期反查：按完整符号串取声明身份（01 §4.17 第①步）。
-    # 仅供特化后目标与本地可调用值使用；引用化完成后本函数与字符串拼名一并退场。
-    micro valkan_declaration_of_symbol(self, symbol_text: utf8) -> i32 {
-        let found: i64 = valkan_name_table_find(self._symbol_full_index, symbol_text)
-        if found < 0 {
-            return -1
-        }
-        return self._symbols⁅found as usize⁆.declaration_id
-    }
-
     # 机器算子声明的目标名：唯一的 `__x64_op.` 文本物化点，供发射边界消费。
     micro valkyrie_x64_operator_attr_target(attr: ValkyrieAttribute) -> utf8 {
         if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {

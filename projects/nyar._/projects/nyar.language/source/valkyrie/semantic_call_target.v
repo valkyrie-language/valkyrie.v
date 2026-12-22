@@ -80,7 +80,8 @@ imply ValkyrieAnalyzer {
         }
         let return_type: utf8 = valkyrie_trim_type_text(local_type.slice(arrow as usize + 2, local_type.length() - arrow as usize - 2))
         self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
-        self._call_declarations⁅call_expr_id as usize⁆ = self.valkan_declaration_of_symbol(symbol_name)
+        # 闭包值调用使用合成符号，不指向函数声明。
+        self._call_declarations⁅call_expr_id as usize⁆ = -1
         self.set_expr_type(call_expr_id, return_type)
         return return_type
     }
