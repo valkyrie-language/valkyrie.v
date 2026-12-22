@@ -288,11 +288,30 @@ imply MirLowerer {
     micro bind_match_pattern_fields(mut self, scrutinee_value: u32, pattern: HirMatchPattern, span: ValkyrieSpan) -> unit {
         let mut index: usize = 0
         while index < pattern.bindings.length() && !self._failed {
-            let field_name: utf8 = if index < pattern.binding_fields.length() {
-                pattern.binding_fields⁅index⁆
+            let mut field_name: utf8 = ""
+            if index < pattern.binding_fields.length() && pattern.binding_fields⁅index⁆.length() > 0 {
+                field_name = pattern.binding_fields⁅index⁆
             }
-            else {
-                pattern.bindings⁅index⁆
+            if field_name.length() == 0 {
+                # 位置绑定按声明字段顺序取源字段名，不能用绑定变量名充当字段名。
+                let mut unite_index: usize = 0
+                while unite_index < self._hir.unites.length() && field_name.length() == 0 {
+                    let item: HirUnite = self._hir.unites⁅unite_index⁆
+                    if item.name == pattern.type_name {
+                        let mut variant_index: usize = 0
+                        while variant_index < item.variants.length() && field_name.length() == 0 {
+                            let variant: HirVariant = item.variants⁅variant_index⁆
+                            if variant.name == pattern.text && index < variant.fields.length() {
+                                field_name = variant.fields⁅index⁆.name
+                            }
+                            variant_index = variant_index + 1
+                        }
+                    }
+                    unite_index = unite_index + 1
+                }
+            }
+            if field_name.length() == 0 {
+                field_name = pattern.bindings⁅index⁆
             }
             let field_ty: utf8 = if index < pattern.binding_types.length() {
                 pattern.binding_types⁅index⁆
