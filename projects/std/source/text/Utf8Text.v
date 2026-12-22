@@ -475,8 +475,12 @@ imply Utf8Text {
     # 空白集合：U+0009–U+000D、U+0020、U+0085、U+00A0、U+1680、U+2000–U+200A、
     # U+2028、U+2029、U+202F、U+205F、U+3000；U+200B 与 U+FEFF 不是空白。
     private micro is_whitespace_code_point(self, value: char) -> bool {
-        let ranges: [char] = unicode::types::unicode_white_space_ranges()
         let code: u32 = value as u32
+        # ASCII 空白直接按码点判定，避免 trim 等逐码点循环为每个字符重建 UCD 区间表。
+        if code < 0x80 {
+            return code == 0x20 || (code >= 0x09 && code <= 0x0D)
+        }
+        let ranges: [char] = unicode::types::unicode_white_space_ranges()
         let mut low: usize = 0
         let mut high: usize = ranges.length() / 2
         while low < high {
