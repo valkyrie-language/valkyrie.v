@@ -192,7 +192,7 @@ imply ValkyrieAnalyzer {
         if text.length() == 0 {
             return false
         }
-        if self.type_text_encoding(ty).length() > 0 || valkyrie_type_is_char(ty) {
+        if self.type_text_encoding(ty).length() > 0 || self.type_is_char_identity(ty) {
             return true
         }
         if text == "true" || text == "false" {
@@ -234,9 +234,17 @@ imply ValkyrieAnalyzer {
                 }
                 # 字面量模式携带被匹配类型的声明身份，供 HIR/MIR 按编码身份降低（01 §5.4）。
                 if pattern_id >= 0 && pattern_id < self._pattern_types.length() as i32 {
-                    let pattern_key: utf8 = self.type_declaration_key(scrutinee_type)
-                    if pattern_key.length() > 0 {
-                        self._pattern_types⁅pattern_id as usize⁆ = pattern_key
+                    let trimmed_scrutinee: utf8 = valkyrie_trim_type_text(scrutinee_type)
+                    let resolved_scrutinee: utf8 = self.resolve_transparent_alias(trimmed_scrutinee)
+                    if resolved_scrutinee.length() > 0 && resolved_scrutinee != trimmed_scrutinee {
+                        # 透明别名按最终类型记录，避免 MIR 把字符/文本字面量误降成整数或其他类型。
+                        self._pattern_types⁅pattern_id as usize⁆ = resolved_scrutinee
+                    }
+                    else {
+                        let pattern_key: utf8 = self.type_declaration_key(scrutinee_type)
+                        if pattern_key.length() > 0 {
+                            self._pattern_types⁅pattern_id as usize⁆ = pattern_key
+                        }
                     }
                 }
                 return

@@ -44,7 +44,7 @@ imply ValkyrieAnalyzer {
                     wants_char = true
                 }
                 else if hint_unwrapped.length() > 0 {
-                    if valkyrie_type_is_char(hint_unwrapped) {
+                    if self.type_is_char_identity(hint_unwrapped) {
                         wants_char = true
                     }
                     else if self.type_text_encoding(hint_unwrapped) == "utf8" {
@@ -404,11 +404,11 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 let value_castable: bool = valkyrie_is_numeric_type(value_type)
-                    || valkyrie_type_is_char(value_type)
+                    || self.type_is_char_identity(value_type)
                     || valkyrie_type_is_raw_pointer(value_type)
                     || valkyrie_trim_type_text(value_type) == "any"
                 let target_castable: bool = valkyrie_is_numeric_type(target_type)
-                    || valkyrie_type_is_char(target_type)
+                    || self.type_is_char_identity(target_type)
                     || valkyrie_type_is_raw_pointer(target_type)
                     || target_type == "any"
                 if !value_castable || !target_castable {

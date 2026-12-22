@@ -348,7 +348,7 @@ imply ValkyrieAnalyzer {
                 if expr_id >= 0 && expr_id < expression_count {
                     final_type = valkyrie_trim_type_text(annotation.expr_types⁅expr_id as usize⁆)
                 }
-                if valkyrie_type_is_char(final_type) {
+                if self.type_is_char_identity(final_type) {
                     return hir_expr_char(value)
                 }
                 return hir_expr_string(value)

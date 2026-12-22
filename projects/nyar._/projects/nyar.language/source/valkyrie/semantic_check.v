@@ -847,6 +847,12 @@ imply ValkyrieAnalyzer {
         return resolved == "bool"
     }
 
+    # 字符身份的声明判定：透明别名沿声明链解析到 char；同名用户类型不因拼写获得字符待遇。
+    micro type_is_char_identity(self, type_name: utf8) -> bool {
+        let resolved: utf8 = self.resolve_transparent_alias(type_name)
+        return resolved == "char"
+    }
+
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         if !ty.starts_with("(") || !ty.ends_with(")") || ty.length() < 3 {
