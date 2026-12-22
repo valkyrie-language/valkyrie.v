@@ -19,6 +19,27 @@ micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
     return prefix == "◇" || prefix == "◆"
 }
 
+# 简单类型文本判定：仅含 ASCII 标识符/点号字符，不含任何需要规范化的结构记号。
+# 对此类文本，`valkyrie_type_canonical(trim)` 恒等于 `trim`，可跳过递归规范化与字符串重建。
+micro valkyrie_type_is_canonical_text(ty: utf8) -> bool {
+    let bytes: usize = ty.byte_length()
+    let mut index: usize = 0
+    while index < bytes {
+        let byte: u8 = ty.byte_at(index)
+        if byte >= 0x80 as u8 {
+            return false
+        }
+        if byte == 38 as u8 || byte == 40 as u8 || byte == 41 as u8
+            || byte == 60 as u8 || byte == 62 as u8
+            || byte == 91 as u8 || byte == 93 as u8
+            || byte == 63 as u8 || byte == 44 as u8 {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
 # 顶层逗号判定：按字节扫描推进，避免逐码点切片带来的 O(n²) 成本。
 micro valkyrie_type_has_top_level_comma(inner: utf8) -> bool {
     let bytes: usize = inner.byte_length()

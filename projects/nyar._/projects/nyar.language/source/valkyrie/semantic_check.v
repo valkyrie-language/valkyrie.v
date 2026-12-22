@@ -400,8 +400,18 @@ imply ValkyrieAnalyzer {
         if valkyrie_trim_type_text(expected) == valkyrie_trim_type_text(actual) {
             return true
         }
-        let exp_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(expected))
-        let act_norm: utf8 = valkyrie_type_canonical(valkyrie_normalize_optional(actual))
+        let exp_norm: utf8 = if valkyrie_type_is_canonical_text(valkyrie_trim_type_text(expected)) {
+            valkyrie_trim_type_text(expected)
+        }
+        else {
+            valkyrie_type_canonical(valkyrie_normalize_optional(expected))
+        }
+        let act_norm: utf8 = if valkyrie_type_is_canonical_text(valkyrie_trim_type_text(actual)) {
+            valkyrie_trim_type_text(actual)
+        }
+        else {
+            valkyrie_type_canonical(valkyrie_normalize_optional(actual))
+        }
         if exp_norm == act_norm {
             return true
         }
