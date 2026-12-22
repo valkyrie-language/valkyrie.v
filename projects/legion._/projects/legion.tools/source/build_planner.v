@@ -1036,10 +1036,10 @@ micro append_line(mut builder: Utf8Builder, line: utf8) -> unit {
     builder.append('\n')
 }
 
-micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8], language: utf8) -> unit {
-    append_line(builder, title ++ ": " ++ legion_resource_message("legion.plan.snapshot.items", [
+micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8], session: LegionToolResourceSession) -> unit {
+    append_line(builder, title ++ ": " ++ legion_session_message(session, "legion.plan.snapshot.items", [
         DiagnosticArgument { name: "count", value: "{values.length()}" }
-    ], language))
+    ]))
     let mut i: usize = 0
     while i < values.length() {
         append_line(builder, "  " ++ values⁅i⁆)
@@ -1047,7 +1047,7 @@ micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8
     }
 }
 
-micro write_compile_plan_snapshot(plan: LegionCompilePlan) -> Result<usize, IoError> {
+micro write_compile_plan_snapshot(plan: LegionCompilePlan, session: LegionToolResourceSession) -> Result<usize, IoError> {
     let mut builder: Utf8Builder = Utf8Builder::new(256)
     append_line(builder, "project_dir: " ++ plan.project_dir)
     append_line(builder, "manifest_path: " ++ plan.manifest_path)
@@ -1063,11 +1063,11 @@ micro write_compile_plan_snapshot(plan: LegionCompilePlan) -> Result<usize, IoEr
     append_line(builder, "build_options.type_script: " ++ if plan.build_options.type_script { "true" } else { "false" })
     append_line(builder, "build_options.wat: " ++ if plan.build_options.wat { "true" } else { "false" })
     append_line(builder, "build_options.msil: " ++ if plan.build_options.msil { "true" } else { "false" })
-    append_prefixed_lines(builder, "dependency_names", plan.dependency_names, plan.language)
-    append_prefixed_lines(builder, "dependency_order", plan.dependency_order, plan.language)
-    append_prefixed_lines(builder, "package_names", plan.source_closure.package_names, plan.language)
-    append_prefixed_lines(builder, "package_dirs", plan.source_closure.package_dirs, plan.language)
-    append_prefixed_lines(builder, "files", plan.source_closure.files, plan.language)
+    append_prefixed_lines(builder, "dependency_names", plan.dependency_names, session)
+    append_prefixed_lines(builder, "dependency_order", plan.dependency_order, session)
+    append_prefixed_lines(builder, "package_names", plan.source_closure.package_names, session)
+    append_prefixed_lines(builder, "package_dirs", plan.source_closure.package_dirs, session)
+    append_prefixed_lines(builder, "files", plan.source_closure.files, session)
     return std.io.write_file_text(compile_plan_snapshot_path(plan.output_dir), builder.build())
 }
 
@@ -1134,7 +1134,7 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
     }
 }
 
-micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRequest) -> Result<usize, IoError> {
+micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRequest, session: LegionToolResourceSession) -> Result<usize, IoError> {
     let mut builder: Utf8Builder = Utf8Builder::new(256)
     append_line(builder, "project_dir: " ++ request.project_dir)
     append_line(builder, "manifest_path: " ++ request.manifest_path)
@@ -1153,8 +1153,8 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     append_line(builder, "build_options.type_script: " ++ if request.build_options.type_script { "true" } else { "false" })
     append_line(builder, "build_options.wat: " ++ if request.build_options.wat { "true" } else { "false" })
     append_line(builder, "build_options.msil: " ++ if request.build_options.msil { "true" } else { "false" })
-    append_prefixed_lines(builder, "dependency_names", request.dependency_names, request.language)
-    append_prefixed_lines(builder, "dependency_order", request.dependency_order, request.language)
+    append_prefixed_lines(builder, "dependency_names", request.dependency_names, session)
+    append_prefixed_lines(builder, "dependency_order", request.dependency_order, session)
     append_line(builder, "package_count: " ++ "{request.package_count}")
     let mut package_index: usize = 0
     while package_index < request.packages.length() {
@@ -1577,9 +1577,9 @@ micro legion_bind_build_diagnostic(packages: [ValkyriePackageInput], error: Valk
     return LegionBuildDiagnostic { diagnostic: error, package_id: "", relative_path: "", source_sha256: "" }
 }
 
-micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, plan: LegionCompilePlan, language: utf8) -> utf8 {
-    let entries: [DiagnosticMessageEntry] = legion_merged_diagnostic_entries_for_plan(plan, language)
-    return format_compile_error_localized(result.diagnostic, entries, language)
+micro legion_render_build_diagnostic(result: LegionBuildDiagnostic, plan: LegionCompilePlan, session: LegionToolResourceSession) -> utf8 {
+    let entries: [DiagnosticMessageEntry] = legion_session_plan_diagnostic_entries(session, plan)
+    return format_compile_error_localized(result.diagnostic, entries, session.language)
 }
 
 micro legion_valid_product_name(name: utf8) -> bool {

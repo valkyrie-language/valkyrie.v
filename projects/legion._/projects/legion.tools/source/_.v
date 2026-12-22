@@ -210,22 +210,24 @@ micro collect_tail_args(args: [utf8], start_index: usize) -> [utf8] {
 }
 
 micro print_root_help(language: utf8) -> unit {
-    std.io.print_line(legion_resource_message("legion.cli.banner", [], language))
+    let session: LegionToolResourceSession = legion_tool_resource_session(language)
+    std.io.print_line(legion_session_message(session, "legion.cli.banner", []))
     std.io.print_line("")
-    std.io.print_line(legion_resource_message("legion.cli.usage", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.build", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.check", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.publish", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.publish_pack", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.install", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.package_ops", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.query", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.vendor", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.help", [], language))
-    std.io.print_line(legion_resource_message("legion.cli.usage.version", [], language))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.build", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.check", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.publish", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.publish_pack", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.install", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.package_ops", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.query", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.vendor", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.help", []))
+    std.io.print_line(legion_session_message(session, "legion.cli.usage.version", []))
 }
 
 micro execute_pack(request: BuildRequest) -> unit {
+    let session: LegionToolResourceSession = legion_tool_resource_session(request.language)
     let project_dir: utf8 = match resolve_project_dir(request.project, request.language) {
         case Fine(path):
             path
@@ -237,12 +239,12 @@ micro execute_pack(request: BuildRequest) -> unit {
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
     if std.io.file_exists(workspace_manifest) && !std.io.file_exists(project_manifest) {
-        std.io.error(legion_resource_message("legion.pack.workspace_unsupported", [], request.language))
+        std.io.error(legion_session_message(session, "legion.pack.workspace_unsupported", []))
         return
     }
 
     if !std.io.file_exists(project_manifest) {
-        std.io.error(legion_resource_message("legion.pack.manifest_missing", [], request.language))
+        std.io.error(legion_session_message(session, "legion.pack.manifest_missing", []))
         return
     }
 
@@ -252,33 +254,33 @@ micro execute_pack(request: BuildRequest) -> unit {
             let requested_target: utf8 = if request.target.length() > 0 { request.target } else { "clr" }
             let selected: PublishSelection = select_publish_target(manifest, requested_target, Nuget)
             if !selected.found {
-                std.io.error(legion_resource_message("legion.pack.target_missing", [
+                std.io.error(legion_session_message(session, "legion.pack.target_missing", [
                     DiagnosticArgument { name: "target", value: requested_target }
-                ], request.language))
+                ]))
                 return
             }
 
             let publish_target: LegionPublishTarget = selected.target
             let package_version: utf8 = publish_target.version.trim()
             if package_version.length() == 0 || package_version == "workspace" {
-                std.io.error(legion_resource_message("legion.pack.version_invalid", [], request.language))
+                std.io.error(legion_session_message(session, "legion.pack.version_invalid", []))
                 return
             }
 
             let package_id: utf8 = publish_target.package_id.trim()
             if package_id.length() == 0 {
-                std.io.error(legion_resource_message("legion.pack.package_id_missing", [], request.language))
+                std.io.error(legion_session_message(session, "legion.pack.package_id_missing", []))
                 return
             }
 
             let output_dir: utf8 = if request.output.trim().length() > 0 { request.output.trim() } else { default_package_output_dir(project_dir) }
 
-            std.io.error(legion_resource_message("legion.pack.nuget_unimplemented", [], request.language))
+            std.io.error(legion_session_message(session, "legion.pack.nuget_unimplemented", []))
             return
         case Fail(error):
-            std.io.error(legion_resource_message("legion.pack.manifest_failed", [
+            std.io.error(legion_session_message(session, "legion.pack.manifest_failed", [
                 DiagnosticArgument { name: "detail", value: error.message }
-            ], request.language))
+            ]))
             return
     }
 }
@@ -296,12 +298,13 @@ micro args_has_flag(args: [utf8], flag: utf8) -> bool {
 }
 
 micro execute_publish(request: BuildRequest, registry_mode: bool) -> unit {
+    let session: LegionToolResourceSession = legion_tool_resource_session(request.language)
     if registry_mode {
-        std.io.print_line(legion_resource_message("legion.publish.registry_mode", [], request.language))
+        std.io.print_line(legion_session_message(session, "legion.publish.registry_mode", []))
         execute_registry_publish(request.language)
         return
     }
-    std.io.print_line(legion_resource_message("legion.publish.pack_mode", [], request.language))
+    std.io.print_line(legion_session_message(session, "legion.publish.pack_mode", []))
     execute_pack(request)
 }
 
@@ -319,8 +322,8 @@ micro try_load_workspace_auto_link(project_dir: utf8, language: utf8) -> Workspa
     }
 }
 
-micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
-    let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
+micro emit_single_project_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
+    let effective_language: utf8 = session.language
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, effective_language)
     match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, effective_language) {
@@ -338,59 +341,59 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                     let mut context_index: usize = 0
                     while context_index < contexts.length() {
                         let context: LegionBuildContext = contexts⁅context_index⁆
-                        std.io.print_line(legion_resource_message("legion.build.building", [
+                        std.io.print_line(legion_session_message(session, "legion.build.building", [
                             DiagnosticArgument { name: "project", value: context.project_dir },
                             DiagnosticArgument { name: "target", value: context.canonical_target }
-                        ], context.language))
+                        ]))
                         if context.verbose {
-                            std.io.print_line(legion_resource_message("legion.build.verbose.manifest", [
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.manifest", [
                                 DiagnosticArgument { name: "path", value: context.manifest_path }
-                            ], context.language))
-                            std.io.print_line(legion_resource_message("legion.build.verbose.package", [
+                            ]))
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.package", [
                                 DiagnosticArgument { name: "name", value: context.project_name }
-                            ], context.language))
-                            std.io.print_line(legion_resource_message("legion.build.verbose.output", [
+                            ]))
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.output", [
                                 DiagnosticArgument { name: "path", value: context.output_dir }
-                            ], context.language))
-                            std.io.print_line(legion_resource_message("legion.build.verbose.backend_family", [
+                            ]))
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.backend_family", [
                                 DiagnosticArgument { name: "family", value: legion_backend_family_text(context.backend_family) }
-                            ], context.language))
-                            std.io.print_line(legion_resource_message("legion.build.verbose.arch_tag", [
+                            ]))
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.arch_tag", [
                                 DiagnosticArgument { name: "tag", value: legion_architecture_tag(context.arch_tag) }
-                            ], context.language))
-                            std.io.print_line(legion_resource_message("legion.build.verbose.abi", [
+                            ]))
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.abi", [
                                 DiagnosticArgument { name: "abi", value: context.abi }
-                            ], context.language))
+                            ]))
                             let test_sources_state: utf8 = if context.include_test_sources {
-                                legion_resource_message("legion.build.verbose.enabled", [], context.language)
+                                legion_session_message(session, "legion.build.verbose.enabled", [])
                             } else {
-                                legion_resource_message("legion.build.verbose.disabled", [], context.language)
+                                legion_session_message(session, "legion.build.verbose.disabled", [])
                             }
-                            std.io.print_line(legion_resource_message("legion.build.verbose.test_sources", [
+                            std.io.print_line(legion_session_message(session, "legion.build.verbose.test_sources", [
                                 DiagnosticArgument { name: "state", value: test_sources_state }
-                            ], context.language))
+                            ]))
                             if context.preferred_logical_entry.length() > 0 {
-                                std.io.print_line(legion_resource_message("legion.build.verbose.preferred_entry", [
+                                std.io.print_line(legion_session_message(session, "legion.build.verbose.preferred_entry", [
                                     DiagnosticArgument { name: "entry", value: context.preferred_logical_entry }
-                                ], context.language))
+                                ]))
                             }
                             if context.build_options.source_map || context.build_options.type_script || context.build_options.wat || context.build_options.msil {
-                                std.io.print_line(legion_resource_message("legion.build.verbose.build_options", [
+                                std.io.print_line(legion_session_message(session, "legion.build.verbose.build_options", [
                                     DiagnosticArgument { name: "source_map", value: if context.build_options.source_map { "true" } else { "false" } },
                                     DiagnosticArgument { name: "type_script", value: if context.build_options.type_script { "true" } else { "false" } },
                                     DiagnosticArgument { name: "wat", value: if context.build_options.wat { "true" } else { "false" } },
                                     DiagnosticArgument { name: "msil", value: if context.build_options.msil { "true" } else { "false" } }
-                                ], context.language))
+                                ]))
                             }
                             if context.dependency_names.length() > 0 {
-                                std.io.print_line(legion_resource_message("legion.build.verbose.direct_dependencies", [
+                                std.io.print_line(legion_session_message(session, "legion.build.verbose.direct_dependencies", [
                                     DiagnosticArgument { name: "count", value: "{context.dependency_names.length()}" }
-                                ], context.language))
+                                ]))
                             }
                             if context.dependency_order.length() > 0 {
-                                std.io.print_line(legion_resource_message("legion.build.verbose.dependency_order", [
+                                std.io.print_line(legion_session_message(session, "legion.build.verbose.dependency_order", [
                                     DiagnosticArgument { name: "count", value: "{context.dependency_order.length()}" }
-                                ], context.language))
+                                ]))
                                 let mut dep_idx: usize = 0
                                 while dep_idx < context.dependency_order.length() {
                                     std.io.print_line("    " ++ context.dependency_order⁅dep_idx⁆)
@@ -403,132 +406,133 @@ micro emit_single_project_build(project_dir: utf8, requested_target: utf8, outpu
                             case Fine(compile_plan):
                                 let execution_request: LegionBackendExecutionRequest = build_backend_execution_request(compile_plan, verbose)
                                 if std.io.create_directory(compile_plan.output_dir).is_some() && !std.io.directory_exists(compile_plan.output_dir) {
-                                    std.io.error(legion_resource_message("legion.build.output_dir_failed", [
+                                    std.io.error(legion_session_message(session, "legion.build.output_dir_failed", [
                                         DiagnosticArgument { name: "path", value: compile_plan.output_dir }
-                                    ], context.language))
+                                    ]))
                                     return 1
                                 }
-                                match write_compile_plan_snapshot(compile_plan) {
+                                match write_compile_plan_snapshot(compile_plan, session) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error(legion_resource_message("legion.build.plan_snapshot_failed", [
+                                        std.io.error(legion_session_message(session, "legion.build.plan_snapshot_failed", [
                                             DiagnosticArgument { name: "path", value: compile_plan.output_dir }
-                                        ], context.language))
+                                        ]))
                                         return 1
                                 }
                                 match write_compile_plan_stats(compile_plan) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error(legion_resource_message("legion.build.plan_snapshot_failed", [
+                                        std.io.error(legion_session_message(session, "legion.build.plan_snapshot_failed", [
                                             DiagnosticArgument { name: "path", value: compile_plan.output_dir }
-                                        ], context.language))
+                                        ]))
                                         return 1
                                 }
-                                match write_backend_execution_request_snapshot(execution_request) {
+                                match write_backend_execution_request_snapshot(execution_request, session) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error(legion_resource_message("legion.build.request_snapshot_failed", [
+                                        std.io.error(legion_session_message(session, "legion.build.request_snapshot_failed", [
                                             DiagnosticArgument { name: "path", value: execution_request.output_dir }
-                                        ], context.language))
+                                        ]))
                                         return 1
                                 }
                                 let execution_result: LegionBackendExecutionResult = execute_backend_request(execution_request)
                                 match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {
                                     case Fine(written):
                                     case Fail(error):
-                                        std.io.error(legion_resource_message("legion.build.result_snapshot_failed", [
+                                        std.io.error(legion_session_message(session, "legion.build.result_snapshot_failed", [
                                             DiagnosticArgument { name: "path", value: execution_request.output_dir }
-                                        ], context.language))
+                                        ]))
                                 }
-                                std.io.print_line(legion_resource_message("legion.build.verbose.source_closure", [
+                                std.io.print_line(legion_session_message(session, "legion.build.verbose.source_closure", [
                                     DiagnosticArgument { name: "packages", value: "{compile_plan.source_closure.package_names.length()}" },
                                     DiagnosticArgument { name: "files", value: "{compile_plan.source_closure.files.length()}" }
-                                ], context.language))
+                                ]))
                                 if context.verbose {
                                     let mut pkg_idx: usize = 0
                                     while pkg_idx < compile_plan.source_closure.package_names.length() {
-                                        std.io.print_line(legion_resource_message("legion.build.verbose.closure_package", [
+                                        std.io.print_line(legion_session_message(session, "legion.build.verbose.closure_package", [
                                             DiagnosticArgument { name: "package", value: compile_plan.source_closure.package_names⁅pkg_idx⁆ }
-                                        ], context.language))
+                                        ]))
                                         pkg_idx = pkg_idx + 1
                                     }
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_target", [
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.plan_target", [
                                         DiagnosticArgument { name: "target", value: compile_plan.canonical_target }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_output", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.plan_output", [
                                         DiagnosticArgument { name: "path", value: compile_plan.output_dir }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.executor_mode", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.executor_mode", [
                                         DiagnosticArgument { name: "mode", value: legion_executor_mode_text(execution_request.executor_mode) }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.plan_snapshot", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.plan_snapshot", [
                                         DiagnosticArgument { name: "path", value: compile_plan_snapshot_path(compile_plan.output_dir) }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.backend_request", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.backend_request", [
                                         DiagnosticArgument { name: "path", value: backend_execution_snapshot_path(execution_request.output_dir) }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.backend_result", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.backend_result", [
                                         DiagnosticArgument { name: "path", value: backend_execution_result_snapshot_path(execution_request.output_dir) }
-                                    ], context.language))
-                                    std.io.print_line(legion_resource_message("legion.build.verbose.executor", [
+                                    ]))
+                                    std.io.print_line(legion_session_message(session, "legion.build.verbose.executor", [
                                         DiagnosticArgument { name: "executor", value: execution_result.executor_kind }
-                                    ], context.language))
+                                    ]))
                                 }
 
                                 if !execution_result.success {
                                     if execution_result.error.length() > 0 {
-                                        std.io.error(legion_resource_message("legion.build.error_prefix", [
+                                        std.io.error(legion_session_message(session, "legion.build.error_prefix", [
                                             DiagnosticArgument { name: "detail", value: execution_result.error }
-                                        ], context.language))
+                                        ]))
                                     }
                                     let mut diagnostic_index: usize = 0
                                     while diagnostic_index < execution_result.diagnostics.length() {
-                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan, compile_plan.language))
+                                        std.io.error(legion_render_build_diagnostic(execution_result.diagnostics⁅diagnostic_index⁆, compile_plan, session))
                                         diagnostic_index = diagnostic_index + 1
                                     }
                                     return 1
                                 }
                             case Fail(error):
-                                std.io.error(legion_resource_message("legion.build.plan_failed", [
+                                std.io.error(legion_session_message(session, "legion.build.plan_failed", [
                                     DiagnosticArgument { name: "detail", value: error.message }
-                                ], context.language))
+                                ]))
                                 return 1
                         }
                         context_index = context_index + 1
                     }
                     return 0
                 case Fail(error):
-                    std.io.error(legion_resource_message("legion.build.context_failed", [
+                    std.io.error(legion_session_message(session, "legion.build.context_failed", [
                         DiagnosticArgument { name: "detail", value: error.message }
-                    ], effective_language))
+                    ]))
                     return 1
             }
         case Fail(error):
-            std.io.error(legion_resource_message("legion.build.manifest_failed", [
+            std.io.error(legion_session_message(session, "legion.build.manifest_failed", [
                 DiagnosticArgument { name: "detail", value: error.message }
-            ], effective_language))
+            ]))
             return 1
     }
     return 1
 }
 
-micro emit_workspace_member(member_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
+micro emit_workspace_member(member_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
     let nested_manifest: utf8 = path_join(member_dir, "legions.von")
     if std.io.file_exists(nested_manifest) {
-        return emit_workspace_build(member_dir, requested_target, output, verbose, language)
+        return emit_workspace_build(member_dir, requested_target, output, verbose, session)
     }
 
     let project_manifest: utf8 = path_join(member_dir, "legion.von")
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(member_dir, requested_target, output, verbose, language)
+        return emit_single_project_build(member_dir, requested_target, output, verbose, session)
     }
     return 0
 }
 
-micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
+micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: utf8, verbose: bool, session: LegionToolResourceSession) -> i32 {
+    let language: utf8 = session.language
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
-        std.io.error(legion_resource_message("legion.build.workspace_manifest_missing", [], language))
+        std.io.error(legion_session_message(session, "legion.build.workspace_manifest_missing", []))
         return 1
     }
 
@@ -537,14 +541,14 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
         case Fine(manifest):
             let members: [utf8] = manifest.members
             if members.length() == 0 {
-                std.io.error(legion_resource_message("legion.build.workspace_members_empty", [], language))
+                std.io.error(legion_session_message(session, "legion.build.workspace_members_empty", []))
                 return 1
             }
 
             let mut member_index: usize = 0
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
-                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose, language)
+                let code: i32 = emit_workspace_member(member_dir, requested_target, output, verbose, session)
                 if code != 0 {
                     return code
                 }
@@ -552,9 +556,9 @@ micro emit_workspace_build(project_dir: utf8, requested_target: utf8, output: ut
             }
             return 0
         case Fail(error):
-            std.io.error(legion_resource_message("legion.build.workspace_manifest_failed", [
+            std.io.error(legion_session_message(session, "legion.build.workspace_manifest_failed", [
                 DiagnosticArgument { name: "detail", value: error.message }
-            ], language))
+            ]))
             return 1
     }
 }
@@ -592,7 +596,8 @@ micro parse_legion_request(command: LegionCommand, command_name: utf8, args: [ut
 }
 
 micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool, language: utf8) -> i32 {
-    let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
+    let session: LegionToolResourceSession = legion_tool_resource_session(language)
+    let effective_language: utf8 = session.language
     let project_dir: utf8 = match resolve_project_dir(project, effective_language) {
         case Fine(path):
             path
@@ -604,14 +609,14 @@ micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose:
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
 
     if std.io.file_exists(project_manifest) {
-        return emit_single_project_build(project_dir, target, output, verbose, effective_language)
+        return emit_single_project_build(project_dir, target, output, verbose, session)
     }
 
     if workspace_manifest.length() > 0 {
-        return emit_workspace_build(project_dir, target, output, verbose, effective_language)
+        return emit_workspace_build(project_dir, target, output, verbose, session)
     }
 
-    std.io.error(legion_resource_message("legion.build.manifest_missing", [], effective_language))
+    std.io.error(legion_session_message(session, "legion.build.manifest_missing", []))
     return 1
 }
 
