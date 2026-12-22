@@ -2,8 +2,8 @@ namespace std.data.binary.x64;
 
 using std.data.binary.x64;
 
-using std.collection::{ArrayList, HashMap};
-using std.types::{Result, Option};
+using std.collection::{ArrayList};
+using std.types::{Result};
 
 # std.data.binary.x64 — x86-64 指令编码（V 侧原生后端的第二块）。
 # 只拥有指令到机器码的两遍编码、标签与 fixup 记录、以及布局确定后的回填。
@@ -675,6 +675,83 @@ micro x64_set_label(mut labels: ArrayList<X64Label>, name: utf8, offset: u32) ->
     labels.push(X64Label { name: name, offset: offset })
 }
 
+structure X64LabelIndex {
+    keys: [utf8]
+    values: [i32]
+    capacity: usize
+}
+
+micro x64_label_hash(text: utf8) -> usize {
+    let length: usize = text.byte_length()
+    let mut hash: usize = 2166136261
+    let mut index: usize = 0
+    while index < length {
+        hash = hash ^ (text.byte_at(index) as usize)
+        hash = hash * 16777619
+        index = index + 1
+    }
+    return hash
+}
+
+micro x64_label_index_new(hint: usize) -> X64LabelIndex {
+    let mut capacity: usize = 16
+    while capacity < hint * 2 + 8 {
+        capacity = capacity * 2
+    }
+    let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
+    let mut values: ArrayList<i32> = ArrayList::new(capacity)
+    let mut index: usize = 0
+    while index < capacity {
+        keys.push("")
+        values.push(-1)
+        index = index + 1
+    }
+    return X64LabelIndex {
+        keys: keys.to_array(),
+        values: values.to_array(),
+        capacity: capacity
+    }
+}
+
+micro x64_label_index_get(index: X64LabelIndex, name: utf8) -> i32 {
+    if name.length() == 0 || index.capacity == 0 {
+        return -1
+    }
+    let mut slot: usize = x64_label_hash(name) % index.capacity
+    let mut probes: usize = 0
+    while probes < index.capacity {
+        let current: utf8 = index.keys⁅slot⁆
+        if current.length() == 0 {
+            return -1
+        }
+        if current == name {
+            return index.values⁅slot⁆
+        }
+        slot = (slot + 1) % index.capacity
+        probes = probes + 1
+    }
+    return -1
+}
+
+micro x64_label_index_put(index: X64LabelIndex, name: utf8, value: i32) -> X64LabelIndex {
+    if name.length() == 0 || index.capacity == 0 {
+        return index
+    }
+    let mut slot: usize = x64_label_hash(name) % index.capacity
+    let mut probes: usize = 0
+    while probes < index.capacity {
+        let current: utf8 = index.keys⁅slot⁆
+        if current.length() == 0 || current == name {
+            index.keys⁅slot⁆ = name
+            index.values⁅slot⁆ = value
+            return index
+        }
+        slot = (slot + 1) % index.capacity
+        probes = probes + 1
+    }
+    return index
+}
+
 class X64Encoder {
     instructions: ArrayList<X64Instruction>
 }
@@ -689,22 +766,22 @@ imply X64Encoder {
         let mut out: X64ByteWriter = x64_byte_writer()
         let mut fixups: ArrayList<X64Fixup> = ArrayList::new(0)
         let mut labels: ArrayList<X64Label> = ArrayList::new(0)
-        let mut label_indices: HashMap<utf8, i32> = HashMap::new(self.instructions.length() / 8)
+        let mut label_indices: X64LabelIndex = x64_label_index_new(self.instructions.length())
         let mut index: usize = 0
         while index < self.instructions.length() {
             let instruction: X64Instruction = self.instructions⁅index⁆
             match instruction {
                 case Label { name }:
                     let position: u32 = out.position() as u32
-                    let existing: Option<i32> = label_indices.get(name)
-                    if existing.is_some() {
-                        let slot: usize = existing.unwrap() as usize
+                    let existing: i32 = x64_label_index_get(label_indices, name)
+                    if existing >= 0 {
+                        let slot: usize = existing as usize
                         labels⁅slot⁆ = X64Label { name: name, offset: position }
                     }
                     else {
                         let slot: i32 = labels.length() as i32
                         labels.push(X64Label { name: name, offset: position })
-                        let ignored_index: Option<i32> = label_indices.insert(name, slot)
+                        label_indices = x64_label_index_put(label_indices, name, slot)
                     }
                 case SubRsp { imm }:
                     x64_emit_sub_rsp(out, imm)
@@ -898,30 +975,30 @@ micro x64_apply_fixups(
     out.push_bytes(module.text)
     let min_disp: i64 = 0 - 2147483647 - 1
     let max_disp: i64 = 2147483647
-    let mut text_labels: HashMap<utf8, i32> = HashMap::new(module.labels.length())
+    let mut text_labels: X64LabelIndex = x64_label_index_new(module.labels.length())
     let mut text_label_index: usize = 0
     while text_label_index < module.labels.length() {
         let label: X64Label = module.labels⁅text_label_index⁆
-        if text_labels.get(label.name).is_none() {
-            let ignored_text: Option<i32> = text_labels.insert(label.name, label.offset as i32)
+        if x64_label_index_get(text_labels, label.name) < 0 {
+            text_labels = x64_label_index_put(text_labels, label.name, label.offset as i32)
         }
         text_label_index = text_label_index + 1
     }
-    let mut rdata_label_map: HashMap<utf8, i32> = HashMap::new(rdata_offsets.length())
+    let mut rdata_label_map: X64LabelIndex = x64_label_index_new(rdata_offsets.length())
     let mut rdata_label_index: usize = 0
     while rdata_label_index < rdata_offsets.length() {
         let label: X64Label = rdata_offsets⁅rdata_label_index⁆
-        if rdata_label_map.get(label.name).is_none() {
-            let ignored_rdata: Option<i32> = rdata_label_map.insert(label.name, label.offset as i32)
+        if x64_label_index_get(rdata_label_map, label.name) < 0 {
+            rdata_label_map = x64_label_index_put(rdata_label_map, label.name, label.offset as i32)
         }
         rdata_label_index = rdata_label_index + 1
     }
-    let mut data_label_map: HashMap<utf8, i32> = HashMap::new(data_offsets.length())
+    let mut data_label_map: X64LabelIndex = x64_label_index_new(data_offsets.length())
     let mut data_label_index: usize = 0
     while data_label_index < data_offsets.length() {
         let label: X64Label = data_offsets⁅data_label_index⁆
-        if data_label_map.get(label.name).is_none() {
-            let ignored_data: Option<i32> = data_label_map.insert(label.name, label.offset as i32)
+        if x64_label_index_get(data_label_map, label.name) < 0 {
+            data_label_map = x64_label_index_put(data_label_map, label.name, label.offset as i32)
         }
         data_label_index = data_label_index + 1
     }
@@ -930,11 +1007,7 @@ micro x64_apply_fixups(
         let fixup: X64Fixup = module.fixups⁅index⁆
         match fixup.kind {
             case RipRelativeRData { label }:
-                let target_slot: Option<i32> = rdata_label_map.get(label)
-                if target_slot.is_none() {
-                    return Fail("缺少 .rdata 标签：" ++ label)
-                }
-                let target_offset: i32 = target_slot.unwrap()
+                let target_offset: i32 = x64_label_index_get(rdata_label_map, label)
                 if target_offset < 0 {
                     return Fail("缺少 .rdata 标签：" ++ label)
                 }
@@ -947,11 +1020,7 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case RipRelativeData { label }:
-                let target_slot: Option<i32> = data_label_map.get(label)
-                if target_slot.is_none() {
-                    return Fail("缺少 .data 标签：" ++ label)
-                }
-                let target_offset: i32 = target_slot.unwrap()
+                let target_offset: i32 = x64_label_index_get(data_label_map, label)
                 if target_offset < 0 {
                     return Fail("缺少 .data 标签：" ++ label)
                 }
@@ -976,11 +1045,7 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case TextRelative { label }:
-                let target_slot: Option<i32> = text_labels.get(label)
-                if target_slot.is_none() {
-                    return Fail("缺少 .text 标签：" ++ label)
-                }
-                let target_offset: i32 = target_slot.unwrap()
+                let target_offset: i32 = x64_label_index_get(text_labels, label)
                 if target_offset < 0 {
                     return Fail("缺少 .text 标签：" ++ label)
                 }
