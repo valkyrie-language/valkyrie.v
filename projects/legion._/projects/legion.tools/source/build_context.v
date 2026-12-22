@@ -430,15 +430,17 @@ micro legion_build_contexts(
                 ], request.language), 0, 0))
         }
         let canonical: utf8 = canonical_target_text(parsed)
-        let host_abi: utf8 = if manifest.host_abi.length() > 0 {
-            manifest.host_abi
+        # 简写隐含宿主合同与清单显式宿主合一（01 §2.4）：显式宿主设置与请求冲突时
+        # 在计划形成前失败，不产生后端请求；平台不推出宿主，宿主也不推出平台。
+        let alias_host: utf8 = target_alias_host(requested)
+        let manifest_host: utf8 = manifest.host_abi.trim().to_lower()
+        if alias_host.length() > 0 && manifest_host.length() > 0 && manifest_host != alias_host {
+            return Fail(new_von_diagnostic(legion_resource_message("legion.build.host_abi_conflict", [
+                DiagnosticArgument { name: "target", value: requested },
+                DiagnosticArgument { name: "host_abi", value: manifest_host }
+            ], request.language), 0, 0))
         }
-        else if requested.trim().to_lower() == "node" {
-            "node-api"
-        }
-        else {
-            ""
-        }
+        let host_abi: utf8 = if manifest_host.length() > 0 { manifest_host } else { alias_host }
         # declared options 只在 manifest 声明确实存在该 target 时赋值；
         # 未声明即失败，不得使用合成的空 options 继续构建。
         let mut declared: bool = false
