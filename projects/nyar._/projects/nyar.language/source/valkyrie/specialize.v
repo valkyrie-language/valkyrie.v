@@ -567,7 +567,7 @@ imply ValkyrieAnalyzer {
             constraints: constraint_evidence.to_array(),
             candidate_symbol: chosen.symbol
         })
-        let owner_key: utf8 = self.overload_symbol_sanitize(valkyrie_method_owner_key(chosen.owner_type))
+        let owner_key: utf8 = self.overload_symbol_sanitize(self.method_owner_key_resolved(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
         # 实例化结果仍引用外层泛型形参时，把这些形参带入特化函数供类型检查使用。
         let mut remaining_params_list: ArrayList<utf8> = ArrayList::new(self._current_type_parameters.length())

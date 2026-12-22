@@ -177,15 +177,19 @@ micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
     if arity > 0 {
         return "__tuple" ++ "{arity}"
     }
+    let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed))
+    let base: utf8 = valkyrie_type_last_segment(base_text)
     if valkyrie_type_is_array_sugar(trimmed) {
-        return "Array"
+        return "std.collection.Array"
     }
-    let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trimmed))
     if base == "utf8" || base == "string" {
-        return "Utf8Text"
+        return "std.text.Utf8Text"
     }
     if base == "utf16" {
-        return "Utf16Text"
+        return "std.text.Utf16Text"
+    }
+    if base_text.length() > base.length() {
+        return base_text
     }
     return base
 }

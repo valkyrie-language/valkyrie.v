@@ -142,7 +142,7 @@ imply ValkyrieAnalyzer {
         right_type: utf8
     ) -> utf8 {
         let op_text: utf8 = valkyrie_binary_operator_text(op)
-        let left_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(left_type))
+        let left_base: utf8 = self.method_owner_key_resolved(valkyrie_unwrap_reference(left_type))
         let mut selected: i32 = -1
         let mut selected_return: utf8 = ""
         let mut symbol_cursor: i64 = self.method_candidates_head(left_base, op_text)

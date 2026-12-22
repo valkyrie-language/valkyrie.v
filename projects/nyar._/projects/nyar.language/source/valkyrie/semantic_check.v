@@ -495,6 +495,17 @@ imply ValkyrieAnalyzer {
         return base
     }
 
+    # 方法所有者键按声明身份：用户类型解析为规范限定名，内建文本/数组糖映射到标准声明全名。
+    micro method_owner_key_resolved(self, ty: utf8) -> utf8 {
+        let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        let key: utf8 = self.type_declaration_key(trimmed)
+        let base_key: utf8 = valkyrie_normalize_separators(valkyrie_type_base(key))
+        if key.length() > 0 && base_key.length() > valkyrie_type_last_segment(base_key).length() {
+            return valkyrie_method_owner_key(key)
+        }
+        return valkyrie_method_owner_key(trimmed)
+    }
+
     # 把类型文本顶层与泛型实参中、在指定模块作用域可见的名义类型改写为限定身份（命名空间.名字）。
     # 供跨模块函数符号携带声明身份，避免不同命名空间的同名类型在文本上相撞。
     # 内建类型、类型参数、指针/函数/元组等形式保持原样。
@@ -568,13 +579,13 @@ imply ValkyrieAnalyzer {
             return true
         }
         if self._current_owner_type.length() > 0 {
-            let owner_key: utf8 = valkyrie_method_owner_key(self._current_owner_type)
+            let owner_key: utf8 = self.method_owner_key_resolved(self._current_owner_type)
             if valkyrie_type_is_self(valkyrie_trim_type_text(exp_norm))
-                && owner_key == valkyrie_method_owner_key(act_norm) {
+                && owner_key == self.method_owner_key_resolved(act_norm) {
                 return true
             }
             if valkyrie_type_is_self(valkyrie_trim_type_text(act_norm))
-                && owner_key == valkyrie_method_owner_key(exp_norm) {
+                && owner_key == self.method_owner_key_resolved(exp_norm) {
                 return true
             }
         }

@@ -442,7 +442,7 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let base: utf8 = valkyrie_method_owner_key(resolved)
+        let base: utf8 = self.method_owner_key_resolved(resolved)
         let receiver_args: [utf8] = valkyrie_type_arguments(resolved)
         let mut property_cursor: i64 = self.method_candidates_head(base, property)
         while property_cursor >= 0 {
@@ -501,7 +501,7 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let receiver_base: utf8 = valkyrie_method_owner_key(resolved)
+        let receiver_base: utf8 = self.method_owner_key_resolved(resolved)
         let mut index_operator_name: utf8 = "[ ]"
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         if expr_id >= 0 && expr_id < module.expressions.length() as i32 {
@@ -581,7 +581,7 @@ imply ValkyrieAnalyzer {
                 break
             }
         }
-        let receiver_base: utf8 = valkyrie_method_owner_key(resolved)
+        let receiver_base: utf8 = self.method_owner_key_resolved(resolved)
         let mut set_operator_name: utf8 = "[ ]="
         if cardinal {
             set_operator_name = "⁅ ⁆="

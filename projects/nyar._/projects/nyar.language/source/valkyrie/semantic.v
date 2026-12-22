@@ -608,7 +608,7 @@ imply ValkyrieAnalyzer {
             let mut impl_index: usize = 0
             while impl_index < module.trait_impls.length() {
                 let impl_item: ValkyrieTraitImpl = module.trait_impls⁅impl_index⁆
-                let owner_key: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
+                let owner_key: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, module_index, valkan_empty_strings(0)))
                 let previous: i64 = index_table.lookup(owner_key)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
@@ -1014,7 +1014,7 @@ imply ValkyrieAnalyzer {
         let mut method_cursor: usize = 0
         while method_cursor < symbol_count {
             let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
-            let mut owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
+            let mut owner_key: utf8 = self.method_owner_key_resolved(method_symbol.owner_type)
             if owner_key.length() == 0 {
                 owner_key = valkyrie_free_method_owner_key()
             }

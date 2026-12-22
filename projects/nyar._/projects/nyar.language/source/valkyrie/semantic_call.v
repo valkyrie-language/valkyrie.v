@@ -46,13 +46,13 @@ imply ValkyrieAnalyzer {
             if param_slot >= 0 && param_slot < preliminary.length() as i32
                 && preliminary⁅param_slot as usize⁆.length() > 0 {
                 let actual_ty: utf8 = preliminary⁅param_slot as usize⁆
-                let actual_base: utf8 = valkyrie_method_owner_key(actual_ty)
+                let actual_base: utf8 = self.method_owner_key_resolved(actual_ty)
                 let actual_args: [utf8] = valkyrie_type_arguments(actual_ty)
                 let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
                 let mut trait_text_index: usize = 0
                 while trait_text_index < trait_texts.length() {
                     let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                    let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
+                let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, candidate.module_index, candidate.type_parameters))
                     let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                     let mut trait_arg_index: usize = 0
                     while trait_arg_index < trait_args.length() {
@@ -67,8 +67,8 @@ imply ValkyrieAnalyzer {
                                     let impl_entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
                                     let impl_module: ValkyrieModule = self._modules⁅impl_entry.module_index⁆
                                     let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅impl_entry.impl_index⁆
-                                    let item_owner_base: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
-                                    let item_trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
+                                    let item_owner_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, impl_entry.module_index, valkan_empty_strings(0)))
+                                    let item_trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, impl_entry.module_index, valkan_empty_strings(0)))
                                     if item_owner_base == actual_base && item_trait_base == trait_base {
                                         let item_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
                                         let mut assoc_index: usize = 0
@@ -115,9 +115,9 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅cursor as usize⁆
             let impl_module: ValkyrieModule = self._modules⁅entry.module_index⁆
             let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅entry.impl_index⁆
-            let impl_owner_base: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
+            let impl_owner_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, entry.module_index, valkan_empty_strings(0)))
             if impl_owner_base == owner_key {
-                let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
+                let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, entry.module_index, valkan_empty_strings(0)))
                 let impl_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
                 let impl_receiver_args: [utf8] = valkyrie_type_arguments(receiver_type_for_args)
                 let mut impl_assoc_index: usize = 0
@@ -174,7 +174,7 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return ""
         }
-        let hint_receiver_base: utf8 = valkyrie_method_owner_key(
+        let hint_receiver_base: utf8 = self.method_owner_key_resolved(
             valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
@@ -431,9 +431,9 @@ imply ValkyrieAnalyzer {
                 return field_called
             }
         }
-        let raw_receiver_base: utf8 = valkyrie_method_owner_key(
+        let raw_receiver_base: utf8 = self.method_owner_key_resolved(
             valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
-        let mut receiver_base: utf8 = valkyrie_method_owner_key(resolved_receiver)
+        let mut receiver_base: utf8 = self.method_owner_key_resolved(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
         if valkyrie_type_is_array_sugar(resolved_receiver) {
             receiver_base = "Array"
@@ -512,7 +512,7 @@ imply ValkyrieAnalyzer {
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
                             let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                            let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
+                            let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, self._current_module, self._current_type_parameters))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
                             while trait_arg_index < trait_args.length() {
@@ -553,7 +553,7 @@ imply ValkyrieAnalyzer {
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
                 if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
                     && self.symbol_visible_from(symbol, self._current_module) {
-                    let owner_base: utf8 = valkyrie_method_owner_key(symbol.owner_type)
+                    let owner_base: utf8 = self.method_owner_key_resolved(symbol.owner_type)
                     if owner_base.length() > 0 && self.trait_type_exists(owner_base)
                         && self.type_scope_allowed(symbol.namespace_name, owner_base, symbol.module_index) {
                         candidate_indices.push(trait_symbol_index as i32)
@@ -788,11 +788,11 @@ imply ValkyrieAnalyzer {
     # 泛型约束选中的 trait 方法槽在具体接收者上派发到对应 impl 方法；
     # 无具体实现时保持 trait 方法槽，由后续结构化失败处理。
     micro dispatch_trait_method(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> i32 {
-        let trait_base: utf8 = valkyrie_method_owner_key(chosen.owner_type)
+        let trait_base: utf8 = self.method_owner_key_resolved(chosen.owner_type)
         if trait_base.length() == 0 || !self.trait_type_exists(trait_base) {
             return -1
         }
-        let receiver_base: utf8 = valkyrie_method_owner_key(valkyrie_unwrap_reference(receiver_type))
+        let receiver_base: utf8 = self.method_owner_key_resolved(valkyrie_unwrap_reference(receiver_type))
         if receiver_base.length() == 0 || receiver_base == trait_base {
             return -1
         }
@@ -801,9 +801,9 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
             let module: ValkyrieModule = self._modules⁅entry.module_index⁆
             let impl_item: ValkyrieTraitImpl = module.trait_impls⁅entry.impl_index⁆
-            let impl_trait: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
+            let impl_trait: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, entry.module_index, valkan_empty_strings(0)))
             if impl_trait == trait_base
-                && valkyrie_method_owner_key(impl_item.owner_type) == receiver_base {
+                && self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, entry.module_index, valkan_empty_strings(0))) == receiver_base {
                 let mut symbol_cursor: i64 = self._symbol_index.lookup(chosen.name)
                 while symbol_cursor >= 0 {
                     let symbol_index: usize = symbol_cursor as usize
@@ -811,7 +811,7 @@ imply ValkyrieAnalyzer {
                     if candidate.module_index == entry.module_index
                         && candidate.name == chosen.name
                         && candidate.param_types.length() == chosen.param_types.length()
-                        && valkyrie_method_owner_key(candidate.owner_type) == receiver_base {
+                        && self.method_owner_key_resolved(candidate.owner_type) == receiver_base {
                         return symbol_index as i32
                     }
                     symbol_cursor = self._symbol_next⁅symbol_index⁆
@@ -887,7 +887,7 @@ imply ValkyrieAnalyzer {
         }
         # 关联调用直接按所有者键命中方法候选索引，不再按短名扫描全部同名方法逐个计算 owner。
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let prefix_owner: utf8 = valkyrie_method_owner_key(normalized)
+        let prefix_owner: utf8 = self.method_owner_key_resolved(normalized)
         let mut method_cursor: i64 = self.method_candidates_head(prefix_owner, call_name)
         while method_cursor >= 0 {
             let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆ as usize
@@ -914,7 +914,7 @@ imply ValkyrieAnalyzer {
                         let mut trait_text_index: usize = 0
                         while trait_text_index < trait_texts.length() {
                             let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                            let trait_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(trait_text))
+                            let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, self._current_module, self._current_type_parameters))
                             let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
                             let mut trait_arg_index: usize = 0
                             while trait_arg_index < trait_args.length() {
