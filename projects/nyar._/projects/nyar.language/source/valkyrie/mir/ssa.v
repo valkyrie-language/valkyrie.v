@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie;
+using std.collection::{ArrayList};
 using nyar.language.valkyrie.hir;
 
 # Valkyrie 私有 MIR：验证后的 CFG、值、调用与返回事实。
