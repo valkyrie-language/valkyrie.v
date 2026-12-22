@@ -16,6 +16,8 @@ imply ValkyrieAnalyzer {
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: ArrayList<[ValkyrieField]> = ArrayList::new(4)
         let mut candidate_params: ArrayList<[utf8]> = ArrayList::new(4)
+        # 候选类型的声明身份键（命名空间.名字）：提示与返回类型按声明匹配，不按短名。
+        let mut candidate_keys: ArrayList<utf8> = ArrayList::new(4)
         let mut variant_cursor: i64 = self._variant_index.lookup(variant_name)
         while variant_cursor >= 0 {
             let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
@@ -32,6 +34,7 @@ imply ValkyrieAnalyzer {
                         candidate_types.push(item.name.name)
                         candidate_fields.push(variant.fields)
                         candidate_params.push(item.type_parameters)
+                        candidate_keys.push(valkyrie_normalize_separators(self.module_namespace(entry.module_index)) ++ "." ++ item.name.name)
                     }
                 }
             }
@@ -41,12 +44,12 @@ imply ValkyrieAnalyzer {
             let mut filtered: i32 = 0
             let mut filtered_index: i32 = -1
             let mut candidate_index: usize = 0
+            let return_key: utf8 = self.type_declaration_key(self._current_return_type)
+            let hint_key: utf8 = self.type_declaration_key(self._expected_type_hint)
             while candidate_index < candidate_types.length() {
-                let candidate: utf8 = candidate_types⁅candidate_index⁆
-                let return_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._current_return_type))
-                let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
-                let in_return: bool = return_base == candidate
-                let in_hint: bool = hint_base == candidate
+                let candidate_key: utf8 = candidate_keys⁅candidate_index⁆
+                let in_return: bool = return_key.length() > 0 && return_key == candidate_key
+                let in_hint: bool = hint_key.length() > 0 && hint_key == candidate_key
                 if in_return || in_hint {
                     filtered = filtered + 1
                     filtered_index = candidate_index as i32

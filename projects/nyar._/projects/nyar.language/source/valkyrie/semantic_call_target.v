@@ -503,6 +503,8 @@ imply ValkyrieAnalyzer {
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: ArrayList<[ValkyrieField]> = ArrayList::new(4)
         let mut candidate_params: ArrayList<[utf8]> = ArrayList::new(4)
+        # 候选类型的声明身份键（命名空间.名字）：提示类型按声明匹配，不按短名。
+        let mut candidate_keys: ArrayList<utf8> = ArrayList::new(4)
         let mut variant_cursor: i64 = self._variant_index.lookup(call_name)
         while variant_cursor >= 0 {
             let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
@@ -526,6 +528,7 @@ imply ValkyrieAnalyzer {
                         candidate_types.push(item.name.name)
                         candidate_fields.push(variant.fields)
                         candidate_params.push(item.type_parameters)
+                        candidate_keys.push(valkyrie_normalize_separators(self.module_namespace(entry.module_index)) ++ "." ++ item.name.name)
                     }
                 }
             }
@@ -535,15 +538,15 @@ imply ValkyrieAnalyzer {
             return ""
         }
         if matches > 1 && self._expected_type_hint.length() > 0 {
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
+            let hint_key: utf8 = self.type_declaration_key(self._expected_type_hint)
             let mut filtered: i32 = 0
             let mut filtered_type: utf8 = ""
             let mut filtered_fields: [ValkyrieField] = []
             let mut filtered_params: [utf8] = []
             let mut candidate_index: usize = 0
             while candidate_index < candidate_types.length() {
-                let candidate_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(candidate_types⁅candidate_index⁆))
-                if candidate_base == hint_base {
+                let candidate_key: utf8 = candidate_keys⁅candidate_index⁆
+                if hint_key.length() > 0 && candidate_key == hint_key {
                     filtered = filtered + 1
                     filtered_type = candidate_types⁅candidate_index⁆
                     filtered_fields = candidate_fields⁅candidate_index⁆
