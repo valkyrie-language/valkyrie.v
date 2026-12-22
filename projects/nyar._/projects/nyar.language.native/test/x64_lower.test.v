@@ -3,9 +3,9 @@ namespace nyar.language.native.mir;
 using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
 
-using std.data.text.valkyrie::{ValkyrieSpan, ValkyrieAttribute};
-using std.data.binary.x64::{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset};
-using nyar.emitter.native.abi::{Win64};
+using std.data.text.valkyrie.{ValkyrieSpan, ValkyrieAttribute};
+using std.data.binary.x64.{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset};
+using nyar.emitter.native.abi.{Win64};
 
 # V 侧 MIR → x86-64 首个可运行子集合同：常量返回、栈槽、内部调用与错误闭合。
 

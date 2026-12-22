@@ -1,6 +1,6 @@
 namespace nyar.emitter.native.abi;
 
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
+using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, Rdi, Rsi};
 
 # 目标 ABI 服务：调用约定、栈帧布局与对齐规则由发射端拥有。
 # 语言 × 目标适配器只消费本层给出的结构化事实，不再自行决定寄存器、影子空间与帧大小。

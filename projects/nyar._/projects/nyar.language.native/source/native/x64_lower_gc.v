@@ -3,15 +3,15 @@ namespace nyar.language.native.mir;
 using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
 
-using std.collection::{ArrayList};
+using std.collection.{ArrayList};
 using std.data.text.valkyrie;
-using std.data.binary.x64::{X64Instruction, Label, LeaDataRelative, LeaRspOffset, LeaRipRelative};
-using std.data.binary.x64::{SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
-using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, CmpRegReg};
-using std.data.binary.x64::{TestRegReg, XorReg, AddRegReg, SubRegReg, AndRegReg, ImulRegReg};
-using std.data.binary.x64::{ShiftLeftCl, SetccRax, Je, Jne, Jmp, CallLabel, CallImport, Ret};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, R15, Rsi, Rdi};
-using std.data.binary.x64::{ConditionCode, Above, AboveEqual, Below};
+using std.data.binary.x64.{X64Instruction, Label, LeaDataRelative, LeaRspOffset, LeaRipRelative};
+using std.data.binary.x64.{SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
+using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, CmpRegReg};
+using std.data.binary.x64.{TestRegReg, XorReg, AddRegReg, SubRegReg, AndRegReg, ImulRegReg};
+using std.data.binary.x64.{ShiftLeftCl, SetccRax, Je, Jne, Jmp, CallLabel, CallImport, Ret};
+using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, R15, Rsi, Rdi};
+using std.data.binary.x64.{ConditionCode, Above, AboveEqual, Below};
 
 # 原生目标共享托管堆 ABI 合同（v0）。
 # 运行期服务编入本映像的 `.text` 节，由 `gc:*` 内部标签提供；PE 只导入系统

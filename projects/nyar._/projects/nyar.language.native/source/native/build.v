@@ -4,13 +4,13 @@ using nyar.language.native;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 
-using std.collection::{ArrayList};
-using std.types::{Result};
+using std.collection.{ArrayList};
+using std.types.{Result};
 using std.io;
 using std.data.digest.{digest_hex_text, digest_sha256};
-using std.data.text.valkyrie::{ValkyrieSpan, DiagnosticArgument};
+using std.data.text.valkyrie.{ValkyrieSpan, DiagnosticArgument};
 using nyar.optimizer.{OptimizationPipeline, optimizer_apply, optimizer_empty_pipeline};
-using nyar.emitter.native.abi::{Win64};
+using nyar.emitter.native.abi.{Win64};
 
 # Valkyrie × native 构建驱动：在前端交出的已验证 MIR 之上校验目标、
 # 投影导出、进入优化与机器发射，并把结果回填为语言侧编译结果。

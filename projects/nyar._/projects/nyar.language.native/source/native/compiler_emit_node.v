@@ -4,21 +4,21 @@ using nyar.language.native;
 using nyar.language.native.mir;
 using nyar.language.valkyrie;
 
-using std.collection::{ArrayList};
-using std.types::{Result};
+using std.collection.{ArrayList};
+using std.types.{Result};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
-using std.data.binary.x64::{EncodedModule, x64_label_offset};
-using nyar.emitter.native.link::{emitter_build_pe_image};
-using std.data.binary.x64::{X64Instruction};
+using std.data.binary.x64.{EncodedModule, x64_label_offset};
+using nyar.emitter.native.link.{emitter_build_pe_image};
+using std.data.binary.x64.{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
-using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
-using std.data.binary.x64::{X64Label, x64_set_label, TestRegReg};
-using std.data.binary.x64::{LeaRipRelative, LeaDataRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
-using std.data.binary.x64::{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R15};
-using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
-using nyar.emitter.native.abi::{NativeAbi, native_abi_frame_size, native_abi_slot_offset};
+using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
+using std.data.binary.x64.{X64Label, x64_set_label, TestRegReg};
+using std.data.binary.x64.{LeaRipRelative, LeaDataRelative, LeaRspOffset, MovRegMemReg, MovMemRegReg, MovzxRegMem8, MovMem8Reg, CallLabel, CallImport, Ret, XorReg};
+using std.data.binary.x64.{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRightLogicalCl, AddRegReg, LeaRegMem};
+using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, R15};
+using std.data.binary.pe.{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
+using nyar.emitter.native.abi.{NativeAbi, native_abi_frame_size, native_abi_slot_offset};
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
 # `napi_register_module_v1` 注册入口，全部 N-API 符号从宿主 `node.exe` 导入。

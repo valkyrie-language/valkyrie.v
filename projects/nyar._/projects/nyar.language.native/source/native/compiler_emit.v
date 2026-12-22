@@ -4,14 +4,14 @@ using nyar.language.native;
 using nyar.language.native.mir;
 using nyar.language.valkyrie;
 
-using std.collection::{ArrayList};
-using std.types::{Result};
+using std.collection.{ArrayList};
+using std.types.{Result};
 using nyar.language.valkyrie.mir;
-using std.data.binary.x64::{EncodedModule, X64TextPtrFixup, x64_label_offset};
-using nyar.emitter.native.link::{emitter_build_pe_image};
-using std.data.binary.x64::{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
-using std.data.binary.pe::{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
-using nyar.emitter.native.abi::{NativeAbi};
+using std.data.binary.x64.{EncodedModule, X64TextPtrFixup, x64_label_offset};
+using nyar.emitter.native.link.{emitter_build_pe_image};
+using std.data.binary.x64.{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
+using std.data.binary.pe.{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
+using nyar.emitter.native.abi.{NativeAbi};
 
 # V 侧编译器发射入口：把已验证的 MIR 降低为 x86-64，再封装为 PE32+ 制品字节。
 # 当前仅覆盖 lowering 支持的 MIR 子集；未覆盖的形状由 lowering 以结构化失败返回。

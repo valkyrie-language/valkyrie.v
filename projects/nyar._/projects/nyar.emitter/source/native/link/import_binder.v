@@ -2,8 +2,8 @@ namespace nyar.emitter.native.link;
 
 using nyar.emitter.native.link;
 
-using std.collection::{ArrayList};
-using std.data.binary.pe::{PeNativeImportRequest};
+using std.collection.{ArrayList};
+using std.data.binary.pe.{PeNativeImportRequest};
 
 # 导入符号绑定表：把外部 `(dll, function)` 事实登记为链接期导入槽。
 # 同一 `(dll, function)` 复用首个槽；符号别名到槽号的映射由本表持有，

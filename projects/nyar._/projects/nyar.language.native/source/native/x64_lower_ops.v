@@ -3,23 +3,23 @@ namespace nyar.language.native.mir;
 using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
 
-using std.collection::{ArrayList};
-using std.types::{Result};
+using std.collection.{ArrayList};
+using std.types.{Result};
 using std.data.text.valkyrie;
-using std.data.binary.x64::{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
-using std.data.binary.x64::{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
-using std.data.binary.x64::{X64Label, x64_set_label};
-using std.data.binary.x64::{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
-using std.data.binary.x64::{MovMemRegReg, MovRegMemReg, LeaRegMem};
-using std.data.binary.x64::{AndRegReg, OrRegReg, XorReg64, NotReg};
-using std.data.binary.x64::{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
-using std.data.binary.x64::{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, CallReg, Ret};
-using std.data.binary.x64::{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
-using std.data.binary.x64::{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rdi, Rsi};
-using std.data.binary.x64::{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
-using std.data.binary.x64::{Below, BelowEqual, Above, AboveEqual};
-using std.data.binary.x64::{CallImport, X64TextPtrFixup};
-using nyar.emitter.native.abi::{NativeAbi, native_abi_arg_register, native_abi_arg_stack_index, native_abi_stack_arg_base};
+using std.data.binary.x64.{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
+using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
+using std.data.binary.x64.{X64Label, x64_set_label};
+using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
+using std.data.binary.x64.{MovMemRegReg, MovRegMemReg, LeaRegMem};
+using std.data.binary.x64.{AndRegReg, OrRegReg, XorReg64, NotReg};
+using std.data.binary.x64.{ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl, DivReg};
+using std.data.binary.x64.{CmpRegReg, SetccRax, CmpRegImm32, NegReg, Je, Jne, Jmp, CallLabel, CallReg, Ret};
+using std.data.binary.x64.{SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32};
+using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rdi, Rsi};
+using std.data.binary.x64.{ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual};
+using std.data.binary.x64.{Below, BelowEqual, Above, AboveEqual};
+using std.data.binary.x64.{CallImport, X64TextPtrFixup};
+using nyar.emitter.native.abi.{NativeAbi, native_abi_arg_register, native_abi_arg_stack_index, native_abi_stack_arg_base};
 
 # V 侧 MIR → x86-64 降低的首个可运行子集：
 # 整数/布尔常量、局部变量槽、整数算术与比较、一元运算、内部调用、分支与返回。

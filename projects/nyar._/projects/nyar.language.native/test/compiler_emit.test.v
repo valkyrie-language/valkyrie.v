@@ -5,8 +5,8 @@ using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 
 using std.data.digest.{digest_hex_text, digest_sha256};
-using std.data.text.valkyrie::{ValkyrieSpan};
-using nyar.emitter.native.abi::{Win64};
+using std.data.text.valkyrie.{ValkyrieSpan};
+using nyar.emitter.native.abi.{Win64};
 
 # V 侧编译发射合同：MIR → x86-64 → PE32+ 制品字节的端到端接线。
 
