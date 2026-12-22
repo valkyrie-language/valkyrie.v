@@ -6,6 +6,8 @@ using std.network;
 
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};
 using std.types::{Result, Option, Some, None, Fine, Fail};
+using std.primitive.{usize};
+using std.collection.{ArrayView};
 
 # 分层合同：
 # - `TcpStream` 是 `std.io` 字节流体系的成员：实现 `Reader` 与 `Writer`，
