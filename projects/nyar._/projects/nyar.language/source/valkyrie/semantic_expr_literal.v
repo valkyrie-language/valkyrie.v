@@ -460,7 +460,7 @@ imply ValkyrieAnalyzer {
             let mut shared_index: usize = 0
             while shared_index < shared_module.imports.length() {
                 let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if !shared_item.is_primary && valkyrie_namespace_path_equal(shared_item.path, item_ns) {
+                if valkyrie_namespace_path_equal(shared_item.path, item_ns) {
                     if shared_item.glob || shared_item.bindings.length() == 0 {
                         return true
                     }
@@ -476,7 +476,7 @@ imply ValkyrieAnalyzer {
         let mut index: usize = 0
         while index < module.imports.length() {
             let import_item: ValkyrieImport = module.imports⁅index⁆
-            if !import_item.is_primary && valkyrie_namespace_path_equal(import_item.path, item_ns) {
+            if valkyrie_namespace_path_equal(import_item.path, item_ns) {
                 if import_item.glob || import_item.bindings.length() == 0 {
                     return true
                 }

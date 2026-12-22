@@ -731,7 +731,7 @@ imply ValkyrieAnalyzer {
             let mut shared_index: usize = 0
             while shared_index < shared_module.imports.length() {
                 let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if !shared_item.is_primary && valkyrie_namespace_path_equal(shared_item.path, item_ns) {
+                if valkyrie_namespace_path_equal(shared_item.path, item_ns) {
                     if shared_item.glob || shared_item.bindings.length() == 0 {
                         return true
                     }
@@ -746,7 +746,7 @@ imply ValkyrieAnalyzer {
         let mut index: usize = 0
         while index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅index⁆
-            if !item.is_primary && valkyrie_namespace_path_equal(item.path, item_ns) {
+            if valkyrie_namespace_path_equal(item.path, item_ns) {
                 if item.glob || item.bindings.length() == 0 {
                     return true
                 }
@@ -778,8 +778,7 @@ imply ValkyrieAnalyzer {
             let mut shared_index: usize = 0
             while shared_index < shared_module.imports.length() {
                 let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
-                if !shared_item.is_primary
-                    && self.symbol_target_matches(symbol, shared_item.path)
+                if self.symbol_target_matches(symbol, shared_item.path)
                     && self.import_allows_symbol_name(shared_item, symbol.name)
                     && self.symbol_visible_from(symbol, module_index) {
                     return true
@@ -791,8 +790,7 @@ imply ValkyrieAnalyzer {
         let mut index: usize = 0
         while index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅index⁆
-            if !item.is_primary
-                && self.symbol_target_matches(symbol, item.path)
+            if self.symbol_target_matches(symbol, item.path)
                 && self.import_allows_symbol_name(item, symbol.name)
                 && self.symbol_visible_from(symbol, module_index) {
                 return true

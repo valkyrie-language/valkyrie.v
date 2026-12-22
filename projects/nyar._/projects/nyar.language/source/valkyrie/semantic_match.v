@@ -235,8 +235,15 @@ imply ValkyrieAnalyzer {
             case VariantName | VariantPositional | VariantRecord:
                 ()
         }
-        let base_type: utf8 = valkyrie_type_last_segment(valkyrie_type_base(scrutinee_type))
-        if self.enum_type_exists(base_type) {
+        let scrutinee_base: utf8 = valkyrie_type_base(scrutinee_type)
+        let base_type: utf8 = valkyrie_type_last_segment(scrutinee_base)
+        # 被匹配表达式的类型已经结算：带限定路径时先按完整路径定位枚举声明，
+        # 不能截成末段再按当前文件导入的短名重查（01 §4.17）。
+        let mut enum_lookup: utf8 = base_type
+        if self.enum_type_exists(scrutinee_base) {
+            enum_lookup = scrutinee_base
+        }
+        if self.enum_type_exists(enum_lookup) {
             if !val_pattern_is_variant_name(pattern) {
                 self.fail_at_with_arguments(
                     Typecheck,
@@ -248,7 +255,7 @@ imply ValkyrieAnalyzer {
                 )
                 return
             }
-            if !self.enum_has_variant(base_type, pattern.text) {
+            if !self.enum_has_variant(enum_lookup, pattern.text) {
                 self.fail_at_with_arguments(
                     Typecheck,
                     "valkyrie.typecheck.pattern_unknown_variant",
@@ -267,7 +274,7 @@ imply ValkyrieAnalyzer {
             }
             return
         }
-        if !self.unite_has_variant(base_type, pattern.text) {
+        if !self.unite_has_variant(enum_lookup, pattern.text) {
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.pattern_unknown_variant",
