@@ -546,22 +546,6 @@ imply ValkyrieAnalyzer {
                 }
             }
         }
-        if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, receiver_type) {
-            let mut trait_symbol_cursor: i64 = self._symbol_index.lookup(method_name)
-            while trait_symbol_cursor >= 0 {
-                let trait_symbol_index: usize = trait_symbol_cursor as usize
-                let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
-                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
-                    && self.symbol_visible_from(symbol, self._current_module) {
-                    let owner_base: utf8 = self.method_owner_key_resolved(symbol.owner_type)
-                    if owner_base.length() > 0 && self.trait_type_exists(owner_base)
-                        && self.type_scope_allowed(symbol.namespace_name, owner_base, symbol.module_index) {
-                        candidate_indices.push(trait_symbol_index as i32)
-                    }
-                }
-                trait_symbol_cursor = self._symbol_next⁅trait_symbol_index⁆
-            }
-        }
         if candidate_indices.length() == 0 {
             self.fail_at_with_arguments(
                 Typecheck,

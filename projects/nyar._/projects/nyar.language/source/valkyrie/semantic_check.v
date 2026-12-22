@@ -448,19 +448,27 @@ imply ValkyrieAnalyzer {
     # 文本类型的编码身份：内建文本拼写与标准文本声明的规范限定名共用同一编码，
     # 其他同名用户类型不因短名取得文本待遇（01 §5.4）。
     micro type_text_encoding(self, type_name: utf8) -> utf8 {
-        if type_name == "utf8" || type_name == "string" {
+        # 别名先按声明可见性解析到最终类型，再按唯一编码身份判定；同名用户别名不因短名取得文本待遇。
+        let mut resolved: utf8 = type_name
+        let mut alias_guard: i32 = 0
+        while alias_guard < 8 {
+            let alias_target: utf8 = self.valkyrie_alias_target(resolved)
+            if alias_target.length() == 0 {
+                break
+            }
+            resolved = alias_target
+            alias_guard = alias_guard + 1
+        }
+        if resolved == "utf8" || resolved == "string" {
             return "utf8"
         }
-        if type_name == "utf16" {
+        if resolved == "utf16" {
             return "utf16"
         }
-        if !type_name.ends_with("Utf8Text") && !type_name.ends_with("Utf16Text") {
+        if !resolved.ends_with("Utf8Text") && !resolved.ends_with("Utf16Text") {
             return ""
         }
-        if self.valkyrie_alias_target(type_name).length() > 0 {
-            return ""
-        }
-        let key: utf8 = self.type_declaration_key(type_name)
+        let key: utf8 = self.type_declaration_key(resolved)
         return valkyrie_text_encoding_for_key(key)
     }
 
@@ -614,6 +622,12 @@ imply ValkyrieAnalyzer {
         }
         let exp_may_be_text: bool = exp_is_builtin_text || exp_norm == "utf16" || exp_norm == "std.text.Utf8Text" || exp_norm == "std.text.Utf16Text" || exp_norm == "Utf8Text" || exp_norm == "Utf16Text"
         if exp_may_be_text {
+            let exp_text_encoding: utf8 = self.type_text_encoding(exp_norm)
+            if exp_text_encoding.length() > 0 && exp_text_encoding == self.type_text_encoding(act_norm) {
+                return true
+            }
+        }
+        else if self.valkyrie_alias_target(exp_norm).length() > 0 {
             let exp_text_encoding: utf8 = self.type_text_encoding(exp_norm)
             if exp_text_encoding.length() > 0 && exp_text_encoding == self.type_text_encoding(act_norm) {
                 return true
