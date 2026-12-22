@@ -357,6 +357,13 @@ imply ValkyrieAnalyzer {
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
             case Binary { op, left, right }:
+                # 已选中运算符成员声明的中缀糖落成普通成员调用节点：与显式 `a.\`-\`(a)`
+                # 共用同一声明身份与接收者先行的实参求值顺序（01 §4.17）。
+                # 未选中声明的内建语义（数值、比较、拼接等）才保留语法二元节点。
+                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                    let operator_arguments: [i32] = [left, right]
+                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, valkyrie_binary_operator_text(op), operator_arguments, annotation.call_declarations⁅expr_id as usize⁆)
+                }
                 return hir_expr_binary(op, left, right)
             case Call { callee, arguments }:
                 let mut symbol_text: utf8 = ""

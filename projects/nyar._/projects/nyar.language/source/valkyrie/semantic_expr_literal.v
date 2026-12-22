@@ -27,6 +27,18 @@ imply ValkyrieAnalyzer {
             return "bool"
         }
         if valkyrie_binary_operator_is_comparison(op) {
+            # 内建标量比较之外，先收集自定义运算符声明：用户 `imply` 提供的 ==、< 等
+            # 必须在比较内建回退之前进入同一候选、声明与实例链，否则比较表达式会
+            # 直接按语法二元节点降成机器比较（01 §4.17）。
+            if !valkyrie_is_builtin_type(left_type) || !valkyrie_is_builtin_type(right_type) {
+                let custom_compare_type: utf8 = self.try_custom_binary_operator(expr_id, op, left_id, left_type, right_id, right_type)
+                if self._failed {
+                    return ""
+                }
+                if custom_compare_type.length() > 0 {
+                    return custom_compare_type
+                }
+            }
             if left_type == right_type && self.flags_type_exists(left_type) {
                 if valkyrie_binary_operator_is_equality(op) {
                     return "bool"
@@ -186,9 +198,20 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        # 与显式成员调用同一目标链：先解析声明目标，泛型所有者在具体接收者下取特化实例；
+        # 特化后目标经文本反查声明身份（过渡期，01 §4.17 第①步同型）。
+        let mut target_text: utf8 = self.resolve_target_symbol(chosen)
+        let specialized_target: utf8 = self.specialize_method_target(chosen, valkyrie_unwrap_reference(left_type))
+        if specialized_target.length() > 0 {
+            target_text = specialized_target
+        }
         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-            self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
-            self._call_declarations⁅expr_id as usize⁆ = chosen.declaration_id
+            self._call_symbols⁅expr_id as usize⁆ = target_text
+            let mut declaration: i32 = chosen.declaration_id
+            if specialized_target.length() > 0 {
+                declaration = self.valkan_declaration_of_symbol(specialized_target)
+            }
+            self._call_declarations⁅expr_id as usize⁆ = declaration
         }
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
             self._method_receivers⁅expr_id as usize⁆ = left_id
