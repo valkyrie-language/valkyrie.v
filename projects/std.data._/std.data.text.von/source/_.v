@@ -1,6 +1,7 @@
-namespace std.data.text.von;
+namespace! std.data.text.von;
 
 using std.data.text.von;
+using std.collection.{ArrayList};
 
 # Local source span for VON text (not Valkyrie `.v` / `std.data.text.valkyrie`).
 structure TextSpan {
