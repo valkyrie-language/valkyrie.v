@@ -157,24 +157,37 @@ imply Utf8Text {
 
     [host_contract]
     micro starts_with(self, prefix: utf8) -> bool {
-        let prefix_length: usize = prefix.length()
-        let self_length: usize = self.length()
-        if prefix_length > self_length {
+        let prefix_bytes: [u8] = prefix._repr
+        if prefix_bytes.length() > self._repr.length() {
             return false
         }
-
-        return self.slice(0, prefix_length).equals(prefix)
+        let mut index: usize = 0
+        while index < prefix_bytes.length() {
+            if self._repr⁅index⁆ != prefix_bytes⁅index⁆ {
+                return false
+            }
+            index = index + 1
+        }
+        return true
     }
 
     [host_contract]
     micro ends_with(self, suffix: utf8) -> bool {
-        let suffix_length: usize = suffix.length()
-        let self_length: usize = self.length()
-        if suffix_length > self_length {
+        let suffix_bytes: [u8] = suffix._repr
+        let self_bytes: usize = self._repr.length()
+        let suffix_bytes_length: usize = suffix_bytes.length()
+        if suffix_bytes_length > self_bytes {
             return false
         }
-
-        return self.slice(self_length - suffix_length, suffix_length).equals(suffix)
+        let offset: usize = self_bytes - suffix_bytes_length
+        let mut index: usize = 0
+        while index < suffix_bytes_length {
+            if self._repr⁅offset + index⁆ != suffix_bytes⁅index⁆ {
+                return false
+            }
+            index = index + 1
+        }
+        return true
     }
 
     # Scalar index of `value` (std). CLR host_provider converts via UTF-16 walk — not String.IndexOf alone.
@@ -212,6 +225,10 @@ imply Utf8Text {
             end_byte = boundary
         }
 
+        if start_byte == 0 && end_byte == size {
+            return self
+        }
+
         # 直接按字节区间重建，避免 `slice` 的别名返回值穿越 impl 边界。
         # 起止都落在码点边界上，区间是已验证文本的子序列，重建无需再校验。
         let mut bytes: ArrayList<u8> = ArrayList::new(end_byte - start_byte)
@@ -242,6 +259,19 @@ imply Utf8Text {
     micro replace(self, old_value: utf8, new_value: utf8) -> utf8 {
         let needle: [u8] = old_value._repr
         if needle.length() == 0 {
+            return self
+        }
+
+        let mut probe: usize = 0
+        let mut has_match: bool = false
+        while probe + needle.length() <= self._repr.length() {
+            if self.byte_prefix_at(probe, needle) {
+                has_match = true
+                break
+            }
+            probe = probe + 1
+        }
+        if !has_match {
             return self
         }
 
@@ -401,6 +431,9 @@ imply Utf8Text {
         let mut take: usize = count
         if take > remaining {
             take = remaining
+        }
+        if begin == 0 && take == scalar_length {
+            return self
         }
 
         return self.host_slice(begin, take)
