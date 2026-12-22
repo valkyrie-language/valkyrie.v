@@ -182,10 +182,10 @@ micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
     if valkyrie_type_is_array_sugar(trimmed) {
         return "std.collection.Array"
     }
-    if base == "utf8" || base == "string" {
+    if base_text == "utf8" || base_text == "string" {
         return "std.text.Utf8Text"
     }
-    if base == "utf16" {
+    if base_text == "utf16" {
         return "std.text.Utf16Text"
     }
     if base_text.length() > base.length() {

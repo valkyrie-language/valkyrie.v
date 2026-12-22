@@ -280,10 +280,6 @@ micro valkyrie_type_is_bool(ty: utf8) -> bool {
     return ty == "bool"
 }
 
-micro valkyrie_type_is_text(ty: utf8) -> bool {
-    return ty == "utf8" || ty == "string"
-}
-
 # 文本编码身份键：内建文本拼写与标准文本声明的规范限定名属于同一编码（01 §5.4）。
 # 仅接受已冻结的标准声明全名，同名用户类型不在其列。
 micro valkyrie_text_encoding_for_key(key: utf8) -> utf8 {

@@ -47,7 +47,7 @@ imply ValkyrieAnalyzer {
                     if valkyrie_type_is_char(hint_unwrapped) {
                         wants_char = true
                     }
-                    else if valkyrie_type_is_text(hint_unwrapped) {
+                    else if self.type_text_encoding(hint_unwrapped) == "utf8" {
                         text_type = hint
                     }
                     else if template {
