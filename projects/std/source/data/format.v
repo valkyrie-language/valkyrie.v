@@ -1,6 +1,6 @@
 namespace std.data;
 
-using std.data;
+using std.data.{DataCstNode, DataOutcome, DataSource};
 
 # 三段独立 trait：lexer -> token stream、parser -> CST、builder -> AST。
 #
@@ -31,7 +31,7 @@ using std.data;
 #   不需要额外句柄类型；
 # - 文本偏移：`std.diagnostic::Span` 的源单元在文本格式为字符下标（usize）、
 #   二进制格式为字节偏移（usize），公共层不解释单位语义；
-# - 字节级位置（含位级）由 `std.data.binary` 的 `DataBitPosition` 承载，不进公共层。
+# - 字节级位置（含位级）由 `std.data.binary.codec` 的 `DataBitPosition` 承载，不进公共层。
 # 结论：索引语义全部是 usize 的有序偏移，不存在需要非整数索引类型的场景。
 
 # 词法段：源 -> token 流。token 不复制词素，按 span 从源切回（无损）。
