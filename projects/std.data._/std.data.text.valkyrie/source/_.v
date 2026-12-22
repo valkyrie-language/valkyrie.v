@@ -1,5 +1,7 @@
-namespace std.data.text.valkyrie;
+namespace! std.data.text.valkyrie;
 
+using std.types.{Option, Some, None, Result, Fine, Fail};
+using std.collection.{ArrayList};
 using std.data.text.valkyrie;
 
 # Valkyrie source-text models — isomorphic to Rust `std-data::text::valkyrie`.
