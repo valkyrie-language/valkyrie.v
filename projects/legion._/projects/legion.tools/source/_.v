@@ -1,12 +1,12 @@
-namespace legion;
+namespace! legion;
 
 using legion;
 
 using std.data.text.von;
 using std.io;
 using std.collection;
-using std.types::{Result};
-using std.diagnostic::{Diagnostic};
+using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.diagnostic.{Diagnostic};
 using std.data.text.valkyrie;
 
 structure BuildRequest {
