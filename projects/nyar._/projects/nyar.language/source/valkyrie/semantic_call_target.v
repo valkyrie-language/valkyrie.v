@@ -260,13 +260,14 @@ imply ValkyrieAnalyzer {
             return ""
         }
 
-        if call_prefix.length() == 0 && call_name == "raise" {
+        # 名字只作为内建回退入口：用户可见的同名声明优先参与正常候选决议。
+        if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "raise" {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("raise")
             self.set_expr_type(call_expr_id, "void")
             return "void"
         }
         # 自由函数形式的数组追加：`push(array, value)` 与 `array.push(value)` 共用内建。
-        if call_prefix.length() == 0 && call_name == "push" && argument_ids.length() == 2 {
+        if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "push" && argument_ids.length() == 2 {
             let receiver_type: utf8 = valkyrie_trim_type_text(argument_types⁅0⁆)
             if valkyrie_type_is_array_sugar(receiver_type) {
                 let element_type: utf8 = valkyrie_trim_type_text(receiver_type.slice(1, receiver_type.length() - 2))
