@@ -388,7 +388,8 @@ imply ValkyrieAnalyzer {
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let mut free_target: utf8 = self.resolve_target_symbol(chosen)
-        if !free_target.starts_with("__x64_op.") {
+        # 机器算子目标按声明属性结构化判定，不检查目标文本前缀。
+        if !self.symbol_resolves_x64_operator(chosen) {
             let specialized_free: utf8 = self.specialize_free_function_target(chosen, argument_ids, argument_types_array)
             if specialized_free.length() > 0 {
                 free_target = specialized_free

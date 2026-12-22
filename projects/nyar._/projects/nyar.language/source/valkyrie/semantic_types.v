@@ -455,6 +455,74 @@ imply ValkyrieAnalyzer {
         return self._symbols⁅found as usize⁆.declaration_id
     }
 
+    # 机器算子声明的目标名：唯一的 `__x64_op.` 文本物化点，供发射边界消费。
+    micro valkyrie_x64_operator_attr_target(attr: ValkyrieAttribute) -> utf8 {
+        if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
+            return "__x64_op." ++ attr.arguments⁅0⁆
+        }
+        return ""
+    }
+
+    # 符号是否解析到机器算子目标：按声明属性结构化判定，不检查目标文本前缀。
+    micro symbol_resolves_x64_operator(self, symbol: ValkyrieFunctionSymbol) -> bool {
+        if symbol.module_index >= self._modules.length() {
+            return false
+        }
+        let module: ValkyrieModule = self._modules⁅symbol.module_index⁆
+        if symbol.function_index >= module.functions.length() {
+            return false
+        }
+        let decl: ValkyrieFunction = module.functions⁅symbol.function_index⁆
+        let mut attr_index: usize = 0
+        while attr_index < decl.attributes.length() {
+            if self.valkyrie_x64_operator_attr_target(decl.attributes⁅attr_index⁆).length() > 0 {
+                return true
+            }
+            attr_index = attr_index + 1
+        }
+        if !self.declaration_is_host_provider(symbol.module_index, decl) {
+            return false
+        }
+        let provider: utf8 = self.find_host_provider_symbol(symbol.symbol)
+        if provider.length() == 0 {
+            return false
+        }
+        let provider_slot: i32 = self.find_symbol_by_name(provider)
+        if provider_slot < 0 {
+            return false
+        }
+        let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_slot as usize⁆
+        if provider_symbol.module_index >= self._modules.length() {
+            return false
+        }
+        let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
+        if provider_symbol.function_index >= provider_module.functions.length() {
+            return false
+        }
+        let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
+        let mut provider_attr_index: usize = 0
+        while provider_attr_index < provider_decl.attributes.length() {
+            if self.valkyrie_x64_operator_attr_target(provider_decl.attributes⁅provider_attr_index⁆).length() > 0 {
+                return true
+            }
+            provider_attr_index = provider_attr_index + 1
+        }
+        return false
+    }
+
+    # 声明是否走 host_contract 提供者解析：无函数体或提供者体为空。
+    micro declaration_is_host_provider(self, module_index: usize, decl: ValkyrieFunction) -> bool {
+        let mut attr_index: usize = 0
+        while attr_index < decl.attributes.length() {
+            let attr: ValkyrieAttribute = decl.attributes⁅attr_index⁆
+            if attr.name == "host_contract" && (!decl.has_body || self.host_declaration_empty_body(module_index, decl)) {
+                return true
+            }
+            attr_index = attr_index + 1
+        }
+        return false
+    }
+
     micro resolve_target_symbol(self, chosen: ValkyrieFunctionSymbol) -> utf8 {
         if chosen.module_index >= self._modules.length() {
             return chosen.symbol
@@ -467,8 +535,9 @@ imply ValkyrieAnalyzer {
         let mut attr_index: usize = 0
         while attr_index < decl.attributes.length() {
             let attr: ValkyrieAttribute = decl.attributes⁅attr_index⁆
-            if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
-                return "__x64_op." ++ attr.arguments⁅0⁆
+            let operator_target: utf8 = self.valkyrie_x64_operator_attr_target(attr)
+            if operator_target.length() > 0 {
+                return operator_target
             }
             if attr.name == "host_contract"
                 && (!decl.has_body || self.host_declaration_empty_body(chosen.module_index, decl)) {
@@ -484,9 +553,10 @@ imply ValkyrieAnalyzer {
                                 let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
                                 let mut provider_attr_index: usize = 0
                                 while provider_attr_index < provider_decl.attributes.length() {
-                                    let provider_attr: ValkyrieAttribute = provider_decl.attributes⁅provider_attr_index⁆
-                                    if provider_attr.name == "x86_64_operator" && provider_attr.arguments.length() > 0 {
-                                        return "__x64_op." ++ provider_attr.arguments⁅0⁆
+                                    let provider_target: utf8 = self.valkyrie_x64_operator_attr_target(
+                                        provider_decl.attributes⁅provider_attr_index⁆)
+                                    if provider_target.length() > 0 {
+                                        return provider_target
                                     }
                                     provider_attr_index = provider_attr_index + 1
                                 }
