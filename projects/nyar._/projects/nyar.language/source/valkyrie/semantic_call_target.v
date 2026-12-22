@@ -177,7 +177,7 @@ imply ValkyrieAnalyzer {
         # 候选集合只由调用名、限定前缀、实参个数与当前模块决定：一次收集后，
         # 同时服务实参期望类型提示与最终重载决议，避免同名候选被重复扫描两遍。
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, call_name)
+        let mut symbol_cursor: i64 = self._symbol_index.lookup(call_name)
         while symbol_cursor >= 0 {
             let symbol_index: usize = symbol_cursor as usize
             self._prof_candidate_visits = self._prof_candidate_visits + 1
@@ -214,7 +214,7 @@ imply ValkyrieAnalyzer {
         if hint_candidate_count == 0 && argument_ids.length() == 1 && self._expected_type_hint.length() > 0 {
             let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
             let hint_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
-            let mut type_cursor: i64 = valkan_name_table_find(self._type_index, hint_base)
+            let mut type_cursor: i64 = self._type_index.lookup(hint_base)
             while type_cursor >= 0 && variant_arg_hint.length() == 0 {
                 let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor as usize⁆
                 if type_entry.kind == 1 as i32 && type_entry.name == hint_base {
@@ -286,7 +286,7 @@ imply ValkyrieAnalyzer {
         }
 
         # 构造器变体先于同名包装函数解析，避免 `Some(x)` 命中同名辅助函数形成自递归。
-        if valkan_name_table_find(self._constructor_variant_index, call_name) >= 0 {
+        if self._constructor_variant_index.lookup(call_name) >= 0 {
             let variant_first: utf8 = self.try_variant_construct(
                 call_expr_id, call_name, call_prefix, argument_ids, argument_types.to_array(), self.span_of_expr(call_expr_id))
             if self._failed {
@@ -441,7 +441,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro find_call_candidate(self, name: utf8, prefix: utf8, arity: usize) -> i32 {
-        let mut cursor: i64 = valkan_name_table_find(self._symbol_index, name)
+        let mut cursor: i64 = self._symbol_index.lookup(name)
         while cursor >= 0 {
             let index: usize = cursor as usize
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅index⁆
@@ -503,7 +503,7 @@ imply ValkyrieAnalyzer {
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: ArrayList<[ValkyrieField]> = ArrayList::new(4)
         let mut candidate_params: ArrayList<[utf8]> = ArrayList::new(4)
-        let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, call_name)
+        let mut variant_cursor: i64 = self._variant_index.lookup(call_name)
         while variant_cursor >= 0 {
             let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
             if entry.name == call_name {

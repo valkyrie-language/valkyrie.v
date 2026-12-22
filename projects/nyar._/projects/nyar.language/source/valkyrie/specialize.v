@@ -518,7 +518,7 @@ imply ValkyrieAnalyzer {
         }
         # 实例身份由原始声明身份与完整类型实参确定；符号文本只用于展示与索引。
         let instance_key: utf8 = val_spec_instance_key(chosen, params, args, receiver_type)
-        let existing_symbol_index: i64 = valkan_name_table_find(self._specialization_index, instance_key)
+        let existing_symbol_index: i64 = self._specialization_index.lookup(instance_key)
         if existing_symbol_index >= 0 {
             self._specialization_reused = self._specialization_reused + 1
             let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
@@ -529,9 +529,9 @@ imply ValkyrieAnalyzer {
         spec_symbol = spec_symbol.replace(")", "_")
         spec_symbol = spec_symbol.replace(",", "_")
         # 不同身份经符号名清洗后可能同名：追加区分后缀，保持两个实例独立。
-        if valkan_name_table_find(self._symbol_full_index, spec_symbol) >= 0 {
+        if self._symbol_full_index.lookup(spec_symbol) >= 0 {
             let mut collision: usize = 1
-            while valkan_name_table_find(self._symbol_full_index, spec_symbol ++ "$" ++ "{collision}") >= 0 {
+            while self._symbol_full_index.lookup(spec_symbol ++ "$" ++ "{collision}") >= 0 {
                 collision = collision + 1
             }
             spec_symbol = spec_symbol ++ "$" ++ "{collision}"
@@ -649,17 +649,17 @@ imply ValkyrieAnalyzer {
             has_self: chosen.has_self
         })
         let new_symbol_index: i64 = self._symbols.length() as i64 - 1
-        let previous_head: i64 = valkan_name_table_find(self._symbol_index, new_name)
+        let previous_head: i64 = self._symbol_index.lookup(new_name)
         self._symbol_next.push(previous_head)
-        self._symbol_index = valkan_name_table_put(self._symbol_index, new_name, new_symbol_index)
-        let previous_full_head: i64 = valkan_name_table_find(self._symbol_full_index, spec_symbol)
+        self._symbol_index = self._symbol_index.insert(new_name, new_symbol_index)
+        let previous_full_head: i64 = self._symbol_full_index.lookup(spec_symbol)
         self._symbol_full_next.push(previous_full_head)
-        self._symbol_full_index = valkan_name_table_put(self._symbol_full_index, spec_symbol, new_symbol_index)
+        self._symbol_full_index = self._symbol_full_index.insert(spec_symbol, new_symbol_index)
         # 特化模块只有一个函数：来源索引追加对应槽位。
         let mut specialized_origin: ArrayList<i32> = ArrayList::new(1)
         specialized_origin.push(new_symbol_index as i32)
         self._module_function_symbols.push(specialized_origin.to_array())
-        self._specialization_index = valkan_name_table_put(self._specialization_index, instance_key, new_symbol_index)
+        self._specialization_index = self._specialization_index.insert(instance_key, new_symbol_index)
         return ValkyrieSpecializedTarget { symbol: spec_symbol, declaration: new_symbol_index as i32 }
     }
 

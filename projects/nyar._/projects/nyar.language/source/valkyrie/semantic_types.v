@@ -34,7 +34,7 @@ imply ValkyrieAnalyzer {
 
     micro enum_declaration_variants(self, type_name: utf8) -> [utf8] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 2 as i32 {
@@ -53,7 +53,7 @@ imply ValkyrieAnalyzer {
 
     micro enum_type_exists(self, type_name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 2 as i32 {
@@ -76,7 +76,7 @@ imply ValkyrieAnalyzer {
 
     micro flags_type_exists(self, type_name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
@@ -95,7 +95,7 @@ imply ValkyrieAnalyzer {
 
     micro flags_valid_mask(self, type_name: utf8) -> i64 {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
@@ -126,7 +126,7 @@ imply ValkyrieAnalyzer {
 
     micro flags_has_member(self, type_name: utf8, member: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 3 as i32 {
@@ -151,7 +151,7 @@ imply ValkyrieAnalyzer {
 
     micro unite_declaration_variants(self, type_name: utf8) -> [ValkyrieVariant] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 1 as i32 {
@@ -194,7 +194,7 @@ imply ValkyrieAnalyzer {
 
     micro unite_type_parameters(self, type_name: utf8) -> [utf8] {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(type_name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 1 as i32 {
@@ -372,7 +372,7 @@ imply ValkyrieAnalyzer {
 
     micro structure_like_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 0 as i32 || entry.kind == 1 as i32 || entry.kind == 3 as i32 {
@@ -390,7 +390,7 @@ imply ValkyrieAnalyzer {
 
     micro trait_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 4 as i32 {
@@ -408,7 +408,7 @@ imply ValkyrieAnalyzer {
 
     micro user_type_exists(self, name: utf8) -> bool {
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(name))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             let module: ValkyrieModule = self._modules⁅entry.module_index⁆
@@ -424,7 +424,7 @@ imply ValkyrieAnalyzer {
 
     # 目标适配器声明的主机合同提供者：按 `host_provider(<合同符号>)` 属性索引查找。
     micro find_host_provider_symbol(self, contract_symbol: utf8) -> utf8 {
-        let slot: i64 = valkan_name_table_find(self._host_provider_index, contract_symbol)
+        let slot: i64 = self._host_provider_index.lookup(contract_symbol)
         if slot >= 0 && (slot as usize) < self._symbols.length() {
             return self._symbols⁅slot as usize⁆.symbol
         }
@@ -599,7 +599,7 @@ imply ValkyrieAnalyzer {
         }
         let owner_base_name: utf8 = valkyrie_method_owner_key(function_decl.owner_type)
         if owner_base_name.length() > 0 {
-            let mut trait_cursor: i64 = valkan_name_table_find(self._type_index, owner_base_name)
+            let mut trait_cursor: i64 = self._type_index.lookup(owner_base_name)
             while trait_cursor >= 0 {
                 let trait_entry: ValkyrieTypeIndexEntry = self._type_entries⁅trait_cursor as usize⁆
                 if trait_entry.kind == 4 as i32 && trait_entry.name == owner_base_name {
@@ -615,7 +615,7 @@ imply ValkyrieAnalyzer {
                 }
                 trait_cursor = self._type_next⁅trait_cursor as usize⁆
             }
-            let mut impl_cursor: i64 = valkan_name_table_find(self._impl_owner_index, owner_base_name)
+            let mut impl_cursor: i64 = self._impl_owner_index.lookup(owner_base_name)
             while impl_cursor >= 0 {
                 let impl_entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
                 let impl_module: ValkyrieModule = self._modules⁅impl_entry.module_index⁆

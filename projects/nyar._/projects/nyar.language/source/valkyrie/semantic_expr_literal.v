@@ -332,7 +332,7 @@ imply ValkyrieAnalyzer {
         let mut matches: i32 = 0
         let mut found_type: utf8 = ""
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
-        let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, normalized)
+        let mut variant_cursor: i64 = self._variant_index.lookup(normalized)
         while variant_cursor >= 0 {
             let variant_entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
             if variant_entry.name == normalized {
@@ -349,7 +349,7 @@ imply ValkyrieAnalyzer {
             }
             variant_cursor = self._variant_next⁅variant_cursor as usize⁆
         }
-        let mut enum_cursor: i64 = valkan_name_table_find(self._enum_variant_index, normalized)
+        let mut enum_cursor: i64 = self._enum_variant_index.lookup(normalized)
         while enum_cursor >= 0 {
             let enum_entry: ValkyrieVariantIndexEntry = self._enum_variant_entries⁅enum_cursor as usize⁆
             if enum_entry.name == normalized {

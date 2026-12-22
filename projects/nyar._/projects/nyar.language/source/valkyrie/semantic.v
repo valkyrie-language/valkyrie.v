@@ -136,17 +136,17 @@ imply ValkyrieAnalyzer {
             _units: unit_list,
             _unit_package_ids: unit_package_ids,
             _package_edges: ArrayList::new(0),
-            _package_edge_index: valkan_name_table_new(0),
+            _package_edge_index: ValkyrieNameTable::new(0),
             _package_graph_active: false,
             _modules: module_list,
             _symbols: ArrayList::new(0),
-            _symbol_index: valkan_name_table_new(0),
+            _symbol_index: ValkyrieNameTable::new(0),
             _symbol_next: ArrayList::new(0),
-            _symbol_full_index: valkan_name_table_new(0),
+            _symbol_full_index: ValkyrieNameTable::new(0),
             _symbol_full_next: ArrayList::new(0),
             _module_function_symbols: ArrayList::new(0),
             _method_entries: [],
-            _method_owner_index: valkan_name_table_new(0),
+            _method_owner_index: ValkyrieNameTable::new(0),
             _method_owner_tables: [],
             _method_next: [],
             _annotations: ArrayList::new(0),
@@ -170,31 +170,31 @@ imply ValkyrieAnalyzer {
             _constant_names: ArrayList::new(0),
             _constant_types: ArrayList::new(0),
             _constructor_variants: ArrayList::new(0),
-            _constructor_variant_index: valkan_name_table_new(0),
+            _constructor_variant_index: ValkyrieNameTable::new(0),
             _alias_names: ArrayList::new(0),
             _alias_targets: ArrayList::new(0),
-            _alias_index: valkan_name_table_new(0),
+            _alias_index: ValkyrieNameTable::new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0,
-            _specialization_index: valkan_name_table_new(0),
+            _specialization_index: ValkyrieNameTable::new(0),
             _specialization_touched_nodes: 0,
             _specialization_map_slots: 0,
             _specialization_records: ArrayList::new(0),
             _type_entries: [],
-            _type_index: valkan_name_table_new(0),
+            _type_index: ValkyrieNameTable::new(0),
             _type_next: [],
-            _host_provider_index: valkan_name_table_new(0),
+            _host_provider_index: ValkyrieNameTable::new(0),
             _variant_entries: [],
-            _variant_index: valkan_name_table_new(0),
+            _variant_index: ValkyrieNameTable::new(0),
             _variant_next: [],
             _enum_variant_entries: [],
-            _enum_variant_index: valkan_name_table_new(0),
+            _enum_variant_index: ValkyrieNameTable::new(0),
             _enum_variant_next: [],
             _impl_entries: [],
-            _impl_owner_index: valkan_name_table_new(0),
+            _impl_owner_index: ValkyrieNameTable::new(0),
             _impl_next: [],
-            _primary_module_index: valkan_name_table_new(0),
+            _primary_module_index: ValkyrieNameTable::new(0),
             _import_entries: [],
             _import_path_tables: [],
             _import_path_next: [],
@@ -216,13 +216,13 @@ imply ValkyrieAnalyzer {
 
     # 主空间：每个命名空间至多一个 `namespace!` 文件；重复声明结构化失败。
     micro collect_primary_namespaces(mut self) -> bool {
-        let mut table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
             if module.is_primary_namespace {
                 let key: utf8 = valkyrie_normalize_separators(module.namespace_path)
-                if valkan_name_table_find(table, key) >= 0 {
+                if table.lookup(key) >= 0 {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.primary_namespace_duplicate",
@@ -233,7 +233,7 @@ imply ValkyrieAnalyzer {
                     )
                     return false
                 }
-                table = valkan_name_table_put(table, key, module_index as i64)
+                table = table.insert(key, module_index as i64)
             }
             module_index = module_index + 1
         }
@@ -252,8 +252,8 @@ imply ValkyrieAnalyzer {
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
-            let mut path_table: ValkyrieNameTable = valkan_name_table_new(module.imports.length())
-            let mut prefix_table: ValkyrieNameTable = valkan_name_table_new(module.imports.length())
+            let mut path_table: ValkyrieNameTable = ValkyrieNameTable::new(module.imports.length())
+            let mut prefix_table: ValkyrieNameTable = ValkyrieNameTable::new(module.imports.length())
             let mut import_index: usize = 0
             while import_index < module.imports.length() {
                 let item: ValkyrieImport = module.imports⁅import_index⁆
@@ -267,12 +267,12 @@ imply ValkyrieAnalyzer {
                     glob: item.glob,
                     bindings: item.bindings
                 })
-                let previous_path: i64 = valkan_name_table_find(path_table, normalized_path)
+                let previous_path: i64 = path_table.lookup(normalized_path)
                 path_next.push(previous_path)
-                path_table = valkan_name_table_put(path_table, normalized_path, entry_index)
-                let previous_prefix: i64 = valkan_name_table_find(prefix_table, short_name)
+                path_table = path_table.insert(normalized_path, entry_index)
+                let previous_prefix: i64 = prefix_table.lookup(short_name)
                 prefix_next.push(previous_prefix)
-                prefix_table = valkan_name_table_put(prefix_table, short_name, entry_index)
+                prefix_table = prefix_table.insert(short_name, entry_index)
                 import_index = import_index + 1
             }
             path_tables.push(path_table)
@@ -295,7 +295,7 @@ imply ValkyrieAnalyzer {
         if ns.length() == 0 {
             return -1
         }
-        let shared: i64 = valkan_name_table_find(self._primary_module_index, valkyrie_normalize_separators(ns))
+        let shared: i64 = self._primary_module_index.lookup(valkyrie_normalize_separators(ns))
         if shared < 0 || shared as usize == module_index {
             return -1
         }
@@ -319,13 +319,13 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         self._package_edges = ArrayList::new(edges.length())
-        let mut edge_table: ValkyrieNameTable = valkan_name_table_new(edges.length())
+        let mut edge_table: ValkyrieNameTable = ValkyrieNameTable::new(edges.length())
         let mut edge_index: usize = 0
         while edge_index < edges.length() {
             let edge: ValkyriePackageEdge = edges⁅edge_index⁆
             self._package_edges.push(edge)
             if edge.from_id.length() > 0 && edge.to_id.length() > 0 {
-                edge_table = valkan_name_table_put(edge_table, edge.from_id ++ "|" ++ edge.to_id, 1)
+                edge_table = edge_table.insert(edge.from_id ++ "|" ++ edge.to_id, 1)
             }
             edge_index = edge_index + 1
         }
@@ -341,7 +341,7 @@ imply ValkyrieAnalyzer {
         if from_id == to_id {
             return true
         }
-        return valkan_name_table_find(self._package_edge_index, from_id ++ "|" ++ to_id) >= 0
+        return self._package_edge_index.lookup(from_id ++ "|" ++ to_id) >= 0
     }
 
     micro failed(self) -> bool {
@@ -420,7 +420,7 @@ imply ValkyrieAnalyzer {
 
     micro collect_constructor_variant_names(mut self) -> unit {
         let mut names: ArrayList<utf8> = ArrayList::new(0)
-        let mut name_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut name_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -431,9 +431,9 @@ imply ValkyrieAnalyzer {
                 while variant_index < item.variants.length() {
                     let variant: ValkyrieVariant = item.variants⁅variant_index⁆
                     if self.variant_has_constructor(variant)
-                        && valkan_name_table_find(name_table, variant.name) < 0 {
+                        && name_table.lookup(variant.name) < 0 {
                         names.push(variant.name)
-                        name_table = valkan_name_table_put(name_table, variant.name, 1)
+                        name_table = name_table.insert(variant.name, 1)
                     }
                     variant_index = variant_index + 1
                 }
@@ -448,7 +448,7 @@ imply ValkyrieAnalyzer {
     micro collect_alias_targets(mut self) -> unit {
         let mut names: ArrayList<utf8> = ArrayList::new(0)
         let mut targets: ArrayList<utf8> = ArrayList::new(0)
-        let mut alias_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut alias_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -459,11 +459,11 @@ imply ValkyrieAnalyzer {
                     let alias_name: utf8 = valkyrie_type_last_segment(valkyrie_type_base(item.name.name))
                     let target: utf8 = valkyrie_trim_type_text(item.fields⁅0⁆.ty)
                     if alias_name.length() > 0 && target.length() > 0 && target != alias_name {
-                        if valkan_name_table_find(alias_table, alias_name) < 0 {
+                        if alias_table.lookup(alias_name) < 0 {
                             let slot: i64 = names.length() as i64
                             names.push(alias_name)
                             targets.push(target)
-                            alias_table = valkan_name_table_put(alias_table, alias_name, slot)
+                            alias_table = alias_table.insert(alias_name, slot)
                         }
                     }
                 }
@@ -479,14 +479,14 @@ imply ValkyrieAnalyzer {
     micro collect_type_declarations(mut self) -> unit {
         let mut entries: ArrayList<ValkyrieTypeIndexEntry> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
-        let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut index_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
             let mut structure_index: usize = 0
             while structure_index < module.structures.length() {
                 let name: utf8 = module.structures⁅structure_index⁆.name.name
-                let previous: i64 = valkan_name_table_find(index_table, name)
+                let previous: i64 = index_table.lookup(name)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTypeIndexEntry {
@@ -495,13 +495,13 @@ imply ValkyrieAnalyzer {
                     kind: 0 as i32,
                     decl_index: structure_index
                 })
-                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                index_table = index_table.insert(name, entry_index as i64)
                 structure_index = structure_index + 1
             }
             let mut unite_index: usize = 0
             while unite_index < module.unites.length() {
                 let name: utf8 = module.unites⁅unite_index⁆.name.name
-                let previous: i64 = valkan_name_table_find(index_table, name)
+                let previous: i64 = index_table.lookup(name)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTypeIndexEntry {
@@ -510,13 +510,13 @@ imply ValkyrieAnalyzer {
                     kind: 1 as i32,
                     decl_index: unite_index
                 })
-                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                index_table = index_table.insert(name, entry_index as i64)
                 unite_index = unite_index + 1
             }
             let mut enum_index: usize = 0
             while enum_index < module.enum_declarations.length() {
                 let name: utf8 = module.enum_declarations⁅enum_index⁆.name.name
-                let previous: i64 = valkan_name_table_find(index_table, name)
+                let previous: i64 = index_table.lookup(name)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTypeIndexEntry {
@@ -525,13 +525,13 @@ imply ValkyrieAnalyzer {
                     kind: 2 as i32,
                     decl_index: enum_index
                 })
-                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                index_table = index_table.insert(name, entry_index as i64)
                 enum_index = enum_index + 1
             }
             let mut flag_index: usize = 0
             while flag_index < module.flag_declarations.length() {
                 let name: utf8 = module.flag_declarations⁅flag_index⁆.name.name
-                let previous: i64 = valkan_name_table_find(index_table, name)
+                let previous: i64 = index_table.lookup(name)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTypeIndexEntry {
@@ -540,13 +540,13 @@ imply ValkyrieAnalyzer {
                     kind: 3 as i32,
                     decl_index: flag_index
                 })
-                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                index_table = index_table.insert(name, entry_index as i64)
                 flag_index = flag_index + 1
             }
             let mut trait_index: usize = 0
             while trait_index < module.traits.length() {
                 let name: utf8 = module.traits⁅trait_index⁆.name.name
-                let previous: i64 = valkan_name_table_find(index_table, name)
+                let previous: i64 = index_table.lookup(name)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTypeIndexEntry {
@@ -555,7 +555,7 @@ imply ValkyrieAnalyzer {
                     kind: 4 as i32,
                     decl_index: trait_index
                 })
-                index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                index_table = index_table.insert(name, entry_index as i64)
                 trait_index = trait_index + 1
             }
             module_index = module_index + 1
@@ -568,7 +568,7 @@ imply ValkyrieAnalyzer {
     micro collect_trait_impls(mut self) -> unit {
         let mut entries: ArrayList<ValkyrieTraitImplIndexEntry> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
-        let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut index_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -576,14 +576,14 @@ imply ValkyrieAnalyzer {
             while impl_index < module.trait_impls.length() {
                 let impl_item: ValkyrieTraitImpl = module.trait_impls⁅impl_index⁆
                 let owner_key: utf8 = valkyrie_method_owner_key(impl_item.owner_type)
-                let previous: i64 = valkan_name_table_find(index_table, owner_key)
+                let previous: i64 = index_table.lookup(owner_key)
                 next_list.push(previous)
                 let entry_index: usize = entries.length()
                 entries.push(ValkyrieTraitImplIndexEntry {
                     module_index: module_index,
                     impl_index: impl_index
                 })
-                index_table = valkan_name_table_put(index_table, owner_key, entry_index as i64)
+                index_table = index_table.insert(owner_key, entry_index as i64)
                 impl_index = impl_index + 1
             }
             module_index = module_index + 1
@@ -596,10 +596,10 @@ imply ValkyrieAnalyzer {
     micro collect_variant_declarations(mut self) -> unit {
         let mut entries: ArrayList<ValkyrieVariantIndexEntry> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
-        let mut index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut index_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut enum_entries: ArrayList<ValkyrieVariantIndexEntry> = ArrayList::new(0)
         let mut enum_next_list: ArrayList<i64> = ArrayList::new(0)
-        let mut enum_index_table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut enum_index_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -610,7 +610,7 @@ imply ValkyrieAnalyzer {
                 while variant_index < item.variants.length() {
                     let variant: ValkyrieVariant = item.variants⁅variant_index⁆
                     let name: utf8 = variant.name
-                    let previous: i64 = valkan_name_table_find(index_table, name)
+                    let previous: i64 = index_table.lookup(name)
                     next_list.push(previous)
                     let entry_index: usize = entries.length()
                     entries.push(ValkyrieVariantIndexEntry {
@@ -619,7 +619,7 @@ imply ValkyrieAnalyzer {
                         unite_index: unite_index,
                         variant_index: variant_index
                     })
-                    index_table = valkan_name_table_put(index_table, name, entry_index as i64)
+                    index_table = index_table.insert(name, entry_index as i64)
                     variant_index = variant_index + 1
                 }
                 unite_index = unite_index + 1
@@ -630,7 +630,7 @@ imply ValkyrieAnalyzer {
                 let mut member_index: usize = 0
                 while member_index < item.variants.length() {
                     let name: utf8 = item.variants⁅member_index⁆
-                    let previous: i64 = valkan_name_table_find(enum_index_table, name)
+                    let previous: i64 = enum_index_table.lookup(name)
                     enum_next_list.push(previous)
                     let entry_index: usize = enum_entries.length()
                     enum_entries.push(ValkyrieVariantIndexEntry {
@@ -639,7 +639,7 @@ imply ValkyrieAnalyzer {
                         unite_index: enum_index,
                         variant_index: member_index
                     })
-                    enum_index_table = valkan_name_table_put(enum_index_table, name, entry_index as i64)
+                    enum_index_table = enum_index_table.insert(name, entry_index as i64)
                     member_index = member_index + 1
                 }
                 enum_index = enum_index + 1
@@ -655,7 +655,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro collect_host_providers(mut self) -> unit {
-        let mut table: ValkyrieNameTable = valkan_name_table_new(0)
+        let mut table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -667,10 +667,10 @@ imply ValkyrieAnalyzer {
                     let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
                     if attr.name == "host_provider" && attr.arguments.length() > 0 {
                         let contract: utf8 = attr.arguments⁅0⁆
-                        if valkan_name_table_find(table, contract) < 0 {
+                        if table.lookup(contract) < 0 {
                             let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
                             if provider_index >= 0 {
-                                table = valkan_name_table_put(table, contract, provider_index as i64)
+                                table = table.insert(contract, provider_index as i64)
                             }
                         }
                     }
@@ -806,19 +806,19 @@ imply ValkyrieAnalyzer {
             function_total = function_total + self._modules⁅pre_module⁆.functions.length()
             pre_module = pre_module + 1
         }
-        let mut base_counts: ValkyrieNameTable = valkan_name_table_new(function_total)
+        let mut base_counts: ValkyrieNameTable = ValkyrieNameTable::new(function_total)
         pre_module = 0
         while pre_module < self._modules.length() {
             let pre_functions: [ValkyrieFunction] = self._modules⁅pre_module⁆.functions
             let mut pre_function: usize = 0
             while pre_function < pre_functions.length() {
                 let base: utf8 = self.function_base_symbol(pre_module, pre_function)
-                let count: i64 = valkan_name_table_find(base_counts, base)
+                let count: i64 = base_counts.lookup(base)
                 if count >= 0 {
-                    base_counts = valkan_name_table_put(base_counts, base, count + 1)
+                    base_counts = base_counts.insert(base, count + 1)
                 }
                 else {
-                    base_counts = valkan_name_table_put(base_counts, base, 1)
+                    base_counts = base_counts.insert(base, 1)
                 }
                 pre_function = pre_function + 1
             }
@@ -857,7 +857,7 @@ imply ValkyrieAnalyzer {
                 let param_types: [utf8] = param_types_list.to_array()
                 let base_symbol: utf8 = self.function_base_symbol(module_index, function_index)
                 let mut symbol_name: utf8 = base_symbol
-                let base_count: i64 = valkan_name_table_find(base_counts, base_symbol)
+                let base_count: i64 = base_counts.lookup(base_symbol)
                 let overloaded: bool = base_count > 1
                 if overloaded {
                     symbol_name = self.overload_symbol(base_symbol, param_types)
@@ -923,8 +923,8 @@ imply ValkyrieAnalyzer {
             full_next_list.push(-1)
             fill_index = fill_index + 1
         }
-        let mut symbol_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
-        let mut symbol_full_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut symbol_index: ValkyrieNameTable = ValkyrieNameTable::new(symbol_count)
+        let mut symbol_full_index: ValkyrieNameTable = ValkyrieNameTable::new(symbol_count)
         let mut module_function_symbols: ArrayList<[i32]> = ArrayList::new(self._modules.length())
         let mut module_slot_index: usize = 0
         while module_slot_index < self._modules.length() {
@@ -941,13 +941,13 @@ imply ValkyrieAnalyzer {
         let mut index_cursor: usize = 0
         while index_cursor < symbol_count {
             let short_name: utf8 = self._symbols⁅index_cursor⁆.name
-            let previous_head: i64 = valkan_name_table_find(symbol_index, short_name)
+            let previous_head: i64 = symbol_index.lookup(short_name)
             next_list⁅index_cursor⁆ = previous_head
-            symbol_index = valkan_name_table_put(symbol_index, short_name, index_cursor as i64)
+            symbol_index = symbol_index.insert(short_name, index_cursor as i64)
             let full_name: utf8 = self._symbols⁅index_cursor⁆.symbol
-            let previous_full_head: i64 = valkan_name_table_find(symbol_full_index, full_name)
+            let previous_full_head: i64 = symbol_full_index.lookup(full_name)
             full_next_list⁅index_cursor⁆ = previous_full_head
-            symbol_full_index = valkan_name_table_put(symbol_full_index, full_name, index_cursor as i64)
+            symbol_full_index = symbol_full_index.insert(full_name, index_cursor as i64)
             let origin_module: usize = self._symbols⁅index_cursor⁆.module_index
             let origin_function: usize = self._symbols⁅index_cursor⁆.function_index
             if origin_module < module_function_symbols.length() {
@@ -966,24 +966,24 @@ imply ValkyrieAnalyzer {
         self._module_function_symbols = module_function_symbols
         let mut method_entries: ArrayList<i32> = ArrayList::new(symbol_count)
         let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
-        let mut method_owner_index: ValkyrieNameTable = valkan_name_table_new(symbol_count)
+        let mut method_owner_index: ValkyrieNameTable = ValkyrieNameTable::new(symbol_count)
         let mut method_owner_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(16)
         let mut method_cursor: usize = 0
         while method_cursor < symbol_count {
             let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
             let owner_key: utf8 = valkyrie_method_owner_key(method_symbol.owner_type)
-            let mut owner_slot: i64 = valkan_name_table_find(method_owner_index, owner_key)
+            let mut owner_slot: i64 = method_owner_index.lookup(owner_key)
             if owner_slot < 0 {
-                method_owner_tables.push(valkan_name_table_new(4))
+                method_owner_tables.push(ValkyrieNameTable::new(4))
                 owner_slot = method_owner_tables.length() as i64 - 1
-                method_owner_index = valkan_name_table_put(method_owner_index, owner_key, owner_slot)
+                method_owner_index = method_owner_index.insert(owner_key, owner_slot)
             }
             let mut owner_table: ValkyrieNameTable = method_owner_tables.get((owner_slot + 1) as isize).unwrap()
-            let previous: i64 = valkan_name_table_find(owner_table, method_symbol.name)
+            let previous: i64 = owner_table.lookup(method_symbol.name)
             method_next_list.push(previous)
             let entry_index: usize = method_entries.length()
             method_entries.push(method_cursor as i32)
-            owner_table = valkan_name_table_put(owner_table, method_symbol.name, entry_index as i64)
+            owner_table = owner_table.insert(method_symbol.name, entry_index as i64)
             method_owner_tables.set((owner_slot + 1) as isize, owner_table)
             method_cursor = method_cursor + 1
         }
@@ -994,7 +994,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro method_candidates_head(self, owner_key: utf8, name: utf8) -> i64 {
-        let owner_slot: i64 = valkan_name_table_find(self._method_owner_index, owner_key)
+        let owner_slot: i64 = self._method_owner_index.lookup(owner_key)
         if owner_slot < 0 {
             return -1
         }
@@ -1002,15 +1002,15 @@ imply ValkyrieAnalyzer {
         if slot >= self._method_owner_tables.length() {
             return -1
         }
-        return valkan_name_table_find(self._method_owner_tables⁅slot⁆, name)
+        return self._method_owner_tables⁅slot⁆.lookup(name)
     }
 
     micro find_symbol_by_name(self, symbol: utf8) -> i32 {
-        return valkan_name_table_find(self._symbol_full_index, symbol) as i32
+        return self._symbol_full_index.lookup(symbol) as i32
     }
 
     micro find_symbol_exact(self, symbol: utf8, param_types: [utf8]) -> i32 {
-        let mut cursor: i64 = valkan_name_table_find(self._symbol_full_index, symbol)
+        let mut cursor: i64 = self._symbol_full_index.lookup(symbol)
         while cursor >= 0 {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
             if candidate.symbol == symbol && candidate.param_types.length() == param_types.length() {

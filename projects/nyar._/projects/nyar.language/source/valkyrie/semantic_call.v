@@ -62,7 +62,7 @@ imply ValkyrieAnalyzer {
                             let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
                             let assoc_target: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
                             if assoc_name.length() > 0 && assoc_target.length() > 0 {
-                                let mut impl_cursor: i64 = valkan_name_table_find(self._impl_owner_index, actual_base)
+                                let mut impl_cursor: i64 = self._impl_owner_index.lookup(actual_base)
                                 while impl_cursor >= 0 {
                                     let impl_entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
                                     let impl_module: ValkyrieModule = self._modules⁅impl_entry.module_index⁆
@@ -110,7 +110,7 @@ imply ValkyrieAnalyzer {
         mut bound_assoc_params: ArrayList<utf8>,
         mut bound_assoc_args: ArrayList<utf8>
     ) -> unit {
-        let mut cursor: i64 = valkan_name_table_find(self._impl_owner_index, owner_key)
+        let mut cursor: i64 = self._impl_owner_index.lookup(owner_key)
         while cursor >= 0 {
             let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅cursor as usize⁆
             let impl_module: ValkyrieModule = self._modules⁅entry.module_index⁆
@@ -547,7 +547,7 @@ imply ValkyrieAnalyzer {
             }
         }
         if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, receiver_type) {
-            let mut trait_symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, method_name)
+            let mut trait_symbol_cursor: i64 = self._symbol_index.lookup(method_name)
             while trait_symbol_cursor >= 0 {
                 let trait_symbol_index: usize = trait_symbol_cursor as usize
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
@@ -796,7 +796,7 @@ imply ValkyrieAnalyzer {
         if receiver_base.length() == 0 || receiver_base == trait_base {
             return -1
         }
-        let mut impl_cursor: i64 = valkan_name_table_find(self._impl_owner_index, receiver_base)
+        let mut impl_cursor: i64 = self._impl_owner_index.lookup(receiver_base)
         while impl_cursor >= 0 {
             let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
             let module: ValkyrieModule = self._modules⁅entry.module_index⁆
@@ -804,7 +804,7 @@ imply ValkyrieAnalyzer {
             let impl_trait: utf8 = valkyrie_type_last_segment(valkyrie_type_base(impl_item.trait_name))
             if impl_trait == trait_base
                 && valkyrie_method_owner_key(impl_item.owner_type) == receiver_base {
-                let mut symbol_cursor: i64 = valkan_name_table_find(self._symbol_index, chosen.name)
+                let mut symbol_cursor: i64 = self._symbol_index.lookup(chosen.name)
                 while symbol_cursor >= 0 {
                     let symbol_index: usize = symbol_cursor as usize
                     let candidate: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆

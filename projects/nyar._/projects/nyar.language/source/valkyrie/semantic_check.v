@@ -590,7 +590,7 @@ imply ValkyrieAnalyzer {
         if base == "isize" {
             return "i64"
         }
-        let alias_slot: i64 = valkan_name_table_find(self._alias_index, base)
+        let alias_slot: i64 = self._alias_index.lookup(base)
         let alias_index: usize = alias_slot as usize
         if alias_slot >= 0 && alias_index < self._alias_targets.length() {
             let target: utf8 = self._alias_targets⁅alias_index⁆

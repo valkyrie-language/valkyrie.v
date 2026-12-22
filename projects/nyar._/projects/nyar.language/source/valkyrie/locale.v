@@ -194,13 +194,13 @@ micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] 
     let mut conflicts: ArrayList<LocaleConflict> = ArrayList::new(0)
     let mut paths: ArrayList<utf8> = ArrayList::new(resources.length())
     let mut nexts: ArrayList<i64> = ArrayList::new(resources.length())
-    let mut table: ValkyrieNameTable = valkan_name_table_new(resources.length())
+    let mut table: ValkyrieNameTable = ValkyrieNameTable::new(resources.length())
     let mut index: usize = 0
     while index < resources.length() {
         let current: LocaleResource = resources⁅index⁆
         let current_key: utf8 = locale_normalize_key(current.key)
         let composite: utf8 = current.language ++ "\n" ++ current_key
-        let mut cursor: i64 = valkan_name_table_find(table, composite)
+        let mut cursor: i64 = table.lookup(composite)
         while cursor >= 0 {
             conflicts.push(LocaleConflict {
                 language: current.language,
@@ -212,8 +212,8 @@ micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] 
         }
         let entry_index: usize = paths.length()
         paths.push(current.path)
-        nexts.push(valkan_name_table_find(table, composite))
-        table = valkan_name_table_put(table, composite, entry_index as i64)
+        nexts.push(table.lookup(composite))
+        table = table.insert(composite, entry_index as i64)
         index = index + 1
     }
     return conflicts.to_array()
@@ -238,13 +238,13 @@ micro locale_template_index_key(language: utf8, key: utf8) -> utf8 {
 }
 
 micro locale_build_template_index(resources: [LocaleResource]) -> ValkyrieNameTable {
-    let mut table: ValkyrieNameTable = valkan_name_table_new(resources.length())
+    let mut table: ValkyrieNameTable = ValkyrieNameTable::new(resources.length())
     let mut index: usize = 0
     while index < resources.length() {
         let resource: LocaleResource = resources⁅index⁆
         let composite: utf8 = locale_template_index_key(resource.language, locale_normalize_key(resource.key))
-        if valkan_name_table_find(table, composite) < 0 {
-            table = valkan_name_table_put(table, composite, index as i64)
+        if table.lookup(composite) < 0 {
+            table = table.insert(composite, index as i64)
         }
         index = index + 1
     }
@@ -259,14 +259,14 @@ micro locale_lookup_template_indexed(
     key: utf8
 ) -> utf8 {
     let normalized: utf8 = locale_normalize_key(key)
-    let direct_slot: i64 = valkan_name_table_find(table, locale_template_index_key(language, normalized))
+    let direct_slot: i64 = table.lookup(locale_template_index_key(language, normalized))
     if direct_slot >= 0 {
         return resources⁅direct_slot as usize⁆.template
     }
     if language == "en-US" {
         return ""
     }
-    let fallback_slot: i64 = valkan_name_table_find(table, locale_template_index_key("en-US", normalized))
+    let fallback_slot: i64 = table.lookup(locale_template_index_key("en-US", normalized))
     if fallback_slot >= 0 {
         return resources⁅fallback_slot as usize⁆.template
     }
@@ -334,7 +334,7 @@ micro locale_prune_resources(
     }
     let template_index: ValkyrieNameTable = locale_build_template_index(resources)
     let mut reachable: ArrayList<utf8> = ArrayList::new(0)
-    let mut reachable_index: ValkyrieNameTable = valkan_name_table_new(resources.length() + roots.length())
+    let mut reachable_index: ValkyrieNameTable = ValkyrieNameTable::new(resources.length() + roots.length())
     let mut queue: ArrayList<utf8> = ArrayList::new(0)
     let mut root_index: usize = 0
     while root_index < roots.length() {
@@ -343,9 +343,9 @@ micro locale_prune_resources(
             return resources
         }
         let key: utf8 = locale_normalize_key(root.key)
-        if key.length() > 0 && valkan_name_table_find(reachable_index, key) < 0 {
+        if key.length() > 0 && reachable_index.lookup(key) < 0 {
             reachable.push(key)
-            reachable_index = valkan_name_table_put(reachable_index, key, 1)
+            reachable_index = reachable_index.insert(key, 1)
             queue.push(key)
         }
         root_index = root_index + 1
@@ -358,9 +358,9 @@ micro locale_prune_resources(
         let mut ref_index: usize = 0
         while ref_index < referenced.length() {
             let key: utf8 = referenced⁅ref_index⁆
-            if valkan_name_table_find(reachable_index, key) < 0 {
+            if reachable_index.lookup(key) < 0 {
                 reachable.push(key)
-                reachable_index = valkan_name_table_put(reachable_index, key, 1)
+                reachable_index = reachable_index.insert(key, 1)
                 queue.push(key)
             }
             ref_index = ref_index + 1
@@ -371,7 +371,7 @@ micro locale_prune_resources(
     let mut resource_index: usize = 0
     while resource_index < resources.length() {
         let resource: LocaleResource = resources⁅resource_index⁆
-        if valkan_name_table_find(reachable_index, locale_normalize_key(resource.key)) >= 0 {
+        if reachable_index.lookup(locale_normalize_key(resource.key)) >= 0 {
             kept.push(resource)
         }
         resource_index = resource_index + 1

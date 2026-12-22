@@ -16,7 +16,7 @@ imply ValkyrieAnalyzer {
         let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
         let mut candidate_fields: ArrayList<[ValkyrieField]> = ArrayList::new(4)
         let mut candidate_params: ArrayList<[utf8]> = ArrayList::new(4)
-        let mut variant_cursor: i64 = valkan_name_table_find(self._variant_index, variant_name)
+        let mut variant_cursor: i64 = self._variant_index.lookup(variant_name)
         while variant_cursor >= 0 {
             let entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
             if entry.name == variant_name {
@@ -400,7 +400,7 @@ imply ValkyrieAnalyzer {
             }
         }
         let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved))
-        let mut cursor: i64 = valkan_name_table_find(self._type_index, base)
+        let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 0 as i32 && entry.name == base {
@@ -722,7 +722,7 @@ imply ValkyrieAnalyzer {
             return false
         }
         let normalized: utf8 = valkyrie_normalize_separators(target_path)
-        let mut cursor: i64 = valkan_name_table_find(self._import_path_tables⁅module_index⁆, normalized)
+        let mut cursor: i64 = self._import_path_tables⁅module_index⁆.lookup(normalized)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.import_entry_allows_name(entry, name) {
@@ -802,7 +802,7 @@ imply ValkyrieAnalyzer {
             return false
         }
         # 别名或路径末段命中的导入项。
-        let mut cursor: i64 = valkan_name_table_find(self._import_prefix_tables⁅module_index⁆, prefix)
+        let mut cursor: i64 = self._import_prefix_tables⁅module_index⁆.lookup(prefix)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.symbol_target_matches(symbol, entry.path)
@@ -812,7 +812,7 @@ imply ValkyrieAnalyzer {
             cursor = self._import_prefix_next⁅cursor as usize⁆
         }
         # 显式完整导入路径命中的导入项。
-        cursor = valkan_name_table_find(self._import_path_tables⁅module_index⁆, prefix)
+        cursor = self._import_path_tables⁅module_index⁆.lookup(prefix)
         while cursor >= 0 {
             let entry: ValkyrieImportIndexEntry = self._import_entries⁅cursor as usize⁆
             if self.symbol_target_matches(symbol, entry.path)

@@ -141,79 +141,81 @@ structure ValkyrieNameTable {
     capacity: usize
 }
 
-micro valkan_name_hash(text: utf8) -> usize {
-    let length: usize = text.byte_length()
-    let mut hash: usize = 2166136261
-    let mut index: usize = 0
-    while index < length {
-        hash = hash ^ (text.byte_at(index) as usize)
-        hash = hash * 16777619
-        index = index + 1
+imply ValkyrieNameTable {
+    micro new(hint: usize) -> Self {
+        let mut capacity: usize = 16
+        while capacity < hint * 2 + 8 {
+            capacity = capacity * 2
+        }
+        let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
+        let mut values: ArrayList<i64> = ArrayList::new(capacity)
+        let mut index: usize = 0
+        while index < capacity {
+            keys.push("")
+            values.push(-1)
+            index = index + 1
+        }
+        return ValkyrieNameTable {
+            keys: keys.to_array(),
+            values: values.to_array(),
+            capacity: capacity
+        }
     }
-    return hash
-}
 
-micro valkan_name_table_new(hint: usize) -> ValkyrieNameTable {
-    let mut capacity: usize = 16
-    while capacity < hint * 2 + 8 {
-        capacity = capacity * 2
+    micro hash_key(text: utf8) -> usize {
+        let length: usize = text.byte_length()
+        let mut hash: usize = 2166136261
+        let mut index: usize = 0
+        while index < length {
+            hash = hash ^ (text.byte_at(index) as usize)
+            hash = hash * 16777619
+            index = index + 1
+        }
+        return hash
     }
-    let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
-    let mut values: ArrayList<i64> = ArrayList::new(capacity)
-    let mut index: usize = 0
-    while index < capacity {
-        keys.push("")
-        values.push(-1)
-        index = index + 1
-    }
-    return ValkyrieNameTable {
-        keys: keys.to_array(),
-        values: values.to_array(),
-        capacity: capacity
-    }
-}
 
-micro valkan_name_table_find(table: ValkyrieNameTable, key: utf8) -> i64 {
-    let mut slot: usize = valkan_name_hash(key) % table.capacity
-    let mut probes: usize = 0
-    while probes < table.capacity {
-        let current: utf8 = table.keys⁅slot⁆
-        if current.length() == 0 {
-            return -1
+    micro lookup(self, key: utf8) -> i64 {
+        let mut slot: usize = ValkyrieNameTable::hash_key(key) % self.capacity
+        let mut probes: usize = 0
+        while probes < self.capacity {
+            let current: utf8 = self.keys⁅slot⁆
+            if current.length() == 0 {
+                return -1
+            }
+            if current == key {
+                return self.values⁅slot⁆
+            }
+            slot = (slot + 1) % self.capacity
+            probes = probes + 1
         }
-        if current == key {
-            return table.values⁅slot⁆
-        }
-        slot = (slot + 1) % table.capacity
-        probes = probes + 1
+        return -1
     }
-    return -1
-}
 
-micro valkan_name_table_put(table: ValkyrieNameTable, key: utf8, value: i64) -> ValkyrieNameTable {
-    let mut slot: usize = valkan_name_hash(key) % table.capacity
-    let mut probes: usize = 0
-    while probes < table.capacity {
-        let current: utf8 = table.keys⁅slot⁆
-        if current.length() == 0 || current == key {
-            table.keys⁅slot⁆ = key
-            table.values⁅slot⁆ = value
-            return table
+    micro insert(self, key: utf8, value: i64) -> Self {
+        let mut slot: usize = ValkyrieNameTable::hash_key(key) % self.capacity
+        let mut probes: usize = 0
+        while probes < self.capacity {
+            let current: utf8 = self.keys⁅slot⁆
+            if current.length() == 0 || current == key {
+                self.keys⁅slot⁆ = key
+                self.values⁅slot⁆ = value
+                return self
+            }
+            slot = (slot + 1) % self.capacity
+            probes = probes + 1
         }
-        slot = (slot + 1) % table.capacity
-        probes = probes + 1
-    }
-    # 表满：容量翻倍后重新散列。
-    let mut grown: ValkyrieNameTable = valkan_name_table_new(table.capacity)
-    let mut index: usize = 0
-    while index < table.capacity {
-        let existing_key: utf8 = table.keys⁅index⁆
-        if existing_key.length() > 0 {
-            grown = valkan_name_table_put(grown, existing_key, table.values⁅index⁆)
+        # 表满：容量翻倍后重新散列。
+        let mut grown: ValkyrieNameTable = ValkyrieNameTable::new(self.capacity)
+        let mut index: usize = 0
+        while index < self.capacity {
+            let existing_key: utf8 = self.keys⁅index⁆
+            if existing_key.length() > 0 {
+                grown = grown.insert(existing_key, self.values⁅index⁆)
+            }
+            index = index + 1
         }
-        index = index + 1
+        return grown.insert(key, value)
     }
-    return valkan_name_table_put(grown, key, value)
 }
 
 micro valkan_string_list_contains(items: [utf8], value: utf8) -> bool {
