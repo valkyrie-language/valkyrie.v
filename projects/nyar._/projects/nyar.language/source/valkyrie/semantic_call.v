@@ -842,7 +842,7 @@ imply ValkyrieAnalyzer {
         }
         let normalized: utf8 = valkyrie_normalize_separators(effective_prefix)
         let prefix_last: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized))
-        if self.flags_type_exists(prefix_last) && call_name == "from_bits" && argument_ids.length() == 1 {
+        if self.flags_type_exists(normalized) && call_name == "from_bits" && argument_ids.length() == 1 {
             if !valkyrie_is_integer_type(argument_types⁅0⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
@@ -861,7 +861,7 @@ imply ValkyrieAnalyzer {
                 match argument_expr.kind {
                     case IntegerLiteral { value }:
                         let literal_value: i64 = valkyrie_flags_parse_int(value)
-                        let valid_mask: i64 = self.flags_valid_mask(prefix_last)
+                        let valid_mask: i64 = self.flags_valid_mask(normalized)
                         if literal_value < 0 || (literal_value | valid_mask) != valid_mask {
                             self.fail_at_with_arguments(
                                 Typecheck,
@@ -881,7 +881,7 @@ imply ValkyrieAnalyzer {
                 }
             }
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_flags_symbol("from_bits")
-            let return_type: utf8 = prefix_last ++ "?"
+            let return_type: utf8 = self.type_declaration_key(normalized) ++ "?"
             self.set_expr_type(call_expr_id, return_type)
             return return_type
         }
