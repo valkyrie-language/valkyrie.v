@@ -41,7 +41,7 @@ imply ValkyrieParser {
             return
         }
         self._failed = true
-        let position: TextPosition = valkyrie_position_at(self._source, start)
+        let position: TextPosition = self.position_at(start)
         self._diagnostic = new_valkyrie_diagnostic(self._path, code, message, start, stop, position.line, position.column)
     }
 
@@ -49,7 +49,7 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        let position: TextPosition = valkyrie_position_at(self._source, diagnostic.span.start)
+        let position: TextPosition = self.position_at(diagnostic.span.start)
         let mut updated: ValkyrieDiagnostic = diagnostic
         updated.path = self._path
         updated.line = position.line
@@ -106,7 +106,7 @@ imply ValkyrieParser {
                     start: diagnostic.span.start + start_pos,
                     stop: diagnostic.span.stop + start_pos
                 }
-                let position: TextPosition = valkyrie_position_at(self._source, shifted_span.start)
+                let position: TextPosition = self.position_at(shifted_span.start)
                 self._failed = true
                 self._diagnostic = ValkyrieDiagnostic {
                     owner: diagnostic.owner,
@@ -120,7 +120,7 @@ imply ValkyrieParser {
                 }
                 return -1
         }
-        let base_position: TextPosition = valkyrie_position_at(self._source, start_pos)
+        let base_position: TextPosition = self.position_at(start_pos)
         let shifted: [ValToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
         if shifted.length() <= 1 as usize {
             self.fail_offset("valkyrie.parse.interpolation_empty", "interpolation expression is empty", start_pos, stop_pos)
@@ -129,9 +129,11 @@ imply ValkyrieParser {
         let saved_tokens: [ValToken] = self._tokens
         let saved_cursor: usize = self._cursor
         let saved_parse_tokens: [ParseToken] = self._parse_tokens
+        let saved_parse_tokens_ready: bool = self._parse_tokens_ready
         self._tokens = shifted
         self._cursor = 0
-        self._parse_tokens = val_parse_tokens(shifted)
+        self._parse_tokens = []
+        self._parse_tokens_ready = false
         let expr: i32 = self.parse_expression(1)
         let failed: bool = self._failed
         if !failed {
@@ -146,6 +148,7 @@ imply ValkyrieParser {
         self._tokens = saved_tokens
         self._cursor = saved_cursor
         self._parse_tokens = saved_parse_tokens
+        self._parse_tokens_ready = saved_parse_tokens_ready
         if failed || failed_after {
             return -1
         }

@@ -414,26 +414,63 @@ imply ValkyrieParser {
         let mut trait_names: [utf8] = []
         let mut trait_start: usize = 0
         let mut trait_split_depth: i32 = 0
-        let mut trait_scan: usize = 0
-        while trait_scan <= trait_text.length() {
-            let at_end: bool = trait_scan == trait_text.length()
-            let ch: utf8 = if at_end { "" } else { trait_text.slice(trait_scan, 1) }
-            if !at_end && (ch == "<" || ch == "⟨") {
+        let trait_bytes: usize = trait_text.byte_length()
+        let mut trait_byte: usize = 0
+        let mut trait_scalar: usize = 0
+        while trait_byte <= trait_bytes {
+            let at_end: bool = trait_byte == trait_bytes
+            let mut is_open: bool = false
+            let mut is_close: bool = false
+            let mut is_separator: bool = false
+            if !at_end {
+                let byte: u8 = trait_text.byte_at(trait_byte)
+                if byte == 60 as u8 {
+                    is_open = true
+                }
+                else if byte == 62 as u8 {
+                    is_close = true
+                }
+                else if (byte == 43 as u8 || byte == 38 as u8) && trait_split_depth == 0 {
+                    is_separator = true
+                }
+                else if byte == 0xE2 as u8 && trait_byte + 2 < trait_bytes
+                    && trait_text.byte_at(trait_byte + 1) == 0x9F as u8 {
+                    let third: u8 = trait_text.byte_at(trait_byte + 2)
+                    if third == 0xA8 as u8 {
+                        is_open = true
+                    }
+                    else if third == 0xA9 as u8 {
+                        is_close = true
+                    }
+                }
+            }
+            if !at_end && is_open {
                 trait_split_depth = trait_split_depth + 1
             }
-            else if !at_end && (ch == ">" || ch == "⟩") {
+            else if !at_end && is_close {
                 if trait_split_depth > 0 {
                     trait_split_depth = trait_split_depth - 1
                 }
             }
-            if at_end || ((ch == "+" || ch == "&") && trait_split_depth == 0) {
-                let segment: utf8 = trait_text.slice(trait_start, trait_scan - trait_start).trim()
-                if segment.length() > 0 {
-                    trait_names = val_push(trait_names, segment)
+            else if at_end || is_separator {
+                if trait_scalar > trait_start {
+                    let segment: utf8 = trait_text.slice(trait_start, trait_scalar - trait_start).trim()
+                    if segment.length() > 0 {
+                        trait_names = val_push(trait_names, segment)
+                    }
                 }
-                trait_start = trait_scan + 1
+                trait_start = trait_scalar + 1
             }
-            trait_scan = trait_scan + 1
+            if !at_end {
+                let width: usize = trait_text.char_width_at(trait_byte)
+                if width == 0 {
+                    trait_byte = trait_byte + 1
+                }
+                else {
+                    trait_byte = trait_byte + width
+                }
+                trait_scalar = trait_scalar + 1
+            }
         }
         let mut assoc_names: [utf8] = []
         let mut assoc_types: [utf8] = []

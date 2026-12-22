@@ -652,6 +652,7 @@ imply ValkyrieParser {
     # 以 std.data.parser 组合子框架解析单个 match 模式，并把 Green 树转换为 ValkyriePattern。
     micro parse_pattern(mut self) -> i32 {
         let start_tok: ValToken = self.current()
+        self.ensure_pattern_parser()
         let result: ParseRunResult = run_parser_from(self._pattern_grammar, self._parse_tokens, "pattern", self._cursor)
         if !result.ok {
             self.fail_with_arguments(start_tok, "valkyrie.parse.pattern_start", [])

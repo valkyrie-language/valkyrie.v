@@ -2,6 +2,7 @@ namespace std.data.text.valkyrie;
 
 using std.data.text.valkyrie;
 
+using std.collection::{ArrayList};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
 # Valkyrie 源码诊断：自带路径、码表、消息与一基行列位置。
@@ -122,6 +123,47 @@ micro valkyrie_position_at(source: utf8, offset: usize) -> TextPosition {
         }
     }
     return TextPosition { line: line, column: column }
+}
+
+# 行首码点下标表：一次扫描建立后，同一源文件的多次位置查询按二分定位。
+micro valkyrie_line_starts(source: utf8) -> [usize] {
+    let mut starts: ArrayList<usize> = ArrayList::new(16)
+    starts.push(0)
+    let bytes: usize = source.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < bytes {
+        if source.byte_at(byte_index) == 10 as u8 {
+            starts.push(scalar_index + 1)
+        }
+        let width: usize = source.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
+    }
+    return starts.to_array()
+}
+
+micro valkyrie_position_from_line_starts(starts: [usize], offset: usize) -> TextPosition {
+    let mut low: usize = 0
+    let mut high: usize = starts.length()
+    while low + 1 < high {
+        let mid: usize = (low + high) / 2
+        if starts⁅mid⁆ <= offset {
+            low = mid
+        }
+        else {
+            high = mid
+        }
+    }
+    return TextPosition {
+        line: low + 1,
+        column: offset - starts⁅low⁆ + 1
+    }
 }
 
 micro format_diagnostic_arguments(arguments: [DiagnosticArgument]) -> utf8 {

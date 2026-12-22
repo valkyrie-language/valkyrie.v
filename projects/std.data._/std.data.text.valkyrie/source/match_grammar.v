@@ -24,6 +24,15 @@ micro valkyrie_parse_vocabulary() -> ParseVocabulary {
     }
 }
 
+# 惰性模式语法占位：只有真正解析 match 模式时才构建完整语法。
+micro empty_valkyrie_pattern_grammar() -> Grammar {
+    return Grammar {
+        nodes: [],
+        rules: [],
+        vocabulary: ParseVocabulary { eof_kind: "", keyword_kind: "", symbol_kind: "" }
+    }
+}
+
 micro build_valkyrie_pattern_grammar() -> Grammar {
     let mut g: GrammarBuilder = GrammarBuilder::new(valkyrie_parse_vocabulary())
     let ident: i32 = g.token_kind("identifier")

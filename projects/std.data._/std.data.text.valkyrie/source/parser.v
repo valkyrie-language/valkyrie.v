@@ -63,6 +63,11 @@ micro val_drop_last_text(items: [utf8]) -> [utf8] {
 class ValkyrieParser {
     _path: utf8
     _source: utf8
+    # 源文本码点长度只计算一次；EOF 前瞻不再重复整源计数。
+    _source_length: usize
+    # 行首码点索引：首次位置查询时建立，后续按二分定位。
+    _line_starts: [usize]
+    _line_starts_ready: bool
     _tokens: [ValToken]
     _cursor: usize
     _failed: bool
@@ -88,7 +93,9 @@ class ValkyrieParser {
     _match_arms: ArrayList<ValkyrieMatchArm>
     _type_syntaxes: ArrayList<ValkyrieTypeSyntax>
     _parse_tokens: [ParseToken]
+    _parse_tokens_ready: bool
     _pattern_grammar: Grammar
+    _pattern_ready: bool
     _lambda_owner_type: utf8
     _lambda_type_parameters: [utf8]
 }
@@ -98,6 +105,9 @@ imply ValkyrieParser {
         return ValkyrieParser {
             _path: path,
             _source: source,
+            _source_length: source.length(),
+            _line_starts: [],
+            _line_starts_ready: false,
             _tokens: tokens,
             _cursor: 0,
             _failed: false,
@@ -122,8 +132,10 @@ imply ValkyrieParser {
             _patterns: ArrayList::new(0),
             _match_arms: ArrayList::new(0),
             _type_syntaxes: ArrayList::new(0),
-            _parse_tokens: val_parse_tokens(tokens),
-            _pattern_grammar: build_valkyrie_pattern_grammar(),
+            _parse_tokens: [],
+            _parse_tokens_ready: false,
+            _pattern_grammar: empty_valkyrie_pattern_grammar(),
+            _pattern_ready: false,
             _lambda_owner_type: "",
             _lambda_type_parameters: []
         }
@@ -139,8 +151,7 @@ imply ValkyrieParser {
 
     micro current(self) -> ValToken {
         if self._cursor >= self._tokens.length() {
-            let stop: usize = self._source.length()
-            return eof_val_token(stop, 1, 1)
+            return eof_val_token(self._source_length, 1, 1)
         }
         return self._tokens⁅self._cursor⁆
     }
@@ -148,10 +159,32 @@ imply ValkyrieParser {
     micro peek_at(self, offset: usize) -> ValToken {
         let index: usize = self._cursor + offset
         if index >= self._tokens.length() {
-            let stop: usize = self._source.length()
-            return eof_val_token(stop, 1, 1)
+            return eof_val_token(self._source_length, 1, 1)
         }
         return self._tokens⁅index⁆
+    }
+
+    # 惰性建立模式解析所需的 ParseToken 视图与组合子语法：
+    # 只有真正解析 match 模式的文件才付出该成本。
+    micro ensure_pattern_parser(mut self) -> unit {
+        if !self._parse_tokens_ready {
+            self._parse_tokens = val_parse_tokens(self._tokens)
+            self._parse_tokens_ready = true
+        }
+        if !self._pattern_ready {
+            self._pattern_grammar = build_valkyrie_pattern_grammar()
+            self._pattern_ready = true
+        }
+    }
+
+    # 源位置查询：复用行首索引，避免每次位置计算都重扫整源前缀。
+    micro position_at(mut self, offset: usize) -> TextPosition {
+        if !self._line_starts_ready {
+            self._line_starts = valkyrie_line_starts(self._source)
+            self._line_starts_ready = true
+        }
+        let clamped: usize = if offset > self._source_length { self._source_length } else { offset }
+        return valkyrie_position_from_line_starts(self._line_starts, clamped)
     }
 
     micro at_end(self) -> bool {
