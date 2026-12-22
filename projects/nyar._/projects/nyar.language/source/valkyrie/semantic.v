@@ -83,9 +83,8 @@ class ValkyrieAnalyzer {
     _impl_entries: [ValkyrieTraitImplIndexEntry]
     _impl_owner_index: ValkyrieNameTable
     _impl_next: [i64]
-    # 主空间 `namespace!` 与主空间共享导入 `using!` 的全局可见集合。
-    _primary_namespaces: [utf8]
-    _primary_imports: [ValkyrieImport]
+    # 主空间 `namespace!`：每个命名空间至多一个主空间文件，其普通 `using` 对该命名空间的所有文件共享。
+    _primary_module_index: ValkyrieNameTable
     _prof_types_ns: i64
     _prof_known_ns: i64
     _prof_call_ns: i64
@@ -176,8 +175,7 @@ imply ValkyrieAnalyzer {
             _impl_entries: [],
             _impl_owner_index: valkan_name_table_new(0),
             _impl_next: [],
-            _primary_namespaces: [],
-            _primary_imports: [],
+            _primary_module_index: valkan_name_table_new(0),
             _prof_types_ns: 0,
             _prof_known_ns: 0,
             _prof_call_ns: 0,
@@ -189,30 +187,47 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro collect_primary_visibility(mut self) -> unit {
-        let mut namespaces: ArrayList<utf8> = ArrayList::new(0)
-        let mut imports: ArrayList<ValkyrieImport> = ArrayList::new(0)
+    # 主空间：每个命名空间至多一个 `namespace!` 文件；重复声明结构化失败。
+    micro collect_primary_namespaces(mut self) -> bool {
+        let mut table: ValkyrieNameTable = valkan_name_table_new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
             if module.is_primary_namespace {
-                let ns: utf8 = module.namespace_path
-                if ns.length() > 0 && valkan_string_list_index(namespaces.to_array(), ns) < 0 {
-                    namespaces.push(ns)
+                let key: utf8 = valkyrie_normalize_separators(module.namespace_path)
+                if valkan_name_table_find(table, key) >= 0 {
+                    self.fail_at_with_arguments(
+                        Typecheck,
+                        "valkyrie.typecheck.primary_namespace_duplicate",
+                        "",
+                        [DiagnosticArgument { name: "namespace", value: module.namespace_path }],
+                        module_index,
+                        ValkyrieSpan { start: 0, stop: 0 }
+                    )
+                    return false
                 }
-            }
-            let mut import_index: usize = 0
-            while import_index < module.imports.length() {
-                let item: ValkyrieImport = module.imports⁅import_index⁆
-                if item.is_primary {
-                    imports.push(item)
-                }
-                import_index = import_index + 1
+                table = valkan_name_table_put(table, key, module_index as i64)
             }
             module_index = module_index + 1
         }
-        self._primary_namespaces = namespaces.to_array()
-        self._primary_imports = imports.to_array()
+        self._primary_module_index = table
+        return true
+    }
+
+    # 当前文件所属命名空间的主空间文件下标；无主空间或当前文件即主空间文件时返回 -1。
+    micro primary_shared_module(self, module_index: usize) -> i64 {
+        if module_index >= self._modules.length() {
+            return -1
+        }
+        let ns: utf8 = self.module_namespace(module_index)
+        if ns.length() == 0 {
+            return -1
+        }
+        let shared: i64 = valkan_name_table_find(self._primary_module_index, valkyrie_normalize_separators(ns))
+        if shared < 0 || shared as usize == module_index {
+            return -1
+        }
+        return shared
     }
 
     micro clear_expected_type_hint(mut self) -> unit {
@@ -598,7 +613,9 @@ imply ValkyrieAnalyzer {
 
     micro analyze(mut self) -> bool {
         let t0: i64 = std.io.monotonic()
-        self.collect_primary_visibility()
+        if !self.collect_primary_namespaces() {
+            return false
+        }
         self.collect_type_declarations()
         self.collect_variant_declarations()
         self.collect_trait_impls()

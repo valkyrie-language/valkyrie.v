@@ -430,17 +430,29 @@ imply ValkyrieAnalyzer {
         if self.same_file_scope(module_index, self._current_module) {
             return true
         }
-        if self.is_primary_namespace(item_ns) {
-            return true
-        }
-        if self.primary_import_allows(item_ns, variant_name, type_name) {
-            return true
+        let shared: i64 = self.primary_shared_module(self._current_module)
+        if shared >= 0 {
+            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
+            let mut shared_index: usize = 0
+            while shared_index < shared_module.imports.length() {
+                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
+                if !shared_item.is_primary && valkyrie_namespace_path_equal(shared_item.path, item_ns) {
+                    if shared_item.glob || shared_item.bindings.length() == 0 {
+                        return true
+                    }
+                    if valkan_string_list_contains(shared_item.bindings, variant_name)
+                        || valkan_string_list_contains(shared_item.bindings, type_name) {
+                        return true
+                    }
+                }
+                shared_index = shared_index + 1
+            }
         }
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         let mut index: usize = 0
         while index < module.imports.length() {
             let import_item: ValkyrieImport = module.imports⁅index⁆
-            if valkyrie_namespace_path_equal(import_item.path, item_ns) {
+            if !import_item.is_primary && valkyrie_namespace_path_equal(import_item.path, item_ns) {
                 if import_item.glob || import_item.bindings.length() == 0 {
                     return true
                 }

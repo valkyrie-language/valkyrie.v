@@ -705,45 +705,13 @@ imply ValkyrieAnalyzer {
         return left_path.length() > 0 && left_path == self._units⁅right_module⁆.path
     }
 
-    micro is_primary_namespace(self, namespace_path: utf8) -> bool {
-        let mut index: usize = 0
-        while index < self._primary_namespaces.length() {
-            if valkyrie_namespace_path_equal(self._primary_namespaces⁅index⁆, namespace_path) {
-                return true
-            }
-            index = index + 1
-        }
-        return false
-    }
-
-    micro primary_import_allows(self, namespace_path: utf8, name: utf8, alternate_name: utf8) -> bool {
-        let mut index: usize = 0
-        while index < self._primary_imports.length() {
-            let item: ValkyrieImport = self._primary_imports⁅index⁆
-            if valkyrie_namespace_path_equal(item.path, namespace_path) {
-                if item.glob || item.bindings.length() == 0 {
-                    return true
-                }
-                if valkan_string_list_contains(item.bindings, name)
-                    || valkan_string_list_contains(item.bindings, alternate_name) {
-                    return true
-                }
-            }
-            index = index + 1
-        }
-        return false
-    }
-
-    # 类型名可见性：同文件声明、主空间、显式限定路径或显式导入的命名空间；绑定导入需引入该类型名。
+    # 类型名可见性：同文件声明、显式限定路径，或本文件与主空间文件的普通 `using` 导入；绑定导入需引入该类型名。
     micro type_scope_allowed(self, item_ns: utf8, type_name: utf8, module_index: usize) -> bool {
         if self.same_file_scope(module_index, self._current_module) {
             return true
         }
         if item_ns.length() == 0 {
             return false
-        }
-        if self.is_primary_namespace(item_ns) {
-            return true
         }
         let normalized_type: utf8 = valkyrie_normalize_separators(type_name)
         let normalized_base: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized_type))
@@ -753,14 +721,28 @@ imply ValkyrieAnalyzer {
             && valkyrie_namespace_path_equal(normalized_base, valkyrie_normalize_separators(item_ns) ++ "." ++ base) {
             return true
         }
-        if self.primary_import_allows(item_ns, base, type_name) {
-            return true
+        let shared: i64 = self.primary_shared_module(self._current_module)
+        if shared >= 0 {
+            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
+            let mut shared_index: usize = 0
+            while shared_index < shared_module.imports.length() {
+                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
+                if !shared_item.is_primary && valkyrie_namespace_path_equal(shared_item.path, item_ns) {
+                    if shared_item.glob || shared_item.bindings.length() == 0 {
+                        return true
+                    }
+                    if valkan_string_list_contains(shared_item.bindings, base) {
+                        return true
+                    }
+                }
+                shared_index = shared_index + 1
+            }
         }
         let module: ValkyrieModule = self._modules⁅self._current_module⁆
         let mut index: usize = 0
         while index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅index⁆
-            if valkyrie_namespace_path_equal(item.path, item_ns) {
+            if !item.is_primary && valkyrie_namespace_path_equal(item.path, item_ns) {
                 if item.glob || item.bindings.length() == 0 {
                     return true
                 }
@@ -786,24 +768,27 @@ imply ValkyrieAnalyzer {
         if self.same_file_scope(symbol.module_index, module_index) {
             return true
         }
-        if self.is_primary_namespace(symbol.namespace_name) && self.symbol_visible_from(symbol, module_index) {
-            return true
-        }
-        let mut primary_index: usize = 0
-        while primary_index < self._primary_imports.length() {
-            let item: ValkyrieImport = self._primary_imports⁅primary_index⁆
-            if self.symbol_target_matches(symbol, item.path)
-                && self.import_allows_symbol_name(item, symbol.name)
-                && self.symbol_visible_from(symbol, module_index) {
-                return true
+        let shared: i64 = self.primary_shared_module(module_index)
+        if shared >= 0 {
+            let shared_module: ValkyrieModule = self._modules⁅shared as usize⁆
+            let mut shared_index: usize = 0
+            while shared_index < shared_module.imports.length() {
+                let shared_item: ValkyrieImport = shared_module.imports⁅shared_index⁆
+                if !shared_item.is_primary
+                    && self.symbol_target_matches(symbol, shared_item.path)
+                    && self.import_allows_symbol_name(shared_item, symbol.name)
+                    && self.symbol_visible_from(symbol, module_index) {
+                    return true
+                }
+                shared_index = shared_index + 1
             }
-            primary_index = primary_index + 1
         }
         let module: ValkyrieModule = self._modules⁅module_index⁆
         let mut index: usize = 0
         while index < module.imports.length() {
             let item: ValkyrieImport = module.imports⁅index⁆
-            if self.symbol_target_matches(symbol, item.path)
+            if !item.is_primary
+                && self.symbol_target_matches(symbol, item.path)
                 && self.import_allows_symbol_name(item, symbol.name)
                 && self.symbol_visible_from(symbol, module_index) {
                 return true

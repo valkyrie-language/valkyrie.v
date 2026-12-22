@@ -14,7 +14,6 @@
     "valkyrie.parse.path": "A path identifier is required.",
     "valkyrie.parse.using_binding": "A using binding requires an identifier.",
     "valkyrie.parse.using_alias": "A using alias requires an identifier.",
-    "valkyrie.parse.using_primary_outside_primary": "A primary import (using!) is only allowed inside a primary namespace (namespace!).",
     "valkyrie.parse.namespace_primary_duplicate": "A file may declare at most one primary namespace (namespace!).",
     "valkyrie.parse.generic_param": "A generic parameter requires an identifier.",
     "valkyrie.parse.function_name": "A function declaration requires a function name.",

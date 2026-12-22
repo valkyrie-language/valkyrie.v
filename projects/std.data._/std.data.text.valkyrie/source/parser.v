@@ -599,10 +599,6 @@ imply ValkyrieParser {
         let kw: ValToken = self.current()
         self.advance()
         let primary: bool = self.consume_symbol("!")
-        if primary && !self._primary_namespace {
-            self.fail_with_arguments(kw, "valkyrie.parse.using_primary_outside_primary", [])
-            return
-        }
         let path: utf8 = self.parse_path_text()
         if self._failed {
             return

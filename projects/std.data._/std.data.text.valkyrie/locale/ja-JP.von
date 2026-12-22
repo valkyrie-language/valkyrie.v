@@ -14,7 +14,6 @@
     "valkyrie.parse.path": "パス識別子が必要です。",
     "valkyrie.parse.using_binding": "using バインディングには識別子が必要です。",
     "valkyrie.parse.using_alias": "using エイリアスには識別子が必要です。",
-    "valkyrie.parse.using_primary_outside_primary": "主空間インポート（using!）は主空間（namespace!）内でのみ使用できます。",
     "valkyrie.parse.namespace_primary_duplicate": "1 つのファイルで主空間（namespace!）を複数宣言できません。",
     "valkyrie.parse.generic_param": "ジェネリック引数には識別子が必要です。",
     "valkyrie.parse.function_name": "関数宣言には関数名が必要です。",

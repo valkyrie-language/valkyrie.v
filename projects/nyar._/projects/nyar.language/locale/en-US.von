@@ -80,6 +80,7 @@
     "valkyrie.typecheck.flags_member_test_domain": "Flags member test crosses domains: {0} and {1}.",
     "valkyrie.typecheck.flags_combine_domain": "Flags combination crosses domains: {0} and {1}.",
     "valkyrie.typecheck.unresolved_method": "Unresolved method call: {0}.{1}.",
+    "valkyrie.typecheck.primary_namespace_duplicate": "Duplicate primary namespace declaration: {0}.",
     "valkyrie.typecheck.ambiguous_method": "Ambiguous method call: {0}.{1}.",
     "valkyrie.typecheck.method_call_args": "Method call argument mismatch: {0}.{1}.",
     "valkyrie.typecheck.flags_bits_source": "Flags bit value source must be an integer: {0}.",

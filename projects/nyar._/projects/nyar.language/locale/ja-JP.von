@@ -80,6 +80,7 @@
     "valkyrie.typecheck.flags_member_test_domain": "flags メンバーテストがドメインを跨いでいます：{0} と {1}",
     "valkyrie.typecheck.flags_combine_domain": "flags の組み合わせがドメインを跨いでいます：{0} と {1}",
     "valkyrie.typecheck.unresolved_method": "未解決のメソッド呼び出し：{0}.{1}",
+    "valkyrie.typecheck.primary_namespace_duplicate": "同じ名前空間に主空間宣言（namespace!）を複数置けません：{0}",
     "valkyrie.typecheck.ambiguous_method": "メソッド呼び出しが曖昧です：{0}.{1}",
     "valkyrie.typecheck.method_call_args": "メソッド呼び出しの引数が一致しません：{0}.{1}",
     "valkyrie.typecheck.flags_bits_source": "flags のビット値のソースは整数である必要があります：{0}",

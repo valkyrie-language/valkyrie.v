@@ -80,6 +80,7 @@
     "valkyrie.typecheck.flags_member_test_domain": "flags 成员测试跨域：{0} 与 {1}",
     "valkyrie.typecheck.flags_combine_domain": "flags 组合跨域：{0} 与 {1}",
     "valkyrie.typecheck.unresolved_method": "未解析的方法调用：{0}.{1}",
+    "valkyrie.typecheck.primary_namespace_duplicate": "同一命名空间只能声明一处主空间 namespace!：{0}",
     "valkyrie.typecheck.ambiguous_method": "方法调用存在歧义：{0}.{1}",
     "valkyrie.typecheck.method_call_args": "方法调用参数不匹配：{0}.{1}",
     "valkyrie.typecheck.flags_bits_source": "flags 位值来源必须是整数：{0}",
