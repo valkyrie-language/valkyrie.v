@@ -1,6 +1,6 @@
 namespace std.data.binary.wasm;
 
-using std.data.binary.codec::{DataByteWriter, DataByteSink, data_byte_writer};
+using std.data.binary::{DataByteWriter, DataByteSink, data_byte_writer};
 using std.data::{data_outcome_value_or};
 
 # BIN4 共用字节层抽查：Wasm 变长节与自定义节通过统一字节写出路径生成。

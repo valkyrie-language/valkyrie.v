@@ -210,7 +210,7 @@ micro media_diagnostic_message(kind: MediaDiagnostic) -> utf8 {
         case PngMissingIhdr: "首个 chunk 非 IHDR 或 IHDR 非法"
         case PngMissingIdat: "无 IDAT"
         case PngMissingIend: "流结束于 IEND 之前"
-        case PngInflateUnavailable: "IDAT 解压依赖 std.data.binary.codec 的 deflate（当前未落地，见 readme）"
+        case PngInflateUnavailable: "IDAT 解压依赖 std.data.binary 的 deflate（当前未落地，见 readme）"
         case PngUnfilterLengthMismatch: "滤波流长度不等于 高×(1+行字节)"
         case PngUnknownFilterType: "扫描线滤波类型大于 4"
         case BmpTruncatedHeader: "输入不足 54 字节头"

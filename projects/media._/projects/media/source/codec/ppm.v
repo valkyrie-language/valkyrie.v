@@ -2,7 +2,7 @@ namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
 using std.diagnostic::{Diagnostic, new_span};
-using std.data.binary.codec::{DataByteCursor, data_byte_cursor, data_byte_view_of};
+using std.data.binary::{DataByteCursor, data_byte_cursor, data_byte_view_of};
 
 # ppm.v — PPM（P6 二进制栅格）读写适配器。
 #

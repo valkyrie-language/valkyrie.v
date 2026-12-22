@@ -2,7 +2,7 @@ namespace media;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
 using std.diagnostic::{Diagnostic, new_span};
-using std.data.binary.codec::{DataByteCursor, Little, data_byte_cursor, data_byte_view_of};
+using std.data.binary::{DataByteCursor, Little, data_byte_cursor, data_byte_view_of};
 
 # bmp.v — BMP（Windows V3 / BITMAPINFOHEADER，24 位 BI_RGB）读写适配器。
 #

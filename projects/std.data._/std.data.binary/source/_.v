@@ -1,9 +1,9 @@
-namespace std.data.binary.codec;
+namespace std.data.binary;
 
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_value_or};
 using std.diagnostic::{Span, new_span};
 
-# std.data.binary.codec — 二进制字节编解码能力层。
+# std.data.binary — 二进制字节编解码能力层。
 #
 # 只承载"字节如何被读取/写入"的能力：字节视图与偏移基址、端序、位级位置、
 # 对齐与边界检查、越界结构化失败。任何具体容器格式（wasm/class/clr/jar/zip）

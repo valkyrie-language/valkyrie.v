@@ -1,8 +1,8 @@
-namespace std.data.binary.codec;
+namespace std.data.binary;
 
 using std.diagnostic::{Diagnostic, Severity, Span, Error, new_span};
 
-# std.data.binary.codec 诊断码表：变体决定稳定 code、严重度与展示文案。
+# std.data.binary 诊断码表：变体决定稳定 code、严重度与展示文案。
 # 同一 code 的不同文案拆为独立变体。
 enums CodecDiagnostic {
     ViewBaseBeyondBuffer

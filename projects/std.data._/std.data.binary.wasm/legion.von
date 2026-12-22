@@ -5,7 +5,7 @@
     type: "library",
     dependencies: {
         "std": { version: "workspace" },
-        "std.data.binary.codec": { version: "workspace" }
+        "std.data.binary": { version: "workspace" }
     },
     build: [
         { target: "ovm" },

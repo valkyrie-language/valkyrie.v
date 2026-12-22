@@ -1,4 +1,4 @@
-namespace std.data.binary.codec;
+namespace std.data.binary;
 
 using std.collection::{ArrayList};
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_has_errors};

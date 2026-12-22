@@ -1,4 +1,4 @@
-namespace std.data.binary.codec;
+namespace std.data.binary;
 
 using std.data::{DataOutcome, data_outcome_value_or, data_outcome_has_errors, data_outcome_diagnostics};
 using std.diagnostic::{Diagnostic, diagnostic_code, diagnostic_span};

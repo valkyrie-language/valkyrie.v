@@ -2,7 +2,7 @@ namespace media;
 
 using std.data::{DataOutcome, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
 using std.diagnostic::{Diagnostic, new_span};
-using std.data.binary.codec::{DataByteCursor, Big, data_byte_cursor, data_byte_view_of};
+using std.data.binary::{DataByteCursor, Big, data_byte_cursor, data_byte_view_of};
 using std.data.digest::{digest_crc32};
 
 # png.v — PNG（RFC 2083）容器层与扫描线滤波重建。
@@ -10,7 +10,7 @@ using std.data.digest::{digest_crc32};
 # 已落地：签名校验、chunk 遍历、CRC-32 校验（归 `std.data.digest`）、IHDR 模型、
 # IDAT 聚合、滤波重建（None/Sub/Up/Average/Paeth）。
 #
-# IDAT 载荷是 zlib 流：解压归 `std.data.binary.codec` 的 deflate（当前未落地，见 readme）。
+# IDAT 载荷是 zlib 流：解压归 `std.data.binary` 的 deflate（当前未落地，见 readme）。
 # `media_png_read` 在 IDAT 聚合后停于 `media.png.inflate_unavailable` 结构化诊断；
 # 几何信息（宽/高/像素格式）随部分结果照常返回。不硬编码、不 fallback。
 #
@@ -237,7 +237,7 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
     if std::collection::array::length(idat) == 0 {
         return data_outcome_partial(raster, diagnostics)
     }
-    # 当前未落地：IDAT 是 zlib 流，解压归 `std.data.binary.codec` 的 deflate。
+    # 当前未落地：IDAT 是 zlib 流，解压归 `std.data.binary` 的 deflate。
     # codec 落地前如实停在结构化诊断，几何信息随上面的零初始化栅格返回。
     let at: usize = cursor.position()
     diagnostics = std::collection::push(diagnostics, media_diagnostic(PngInflateUnavailable, new_span(at, at)))

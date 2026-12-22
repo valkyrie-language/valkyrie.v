@@ -10,9 +10,9 @@ namespace media;
 # - video/    视频层锚点（roadmap）：容器解复用、帧序列、PCM 音频
 #
 # 分层纪律：
-# - 字节读取/端序/位流 归 `std.data.binary.codec`，本包不自带端序读取实现；
+# - 字节读取/端序/位流 归 `std.data.binary`，本包不自带端序读取实现；
 # - 摘要/校验（CRC-32、Adler-32）归 `std.data.digest`；
-# - 压缩（deflate/zlib）归 `std.data.binary.codec`（当前未落地，见 readme）；
+# - 压缩（deflate/zlib）归 `std.data.binary`（当前未落地，见 readme）；
 # - 文件/网络 IO 是 host capability，不进本包（入口消费已读入的字节数组）。
 #
 # 数组访问纪律：与 codec 同口径 —— 一律走 `std::collection::array::{get,set,length}`

@@ -5,7 +5,7 @@
         "std.crypto",
         "std.data.digest",
         "std.data.parser",
-        "std.data.binary.codec",
+        "std.data.binary",
         "std.data.binary.clr",
         "std.data.binary.class",
         "std.data.binary.jar",
