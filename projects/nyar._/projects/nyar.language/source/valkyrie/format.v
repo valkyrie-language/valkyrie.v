@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.data.text.valkyrie;
 using std.text::{Utf8Builder};
 
 # Valkyrie 文本排版服务：不依赖类型检查与 LSP，只做可逆的文本规范化。

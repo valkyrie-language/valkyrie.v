@@ -3,6 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.data.text.valkyrie;
 using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 
 # 基础语法高亮：只扫描源码文本，不启动类型检查或 LSP。
