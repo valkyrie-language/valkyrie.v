@@ -410,8 +410,8 @@ imply ValkyrieAnalyzer {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 0 as i32 && entry.name == base {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, resolved, entry.module_index) {
-                    let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
+                let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
+                if self.type_declaration_matches_key(resolved, entry.module_index, item.name.name) {
                     let mut field_index: usize = 0
                     while field_index < item.fields.length() {
                         if item.fields⁅field_index⁆.name == field {

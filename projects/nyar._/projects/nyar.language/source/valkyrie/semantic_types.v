@@ -376,11 +376,8 @@ imply ValkyrieAnalyzer {
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 0 as i32 || entry.kind == 1 as i32 || entry.kind == 3 as i32 {
-                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
-                    if entry.name == base || entry.name == name {
-                        return true
-                    }
+                if self.type_declaration_matches_key(name, entry.module_index, entry.name) {
+                    return true
                 }
             }
             cursor = self._type_next⁅cursor as usize⁆
@@ -394,11 +391,8 @@ imply ValkyrieAnalyzer {
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             if entry.kind == 4 as i32 {
-                let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-                if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
-                    if entry.name == base || entry.name == name {
-                        return true
-                    }
+                if self.type_declaration_matches_key(name, entry.module_index, entry.name) {
+                    return true
                 }
             }
             cursor = self._type_next⁅cursor as usize⁆
@@ -411,11 +405,8 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-            if self.type_scope_allowed(module.namespace_path, name, entry.module_index) {
-                if entry.name == base || entry.name == name {
-                    return true
-                }
+            if self.type_declaration_matches_key(name, entry.module_index, entry.name) {
+                return true
             }
             cursor = self._type_next⁅cursor as usize⁆
         }
