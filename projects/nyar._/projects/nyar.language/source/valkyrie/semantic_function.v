@@ -111,8 +111,8 @@ imply ValkyrieAnalyzer {
         if resolved_left == resolved_right {
             return resolved_left
         }
-        let left_base_norm: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_left))
-        let right_base_norm: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_right))
+        let left_base_norm: utf8 = self.type_declaration_key(resolved_left)
+        let right_base_norm: utf8 = self.type_declaration_key(resolved_right)
         if left_base_norm.length() > 0 && left_base_norm == right_base_norm {
             let left_generic_args: [utf8] = valkyrie_type_arguments(resolved_left)
             let right_generic_args: [utf8] = valkyrie_type_arguments(resolved_right)

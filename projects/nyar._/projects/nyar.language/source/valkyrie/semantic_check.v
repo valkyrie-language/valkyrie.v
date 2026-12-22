@@ -446,6 +446,45 @@ imply ValkyrieAnalyzer {
         return self.type_namespace_resolves_to(type_name, "std.collection")
     }
 
+    # 类型名的声明身份键：限定名取规范化路径；未限定名解析到当前作用域可见声明的命名空间。
+    # 不同命名空间的同名声明得到不同键；内建类型与泛型参数不进索引，按自身短名返回；无法解析时为空串。
+    micro type_declaration_key(self, type_name: utf8) -> utf8 {
+        let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
+        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base: utf8 = valkyrie_type_last_segment(base_text)
+        if base.length() == 0 {
+            return ""
+        }
+        if base_text.length() > base.length() {
+            return base_text
+        }
+        let mut cursor: i64 = self._type_index.lookup(base)
+        let mut found_key: utf8 = ""
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+            if entry.name == base && self.type_scope_allowed(module.namespace_path, normalized, entry.module_index) {
+                let key: utf8 = valkyrie_normalize_separators(self.module_namespace(entry.module_index)) ++ "." ++ entry.name
+                if self.same_file_scope(entry.module_index, self._current_module) {
+                    # 本文件声明优先于导入。
+                    return key
+                }
+                if found_key.length() == 0 {
+                    found_key = key
+                }
+                else if found_key != key {
+                    # 同名类型在不同命名空间同时可见时身份不唯一。
+                    return ""
+                }
+            }
+            cursor = self._type_next⁅cursor as usize⁆
+        }
+        if found_key.length() > 0 {
+            return found_key
+        }
+        return base
+    }
+
     micro types_compatible_impl(self, expected: utf8, actual: utf8, expr_id: i32) -> bool {
         if valkyrie_trim_type_text(expected) == valkyrie_trim_type_text(actual) {
             return true
@@ -578,9 +617,9 @@ imply ValkyrieAnalyzer {
         if exp_resolved == act_resolved {
             return true
         }
-        let exp_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(exp_resolved))
-        let act_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(act_resolved))
-        if exp_base == act_base {
+        let exp_base: utf8 = self.type_declaration_key(exp_resolved)
+        let act_base: utf8 = self.type_declaration_key(act_resolved)
+        if exp_base.length() > 0 && exp_base == act_base {
             let exp_args: [utf8] = valkyrie_type_arguments(exp_resolved)
             let act_args: [utf8] = valkyrie_type_arguments(act_resolved)
             if exp_args.length() == 0 || act_args.length() == 0 {

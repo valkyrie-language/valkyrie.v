@@ -609,8 +609,9 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         if found_params.length() > 0 && self._expected_type_hint.length() > 0 {
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
-            if hint_base == valkyrie_type_last_segment(valkyrie_type_base(found_type)) {
+            let hint_base: utf8 = self.type_declaration_key(self._expected_type_hint)
+            let found_base: utf8 = self.type_declaration_key(found_type)
+            if hint_base.length() > 0 && hint_base == found_base {
                 let expected_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
                 if expected_args.length() == found_params.length() {
                     let mut param_index: usize = 0

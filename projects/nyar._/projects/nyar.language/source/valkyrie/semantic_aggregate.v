@@ -134,8 +134,9 @@ imply ValkyrieAnalyzer {
             if declared_param_index >= 0 {
                 let outer_hint: utf8 = self._expected_type_hint
                 if outer_hint.length() > 0 {
-                    let outer_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(outer_hint))
-                    if outer_base == valkyrie_type_last_segment(valkyrie_type_base(found_type)) {
+                    let outer_base: utf8 = self.type_declaration_key(outer_hint)
+                    let found_key: utf8 = self.type_declaration_key(found_type)
+                    if outer_base.length() > 0 && outer_base == found_key {
                         let outer_args: [utf8] = valkyrie_type_arguments(outer_hint)
                         if outer_args.length() == found_params.length() {
                             self._expected_type_hint = valkyrie_trim_type_text(outer_args⁅declared_param_index as usize⁆)
@@ -179,8 +180,9 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         if found_params.length() > 0 && self._expected_type_hint.length() > 0 {
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
-            if hint_base == valkyrie_type_last_segment(valkyrie_type_base(found_type)) {
+            let hint_base: utf8 = self.type_declaration_key(self._expected_type_hint)
+            let found_base: utf8 = self.type_declaration_key(found_type)
+            if hint_base.length() > 0 && hint_base == found_base {
                 let expected_args: [utf8] = valkyrie_type_arguments(self._expected_type_hint)
                 if expected_args.length() == found_params.length() {
                     let mut param_index: usize = 0
@@ -310,9 +312,9 @@ imply ValkyrieAnalyzer {
             resolved_type = self._current_owner_type
         }
         if valkyrie_type_arguments(resolved_type).length() == 0 && self._expected_type_hint.length() > 0 {
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(self._expected_type_hint))
-            let resolved_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(resolved_type))
-            if hint_base == resolved_base && valkyrie_type_arguments(self._expected_type_hint).length() > 0 {
+            let hint_base: utf8 = self.type_declaration_key(self._expected_type_hint)
+            let resolved_base: utf8 = self.type_declaration_key(resolved_type)
+            if hint_base.length() > 0 && hint_base == resolved_base && valkyrie_type_arguments(self._expected_type_hint).length() > 0 {
                 resolved_type = self._expected_type_hint
             }
         }
