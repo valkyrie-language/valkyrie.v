@@ -446,7 +446,7 @@ imply ValkyrieAnalyzer {
 
     # 调用目标解析：x86_64 算子声明映射到后端内建符号，无函数体主机合同映射到提供者。
     # 机器算子声明的目标名：唯一的 `__x64_op.` 文本物化点，供发射边界消费。
-    micro valkyrie_x64_operator_attr_target(attr: ValkyrieAttribute) -> utf8 {
+    micro valkyrie_x64_operator_attr_target(self, attr: ValkyrieAttribute) -> utf8 {
         if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
             return "__x64_op." ++ attr.arguments⁅0⁆
         }
