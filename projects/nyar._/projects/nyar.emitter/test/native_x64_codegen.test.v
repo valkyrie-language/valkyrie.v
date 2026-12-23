@@ -237,3 +237,82 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
             panic("无语言依赖 Native 模块应成功发射")
     }
 }
+
+[test]
+micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
+    let mut builder: NativeModuleBuilder = native_builder()
+    let function_id: NativeFunctionId = builder.declare_function(NativeSignature {
+        parameters: [I64, I64],
+        returns: I64
+    })
+    let block: NativeBlockId = match builder.create_block(function_id) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("位运算函数块创建失败")
+    }
+    let a: NativeValueId = match builder.parameter(function_id, block, 0 as u32, I64) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("位运算参数 a 创建失败")
+    }
+    let b: NativeValueId = match builder.parameter(function_id, block, 1 as u32, I64) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("位运算参数 b 创建失败")
+    }
+    let inverted: NativeValueId = match builder.integer_unary(function_id, block, BitNot, I64, a) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("一元取反创建失败")
+    }
+    let masked: NativeValueId = match builder.integer_binary(
+        function_id, block, BitAnd, I64, inverted, b, Wrap) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("位与创建失败")
+    }
+    let shift: NativeValueId = match builder.integer_constant(function_id, block, 1) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("移位常量创建失败")
+    }
+    let shifted: NativeValueId = match builder.integer_binary(
+        function_id, block, ShiftLeft, I64, masked, shift, Wrap) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("左移创建失败")
+    }
+    match builder.terminate(function_id, block, ReturnValue { value: shifted }) {
+        case Fine(_):
+            ()
+        case Fail(error):
+            panic("位运算函数返回失败")
+    }
+    match builder.set_entry(function_id) {
+        case Fine(_):
+            ()
+        case Fail(error):
+            panic("位运算入口设置失败")
+    }
+    let module: NativeModule = match builder.finish() {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("位运算 Native 模块构造失败")
+    }
+    match native_x64_emit_executable(module, Win64) {
+        case Fine(bytes):
+            if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
+                panic("位运算模块 PE 制品异常")
+            }
+        case Fail(error):
+            panic("位运算 Native 模块应成功发射")
+    }
+}
