@@ -225,3 +225,73 @@ micro locale_lookup_template(resources: [LocaleResource], language: utf8, key: u
     return locale_find_template(resources, "en-US", key)
 }
 
+# 资源引用根：由语言侧投影提供，资源服务不依赖任何语言引用类型。
+structure LocaleResourceRoot {
+    key: utf8
+    dynamic: bool
+}
+
+micro locale_resource_root_index(keys: [utf8], key: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < keys.length() {
+        if keys⁅index⁆ == key {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# 可达集合裁剪：从根引用出发沿模板内 `{§key}` 传递闭包。
+# 库发布传入 keep_all_public = true，保留全部资源；动态引用保守保留全部。
+micro locale_prune_resource_entries(
+    resources: [LocaleResource],
+    language: utf8,
+    roots: [LocaleResourceRoot],
+    keep_all_public: bool
+) -> [LocaleResource] {
+    if keep_all_public {
+        return resources
+    }
+    let mut reachable: [utf8] = []
+    let mut queue: [utf8] = []
+    let mut root_index: usize = 0
+    while root_index < roots.length() {
+        let root: LocaleResourceRoot = roots⁅root_index⁆
+        if root.dynamic {
+            return resources
+        }
+        let key: utf8 = locale_normalize_key(root.key)
+        if key.length() > 0 && locale_resource_root_index(reachable, key) < 0 {
+            reachable = reachable ++ [key]
+            queue = queue ++ [key]
+        }
+        root_index = root_index + 1
+    }
+    let mut cursor: usize = 0
+    while cursor < queue.length() {
+        let current_key: utf8 = queue⁅cursor⁆
+        let template: utf8 = locale_lookup_template(resources, language, current_key)
+        let referenced: [utf8] = locale_template_resource_refs(template)
+        let mut ref_index: usize = 0
+        while ref_index < referenced.length() {
+            let key: utf8 = referenced⁅ref_index⁆
+            if locale_resource_root_index(reachable, key) < 0 {
+                reachable = reachable ++ [key]
+                queue = queue ++ [key]
+            }
+            ref_index = ref_index + 1
+        }
+        cursor = cursor + 1
+    }
+    let mut kept: ArrayList<LocaleResource> = ArrayList::new(0)
+    let mut resource_index: usize = 0
+    while resource_index < resources.length() {
+        let resource: LocaleResource = resources⁅resource_index⁆
+        if locale_resource_root_index(reachable, locale_normalize_key(resource.key)) >= 0 {
+            kept.push(resource)
+        }
+        resource_index = resource_index + 1
+    }
+    return kept.to_array()
+}

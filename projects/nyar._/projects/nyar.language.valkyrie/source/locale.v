@@ -68,51 +68,12 @@ micro locale_prune_resources(
     roots: [LocaleReference],
     keep_all_public: bool
 ) -> [LocaleResource] {
-    if keep_all_public {
-        return resources
+    let mut mapped: ArrayList<LocaleResourceRoot> = ArrayList::new(roots.length())
+    let mut index: usize = 0
+    while index < roots.length() {
+        let root: LocaleReference = roots⁅index⁆
+        mapped.push(LocaleResourceRoot { key: root.key, dynamic: root.dynamic })
+        index = index + 1
     }
-    let mut reachable: ArrayList<utf8> = ArrayList::new(0)
-    let mut reachable_index: ValkyrieNameTable = ValkyrieNameTable::new(resources.length() + roots.length())
-    let mut queue: ArrayList<utf8> = ArrayList::new(0)
-    let mut root_index: usize = 0
-    while root_index < roots.length() {
-        let root: LocaleReference = roots⁅root_index⁆
-        if root.dynamic {
-            return resources
-        }
-        let key: utf8 = locale_normalize_key(root.key)
-        if key.length() > 0 && reachable_index.lookup(key) < 0 {
-            reachable.push(key)
-            reachable_index = reachable_index.insert(key, 1)
-            queue.push(key)
-        }
-        root_index = root_index + 1
-    }
-    let mut cursor: usize = 0
-    while cursor < queue.length() {
-        let current_key: utf8 = queue⁅cursor⁆
-        let template: utf8 = locale_lookup_template(resources, language, current_key)
-        let referenced: [utf8] = locale_template_resource_refs(template)
-        let mut ref_index: usize = 0
-        while ref_index < referenced.length() {
-            let key: utf8 = referenced⁅ref_index⁆
-            if reachable_index.lookup(key) < 0 {
-                reachable.push(key)
-                reachable_index = reachable_index.insert(key, 1)
-                queue.push(key)
-            }
-            ref_index = ref_index + 1
-        }
-        cursor = cursor + 1
-    }
-    let mut kept: ArrayList<LocaleResource> = ArrayList::new(0)
-    let mut resource_index: usize = 0
-    while resource_index < resources.length() {
-        let resource: LocaleResource = resources⁅resource_index⁆
-        if reachable_index.lookup(locale_normalize_key(resource.key)) >= 0 {
-            kept.push(resource)
-        }
-        resource_index = resource_index + 1
-    }
-    return kept.to_array()
+    return locale_prune_resource_entries(resources, language, mapped.to_array(), keep_all_public)
 }
