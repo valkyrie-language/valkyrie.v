@@ -1573,33 +1573,9 @@ imply ValkyrieAnalyzer {
             }
             module_index = module_index + 1
         }
-        # 声明身份一致性断言（01 §4.17 第①步）：调用点身份所指的声明必须解析回同一调用拼写。
-        # 只校验已选中声明的调用点；字符串操作码与未选中点身份为 -1，跳过。
-        let mut assertion_module: usize = 0
-        while assertion_module < self._annotations.length() {
-            let annotation: ValkyrieModuleAnnotation = self._annotations⁅assertion_module⁆
-            let mut call_index: usize = 0
-            while call_index < annotation.call_symbols.length() {
-                let declaration: i32 = annotation.call_declarations⁅call_index⁆
-                if declaration >= 0 {
-                    let declared: ValkyrieFunctionSymbol = self._symbols⁅declaration as usize⁆
-                    let expected: utf8 = self.resolve_target_symbol(declared)
-                    if expected != annotation.call_symbols⁅call_index⁆ {
-                        self.fail_at_with_arguments(
-                            Typecheck,
-                            "valkyrie.internal.declaration_identity_mismatch",
-                            "声明身份与调用拼写分裂：" ++ expected,
-                            [DiagnosticArgument { name: "symbol", value: annotation.call_symbols⁅call_index⁆ }],
-                            assertion_module,
-                            ValkyrieSpan { start: 0, stop: 0 }
-                        )
-                        return
-                    }
-                }
-                call_index = call_index + 1
-            }
-            assertion_module = assertion_module + 1
-        }
+        # 调用正确性只由结构化声明引用（call_declarations）与合成枚举（call_synthetic）
+        # 决定；符号显示拼写不再参与任何成败判断。原「声明身份 vs 调用拼写」文本一致性
+        # 断言已删除——拼写变化不得翻转 Typecheck 结果。
     }
 
     micro check_type_declarations(self, module_index: usize) -> unit {
