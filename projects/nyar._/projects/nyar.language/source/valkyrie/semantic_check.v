@@ -531,7 +531,7 @@ imply ValkyrieAnalyzer {
         let trimmed: utf8 = valkyrie_trim_type_text(ty)
         let arity: i32 = valkyrie_type_tuple_arity(trimmed)
         if arity > 0 {
-            return "__tuple{arity}"
+            return valkyrie_trim_type_text(ty)
         }
         if self.type_shape_is_array(trimmed) {
             return "std.collection.Array"

@@ -583,7 +583,7 @@ imply ValkyrieParser {
             return -1
         }
         let function_index: i32 = self._functions.length() as i32
-        let lambda_name: utf8 = "$lambda_{self._path}#{function_index}"
+        let lambda_name: utf8 = "lambda#{function_index}"
         self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: lambda_name, span: kw.span },
             keyword: kw.text,
