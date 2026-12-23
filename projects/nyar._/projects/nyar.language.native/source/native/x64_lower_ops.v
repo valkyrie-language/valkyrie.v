@@ -474,7 +474,7 @@ micro x64_lower_call(
             else {
                 ""
             }
-            let element_is_ref: bool = x64_lower_array_element_is_reference(receiver_ty)
+            let element_is_ref: bool = valkyrie_array_element_is_reference(receiver_ty)
             let element_refs_label: NativeOptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
@@ -576,7 +576,7 @@ micro x64_lower_call(
             let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
             let prefix_desc: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
             let element_desc: i32 = x64_lower_value_offset(value_count + 13, local_count, base)
-            let element_is_ref: bool = x64_lower_array_element_is_reference(return_type)
+            let element_is_ref: bool = valkyrie_array_element_is_reference(return_type)
             let element_refs_label: NativeOptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
@@ -1090,7 +1090,7 @@ micro x64_lower_array_literal(
     let result_ty: utf8 = instruction.ty
     let mut ref_offsets: [u32] = []
     if result_ty.trim().starts_with("[") {
-        if x64_lower_array_element_is_reference(result_ty) {
+        if valkyrie_array_element_is_reference(result_ty) {
             let mut offsets: ArrayList<u32> = ArrayList::new(elements.length())
             let mut offset_index: usize = 0
             while offset_index < elements.length() {
@@ -1101,7 +1101,7 @@ micro x64_lower_array_literal(
         }
     }
     else {
-        ref_offsets = x64_lower_tuple_reference_offsets(result_ty)
+        ref_offsets = valkyrie_tuple_reference_offsets(result_ty)
     }
     let refs_label: NativeOptionalLabel = x64_lower_reference_table(state, ref_offsets)
     let ref_count: u32 = ref_offsets.length() as u32

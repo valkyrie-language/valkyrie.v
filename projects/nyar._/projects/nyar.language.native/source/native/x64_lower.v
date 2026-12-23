@@ -371,51 +371,6 @@ micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> Nat
     return native_optional_label_some(table_label)
 }
 
-# 数组类型 `[T]` 的元素是否为托管引用。
-micro x64_lower_array_element_is_reference(ty: utf8) -> bool {
-    let text: utf8 = ty.trim()
-    if text.starts_with("[") && text.ends_with("]") && text.length() >= 3 {
-        return mir_type_is_reference(text.slice(1, text.length() - 2).trim())
-    }
-    return false
-}
-
-# 元组类型 `(T1, T2, ...)` 的引用元素偏移（元素槽从 16 字节头之后开始）。
-micro x64_lower_tuple_reference_offsets(ty: utf8) -> [u32] {
-    let text: utf8 = ty.trim()
-    let mut result: ArrayList<u32> = ArrayList::new(0)
-    if !(text.starts_with("(") && text.ends_with(")") && text.length() >= 3) {
-        return result.to_array()
-    }
-    let inner: utf8 = text.slice(1, text.length() - 2)
-    let mut depth: i32 = 0
-    let mut start: usize = 0
-    let mut element_index: usize = 0
-    let mut index: usize = 0
-    while index <= inner.length() {
-        let at_end: bool = index == inner.length()
-        let ch: utf8 = if at_end { "" } else { inner.slice(index, 1) }
-        if ch == "(" || ch == "[" || ch == "<" {
-            depth = depth + 1
-        }
-        else if ch == ")" || ch == "]" || ch == ">" {
-            if depth > 0 {
-                depth = depth - 1
-            }
-        }
-        if at_end || (ch == "," && depth == 0) {
-            let part: utf8 = inner.slice(start, index - start).trim()
-            if mir_type_is_reference(part) {
-                result.push((16 + element_index * 8) as u32)
-            }
-            element_index = element_index + 1
-            start = index + 1
-        }
-        index = index + 1
-    }
-    return result.to_array()
-}
-
 # 在 `.rdata` 追加 qword 序列并登记新标签：用于托管堆引用偏移表等只读描述数据。
 micro x64_lower_add_rdata_qwords(mut state: X64LowerState, values: [u64]) -> LabelId {
     let label: LabelId = x64_lower_new_label(state)
