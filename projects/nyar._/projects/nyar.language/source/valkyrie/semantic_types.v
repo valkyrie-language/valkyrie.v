@@ -37,7 +37,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 2 as i32 {
+            if type_declaration_is_enum(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -56,7 +56,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 2 as i32 {
+            if type_declaration_is_enum(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieEnum = module.enum_declarations⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -79,7 +79,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 3 as i32 {
+            if type_declaration_is_flag(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -98,7 +98,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 3 as i32 {
+            if type_declaration_is_flag(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -129,7 +129,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 3 as i32 {
+            if type_declaration_is_flag(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieFlags = module.flag_declarations⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -154,7 +154,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 1 as i32 {
+            if type_declaration_is_unite(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -197,7 +197,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 1 as i32 {
+            if type_declaration_is_unite(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(type_name, entry.module_index, item.name.name) {
@@ -224,7 +224,7 @@ imply ValkyrieAnalyzer {
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
             let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-            if entry.kind == 0 as i32 {
+            if type_declaration_is_structure(entry.kind) {
                 let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
                 if item.name.name == base {
                     declared = item.type_parameters
@@ -232,7 +232,7 @@ imply ValkyrieAnalyzer {
                     break
                 }
             }
-            else if entry.kind == 1 as i32 {
+            else if type_declaration_is_unite(entry.kind) {
                 let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
                 if item.name.name == base {
                     declared = item.type_parameters
@@ -240,7 +240,7 @@ imply ValkyrieAnalyzer {
                     break
                 }
             }
-            else if entry.kind == 4 as i32 {
+            else if type_declaration_is_trait(entry.kind) {
                 let item: ValkyrieTrait = module.traits⁅entry.decl_index⁆
                 if item.name.name == base {
                     declared = item.type_parameters
@@ -479,7 +479,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 0 as i32 || entry.kind == 1 as i32 || entry.kind == 3 as i32 {
+            if type_declaration_is_structure(entry.kind) || type_declaration_is_unite(entry.kind) || type_declaration_is_flag(entry.kind) {
                 if self.type_declaration_matches_key(name, entry.module_index, entry.name) {
                     return true
                 }
@@ -494,7 +494,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 4 as i32 {
+            if type_declaration_is_trait(entry.kind) {
                 if self.type_declaration_matches_key(name, entry.module_index, entry.name) {
                     return true
                 }
@@ -652,7 +652,7 @@ imply ValkyrieAnalyzer {
             let mut trait_cursor: i64 = self._type_index.lookup(owner_short_name)
             while trait_cursor >= 0 {
                 let trait_entry: ValkyrieTypeIndexEntry = self._type_entries⁅trait_cursor as usize⁆
-                if trait_entry.kind == 4 as i32 && trait_entry.name == owner_short_name {
+                if type_declaration_is_trait(trait_entry.kind) && trait_entry.name == owner_short_name {
                     let trait_module: ValkyrieModule = self._modules⁅trait_entry.module_index⁆
                     let trait_decl: ValkyrieTrait = trait_module.traits⁅trait_entry.decl_index⁆
                     let mut ai: usize = 0

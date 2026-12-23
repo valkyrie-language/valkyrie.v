@@ -562,7 +562,7 @@ imply ValkyrieAnalyzer {
                 entries.push(ValkyrieTypeIndexEntry {
                     name: name,
                     module_index: module_index,
-                    kind: 0 as i32,
+                    kind: Structure,
                     decl_index: structure_index
                 })
                 index_table = index_table.insert(name, entry_index as i64)
@@ -577,7 +577,7 @@ imply ValkyrieAnalyzer {
                 entries.push(ValkyrieTypeIndexEntry {
                     name: name,
                     module_index: module_index,
-                    kind: 1 as i32,
+                    kind: Unite,
                     decl_index: unite_index
                 })
                 index_table = index_table.insert(name, entry_index as i64)
@@ -592,7 +592,7 @@ imply ValkyrieAnalyzer {
                 entries.push(ValkyrieTypeIndexEntry {
                     name: name,
                     module_index: module_index,
-                    kind: 2 as i32,
+                    kind: Enum,
                     decl_index: enum_index
                 })
                 index_table = index_table.insert(name, entry_index as i64)
@@ -607,7 +607,7 @@ imply ValkyrieAnalyzer {
                 entries.push(ValkyrieTypeIndexEntry {
                     name: name,
                     module_index: module_index,
-                    kind: 3 as i32,
+                    kind: Flag,
                     decl_index: flag_index
                 })
                 index_table = index_table.insert(name, entry_index as i64)
@@ -622,7 +622,7 @@ imply ValkyrieAnalyzer {
                 entries.push(ValkyrieTypeIndexEntry {
                     name: name,
                     module_index: module_index,
-                    kind: 4 as i32,
+                    kind: Trait,
                     decl_index: trait_index
                 })
                 index_table = index_table.insert(name, entry_index as i64)

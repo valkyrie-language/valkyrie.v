@@ -418,7 +418,7 @@ imply ValkyrieAnalyzer {
         let mut cursor: i64 = self._type_index.lookup(base)
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            if entry.kind == 0 as i32 && entry.name == base {
+            if type_declaration_is_structure(entry.kind) && entry.name == base {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
                 if self.type_declaration_matches_key(resolved, entry.module_index, item.name.name) {

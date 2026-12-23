@@ -141,8 +141,63 @@ structure ValkyrieVariantIndexEntry {
 structure ValkyrieTypeIndexEntry {
     name: utf8
     module_index: usize
-    kind: i32
+    kind: TypeDeclarationKind
     decl_index: usize
+}
+
+# 类型索引条目的声明类别：结构体、余类型、枚举、标志、约束。
+# 用封闭枚举替代 0–4 魔法数字；判定经下方 match 谓词，不用 == 比较枚举。
+enums TypeDeclarationKind {
+    Structure
+    Unite
+    Enum
+    Flag
+    Trait
+}
+
+micro type_declaration_is_structure(kind: TypeDeclarationKind) -> bool {
+    match kind {
+        case Structure:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro type_declaration_is_unite(kind: TypeDeclarationKind) -> bool {
+    match kind {
+        case Unite:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro type_declaration_is_enum(kind: TypeDeclarationKind) -> bool {
+    match kind {
+        case Enum:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro type_declaration_is_flag(kind: TypeDeclarationKind) -> bool {
+    match kind {
+        case Flag:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro type_declaration_is_trait(kind: TypeDeclarationKind) -> bool {
+    match kind {
+        case Trait:
+            return true
+        case _:
+            return false
+    }
 }
 
 # 自举 primitive 身份表项：规范身份来自声明上的 `[primitive("...")]`，

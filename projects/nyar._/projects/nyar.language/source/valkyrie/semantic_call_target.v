@@ -181,7 +181,7 @@ imply ValkyrieAnalyzer {
             let mut type_cursor: i64 = self._type_index.lookup(hint_base)
             while type_cursor >= 0 && variant_arg_hint.length() == 0 {
                 let type_entry: ValkyrieTypeIndexEntry = self._type_entries⁅type_cursor as usize⁆
-                if type_entry.kind == 1 as i32 && type_entry.name == hint_base {
+                if type_declaration_is_unite(type_entry.kind) && type_entry.name == hint_base {
                     let scan: ValkyrieModule = self._modules⁅type_entry.module_index⁆
                     let item: ValkyrieUnite = scan.unites⁅type_entry.decl_index⁆
                     if item.name.name == hint_base && item.type_parameters.length() == hint_args.length()
