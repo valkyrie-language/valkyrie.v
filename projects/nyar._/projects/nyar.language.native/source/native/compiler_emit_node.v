@@ -87,10 +87,6 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     return valkyrie_node_export_is_integer(function.return_type)
 }
 
-micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
-    return native_abi_slot_offset(base, index as usize)
-}
-
 # 附加导入请求：包装器与注册入口共用的 N-API 符号。
 micro valkyrie_node_import_slot(state: X64LowerState, function: utf8) -> usize {
     return state.imports.ensure("@node:" ++ function, "node.exe", function)
@@ -551,25 +547,25 @@ micro valkyrie_node_emit_export_wrapper(
     # 固定槽 12 个 + 每个参数 2 个 + 4 个托管堆分配描述符/大小临时槽。
     let total_slots: usize = 16 + (param_count as usize) * 2
     let frame_size: u32 = native_abi_frame_size(base, total_slots)
-    let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
-    let info_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
-    let argc_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
-    let lossless_offset: i32 = valkyrie_node_frame_slot(base, 3 as u32)
-    let out_offset: i32 = valkyrie_node_frame_slot(base, 4 as u32)
-    let result_offset: i32 = valkyrie_node_frame_slot(base, 5 as u32)
+    let env_offset: i32 = node_host_frame_slot(base, 0 as u32)
+    let info_offset: i32 = node_host_frame_slot(base, 1 as u32)
+    let argc_offset: i32 = node_host_frame_slot(base, 2 as u32)
+    let lossless_offset: i32 = node_host_frame_slot(base, 3 as u32)
+    let out_offset: i32 = node_host_frame_slot(base, 4 as u32)
+    let result_offset: i32 = node_host_frame_slot(base, 5 as u32)
     let argv_first: u32 = 6 as u32
     let values_first: u32 = argv_first + param_count
     let scratch_first: u32 = values_first + param_count
-    let scratch_array: i32 = valkyrie_node_frame_slot(base, scratch_first)
-    let scratch_count: i32 = valkyrie_node_frame_slot(base, scratch_first + 1 as u32)
-    let scratch_index: i32 = valkyrie_node_frame_slot(base, scratch_first + 2 as u32)
-    let scratch_element: i32 = valkyrie_node_frame_slot(base, scratch_first + 3 as u32)
-    let scratch_value: i32 = valkyrie_node_frame_slot(base, scratch_first + 4 as u32)
-    let scratch_heap: i32 = valkyrie_node_frame_slot(base, scratch_first + 5 as u32)
+    let scratch_array: i32 = node_host_frame_slot(base, scratch_first)
+    let scratch_count: i32 = node_host_frame_slot(base, scratch_first + 1 as u32)
+    let scratch_index: i32 = node_host_frame_slot(base, scratch_first + 2 as u32)
+    let scratch_element: i32 = node_host_frame_slot(base, scratch_first + 3 as u32)
+    let scratch_value: i32 = node_host_frame_slot(base, scratch_first + 4 as u32)
+    let scratch_heap: i32 = node_host_frame_slot(base, scratch_first + 5 as u32)
     let saved_r15_slot: u32 = 12 as u32 + param_count * 2 as u32
     let gc_context_slot: u32 = saved_r15_slot + 1 as u32
-    let saved_r15_offset: i32 = valkyrie_node_frame_slot(base, saved_r15_slot)
-    let gc_context_offset: i32 = valkyrie_node_frame_slot(base, gc_context_slot)
+    let saved_r15_offset: i32 = node_host_frame_slot(base, saved_r15_slot)
+    let gc_context_offset: i32 = node_host_frame_slot(base, gc_context_slot)
     let error_label: LabelId = x64_lower_new_label(state)
     let pre_error_label: LabelId = x64_lower_new_label(state)
     let context_ready_label: LabelId = x64_lower_new_label(state)
@@ -606,7 +602,7 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(LeaRspOffset { dst: R8, offset: argc_offset })
     state.encoder.push(LeaRspOffset {
         dst: R9,
-        offset: valkyrie_node_frame_slot(base, argv_first)
+        offset: node_host_frame_slot(base, argv_first)
     })
     state.encoder.push(MovRspOffsetImm32 { offset: 32, value: 0 as u32 })
     state.encoder.push(MovRspOffsetImm32 { offset: 40, value: 0 as u32 })
@@ -616,8 +612,8 @@ micro valkyrie_node_emit_export_wrapper(
     state.encoder.push(Jne { label: error_label })
     let mut param_index: u32 = 0
     while param_index < param_count {
-        let argv_offset: i32 = valkyrie_node_frame_slot(base, argv_first + param_index)
-        let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+        let argv_offset: i32 = node_host_frame_slot(base, argv_first + param_index)
+        let value_offset: i32 = node_host_frame_slot(base, values_first + param_index)
         let param_ty: utf8 = function.params⁅param_index as usize⁆.ty
         if param_ty == "[i64]" {
             valkyrie_node_emit_array_param(
@@ -684,7 +680,7 @@ micro valkyrie_node_emit_export_wrapper(
     param_index = 0
     while param_index < param_count {
         if param_index >= 4 as u32 {
-            let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+            let value_offset: i32 = node_host_frame_slot(base, values_first + param_index)
             state.encoder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
             state.encoder.push(MovRspOffsetReg32 {
                 offset: 32 + ((param_index - 4 as u32) * 8) as i32,
@@ -695,7 +691,7 @@ micro valkyrie_node_emit_export_wrapper(
     }
     param_index = 0
     while param_index < param_count && param_index < 4 as u32 {
-        let value_offset: i32 = valkyrie_node_frame_slot(base, values_first + param_index)
+        let value_offset: i32 = node_host_frame_slot(base, values_first + param_index)
         state.encoder.push(MovRegRspOffset {
             dst: valkyrie_node_arg_register(param_index),
             offset: value_offset
@@ -839,10 +835,10 @@ micro valkyrie_node_emit_registration(
     # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起，互不重叠。
     let base: u32 = 48 as u32
     let frame_size: u32 = native_abi_frame_size(base, 4)
-    let env_offset: i32 = valkyrie_node_frame_slot(base, 0 as u32)
-    let exports_offset: i32 = valkyrie_node_frame_slot(base, 1 as u32)
-    let function_offset: i32 = valkyrie_node_frame_slot(base, 2 as u32)
-    let heap_offset: i32 = valkyrie_node_frame_slot(base, 3 as u32)
+    let env_offset: i32 = node_host_frame_slot(base, 0 as u32)
+    let exports_offset: i32 = node_host_frame_slot(base, 1 as u32)
+    let function_offset: i32 = node_host_frame_slot(base, 2 as u32)
+    let heap_offset: i32 = node_host_frame_slot(base, 3 as u32)
     let heap_ready_label: LabelId = x64_lower_new_label(state)
     let register_error_label: LabelId = x64_lower_new_label(state)
     let destroyed_label: LabelId = x64_lower_new_label(state)
