@@ -301,22 +301,23 @@ micro valkan_filled_i32(count: usize, value: i32) -> [i32] {
 
 micro valkyrie_unwrap_reference(ty: utf8) -> utf8 {
     let mut text: utf8 = valkyrie_trim_type_text(ty)
-    while text.starts_with("&") {
-        text = valkyrie_trim_type_text(text.slice(1, text.length() - 1))
-        if text.starts_with("mut ") {
-            text = valkyrie_trim_type_text(text.slice(4, text.length() - 4))
+    let mut guard: i32 = 0
+    while guard < 8 {
+        let node: ValkyrieTypeNode = valkyrie_type_node(text)
+        if node.kind != 2 {
+            break
         }
+        text = node.inner
+        guard = guard + 1
     }
     return text
 }
 
 micro valkyrie_normalize_optional(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
-    if text.ends_with("?") && text.length() >= 2 {
-        let inner: utf8 = valkyrie_trim_type_text(text.slice(0, text.length() - 1))
-        if inner.length() > 0 {
-            return "Option<" ++ inner ++ ">"
-        }
+    let node: ValkyrieTypeNode = valkyrie_type_node(text)
+    if node.kind == 6 && node.inner.length() > 0 {
+        return "Option<" ++ node.inner ++ ">"
     }
     return text
 }
