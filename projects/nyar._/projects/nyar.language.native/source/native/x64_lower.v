@@ -509,17 +509,6 @@ micro x64_lower_push_text(items: [utf8], value: utf8) -> [utf8] {
     return list.to_array()
 }
 
-micro x64_lower_local_index(locals: [utf8], name: utf8) -> i32 {
-    let mut index: usize = 0
-    while index < locals.length() {
-        if locals⁅index⁆ == name {
-            return index as i32
-        }
-        index = index + 1
-    }
-    return -1
-}
-
 # 函数根槽的栈偏移表：局部引用槽在前，SSA 引用槽在后，索引即根帧槽号。
 micro x64_lower_collect_root_offsets(
     local_types: [utf8],
@@ -596,7 +585,7 @@ micro x64_lower_encoder_push_normalize(state: X64LowerState, op: ValkyrieInteger
 }
 
 micro x64_lower_local_offset(name: utf8, locals: [utf8], base: u32) -> i32 {
-    let index: i32 = x64_lower_local_index(locals, name)
+    let index: i32 = valkyrie_mir_local_index(locals, name)
     if index < 0 {
         return -1
     }
