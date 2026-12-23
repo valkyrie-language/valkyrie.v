@@ -13,19 +13,7 @@ using nyar.language.valkyrie.mir;
 # 前端的真实执行链：解析 → 绑定/泛型/类型 → HIR → 私有 MIR（含结构验证）。
 # 目标校验与机器发射单列；发射尚未实现时明确返回首个失败阶段，不伪造成功。
 
-micro valkyrie_target_is_supported(target: utf8) -> bool {
-    if target == "x86_64-pc-windows-msvc" || target == "x86_64-unknown-linux-gnu" {
-        return true
-    }
-    if target == "wasm" || target == "wasm32-unknown-unknown-wasm" {
-        return true
-    }
-    if target == "ovm" || target == "ovm-unknown-unknown" || target == "clr" || target == "jvm" {
-        return true
-    }
-    return false
-}
-
+# 目标选择与可发射能力由目标服务判断，语言前端不维护机器目标字符串清单。
 
 micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
     let mut result: ArrayList<utf8> = ArrayList::new(0)
@@ -154,7 +142,6 @@ micro valkyrie_run_frontend_with_graph(
     }
     let mir_modules: [MirModule] = mir_modules_list.to_array()
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
-    let entry_symbol: utf8 = if exported.length() > 0 { exported⁅0⁆ } else { "" }
     return ValkyrieCompileResult {
         success: true,
         stage: Complete,
@@ -162,7 +149,6 @@ micro valkyrie_run_frontend_with_graph(
         parsed_modules: parsed_modules,
         hir_modules: hir_modules,
         mir_modules: mir_modules,
-        entry_symbol: entry_symbol,
         exported_symbols: exported,
         artifact: [],
         stats: ValkyrieCompileStats {

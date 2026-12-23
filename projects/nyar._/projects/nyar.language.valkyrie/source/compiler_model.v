@@ -115,7 +115,6 @@ structure ValkyrieCompileResult {
     parsed_modules: [ValkyrieModule]
     hir_modules: [HirModule]
     mir_modules: [MirModule]
-    entry_symbol: utf8
     exported_symbols: [utf8]
     artifact: [u8]
     stats: ValkyrieCompileStats
@@ -195,7 +194,6 @@ micro failed_compile_result_with_stats(error: ValkyrieCompileError, stats: Valky
         parsed_modules: [],
         hir_modules: [],
         mir_modules: [],
-        entry_symbol: "",
         exported_symbols: [],
         artifact: [],
         stats: stats

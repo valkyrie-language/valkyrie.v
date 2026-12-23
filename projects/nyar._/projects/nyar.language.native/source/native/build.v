@@ -147,29 +147,6 @@ micro compile_valkyrie_project_for_product(
     if !frontend.success {
         return frontend
     }
-    if !valkyrie_target_is_supported(target) {
-        return ValkyrieCompileResult {
-            success: false,
-            stage: Target,
-            error: compile_error_with_owner(
-                Target,
-                "nyar.language.valkyrie",
-                "valkyrie.target.unsupported",
-                "",
-                [DiagnosticArgument { name: "target", value: target }],
-                "",
-                ValkyrieSpan { start: 0, stop: 0 },
-                1,
-                1),
-            parsed_modules: frontend.parsed_modules,
-            hir_modules: frontend.hir_modules,
-            mir_modules: frontend.mir_modules,
-            entry_symbol: frontend.entry_symbol,
-            exported_symbols: frontend.exported_symbols,
-            artifact: [],
-            stats: frontend.stats
-        }
-    }
     if target == "x86_64-pc-windows-msvc" {
         let all_functions: [MirFunction] = valkyrie_merge_mir_functions(frontend.mir_modules)
         let mut projected: ArrayList<MirFunction> = ArrayList::new(all_functions.length())
@@ -249,7 +226,6 @@ micro compile_valkyrie_project_for_product(
                     parsed_modules: frontend.parsed_modules,
                     hir_modules: frontend.hir_modules,
                     mir_modules: frontend.mir_modules,
-                    entry_symbol: frontend.entry_symbol,
                     exported_symbols: exports.to_array(),
                     artifact: image.bytes,
                     stats: frontend.stats
@@ -283,7 +259,6 @@ micro compile_valkyrie_project_for_product(
         parsed_modules: frontend.parsed_modules,
         hir_modules: frontend.hir_modules,
         mir_modules: frontend.mir_modules,
-        entry_symbol: frontend.entry_symbol,
         exported_symbols: frontend.exported_symbols,
         artifact: [],
         stats: frontend.stats
