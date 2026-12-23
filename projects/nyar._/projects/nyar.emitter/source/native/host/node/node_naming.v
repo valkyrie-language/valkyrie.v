@@ -73,3 +73,11 @@ micro node_host_camel_case(name: utf8) -> utf8 {
     }
     return out
 }
+
+# 宿主公开名投影：snake_case 保留源码名，其余走 camelCase。
+micro node_host_public_name(name: utf8, case_text: utf8) -> utf8 {
+    if case_text == "snake_case" {
+        return name
+    }
+    return node_host_camel_case(name)
+}

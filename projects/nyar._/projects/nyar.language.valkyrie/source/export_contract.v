@@ -38,3 +38,16 @@ micro valkyrie_export_supported(function: MirFunction) -> bool {
     }
     return valkyrie_export_is_integer(function.return_type)
 }
+
+# 导出公开名风格属性：语言侧只返回声明的命名风格，不决定宿主大小写投影。
+micro valkyrie_export_case(function: MirFunction) -> utf8 {
+    let mut attribute_index: usize = 0
+    while attribute_index < function.attributes.length() {
+        let attribute = function.attributes⁅attribute_index⁆
+        if attribute.name == "export" && attribute.arguments.length() > 0 {
+            return attribute.arguments⁅attribute.arguments.length() - 1⁆
+        }
+        attribute_index = attribute_index + 1
+    }
+    return ""
+}

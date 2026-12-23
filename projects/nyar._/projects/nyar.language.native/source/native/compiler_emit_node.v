@@ -87,25 +87,10 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     return valkyrie_node_export_is_integer(function.return_type)
 }
 
-micro valkyrie_node_export_case(function: MirFunction) -> utf8 {
-    let mut attribute_index: usize = 0
-    while attribute_index < function.attributes.length() {
-        let attribute = function.attributes⁅attribute_index⁆
-        if attribute.name == "export" && attribute.arguments.length() > 0 {
-            return attribute.arguments⁅attribute.arguments.length() - 1⁆
-        }
-        attribute_index = attribute_index + 1
-    }
-    return ""
-}
-
-# Node-API 公开名：无注解除以 camelCase 投影；`case: "snake_case"` 保留源码名。
+# Node-API 公开名由语言导出属性与宿主命名投影组合。
 micro valkyrie_node_export_public_name(function: MirFunction) -> utf8 {
-    let case_text: utf8 = valkyrie_node_export_case(function)
-    if case_text == "snake_case" {
-        return function.name
-    }
-    return node_host_camel_case(function.name)
+    let case_text: utf8 = valkyrie_export_case(function)
+    return node_host_public_name(function.name, case_text)
 }
 
 micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
