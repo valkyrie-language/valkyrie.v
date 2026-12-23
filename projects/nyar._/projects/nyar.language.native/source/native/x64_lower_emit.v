@@ -153,12 +153,6 @@ micro x64_lower_instruction(
                 else:
                     ()
             }
-            let callee_symbol: utf8 = if callee_index >= 0 {
-                state.functions⁅callee_index as usize⁆.symbol
-            }
-            else {
-                ""
-            }
             let callee_return_type: utf8 = if callee_index >= 0 {
                 state.functions⁅callee_index as usize⁆.return_type
             }
@@ -168,7 +162,7 @@ micro x64_lower_instruction(
             return x64_lower_call(
                 state,
                 locals,
-                callee_symbol,
+                declaration,
                 provider,
                 arguments,
                 instruction.result,

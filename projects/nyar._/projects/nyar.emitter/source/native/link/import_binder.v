@@ -14,6 +14,9 @@ class EmitterImportBinder {
     slots: ArrayList<usize>
     dlls: ArrayList<utf8>
     functions: ArrayList<utf8>
+    # 声明身份（`MirFunction.declaration`）到导入槽的绑定，普通外部函数声明走这张表。
+    decl_keys: ArrayList<i32>
+    decl_slots: ArrayList<usize>
 }
 
 micro emitter_import_binder() -> EmitterImportBinder {
@@ -21,7 +24,9 @@ micro emitter_import_binder() -> EmitterImportBinder {
         symbols: ArrayList::new(0),
         slots: ArrayList::new(0),
         dlls: ArrayList::new(0),
-        functions: ArrayList::new(0)
+        functions: ArrayList::new(0),
+        decl_keys: ArrayList::new(0),
+        decl_slots: ArrayList::new(0)
     }
 }
 
@@ -54,6 +59,40 @@ imply EmitterImportBinder {
         while index < self.symbols.length() {
             if self.symbols⁅index⁆ == symbol {
                 return self.slots⁅index⁆ as i32
+            }
+            index = index + 1
+        }
+        return -1
+    }
+
+    # 按声明身份登记外部函数的导入并返回槽号；同一 `(dll, function)` 复用已有槽。
+    micro ensure_declaration(mut self, declaration: i32, dll: utf8, function: utf8) -> usize {
+        let known: i32 = self.slot_declaration(declaration)
+        if known >= 0 {
+            return known as usize
+        }
+        let mut slot: usize = 0
+        while slot < self.dlls.length() {
+            if self.dlls⁅slot⁆ == dll && self.functions⁅slot⁆ == function {
+                break
+            }
+            slot = slot + 1
+        }
+        if slot == self.dlls.length() {
+            self.dlls.push(dll)
+            self.functions.push(function)
+        }
+        self.decl_keys.push(declaration)
+        self.decl_slots.push(slot)
+        return slot
+    }
+
+    # 声明身份已绑定的导入槽号；未登记返回 -1。
+    micro slot_declaration(self, declaration: i32) -> i32 {
+        let mut index: usize = 0
+        while index < self.decl_keys.length() {
+            if self.decl_keys⁅index⁆ == declaration {
+                return self.decl_slots⁅index⁆ as i32
             }
             index = index + 1
         }

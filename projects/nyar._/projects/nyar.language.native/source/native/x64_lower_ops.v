@@ -400,7 +400,7 @@ micro x64_lower_provider_binary(
 micro x64_lower_call(
     state: X64LowerState,
     locals: [utf8],
-    symbol: utf8,
+    declaration: i32,
     provider: ProviderOperation,
     arguments: [u32],
     result: u32,
@@ -413,6 +413,14 @@ micro x64_lower_call(
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
+    # 目标函数由声明身份解析；符号文本只用于诊断与发射标签。
+    let callee_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
+    let callee_symbol: utf8 = if callee_index >= 0 && (callee_index as usize) < state.functions.length() {
+        state.functions⁅callee_index as usize⁆.symbol
+    }
+    else {
+        ""
+    }
     # 机器算子与内建只按绑定阶段结算的结构化操作分派；普通调用不进入此表。
     let mut op_raise: bool = false
     let mut op_is_empty: bool = false
@@ -493,7 +501,7 @@ micro x64_lower_call(
     }
     if op_array_push || op_array_length || op_is_empty || op_array_new || op_array_get || op_array_set {
         if arguments.length() == 0 {
-            return Fail("数组内建调用缺少实参：" ++ symbol)
+            return Fail("数组内建调用缺少实参：" ++ callee_symbol)
         }
         let array_offset: i32 = x64_lower_value_offset(arguments⁅0⁆, local_count, base)
         if op_array_push {
@@ -702,9 +710,9 @@ micro x64_lower_call(
         index = index + 1
     }
     if op_closure {
-        let closure_offset: i32 = x64_lower_local_offset(symbol, locals, base)
+        let closure_offset: i32 = x64_lower_local_offset(callee_symbol, locals, base)
         if closure_offset < 0 {
-            return Fail("闭包局部变量未分配槽位：" ++ symbol)
+            return Fail("闭包局部变量未分配槽位：" ++ callee_symbol)
         }
         out.push(MovRegRspOffset { dst: R11, offset: closure_offset })
         out.push(CallReg { reg: R11 })
@@ -712,12 +720,12 @@ micro x64_lower_call(
         out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
         return Fine(out.to_array())
     }
-    let import_slot: i32 = state.imports.slot(symbol)
+    let import_slot: i32 = state.imports.slot_declaration(declaration)
     if import_slot >= 0 {
         out.push(CallImport { slot: import_slot as usize })
     }
     else {
-        out.push(CallLabel { label: x64_lower_function_label(symbol) })
+        out.push(CallLabel { label: x64_lower_function_label(callee_symbol) })
     }
     x64_lower_push_normalize(out, x64_lower_normalize_code(return_type))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })

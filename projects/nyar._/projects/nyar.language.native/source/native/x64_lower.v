@@ -217,7 +217,7 @@ micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {
 micro x64_lower_register_external(mut state: X64LowerState, function: MirFunction) -> unit {
     match mir_function_external_import(function) {
         case Fine(import_item):
-            let slot: usize = state.imports.ensure(function.symbol, import_item.dll, import_item.function)
+            let slot: usize = state.imports.ensure_declaration(function.declaration, import_item.dll, import_item.function)
             if slot > 0 {
                 ()
             }
