@@ -9,7 +9,7 @@ using std.collection.{ArrayList};
 using std.types.{Result};
 using std.data.binary.x64.{
     LabelId, label_id, X64Instruction, Label,
-    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel,
+    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
@@ -142,6 +142,13 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                         argument_index = argument_index + 1
                     }
                     native_x64_add_value_slot(slots, result)
+                case CallImport { import_id, arguments, result }:
+                    let mut argument_index: usize = 0
+                    while argument_index < arguments.length() {
+                        native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
+                        argument_index = argument_index + 1
+                    }
+                    native_x64_add_value_slot(slots, result)
                 case Load { base, offset, scalar, result }:
                     native_x64_add_value_slot(slots, base)
                     native_x64_add_value_slot(slots, result)
@@ -219,10 +226,22 @@ micro native_x64_condition(operation: NativeCompareOperation) -> ConditionCode {
     }
 }
 
+micro native_x64_import_request(imports: [NativeImportRequest], import_id: NativeImportId) -> i32 {
+    let mut index: usize = 0
+    while index < imports.length() {
+        if imports⁅index⁆.id.value == import_id.value {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
 micro native_x64_emit_instruction(
     mut codegen: NativeX64Codegen,
     mut builder: EmitterPeImageBuilder,
     slots: [NativeX64ValueSlot],
+    imports: [NativeImportRequest],
     frame_base: u32,
     abi: NativeAbi,
     instruction: NativeInstruction
@@ -347,6 +366,41 @@ micro native_x64_emit_instruction(
             builder.push(CallLabel { label: native_x64_function_label(codegen, callee) })
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
+        case CallImport { import_id, arguments, result }:
+            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
+            if result_offset < 0 {
+                return Fail("Native 外部调用结果缺少栈槽")
+            }
+            let import_index: i32 = native_x64_import_request(imports, import_id)
+            if import_index < 0 {
+                return Fail("Native 外部调用缺少导入声明")
+            }
+            let request: NativeImportRequest = imports⁅import_index as usize⁆
+            let slot: usize = builder.import_symbol(request.library, request.symbol)
+            let mut argument_index: usize = 0
+            while argument_index < arguments.length() {
+                let argument_offset: i32 = native_x64_value_offset(slots, arguments⁅argument_index⁆, frame_base)
+                if argument_offset < 0 {
+                    return Fail("Native 外部调用实参缺少栈槽")
+                }
+                let stack_index: i32 = native_abi_arg_stack_index(abi, argument_index)
+                if stack_index < 0 {
+                    builder.push(MovRegRspOffset {
+                        dst: native_abi_arg_register(abi, argument_index),
+                        offset: argument_offset
+                    })
+                } else {
+                    builder.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
+                    builder.push(MovRspOffsetReg32 {
+                        offset: native_abi_stack_arg_base(abi) + stack_index * 8,
+                        src: Rax
+                    })
+                }
+                argument_index = argument_index + 1
+            }
+            builder.push(CallImport { slot: slot })
+            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(true)
         case Load { base, offset, scalar, result }:
             let base_offset: i32 = native_x64_value_offset(slots, base, frame_base)
             let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
@@ -373,6 +427,7 @@ micro native_x64_emit_instruction(
 micro native_x64_emit_function(
     mut codegen: NativeX64Codegen,
     mut builder: EmitterPeImageBuilder,
+    imports: [NativeImportRequest],
     function: NativeFunction,
     abi: NativeAbi
 ) -> Result<bool, utf8> {
@@ -388,7 +443,7 @@ micro native_x64_emit_function(
         builder.push(Label { id: native_x64_block_label(codegen, function.id, block.id) })
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
-            match native_x64_emit_instruction(codegen, builder, slots, frame_base, abi, block.instructions⁅instruction_index⁆) {
+            match native_x64_emit_instruction(codegen, builder, slots, imports, frame_base, abi, block.instructions⁅instruction_index⁆) {
                 case Fine(_):
                     ()
                 case Fail(error):
@@ -429,7 +484,7 @@ micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
-        match native_x64_emit_function(codegen, builder, module.functions⁅function_index⁆, abi) {
+        match native_x64_emit_function(codegen, builder, module.imports, module.functions⁅function_index⁆, abi) {
             case Fine(_):
                 ()
             case Fail(error):

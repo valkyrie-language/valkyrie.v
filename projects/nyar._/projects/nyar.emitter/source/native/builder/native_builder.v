@@ -18,7 +18,9 @@ class NativeFunctionDraft {
 
 class NativeModuleBuilder {
     functions: ArrayList<NativeFunctionDraft>
+    imports: ArrayList<NativeImportRequest>
     next_function: u32
+    next_import: u32
     next_block: u32
     next_value: u32
     has_entry: bool
@@ -29,7 +31,9 @@ class NativeModuleBuilder {
 micro native_builder() -> NativeModuleBuilder {
     return NativeModuleBuilder {
         functions: ArrayList::new(0),
+        imports: ArrayList::new(0),
         next_function: 0 as u32,
+        next_import: 0 as u32,
         next_block: 0 as u32,
         next_value: 0 as u32,
         has_entry: false,
@@ -67,6 +71,24 @@ micro native_builder_allocate_value(mut builder: NativeModuleBuilder) -> NativeV
 }
 
 imply NativeModuleBuilder {
+    micro declare_import(mut self, library: utf8, symbol: utf8) -> Result<NativeImportId, utf8> {
+        if library.length() == 0 || symbol.length() == 0 {
+            return Fail("Native 外部导入缺少库名或符号名")
+        }
+        let mut index: usize = 0
+        while index < self.imports.length() {
+            let existing: NativeImportRequest = self.imports⁅index⁆
+            if existing.library == library && existing.symbol == symbol {
+                return Fine(existing.id)
+            }
+            index = index + 1
+        }
+        let id: NativeImportId = NativeImportId { value: self.next_import }
+        self.next_import = self.next_import + 1 as u32
+        self.imports.push(native_import_request(id.value, library, symbol))
+        return Fine(id)
+    }
+
     micro declare_function(mut self, signature: NativeSignature) -> NativeFunctionId {
         let id: NativeFunctionId = NativeFunctionId { value: self.next_function }
         self.next_function = self.next_function + 1 as u32
@@ -281,6 +303,42 @@ imply NativeModuleBuilder {
         return Fine(result)
     }
 
+    micro call_import(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        import_id: NativeImportId,
+        arguments: [NativeValueId]
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("外部调用引用不存在的调用者函数身份")
+        }
+        let mut found: bool = false
+        let mut import_index: usize = 0
+        while import_index < self.imports.length() {
+            if self.imports⁅import_index⁆.id.value == import_id.value {
+                found = true
+            }
+            import_index = import_index + 1
+        }
+        if !found {
+            return Fail("外部调用引用不存在的导入身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("外部调用引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(CallImport {
+            import_id: import_id,
+            arguments: arguments,
+            result: result
+        })
+        return Fine(result)
+    }
+
     micro load(
         mut self,
         function: NativeFunctionId,
@@ -387,6 +445,7 @@ imply NativeModuleBuilder {
         }
         return Fine(NativeModule {
             functions: functions.to_array(),
+            imports: self.imports.to_array(),
             entry: self.entry_function
         })
     }

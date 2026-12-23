@@ -73,6 +73,8 @@ unite NativeInstruction {
     [constructor]
     Call { callee: NativeFunctionId, arguments: [NativeValueId], result: NativeValueId }
     [constructor]
+    CallImport { import_id: NativeImportId, arguments: [NativeValueId], result: NativeValueId }
+    [constructor]
     Load { base: NativeValueId, offset: i32, scalar: NativeScalar, result: NativeValueId }
     [constructor]
     Store { base: NativeValueId, offset: i32, value: NativeValueId }

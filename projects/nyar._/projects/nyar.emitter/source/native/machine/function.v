@@ -13,5 +13,6 @@ structure NativeFunction {
 
 structure NativeModule {
     functions: [NativeFunction]
+    imports: [NativeImportRequest]
     entry: NativeFunctionId
 }
