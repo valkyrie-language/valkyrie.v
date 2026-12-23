@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+
+// Architecture boundary gate for the revoked `nyar.language.native` package.
+// It enforces three independent facts:
+//   1. the obsolete language×native package no longer exists;
+//   2. language packages never depend on emitter/x64/PE or machine concepts;
+//   3. emitter packages never depend on Valkyrie or its private IR.
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {dirname, join, relative, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const projectsRoot = join(repoRoot, 'projects');
+const nyarRoot = join(projectsRoot, 'nyar._', 'projects');
+const failures = [];
+
+function fail(message) {
+    failures.push(message);
+}
+
+function walk(root, predicate, out = []) {
+    if (!existsSync(root)) return out;
+    for (const entry of readdirSync(root)) {
+        const path = join(root, entry);
+        const stat = statSync(path);
+        if (stat.isDirectory()) walk(path, predicate, out);
+        else if (predicate(path)) out.push(path);
+    }
+    return out;
+}
+
+const obsolete = join(nyarRoot, 'nyar.language.native');
+if (existsSync(obsolete)) {
+    fail(`撤销包仍存在: ${relative(repoRoot, obsolete)}`);
+}
+
+for (const name of ['nyar.language.native', 'nyar.language.wasm', 'nyar.language.jvm', 'nyar.language.clr']) {
+    if (existsSync(join(nyarRoot, name))) {
+        fail(`禁止存在语言×目标同构包: ${name}`);
+    }
+}
+
+// Package manifest dependency checks.
+const languageManifest = join(nyarRoot, 'nyar.language', 'legion.von');
+if (existsSync(languageManifest)) {
+    const text = readFileSync(languageManifest, 'utf8');
+    for (const forbidden of ['nyar.emitter', 'std.data.binary.x64', 'std.data.binary.pe', 'nyar.language.native']) {
+        if (text.includes(`"${forbidden}"`)) {
+            fail(`nyar.language 清单不得依赖 ${forbidden}`);
+        }
+    }
+}
+const emitterManifest = join(nyarRoot, 'nyar.emitter', 'legion.von');
+if (existsSync(emitterManifest)) {
+    const text = readFileSync(emitterManifest, 'utf8');
+    for (const forbidden of ['nyar.language', 'nyar.language.native']) {
+        if (text.includes(`"${forbidden}"`)) {
+            fail(`nyar.emitter 清单不得依赖 ${forbidden}`);
+        }
+    }
+}
+const workspaceManifest = join(nyarRoot, '..', 'legions.von');
+if (existsSync(workspaceManifest)) {
+    const text = readFileSync(workspaceManifest, 'utf8');
+    if (text.includes('nyar.language.native')) {
+        fail('nyar 工作区清单仍包含 nyar.language.native');
+    }
+}
+
+// Source boundary checks.
+const languageFiles = walk(join(nyarRoot, 'nyar.language', 'source'), path => path.endsWith('.v'));
+const languageForbidden = [
+    'nyar.emitter',
+    'std.data.binary.x64',
+    'std.data.binary.pe',
+    'X64Instruction',
+    'X64Encoder',
+    'Rax', 'Rcx', 'Rdx', 'Rsp',
+    'MovRegImm32', 'SubRsp', 'AddRsp',
+    'shadow space', 'PE RVA', 'IAT',
+];
+for (const file of languageFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of languageForbidden) {
+        if (text.includes(token)) {
+            fail(`语言包出现目标/机器概念 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+
+const emitterFiles = walk(join(nyarRoot, 'nyar.emitter', 'source'), path => path.endsWith('.v'));
+const emitterForbidden = [
+    'nyar.language',
+    'ValkyrieFunctionSymbol',
+    'ValkyrieType',
+    'ValkyrieSpan',
+    'ValkyrieBinaryOperator',
+    'MirModule',
+    'MirFunction',
+    'MirBlock',
+    'MirInstruction',
+];
+for (const file of emitterFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of emitterForbidden) {
+        if (text.includes(token)) {
+            fail(`发射器出现语言私有概念 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+
+if (failures.length > 0) {
+    console.error('architecture boundary violations:');
+    for (const failure of failures) console.error(' - ' + failure);
+    process.exit(1);
+}
+console.log('architecture boundaries clean');

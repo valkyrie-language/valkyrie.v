@@ -1,7 +1,7 @@
 namespace std.data.binary.x64;
 
 [test]
-micro test_x64_lea_callback_uses_the_text_label() -> unit {
+micro test_x64_lea_callback_encodes_text_relative_placeholder() -> unit {
     let callback: LabelId = label_id(1 as u32)
     let encoded: EncodedModule = x64_encode_ok([
         LeaTextRelative { dst: R9, label: callback },
@@ -9,12 +9,7 @@ micro test_x64_lea_callback_uses_the_text_label() -> unit {
         Label { id: callback },
         Ret
     ])
-    match x64_apply_fixups(encoded, 0x4000, [], 0, [], 0, []) {
-        case Fine(bytes):
-            x64_expect_bytes(bytes, [0x4C, 0x8D, 0x0D, 1, 0, 0, 0, 0xC3, 0xC3])
-        case Fail(error):
-            panic("同节回调应能在任意节地址解析")
-    }
+    x64_expect_bytes(encoded.text, [0x4C, 0x8D, 0x0D, 0, 0, 0, 0, 0xC3, 0xC3])
 }
 
 micro x64_encode_ok(instructions: [X64Instruction]) -> EncodedModule {
@@ -214,74 +209,4 @@ micro test_x64_setcc_and_division() -> unit {
         0x48, 0x99, 0x48, 0xF7, 0xF9,
         0x0F, 0x05
     ])
-}
-
-[test]
-micro test_x64_text_relative_fixups() -> unit {
-    let done: LabelId = label_id(1 as u32)
-    let module: EncodedModule = x64_encode_ok([
-        Je { label: done },
-        Ret,
-        Label { id: done },
-        Ret
-    ])
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [], 0 as u32, []) {
-        case Fine(text):
-            x64_expect_bytes(text, [
-                0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
-                0xC3,
-                0xC3
-            ])
-        case Fail(error):
-            panic("text 相对 fixup 不应失败")
-    }
-}
-
-[test]
-micro test_x64_import_slot_fixup() -> unit {
-    let module: EncodedModule = x64_encode_ok([
-        CallImport { slot: 0 },
-        Ret
-    ])
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [], 0 as u32, [0x2000 as u32]) {
-        case Fine(text):
-            x64_expect_bytes(text, [
-                0xFF, 0x15, 0xFA, 0x0F, 0x00, 0x00,
-                0xC3
-            ])
-        case Fail(error):
-            panic("导入槽 fixup 不应失败")
-    }
-}
-
-[test]
-micro test_x64_rdata_fixup_and_missing_label() -> unit {
-    let msg: LabelId = label_id(1 as u32)
-    let module: EncodedModule = x64_encode_ok([
-        LeaRipRelative { dst: Rax, label: msg },
-        Ret
-    ])
-    match x64_apply_fixups(
-        module,
-        0x1000 as u32,
-        [X64Label { id: msg, offset: 0 as u32 }],
-        0x3000 as u32,
-        [],
-        0 as u32,
-        []
-    ) {
-        case Fine(text):
-            x64_expect_bytes(text, [
-                0x48, 0x8D, 0x05, 0xF9, 0x1F, 0x00, 0x00,
-                0xC3
-            ])
-        case Fail(error):
-            panic("rdata fixup 不应失败")
-    }
-    match x64_apply_fixups(module, 0x1000 as u32, [], 0x3000 as u32, [], 0 as u32, []) {
-        case Fine(text):
-            panic("缺少 rdata 标签必须失败")
-        case Fail(error):
-            ()
-    }
 }

@@ -238,7 +238,7 @@ micro emitter_build_pe_image(
         iat_rvas.push(idata_rva + slot_offset as u32)
         order_index = order_index + 1
     }
-    let text: [u8] = match x64_apply_fixups(
+    let text: [u8] = match native_link_apply_x64_relocations(
         encoded,
         layout.text.rva,
         rdata_labels,

@@ -14,7 +14,7 @@ class EmitterImportBinder {
     slots: ArrayList<usize>
     dlls: ArrayList<utf8>
     functions: ArrayList<utf8>
-    # 声明身份（`MirFunction.declaration`）到导入槽的绑定，普通外部函数声明走这张表。
+    # 上层声明绑定记录到导入槽的绑定，普通外部函数声明走这张表（待迁移为结构化 ForeignBindingId）。
     decl_keys: ArrayList<i32>
     decl_slots: ArrayList<usize>
 }

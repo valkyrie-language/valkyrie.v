@@ -1,0 +1,473 @@
+namespace nyar.emitter.native.lir;
+
+using nyar.emitter.native.lir;
+using std.collection.{ArrayList};
+using std.types.{Result};
+
+# Native 目标受检构造服务的 LIR 类型与 builder。
+# 本模块不依赖任何语言前端类型：调用方只提交已验证的表示、操作语义和 Native ID。
+
+structure NativeFunctionId {
+    value: u32
+}
+
+structure NativeBlockId {
+    value: u32
+}
+
+structure NativeValueId {
+    value: u32
+}
+
+enums NativeScalar {
+    I64
+    I32
+    Bool
+}
+
+enums NativeOverflowBehavior {
+    Wrap
+    Trap
+    Saturate
+}
+
+enums NativeIntegerBinaryOperation {
+    Add
+    Subtract
+    Multiply
+}
+
+enums NativeCompareOperation {
+    Equal
+    NotEqual
+    LessSigned
+    LessEqualSigned
+    GreaterSigned
+    GreaterEqualSigned
+    LessUnsigned
+    LessEqualUnsigned
+    GreaterUnsigned
+    GreaterEqualUnsigned
+}
+
+structure NativeSignature {
+    parameters: [NativeScalar]
+    returns: NativeScalar
+}
+
+unite NativeInstruction {
+    [constructor]
+    Parameter { index: u32, scalar: NativeScalar, result: NativeValueId }
+    [constructor]
+    IntegerConstant { value: i64, result: NativeValueId }
+    [constructor]
+    IntegerBinary {
+        operation: NativeIntegerBinaryOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId,
+        overflow: NativeOverflowBehavior,
+        result: NativeValueId
+    }
+    [constructor]
+    Compare {
+        operation: NativeCompareOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId,
+        result: NativeValueId
+    }
+    [constructor]
+    Call { callee: NativeFunctionId, arguments: [NativeValueId], result: NativeValueId }
+    [constructor]
+    Load { base: NativeValueId, offset: i32, scalar: NativeScalar, result: NativeValueId }
+    [constructor]
+    Store { base: NativeValueId, offset: i32, value: NativeValueId }
+}
+
+unite NativeTerminator {
+    Jump { target: NativeBlockId }
+    [constructor]
+    BranchIfZero { condition: NativeValueId, then_block: NativeBlockId, else_block: NativeBlockId }
+    [constructor]
+    ReturnValue { value: NativeValueId }
+    Unreachable
+}
+
+structure NativeBlock {
+    id: NativeBlockId
+    instructions: [NativeInstruction]
+    terminator: NativeTerminator
+}
+
+structure NativeFunction {
+    id: NativeFunctionId
+    signature: NativeSignature
+    blocks: [NativeBlock]
+}
+
+structure NativeModule {
+    functions: [NativeFunction]
+    entry: NativeFunctionId
+}
+
+class NativeBlockDraft {
+    id: NativeBlockId
+    instructions: ArrayList<NativeInstruction>
+    terminator: NativeTerminator
+}
+
+class NativeFunctionDraft {
+    id: NativeFunctionId
+    signature: NativeSignature
+    blocks: ArrayList<NativeBlockDraft>
+}
+
+class NativeModuleBuilder {
+    functions: ArrayList<NativeFunctionDraft>
+    next_function: u32
+    next_block: u32
+    next_value: u32
+    has_entry: bool
+    entry_function: NativeFunctionId
+    error: utf8
+}
+
+micro native_builder() -> NativeModuleBuilder {
+    return NativeModuleBuilder {
+        functions: ArrayList::new(0),
+        next_function: 0 as u32,
+        next_block: 0 as u32,
+        next_value: 0 as u32,
+        has_entry: false,
+        entry_function: NativeFunctionId { value: 0 as u32 },
+        error: ""
+    }
+}
+
+micro native_builder_function_index(builder: NativeModuleBuilder, function: NativeFunctionId) -> i32 {
+    let mut index: usize = 0
+    while index < builder.functions.length() {
+        if builder.functions⁅index⁆.id.value == function.value {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro native_builder_block_index(function: NativeFunctionDraft, block: NativeBlockId) -> i32 {
+    let mut index: usize = 0
+    while index < function.blocks.length() {
+        if function.blocks⁅index⁆.id.value == block.value {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+micro native_builder_allocate_value(mut builder: NativeModuleBuilder) -> NativeValueId {
+    let id: NativeValueId = NativeValueId { value: builder.next_value }
+    builder.next_value = builder.next_value + 1 as u32
+    return id
+}
+
+imply NativeModuleBuilder {
+    micro declare_function(mut self, signature: NativeSignature) -> NativeFunctionId {
+        let id: NativeFunctionId = NativeFunctionId { value: self.next_function }
+        self.next_function = self.next_function + 1 as u32
+        self.functions.push(NativeFunctionDraft {
+            id: id,
+            signature: signature,
+            blocks: ArrayList::new(0)
+        })
+        return id
+    }
+
+    micro set_entry(mut self, function: NativeFunctionId) -> Result<bool, utf8> {
+        if native_builder_function_index(self, function) < 0 {
+            return Fail("Native 入口引用不存在的函数身份")
+        }
+        self.has_entry = true
+        self.entry_function = function
+        return Fine(true)
+    }
+
+    micro create_block(mut self, function: NativeFunctionId) -> Result<NativeBlockId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("基本块引用不存在的函数身份")
+        }
+        let id: NativeBlockId = NativeBlockId { value: self.next_block }
+        self.next_block = self.next_block + 1 as u32
+        self.functions⁅function_index as usize⁆.blocks.push(NativeBlockDraft {
+            id: id,
+            instructions: ArrayList::new(0),
+            terminator: Unreachable
+        })
+        return Fine(id)
+    }
+
+    micro block_count(self, function: NativeFunctionId) -> usize {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return 0
+        }
+        return self.functions⁅function_index as usize⁆.blocks.length()
+    }
+
+    micro parameter(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        index: u32,
+        scalar: NativeScalar
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("参数发布引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        if (index as usize) >= draft.signature.parameters.length() {
+            return Fail("参数下标超出函数签名")
+        }
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("参数发布引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(Parameter {
+            index: index,
+            scalar: scalar,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro integer_constant(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        value: i64
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("整数常量引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("整数常量引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(IntegerConstant {
+            value: value,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro integer_binary(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        operation: NativeIntegerBinaryOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId,
+        overflow: NativeOverflowBehavior
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("整数运算引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("整数运算引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(IntegerBinary {
+            operation: operation,
+            scalar: scalar,
+            lhs: lhs,
+            rhs: rhs,
+            overflow: overflow,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro compare(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        operation: NativeCompareOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("比较运算引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("比较运算引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(Compare {
+            operation: operation,
+            scalar: scalar,
+            lhs: lhs,
+            rhs: rhs,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro call(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        callee: NativeFunctionId,
+        arguments: [NativeValueId]
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("调用引用不存在的调用者函数身份")
+        }
+        let callee_index: i32 = native_builder_function_index(self, callee)
+        if callee_index < 0 {
+            return Fail("调用引用不存在的目标函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("调用引用不存在的基本块")
+        }
+        let callee_draft: NativeFunctionDraft = self.functions⁅callee_index as usize⁆
+        if arguments.length() != callee_draft.signature.parameters.length() {
+            return Fail("调用实参数量与目标函数签名不符")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(Call {
+            callee: callee,
+            arguments: arguments,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro load(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        base: NativeValueId,
+        offset: i32,
+        scalar: NativeScalar
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("访存读取引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("访存读取引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(Load {
+            base: base,
+            offset: offset,
+            scalar: scalar,
+            result: result
+        })
+        return Fine(result)
+    }
+
+    micro store(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        base: NativeValueId,
+        offset: i32,
+        value: NativeValueId
+    ) -> Result<bool, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("访存写入引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("访存写入引用不存在的基本块")
+        }
+        draft.blocks⁅block_index as usize⁆.instructions.push(Store {
+            base: base,
+            offset: offset,
+            value: value
+        })
+        return Fine(true)
+    }
+
+    micro terminate(mut self, function: NativeFunctionId, block: NativeBlockId, terminator: NativeTerminator) -> Result<bool, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("终结符引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("终结符引用不存在的基本块")
+        }
+        match draft.blocks⁅block_index as usize⁆.terminator {
+            case Unreachable:
+                ()
+            else:
+                return Fail("基本块已有终结符，禁止覆盖")
+        }
+        draft.blocks⁅block_index as usize⁆.terminator = terminator
+        return Fine(true)
+    }
+
+    micro finish(self) -> Result<NativeModule, utf8> {
+        if !self.has_entry {
+            return Fail("Native 模块缺少入口函数")
+        }
+        let mut functions: ArrayList<NativeFunction> = ArrayList::new(self.functions.length())
+        let mut function_index: usize = 0
+        while function_index < self.functions.length() {
+            let draft: NativeFunctionDraft = self.functions⁅function_index⁆
+            let mut blocks: ArrayList<NativeBlock> = ArrayList::new(draft.blocks.length())
+            let mut block_index: usize = 0
+            while block_index < draft.blocks.length() {
+                let block_draft: NativeBlockDraft = draft.blocks⁅block_index⁆
+                match block_draft.terminator {
+                    case Unreachable:
+                        return Fail("Native 基本块缺少终结符")
+                    else:
+                        ()
+                }
+                blocks.push(NativeBlock {
+                    id: block_draft.id,
+                    instructions: block_draft.instructions.to_array(),
+                    terminator: block_draft.terminator
+                })
+                block_index = block_index + 1
+            }
+            functions.push(NativeFunction {
+                id: draft.id,
+                signature: draft.signature,
+                blocks: blocks.to_array()
+            })
+            function_index = function_index + 1
+        }
+        return Fine(NativeModule {
+            functions: functions.to_array(),
+            entry: self.entry_function
+        })
+    }
+}
