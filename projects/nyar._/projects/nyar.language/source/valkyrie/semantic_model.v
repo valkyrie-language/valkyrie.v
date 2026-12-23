@@ -119,6 +119,7 @@ structure ValkyrieTypeNode {
     parameters: [utf8]
     return_type: utf8
     prefix_len: usize
+    mutable: bool
 }
 
 # 有效导入索引项：每个文件的 `using` 导入在收集阶段规范化一次，

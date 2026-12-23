@@ -19,7 +19,8 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             inner: trimmed,
             parameters: [],
             return_type: "",
-            prefix_len: 0 as usize
+            prefix_len: 0 as usize,
+            mutable: false
         }
     }
     if trimmed.length() >= 3 && trimmed.starts_with("[") && trimmed.ends_with("]") {
@@ -28,21 +29,25 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             inner: valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 2)),
             parameters: [],
             return_type: "",
-            prefix_len: 1 as usize
+            prefix_len: 1 as usize,
+            mutable: false
         }
     }
     if trimmed.length() >= 2 && trimmed.starts_with("&") {
         let rest: utf8 = valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 1))
         let mut target: utf8 = rest
+        let mut is_mut: bool = false
         if rest.starts_with("mut") && rest.length() > 3 {
             target = valkyrie_trim_type_text(rest.slice(3, rest.length() - 3))
+            is_mut = true
         }
         return ValkyrieTypeNode {
             kind: 2,
             inner: target,
             parameters: [],
             return_type: "",
-            prefix_len: 1 as usize
+            prefix_len: 1 as usize,
+            mutable: is_mut
         }
     }
     if (trimmed.starts_with("micro(") || trimmed.starts_with("fn(")) && valkyrie_type_arrow_index(trimmed) > 0 {
@@ -61,7 +66,8 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             inner: left,
             parameters: params,
             return_type: trimmed.slice(arrow as usize + 2, trimmed.length() - arrow as usize - 2).trim(),
-            prefix_len: prefix
+            prefix_len: prefix,
+            mutable: false
         }
     }
     if trimmed.length() >= 2 && trimmed.starts_with("(") && trimmed.ends_with(")") {
@@ -75,16 +81,22 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             inner: inside,
             parameters: parts,
             return_type: "",
-            prefix_len: 1 as usize
+            prefix_len: 1 as usize,
+            mutable: false
         }
     }
     if trimmed.length() >= 2 && (trimmed.starts_with("◇") || trimmed.starts_with("◆")) {
+        let mut pointer_mut: bool = false
+        if trimmed.starts_with("◆") {
+            pointer_mut = true
+        }
         return ValkyrieTypeNode {
             kind: 5,
             inner: valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 1)),
             parameters: [],
             return_type: "",
-            prefix_len: 1 as usize
+            prefix_len: 1 as usize,
+            mutable: pointer_mut
         }
     }
     if trimmed.length() >= 2 && trimmed.ends_with("?") {
@@ -93,7 +105,8 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             inner: valkyrie_trim_type_text(trimmed.slice(0, trimmed.length() - 1)),
             parameters: [],
             return_type: "",
-            prefix_len: 0 as usize
+            prefix_len: 0 as usize,
+            mutable: false
         }
     }
     return ValkyrieTypeNode {
@@ -101,7 +114,8 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
         inner: trimmed,
         parameters: [],
         return_type: "",
-        prefix_len: 0 as usize
+        prefix_len: 0 as usize,
+        mutable: false
     }
 }
 

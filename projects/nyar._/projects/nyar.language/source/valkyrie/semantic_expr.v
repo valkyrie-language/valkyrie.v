@@ -315,7 +315,8 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                if !valkyrie_type_is_raw_pointer(pointer_type) {
+                let pointer_node: ValkyrieTypeNode = valkyrie_type_node(pointer_type)
+                if pointer_node.kind != 5 {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.deref",
@@ -326,8 +327,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let pointer_prefix: utf8 = pointer_type.slice(0, 1)
-                if mutable && pointer_prefix == "◇" {
+                if mutable && !pointer_node.mutable {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.deref_mutable",
@@ -338,7 +338,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let pointee_type: utf8 = valkyrie_trim_type_text(pointer_type.slice(1, pointer_type.length() - 1))
+                let pointee_type: utf8 = pointer_node.inner
                 self.set_expr_type(expr_id, pointee_type)
                 return pointee_type
             case Index { object, index, cardinal }:
