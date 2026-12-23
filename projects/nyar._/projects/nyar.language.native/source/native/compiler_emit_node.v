@@ -19,6 +19,7 @@ using std.data.binary.x64.{CmpRegImm32, CmpRegReg, Je, Jne, ShiftLeftCl, ShiftRi
 using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, R15};
 using std.data.binary.pe.{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 using nyar.emitter.native.abi.{NativeAbi, native_abi_frame_size, native_abi_slot_offset};
+using nyar.emitter.native.host.node;
 
 # Windows x64 Node-API 扩展发射：保留 MIR 函数体，追加 N-API 回调包装与
 # `napi_register_module_v1` 注册入口，全部 N-API 符号从宿主 `node.exe` 导入。
@@ -86,76 +87,6 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     return valkyrie_node_export_is_integer(function.return_type)
 }
 
-micro valkyrie_node_text_bytes(text: utf8) -> u32 {
-    return text.bytes().length() as u32
-}
-
-# ASCII 首字母大写：与 compiler.types 的 camelCase 投影保持同一分段规则。
-micro valkyrie_node_ascii_upper(text: utf8) -> utf8 {
-    if text == "a" { return "A" }
-    if text == "b" { return "B" }
-    if text == "c" { return "C" }
-    if text == "d" { return "D" }
-    if text == "e" { return "E" }
-    if text == "f" { return "F" }
-    if text == "g" { return "G" }
-    if text == "h" { return "H" }
-    if text == "i" { return "I" }
-    if text == "j" { return "J" }
-    if text == "k" { return "K" }
-    if text == "l" { return "L" }
-    if text == "m" { return "M" }
-    if text == "n" { return "N" }
-    if text == "o" { return "O" }
-    if text == "p" { return "P" }
-    if text == "q" { return "Q" }
-    if text == "r" { return "R" }
-    if text == "s" { return "S" }
-    if text == "t" { return "T" }
-    if text == "u" { return "U" }
-    if text == "v" { return "V" }
-    if text == "w" { return "W" }
-    if text == "x" { return "X" }
-    if text == "y" { return "Y" }
-    if text == "z" { return "Z" }
-    return text
-}
-
-# `two_sum` → `twoSum`；连续单字母段合并为一个词首，与目标侧命名投影一致。
-micro valkyrie_node_export_camel_case(name: utf8) -> utf8 {
-    let parts: [utf8] = name.split("_")
-    let mut out: utf8 = ""
-    let mut first_seen: bool = false
-    let mut previous_single: bool = false
-    let mut index: usize = 0
-    while index < parts.length() {
-        let segment: utf8 = parts⁅index⁆
-        if segment.length() == 0 {
-            previous_single = false
-            index = index + 1
-            continue
-        }
-        if !first_seen {
-            out = out ++ segment
-            first_seen = true
-            previous_single = false
-            index = index + 1
-            continue
-        }
-        let first: utf8 = segment.slice(0, 1)
-        let rest: utf8 = segment.slice(1, segment.length() - 1)
-        if previous_single && segment.length() == 1 {
-            out = out ++ first
-        }
-        else {
-            out = out ++ valkyrie_node_ascii_upper(first) ++ rest
-        }
-        previous_single = segment.length() == 1
-        index = index + 1
-    }
-    return out
-}
-
 micro valkyrie_node_export_case(function: MirFunction) -> utf8 {
     let mut attribute_index: usize = 0
     while attribute_index < function.attributes.length() {
@@ -174,7 +105,7 @@ micro valkyrie_node_export_public_name(function: MirFunction) -> utf8 {
     if case_text == "snake_case" {
         return function.name
     }
-    return valkyrie_node_export_camel_case(function.name)
+    return node_host_camel_case(function.name)
 }
 
 micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
@@ -1064,7 +995,7 @@ micro valkyrie_emit_x64_node_addon(
                 function: function,
                 wrapper_label: wrapper_label,
                 name_label: name_label,
-                public_name_bytes: valkyrie_node_text_bytes(public_name)
+                public_name_bytes: node_host_text_bytes(public_name)
             })
         }
         function_index = function_index + 1
