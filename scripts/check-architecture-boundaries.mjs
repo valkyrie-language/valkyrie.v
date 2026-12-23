@@ -111,7 +111,7 @@ for (const file of languageFiles) {
     }
 }
 
-const emitterFiles = walk(join(nyarRoot, 'nyar.emitter', 'source'), path => path.endsWith('.v'));
+const emitterFiles = walk(join(nyarRoot, 'nyar.emitter'), path => path.endsWith('.v') && !path.includes(`${join('projects', 'nyar._', 'projects', 'nyar.language.native')}`));
 const emitterForbiddenNaming = [
     'nyar.emitter.native.lir',
     'nyar.lir',
