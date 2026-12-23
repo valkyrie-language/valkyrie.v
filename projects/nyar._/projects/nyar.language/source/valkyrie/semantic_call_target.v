@@ -227,6 +227,7 @@ imply ValkyrieAnalyzer {
         # 名字只作为内建回退入口：用户可见的同名声明优先参与正常候选决议。
         if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "raise" {
             self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("raise")
+            self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinRaise
             self.set_expr_type(call_expr_id, "void")
             return "void"
         }
@@ -239,6 +240,7 @@ imply ValkyrieAnalyzer {
                 let element_type: utf8 = receiver_node.inner
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
                     self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
+                    self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinArrayPush
                     self.set_expr_type(call_expr_id, raw_receiver_type)
                     return raw_receiver_type
                 }

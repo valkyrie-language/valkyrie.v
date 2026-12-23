@@ -51,6 +51,7 @@ class ValkyrieAnalyzer {
     _expr_types: [utf8]
     _call_symbols: [utf8]
     _call_declarations: [i32]
+    _call_synthetic: [ProviderOperation]
     _variant_types: [utf8]
     _variant_names: [utf8]
     _pattern_types: [utf8]
@@ -183,6 +184,7 @@ imply ValkyrieAnalyzer {
             _expr_types: [],
             _call_symbols: [],
             _call_declarations: [],
+            _call_synthetic: [],
             _variant_types: [],
             _variant_names: [],
             _pattern_types: [],
@@ -260,6 +262,17 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         return ids.to_array()
+    }
+
+    # 合成操作默认值：每个表达式槽预置结构化 `NoProvider`，仅合成调用点在绑定期改写为具体操作。
+    micro make_no_provider_ops(self, count: usize) -> [ProviderOperation] {
+        let mut ops: ArrayList<ProviderOperation> = ArrayList::new(count)
+        let mut index: usize = 0
+        while index < count {
+            ops.push(NoProvider)
+            index = index + 1
+        }
+        return ops.to_array()
     }
 
     # 主空间：每个命名空间至多一个 `namespace!` 文件；重复声明结构化失败。
@@ -1459,6 +1472,7 @@ imply ValkyrieAnalyzer {
                         expr_types: [],
                         call_symbols: [],
                         call_declarations: [],
+                        call_synthetic: [],
                         variant_types: [],
                         variant_names: [],
                         pattern_types: [],
@@ -1471,6 +1485,7 @@ imply ValkyrieAnalyzer {
             self._expr_types = valkan_empty_strings(module.expressions.length())
             self._call_symbols = valkan_empty_strings(module.expressions.length())
             self._call_declarations = self.make_unbound_declaration_ids(module.expressions.length())
+            self._call_synthetic = self.make_no_provider_ops(module.expressions.length())
             self._variant_types = valkan_empty_strings(module.expressions.length())
             self._variant_names = valkan_empty_strings(module.expressions.length())
             self._pattern_types = valkan_empty_strings(module.patterns.length())
@@ -1534,6 +1549,7 @@ imply ValkyrieAnalyzer {
                 expr_types: self._expr_types,
                 call_symbols: self._call_symbols,
                 call_declarations: self._call_declarations,
+                call_synthetic: self._call_synthetic,
                 variant_types: self._variant_types,
                 variant_names: self._variant_names,
                 pattern_types: self._pattern_types,

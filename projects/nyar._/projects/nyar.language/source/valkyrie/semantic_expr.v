@@ -140,6 +140,7 @@ imply ValkyrieAnalyzer {
                         self.set_expr_type(expr_id, flags_type)
                         if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
                             self._call_symbols⁅expr_id as usize⁆ = valkyrie_flags_symbol("member")
+                            self._call_synthetic⁅expr_id as usize⁆ = FlagsMember
                         }
                         return flags_type
                     }

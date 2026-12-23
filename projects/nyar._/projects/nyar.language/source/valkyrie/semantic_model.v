@@ -81,8 +81,10 @@ structure ValkyrieLocal {
 structure ValkyrieModuleAnnotation {
     expr_types: [utf8]
     call_symbols: [utf8]
-    # 调用点选中的声明身份（符号表下标）；-1 表示字符串操作码或未选中声明。
+    # 调用点选中的声明身份（符号表下标）；-1 表示合成操作或未选中声明。
     call_declarations: [i32]
+    # 合成调用的结构化操作：绑定期由已判定的类别变体一次性结算（不再经伪符号文本回填）。
+    call_synthetic: [ProviderOperation]
     variant_types: [utf8]
     variant_names: [utf8]
     pattern_types: [utf8]

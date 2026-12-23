@@ -31,6 +31,7 @@ imply ValkyrieAnalyzer {
                 expr_types: [],
                 call_symbols: [],
                 call_declarations: [],
+                call_synthetic: [],
                 variant_types: [],
                 variant_names: [],
                 pattern_types: [],
@@ -343,49 +344,13 @@ imply ValkyrieAnalyzer {
         return origin_slots⁅function_index⁆
     }
 
-    # 调用操作结算：有声明身份时只消费已验证的 provider 绑定；没有声明身份的
-    # 合成字符串操作码仅在本处一次性结算为结构化操作，后端不再比较符号文本。
-    micro call_operation(self, symbol: utf8, declaration: i32) -> ProviderOperation {
+    # 调用操作结算：声明基消费已验证的 provider 绑定；合成基消费绑定期已按类别
+    # 变体一次性写入的结构化 `ProviderOperation`。语言层不再按伪符号文本分派操作。
+    micro call_operation(self, synthetic: ProviderOperation, declaration: i32) -> ProviderOperation {
         if declaration >= 0 {
             return self.call_provider_operation(declaration)
         }
-        if symbol == "__builtin.raise" {
-            return BuiltinRaise
-        }
-        if symbol == "__builtin.length" {
-            return ArrayLength
-        }
-        if symbol == "__builtin.is_empty" {
-            return BuiltinIsEmpty
-        }
-        if symbol == "__builtin.array_push" {
-            return BuiltinArrayPush
-        }
-        if symbol == "__flags.contains" {
-            return FlagsContains
-        }
-        if symbol == "__flags.intersects" {
-            return FlagsIntersects
-        }
-        if symbol == "__flags.insert" {
-            return FlagsInsert
-        }
-        if symbol == "__flags.remove" {
-            return FlagsRemove
-        }
-        if symbol == "__flags.is_empty" {
-            return FlagsIsEmpty
-        }
-        if symbol == "__flags.bits" {
-            return FlagsBits
-        }
-        if symbol == "__flags.from_bits" {
-            return FlagsFromBits
-        }
-        if symbol == "__flags.member" {
-            return FlagsMember
-        }
-        return NoProvider
+        return synthetic
     }
 
     # 调用声明绑定的目标操作：仅当该声明是已登记提供者的 host_contract 且提供者
@@ -453,9 +418,9 @@ imply ValkyrieAnalyzer {
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
-                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
                     let name_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let name_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, name_declaration)
+                    let name_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, name_declaration)
                     return hir_expr_call([], name_declaration, name_provider)
                 }
                 return hir_expr_name(path)
@@ -467,22 +432,24 @@ imply ValkyrieAnalyzer {
                 # 已选中运算符成员声明的中缀糖落成普通成员调用节点：与显式 `a.\`-\`(a)`
                 # 共用同一声明身份与接收者先行的实参求值顺序（01 §4.17）。
                 # 未选中声明的内建语义（数值、比较、拼接等）才保留语法二元节点。
-                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
                     let operator_arguments: [i32] = [left, right]
                     let operator_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let operator_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, operator_declaration)
+                    let operator_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, operator_declaration)
                     return hir_expr_call(operator_arguments, operator_declaration, operator_provider)
                 }
                 return hir_expr_binary(op, left, right)
             case Call { callee, arguments }:
-                let mut symbol_text: utf8 = ""
                 let mut call_declaration: i32 = -1
-                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 {
-                    symbol_text = annotation.call_symbols⁅expr_id as usize⁆
+                let mut synthetic: ProviderOperation = NoProvider
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 {
                     call_declaration = annotation.call_declarations⁅expr_id as usize⁆
+                    synthetic = annotation.call_synthetic⁅expr_id as usize⁆
                 }
+                # 是否为已结算的调用（声明基或合成基），替代原先按符号文本是否非空的判定。
+                let is_bound_call: bool = call_declaration >= 0 || synthetic != NoProvider
                 let callee_text: utf8 = valkyrie_expr_path_text(module, callee)
-                if symbol_text.length() == 0 && expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 {
+                if !is_bound_call && expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 {
                     let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
                     if variant_type.length() > 0 {
                         let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
@@ -511,32 +478,32 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 # 数值类型转换语法 `i64(x)` 与数值透明别名 `Count(x)` 在 HIR 落成显式 Cast，而非空符号调用。
-                if symbol_text.length() == 0 && full_arguments.length() == 1 && self.type_is_numeric_identity(callee_text) {
+                if !is_bound_call && full_arguments.length() == 1 && self.type_is_numeric_identity(callee_text) {
                     let cast_target: utf8 = self.resolve_transparent_alias(callee_text)
                     return hir_expr_cast(full_arguments⁅0⁆, cast_target)
                 }
-                # 合成操作码在 HIR 边界脱离文本前缀，携带净操作数与结构化操作。
-                let call_provider: ProviderOperation = self.call_operation(symbol_text, call_declaration)
+                # 合成操作在 HIR 边界消费绑定期已结算的结构化操作，不再按伪符号文本前缀判定。
+                let call_provider: ProviderOperation = self.call_operation(synthetic, call_declaration)
                 return hir_expr_call(full_arguments, call_declaration, call_provider)
             case Field { object, field }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
                 # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
-                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
                     let receiver_arguments: [i32] = [object]
                     let field_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let field_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, field_declaration)
+                    let field_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, field_declaration)
                     return hir_expr_call(receiver_arguments, field_declaration, field_provider)
                 }
                 return hir_expr_field(object, field)
             case Deref { value, mutable }:
                 return hir_expr_deref(value, mutable)
             case Index { object, index, cardinal }:
-                if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
                     let args: [i32] = [object, index]
                     let index_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let index_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, index_declaration)
+                    let index_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, index_declaration)
                     return hir_expr_call(args, index_declaration, index_provider)
                 }
                 return hir_expr_index(object, index, cardinal)
