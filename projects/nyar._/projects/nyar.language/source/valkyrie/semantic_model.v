@@ -217,6 +217,13 @@ structure ValkyrieImportIndexEntry {
     bindings: [utf8]
 }
 
+# 约束证据：泛型形参在声明 type_parameters 中的位置 + 约束 trait。
+# 形参按位置引用；trait 名义身份尚未结构化（仍为文本），属名义层待翻项。
+structure ValkyrieConstraintEvidence {
+    parameter_index: i32
+    trait_name: utf8
+}
+
 # 泛型特化证据记录：实例符号、来源符号、泛型实参与约束证据、候选实现。
 structure ValkyrieSpecializationRecord {
     symbol: utf8
@@ -225,7 +232,7 @@ structure ValkyrieSpecializationRecord {
     owner_args: [utf8]
     receiver_type: utf8
     type_parameters: [utf8]
-    constraints: [utf8]
+    constraints: [ValkyrieConstraintEvidence]
     candidate_symbol: utf8
 }
 

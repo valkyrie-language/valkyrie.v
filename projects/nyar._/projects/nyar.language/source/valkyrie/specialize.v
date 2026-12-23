@@ -102,14 +102,14 @@ micro val_spec_map_put(map: ValkyrieSpecNodeMap, key: i32, value: i32) -> Valkyr
     return val_spec_map_put(grown, key, value)
 }
 
-# 特化实例身份 = 原始声明身份（module/function 整数下标）+ 接收者具体类型 + 位置化类型实参。
-# 键为结构体而非拼接文本：分隔符碰撞与「不同实参经符号名清洗后同名」不再可能，
-# 声明身份按整数下标比较，实参按序列逐项比较。合成符号文本只用于展示与符号索引。
+# 特化实例身份 = 原始声明身份（module/function 整数下标）+ 接收者 TypeId + 位置化类型实参 TypeId。
+# 键为结构体而非拼接文本：接收者与实参都按驻留 TypeId 的结构相等（构造子 + 子 TypeId）比较，
+# 不做文本比较。合成符号文本只用于展示与符号索引。
 structure SpecializationInstanceKey {
     module_index: i32
     function_index: i32
-    receiver_type: utf8
-    args: [utf8]
+    receiver_id: i32
+    arg_ids: [i32]
 }
 
 structure SpecializationInstanceEntry {
@@ -124,33 +124,20 @@ micro val_spec_key_eq(a: SpecializationInstanceKey, b: SpecializationInstanceKey
     if a.function_index != b.function_index {
         return false
     }
-    if a.receiver_type != b.receiver_type {
+    if a.receiver_id != b.receiver_id {
         return false
     }
-    if a.args.length() != b.args.length() {
+    if a.arg_ids.length() != b.arg_ids.length() {
         return false
     }
     let mut index: usize = 0
-    while index < a.args.length() {
-        if a.args⁅index⁆ != b.args⁅index⁆ {
+    while index < a.arg_ids.length() {
+        if a.arg_ids⁅index⁆ != b.arg_ids⁅index⁆ {
             return false
         }
         index = index + 1
     }
     return true
-}
-
-micro val_spec_instance_key(
-    chosen: ValkyrieFunctionSymbol,
-    args: [utf8],
-    receiver_type: utf8
-) -> SpecializationInstanceKey {
-    return SpecializationInstanceKey {
-        module_index: chosen.module_index,
-        function_index: chosen.function_index,
-        receiver_type: receiver_type,
-        args: args
-    }
 }
 
 class ValkyrieSpecializeClone {
@@ -550,8 +537,30 @@ imply ValkyrieAnalyzer {
             suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(args⁅index⁆)
             index = index + 1
         }
-        # 实例身份由声明整数下标与位置化类型实参的结构相等确定，不做文本拼接。
-        let instance_key: SpecializationInstanceKey = val_spec_instance_key(chosen, args, receiver_type)
+        # 约束证据（形参位置 + trait）在查缓存前收集，属于实例身份的一部分。
+        let mut constraint_evidence: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
+        let mut evidence_index: usize = 0
+        while evidence_index < decl.bounds.length() {
+            let bound: ValkyrieTypeBound = decl.bounds⁅evidence_index⁆
+            constraint_evidence.push(ValkyrieConstraintEvidence {
+                parameter_index: valkan_string_list_index(chosen.type_parameters, bound.parameter),
+                trait_name: bound.trait_name
+            })
+            evidence_index = evidence_index + 1
+        }
+        # 实例身份由声明整数下标 + 接收者 TypeId + 位置化实参 TypeId 的结构相等确定，不做文本拼接。
+        let mut arg_ids_list: ArrayList<i32> = ArrayList::new(args.length())
+        let mut arg_id_index: usize = 0
+        while arg_id_index < args.length() {
+            arg_ids_list.push(self.type_id_of(args⁅arg_id_index⁆))
+            arg_id_index = arg_id_index + 1
+        }
+        let instance_key: SpecializationInstanceKey = SpecializationInstanceKey {
+            module_index: chosen.module_index,
+            function_index: chosen.function_index,
+            receiver_id: self.type_id_of(receiver_type),
+            arg_ids: arg_ids_list.to_array()
+        }
         let mut existing_symbol_index: i64 = -1
         let mut entry_index: usize = 0
         while existing_symbol_index < 0 && entry_index < self._specialization_index.length() {
@@ -614,14 +623,6 @@ imply ValkyrieAnalyzer {
         let remaining_params: [utf8] = remaining_params_list.to_array()
         if remaining_params.length() > 0 {
             return valkyrie_no_specialized_target()
-        }
-        # 收集约束证据文本（形参: 约束列表），与实例符号一起进入证据链。
-        let mut constraint_evidence: ArrayList<utf8> = ArrayList::new(decl.bounds.length())
-        let mut evidence_index: usize = 0
-        while evidence_index < decl.bounds.length() {
-            let bound: ValkyrieTypeBound = decl.bounds⁅evidence_index⁆
-            constraint_evidence.push(bound.parameter ++ ":" ++ bound.trait_name)
-            evidence_index = evidence_index + 1
         }
         self._specialization_records.push(ValkyrieSpecializationRecord {
             symbol: spec_symbol,
