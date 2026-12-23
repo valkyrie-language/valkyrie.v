@@ -211,6 +211,89 @@ imply ValkyrieAnalyzer {
         return []
     }
 
+    # 所有者类型中真正仍处于未解析状态的类型形参名（排除具体类型实参）。
+    micro owner_type_active_parameters(self, owner_type: utf8) -> [utf8] {
+        let owner_args: [utf8] = valkyrie_owner_type_parameters(owner_type)
+        if owner_args.length() == 0 {
+            return []
+        }
+        let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(owner_type))
+        let mut declared: [utf8] = []
+        let mut found_declaration: bool = false
+        let mut cursor: i64 = self._type_index.lookup(base)
+        while cursor >= 0 {
+            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
+            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
+            if entry.kind == 0 as i32 {
+                let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
+                if item.name.name == base {
+                    declared = item.type_parameters
+                    found_declaration = true
+                    break
+                }
+            }
+            else if entry.kind == 1 as i32 {
+                let item: ValkyrieUnite = module.unites⁅entry.decl_index⁆
+                if item.name.name == base {
+                    declared = item.type_parameters
+                    found_declaration = true
+                    break
+                }
+            }
+            else if entry.kind == 4 as i32 {
+                let item: ValkyrieTrait = module.traits⁅entry.decl_index⁆
+                if item.name.name == base {
+                    declared = item.type_parameters
+                    found_declaration = true
+                    break
+                }
+            }
+            cursor = self._type_next⁅cursor as usize⁆
+        }
+        # 元组等结构所有者没有具名声明，参数本身即未解析形参。
+        if !found_declaration {
+            return owner_args
+        }
+        let mut active: ArrayList<utf8> = ArrayList::new(declared.length())
+        let mut declared_index: usize = 0
+        while declared_index < declared.length() {
+            let param_name: utf8 = declared⁅declared_index⁆
+            let mut referenced: bool = false
+            let mut arg_index: usize = 0
+            while arg_index < owner_args.length() {
+                if valkyrie_type_references_name(owner_args⁅arg_index⁆, param_name) {
+                    referenced = true
+                }
+                arg_index = arg_index + 1
+            }
+            if referenced {
+                active.push(param_name)
+            }
+            declared_index = declared_index + 1
+        }
+        return active.to_array()
+    }
+
+    # 所有者类型实参仍是未解析的类型形参时，该函数是泛型模板，不直接发射。
+    micro owner_has_unresolved_type_params(mut self, owner_type: utf8) -> bool {
+        let owner_args: [utf8] = valkyrie_owner_type_parameters(owner_type)
+        if owner_args.length() == 0 {
+            return false
+        }
+        let saved_params: [utf8] = self._current_type_parameters
+        self._current_type_parameters = []
+        let mut unresolved: bool = false
+        let mut index: usize = 0
+        while index < owner_args.length() {
+            if !self.type_is_known(owner_args⁅index⁆) {
+                unresolved = true
+            }
+            index = index + 1
+        }
+        self._current_type_parameters = saved_params
+        return unresolved
+    }
+
     micro pattern_binding_layout(self, pattern: ValkyriePattern, type_name: utf8) -> ValkyriePatternLayout {
         let fields: [ValkyrieField] = self.unite_variant_fields(type_name, pattern.text)
         let params: [utf8] = self.unite_type_parameters(type_name)
@@ -435,14 +518,9 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    # 目标适配器声明的主机合同提供者：按 `host_provider(<合同符号>)` 属性索引查找。
-    micro find_host_provider_symbol(self, contract_symbol: utf8) -> utf8 {
-        let slot: i64 = self._host_provider_index.lookup(contract_symbol)
-        if slot >= 0 && (slot as usize) < self._symbols.length() {
-            return self._symbols⁅slot as usize⁆.symbol
-        }
-        return ""
-    }
+    # host_provider_declaration 已删除：旧接口以 -1 同时表示未绑定与冲突（把多种失败
+    # 压缩成一个哨兵）。改由 provider_resolution 返回 unite ProviderResolution，消费者穷尽
+    # match，Selected 经 provider_selected_implementation 取实现声明，Ambiguous/NoCandidate 各为独立分支。
 
     # 种子语义：host_contract 注解加空函数体等同无体外部声明。
     micro host_declaration_empty_body(self, module_index: usize, decl: ValkyrieFunction) -> bool {
@@ -458,12 +536,13 @@ imply ValkyrieAnalyzer {
     }
 
     # 调用目标解析：x86_64 算子声明映射到后端内建符号，无函数体主机合同映射到提供者。
-    # 机器算子声明的目标名：唯一的 `__x64_op.` 文本物化点，供发射边界消费。
-    micro valkyrie_x64_operator_attr_target(self, attr: ValkyrieAttribute) -> utf8 {
+    # 目标算子声明只保留结构化属性判断；具体操作由 `ProviderOperation` 在绑定期结算，
+    # 分析阶段不再生成 `__x64_op.*` 机器符号文本。
+    micro valkyrie_x64_operator_attr_present(self, attr: ValkyrieAttribute) -> bool {
         if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
-            return "__x64_op." ++ attr.arguments⁅0⁆
+            return true
         }
-        return ""
+        return false
     }
 
     # 符号是否解析到机器算子目标：按声明属性结构化判定，不检查目标文本前缀。
@@ -478,7 +557,7 @@ imply ValkyrieAnalyzer {
         let decl: ValkyrieFunction = module.functions⁅symbol.function_index⁆
         let mut attr_index: usize = 0
         while attr_index < decl.attributes.length() {
-            if self.valkyrie_x64_operator_attr_target(decl.attributes⁅attr_index⁆).length() > 0 {
+            if self.valkyrie_x64_operator_attr_present(decl.attributes⁅attr_index⁆) {
                 return true
             }
             attr_index = attr_index + 1
@@ -486,32 +565,36 @@ imply ValkyrieAnalyzer {
         if !self.declaration_is_host_provider(symbol.module_index, decl) {
             return false
         }
-        let provider: utf8 = self.find_host_provider_symbol(symbol.symbol)
-        if provider.length() == 0 {
-            return false
+        match self.provider_resolution(symbol.declaration_id) {
+            case Selected { binding }:
+                let provider_index: i32 = self.provider_selected_implementation(binding)
+                if provider_index < 0 || (provider_index as usize) >= self._symbols.length() {
+                    return false
+                }
+                let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
+                if provider_symbol.module_index >= self._modules.length() {
+                    return false
+                }
+                let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
+                if provider_symbol.function_index >= provider_module.functions.length() {
+                    return false
+                }
+                let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
+                let mut provider_attr_index: usize = 0
+                while provider_attr_index < provider_decl.attributes.length() {
+                    if self.valkyrie_x64_operator_attr_present(provider_decl.attributes⁅provider_attr_index⁆) {
+                        return true
+                    }
+                    provider_attr_index = provider_attr_index + 1
+                }
+                return false
+            case Ambiguous { candidates }:
+                # 多个不同实现同时适用：无唯一绑定可确认机器能力；歧义证据已落冲突集，
+                # 呈现层依 candidates 报告，本谓词返回 false 但分支独立于 NoCandidate。
+                return false
+            case NoCandidate:
+                return false
         }
-        let provider_slot: i32 = self.find_symbol_by_name(provider)
-        if provider_slot < 0 {
-            return false
-        }
-        let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_slot as usize⁆
-        if provider_symbol.module_index >= self._modules.length() {
-            return false
-        }
-        let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
-        if provider_symbol.function_index >= provider_module.functions.length() {
-            return false
-        }
-        let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
-        let mut provider_attr_index: usize = 0
-        while provider_attr_index < provider_decl.attributes.length() {
-            if self.valkyrie_x64_operator_attr_target(provider_decl.attributes⁅provider_attr_index⁆).length() > 0 {
-                return true
-            }
-            provider_attr_index = provider_attr_index + 1
-        }
-        return false
-    }
 
     # 声明是否走 host_contract 提供者解析：无函数体或提供者体为空。
     micro declaration_is_host_provider(self, module_index: usize, decl: ValkyrieFunction) -> bool {
@@ -538,35 +621,24 @@ imply ValkyrieAnalyzer {
         let mut attr_index: usize = 0
         while attr_index < decl.attributes.length() {
             let attr: ValkyrieAttribute = decl.attributes⁅attr_index⁆
-            let operator_target: utf8 = self.valkyrie_x64_operator_attr_target(attr)
-            if operator_target.length() > 0 {
-                return operator_target
+            if self.valkyrie_x64_operator_attr_present(attr) {
+                return chosen.symbol
             }
             if attr.name == "host_contract"
                 && (!decl.has_body || self.host_declaration_empty_body(chosen.module_index, decl)) {
-                let provider: utf8 = self.find_host_provider_symbol(chosen.symbol)
-                if provider.length() > 0 {
-                    # provider 自身若是 x86_64_operator 声明（无函数体），继续解析为机器算子符号。
-                    let provider_slot: i32 = self.find_symbol_by_name(provider)
-                    if provider_slot >= 0 {
-                        let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_slot as usize⁆
-                        if provider_symbol.module_index < self._modules.length() {
-                            let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
-                            if provider_symbol.function_index < provider_module.functions.length() {
-                                let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
-                                let mut provider_attr_index: usize = 0
-                                while provider_attr_index < provider_decl.attributes.length() {
-                                    let provider_target: utf8 = self.valkyrie_x64_operator_attr_target(
-                                        provider_decl.attributes⁅provider_attr_index⁆)
-                                    if provider_target.length() > 0 {
-                                        return provider_target
-                                    }
-                                    provider_attr_index = provider_attr_index + 1
-                                }
-                            }
+                match self.provider_resolution(chosen.declaration_id) {
+                    case Selected { binding }:
+                        let provider_index: i32 = self.provider_selected_implementation(binding)
+                        if provider_index >= 0 && (provider_index as usize) < self._symbols.length() {
+                            # 成功绑定的 provider 符号只作去重索引与诊断显示；机器操作经 ProviderOperation 传递。
+                            let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
+                            return provider_symbol.symbol
                         }
-                    }
-                    return provider
+                    case Ambiguous { candidates }:
+                        # 歧义不选任一实现，交由呈现层依冲突集报告；本函数不返回任一 provider 符号。
+                        ()
+                    case NoCandidate:
+                        ()
                 }
             }
             attr_index = attr_index + 1
@@ -582,10 +654,12 @@ imply ValkyrieAnalyzer {
         if function_decl.name.name.starts_with("$lambda_") {
             return
         }
-        if val_has_attribute(function_decl.attributes, "x86_64_operator") {
+        self._current_module = module_index
+        # 泛型模板不进入发射，其函数体由具体特化实例单独检查。
+        if function_decl.type_parameters.length() > 0
+            || self.owner_has_unresolved_type_params(function_decl.owner_type) {
             return
         }
-        self._current_module = module_index
         self._current_function = function_index
         self._current_owner_type = function_decl.owner_type
         self._current_return_type = valkyrie_trim_type_text(function_decl.return_type)
@@ -602,7 +676,7 @@ imply ValkyrieAnalyzer {
             type_params.push(function_decl.type_parameters⁅tp_index⁆)
             tp_index = tp_index + 1
         }
-        let owner_params: [utf8] = valkyrie_owner_type_parameters(function_decl.owner_type)
+        let owner_params: [utf8] = self.owner_type_active_parameters(function_decl.owner_type)
         let mut owner_param_index: usize = 0
         while owner_param_index < owner_params.length() {
             if valkan_text_list_index(type_params, owner_params⁅owner_param_index⁆) < 0 {

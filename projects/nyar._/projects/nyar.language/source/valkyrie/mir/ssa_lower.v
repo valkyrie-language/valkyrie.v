@@ -280,6 +280,7 @@ imply MirLowerer {
         }
         if external_declaration {
             return MirFunction {
+                declaration: function.declaration,
                 symbol: function.symbol,
                 name: function.name,
                 package_name: function.package_name,
@@ -344,6 +345,7 @@ imply MirLowerer {
             param_index = param_index + 1
         }
         return MirFunction {
+            declaration: function.declaration,
             symbol: function.symbol,
             name: function.name,
             package_name: function.package_name,

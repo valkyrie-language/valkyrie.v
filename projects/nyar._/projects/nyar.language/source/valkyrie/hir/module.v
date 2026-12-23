@@ -83,6 +83,47 @@ structure HirMatchArm {
     body: i32
 }
 
+# 目标实现绑定的结构化操作：按已验证的 provider 声明绑定一次性结算，
+# HIR/MIR 与后端只消费该结构值，不按符号文本前后缀重新分派。
+enums ProviderOperation {
+    NoProvider
+    ReferenceCompareEqual
+    IntegerAdd
+    IntegerSubtract
+    IntegerMultiply
+    IntegerDivide
+    IntegerDivideUnsigned
+    IntegerRemainder
+    IntegerRemainderUnsigned
+    IntegerNegate
+    IntegerAnd
+    IntegerOr
+    IntegerXor
+    IntegerShiftLeft
+    IntegerShiftRight
+    IntegerShiftRightUnsigned
+    IntegerCompareEqual
+    IntegerCompareLessThan
+    IntegerCompareLessThanUnsigned
+    BuiltinRaise
+    BuiltinIsEmpty
+    BuiltinArrayPush
+    ArrayNew
+    ArrayLength
+    ArrayGet
+    ArraySet
+    ClosureLocalCall
+    FlagsContains
+    FlagsIntersects
+    FlagsInsert
+    FlagsRemove
+    FlagsIsEmpty
+    FlagsBits
+    FlagsFromBits
+    FlagsMember
+    LocaleResolve
+}
+
 unite HirExprKind {
     [constructor]
     IntegerLiteral { value: utf8 }
@@ -103,7 +144,7 @@ unite HirExprKind {
     [constructor]
     Binary { op: ValkyrieBinaryOperator, left: i32, right: i32 }
     [constructor]
-    Call { symbol: utf8, callee_text: utf8, arguments: [i32], declaration: i32 }
+    Call { arguments: [i32], declaration: i32, provider: ProviderOperation }
     [constructor]
     Field { object: i32, field: utf8 }
     [constructor]
@@ -179,6 +220,9 @@ structure HirImport {
 }
 
 structure HirFunction {
+    # 本函数在符号表中的声明身份下标，与调用点 `Call.declaration` 同一 `_symbols` 空间，
+    # 供目标层把已绑定调用解析回目标函数，取代按 `symbol` 文本匹配。
+    declaration: i32
     symbol: utf8
     name: utf8
     package_name: utf8
@@ -281,8 +325,8 @@ micro hir_expr_binary(op: ValkyrieBinaryOperator, left: i32, right: i32) -> HirE
     return Binary { op: op, left: left, right: right }
 }
 
-micro hir_expr_call(symbol: utf8, callee_text: utf8, arguments: [i32], declaration: i32) -> HirExprKind {
-    return Call { symbol: symbol, callee_text: callee_text, arguments: arguments, declaration: declaration }
+micro hir_expr_call(arguments: [i32], declaration: i32, provider: ProviderOperation) -> HirExprKind {
+    return Call { arguments: arguments, declaration: declaration, provider: provider }
 }
 
 micro hir_expr_field(object: i32, field: utf8) -> HirExprKind {

@@ -974,14 +974,38 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        self._call_symbols⁅call_expr_id as usize⁆ = self.resolve_target_symbol(chosen)
-        self._call_declarations⁅call_expr_id as usize⁆ = chosen.declaration_id
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
-        let owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
+        let mut resolved_prefix: utf8 = effective_prefix
+        let initial_owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
+        # 关联调用 `ArrayList::new(...)` 的所有者实参常由期望类型提供，补齐后才能特化。
+        if owner_params.length() > 0 && initial_owner_args.length() != owner_params.length()
+            && self._expected_type_hint.length() > 0 {
+            let hint_trimmed: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
+            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(hint_trimmed))
+            let prefix_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(effective_prefix))
+            if hint_base == prefix_base {
+                let hint_args: [utf8] = valkyrie_type_arguments(hint_trimmed)
+                if hint_args.length() == owner_params.length() {
+                    resolved_prefix = hint_trimmed
+                }
+            }
+        }
+        let mut target_symbol: utf8 = self.resolve_target_symbol(chosen)
+        let mut target_declaration: i32 = chosen.declaration_id
+        if !self.symbol_resolves_x64_operator(chosen) && owner_params.length() > 0 {
+            let specialized_assoc: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, resolved_prefix)
+            if specialized_assoc.symbol.length() > 0 {
+                target_symbol = specialized_assoc.symbol
+                target_declaration = specialized_assoc.declaration
+            }
+        }
+        self._call_symbols⁅call_expr_id as usize⁆ = target_symbol
+        self._call_declarations⁅call_expr_id as usize⁆ = target_declaration
+        let owner_args: [utf8] = valkyrie_type_arguments(resolved_prefix)
         let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
         combined_params.push("Self")
         let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
-        combined_args.push(effective_prefix)
+        combined_args.push(resolved_prefix)
         let mut owner_index: usize = 0
         while owner_index < owner_params.length() {
             combined_params.push(owner_params⁅owner_index⁆)

@@ -49,7 +49,7 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(Binary { op: op, left: left_value, right: right_value }, expr_type, span)
-            case Call { symbol, callee_text, arguments, declaration }:
+            case Call { arguments, declaration, provider }:
                 let mut argument_values: [u32] = []
                 let mut index: usize = 0
                 while index < arguments.length() && !self._failed {
@@ -60,7 +60,7 @@ imply MirLowerer {
                 if self._failed {
                     return 0
                 }
-                return self.emit(Call { symbol: symbol, arguments: argument_values, return_type: expr_type }, expr_type, span)
+                return self.emit(Call { declaration: declaration, arguments: argument_values, provider: provider }, expr_type, span)
             case Field { object, field }:
                 let object_value: u32 = self.lower_expr(object)
                 if self._failed {

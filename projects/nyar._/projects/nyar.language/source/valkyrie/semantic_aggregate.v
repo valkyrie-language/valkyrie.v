@@ -427,7 +427,8 @@ imply ValkyrieAnalyzer {
                         if item.fields⁅field_index⁆.name == field {
                             let owner_params: [utf8] = item.type_parameters
                             let owner_args: [utf8] = valkyrie_type_arguments(resolved)
-                            return valkyrie_substitute_type(item.fields⁅field_index⁆.ty, owner_params, owner_args)
+                            let qualified_field_type: utf8 = self.qualify_type_identity(item.fields⁅field_index⁆.ty, entry.module_index, owner_params)
+                            return valkyrie_substitute_type(qualified_field_type, owner_params, owner_args)
                         }
                         field_index = field_index + 1
                     }
@@ -766,7 +767,21 @@ imply ValkyrieAnalyzer {
 
     # 类型名可见性：同文件声明、显式限定路径，或本文件与主空间文件的普通 `using` 导入；绑定导入需引入该类型名。
     micro type_scope_allowed(self, item_ns: utf8, type_name: utf8, module_index: usize) -> bool {
-        if self.same_file_scope(module_index, self._current_module) {
+        if self.type_scope_allowed_in(item_ns, type_name, module_index, self._current_module) {
+            return true
+        }
+        # 特化实例沿用定义模块的导入，同时需要调用方作用域可见的具体类型实参。
+        if self._current_module < self._specialized_scope.length() {
+            let origin: i32 = self._specialized_scope⁅self._current_module⁆
+            if origin >= 0 {
+                return self.type_scope_allowed_in(item_ns, type_name, module_index, origin as usize)
+            }
+        }
+        return false
+    }
+
+    micro type_scope_allowed_in(self, item_ns: utf8, type_name: utf8, module_index: usize, current_module: usize) -> bool {
+        if self.same_file_scope(module_index, current_module) {
             return true
         }
         if item_ns.length() == 0 {
@@ -780,11 +795,11 @@ imply ValkyrieAnalyzer {
             && valkyrie_namespace_path_equal(normalized_base, valkyrie_normalize_separators(item_ns) ++ "." ++ base) {
             return true
         }
-        let shared: i64 = self.primary_shared_module(self._current_module)
+        let shared: i64 = self.primary_shared_module(current_module)
         if shared >= 0 && self.import_path_allows_name(shared as usize, item_ns, base) {
             return true
         }
-        return self.import_path_allows_name(self._current_module, item_ns, base)
+        return self.import_path_allows_name(current_module, item_ns, base)
     }
 
     micro symbol_allowed_for_unqualified(self, symbol: ValkyrieFunctionSymbol, module_index: usize) -> bool {

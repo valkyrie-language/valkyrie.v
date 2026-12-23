@@ -105,7 +105,7 @@ unite MirInstructionKind {
     [constructor]
     Binary { op: ValkyrieBinaryOperator, left: u32, right: u32 }
     [constructor]
-    Call { symbol: utf8, arguments: [u32], return_type: utf8 }
+    Call { declaration: i32, arguments: [u32], provider: ProviderOperation }
     [constructor]
     FieldGet { object: u32, field: utf8 }
     [constructor]
@@ -159,6 +159,9 @@ structure MirBlock {
 }
 
 structure MirFunction {
+    # 本函数的声明身份下标，与 MIR `Call.declaration` 同一 `_symbols` 空间；
+    # native 发射层据此把已绑定调用解析回目标函数，取代按 `symbol` 文本匹配。
+    declaration: i32
     symbol: utf8
     name: utf8
     package_name: utf8
@@ -291,9 +294,14 @@ micro mir_verify_function(function: MirFunction) -> MirVerifyFailure {
                     if !mir_has_value_ref(left, function.value_count) || !mir_has_value_ref(right, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.binary_operand_out_of_range", function.symbol)
                     }
-                case Call { symbol, arguments, return_type }:
-                    if symbol.length() == 0 {
-                        return mir_verify_function_failure("valkyrie.mir.call_missing_symbol", function.symbol)
+                case Call { declaration, arguments, provider }:
+                    match provider {
+                        case NoProvider:
+                            if declaration < 0 {
+                                return mir_verify_function_failure("valkyrie.mir.call_missing_target", function.symbol)
+                            }
+                        else:
+                            ()
                     }
                     let mut arg_index: usize = 0
                     while arg_index < arguments.length() {

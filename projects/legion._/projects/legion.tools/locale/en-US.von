@@ -113,22 +113,10 @@
         "Dependency cycle detected.",
     "legion.build.target_unsupported":
         "Unsupported build target: {0}",
-    "legion.build.target_empty_input":
-        "Build target is empty.",
-    "legion.build.target_segment_count":
-        "Build target must be a registered shorthand or a three- or four-segment form: {0}",
-    "legion.build.target_empty_segment":
-        "Build target segments must not be empty: {0}",
-    "legion.build.target_empty_abi":
-        "The ABI segment of a build target must not be empty: {0}",
     "legion.build.target_field_unknown":
         "Unknown target field {0}: {1}",
-    "legion.build.target_abi_incompatible":
-        "ABI {1} is incompatible with the target family or system of {0}.",
-    "legion.build.target_abi_required":
-        "Target {0} belongs to the {1} family, which requires an explicit ABI and has no unique default.",
-    "legion.build.host_abi_conflict":
-        "Host contract implied by target {0} conflicts with manifest host_abi {1}.",
+    "legion.build.target_incompatible":
+        "Incompatible target combination for {0}: {1}",
     "legion.build.canonical_target_invalid":
         "Invalid canonical target: {0}",
     "legion.build.target_undeclared":
@@ -145,8 +133,6 @@
         "Compiler returned no artifact.",
     "legion.backend.artifact_invalid_dos":
         "Compiler returned a Windows artifact without a valid DOS header.",
-    "legion.backend.artifact_name_unresolved":
-        "Failed to derive the artifact file name from the resolved target: {0}",
     "legion.backend.artifact_incomplete":
         "Artifact write incomplete: {0}",
     "legion.backend.locale_bundle_incomplete":

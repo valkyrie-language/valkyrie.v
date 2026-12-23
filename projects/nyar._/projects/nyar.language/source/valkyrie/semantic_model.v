@@ -14,6 +14,44 @@ structure ValkyriePackageEdge {
     to_id: utf8
 }
 
+# 主机合同提供者：候选收集、目标决议、成功绑定三责分离（07 §2/§3）。
+# 收集期只登记「合同声明→实现声明」关系及来源，绝不选胜者：同一合同可有
+# Windows/Linux/Wasm/OVM 等多个合法实现，是否冲突取决于同一次目标查询是否同时
+# 适用两个以上不同候选，故冲突判定属决议阶段，不属于收集阶段。contract 与
+# implementation 为声明表下标（纯数组下标，非状态哨兵），仅在已确证存在该候选时出现；
+# 冲突诊断的来源位置由 implementation 反查声明取得，不在候选表重复存 Span。
+structure ProviderCandidate {
+    contract: i32
+    implementation: i32
+}
+
+# 成功绑定记录：决议选中唯一候选后落账。
+structure ProviderBinding {
+    contract: i32
+    candidate: i32
+    implementation: i32
+}
+
+# 冲突集：至少两个不同适用候选时由决议创建，保留全部冲突候选及其来源以供诊断定位。
+structure ProviderConflictSet {
+    contract: i32
+    candidates: [i32]
+}
+
+# 提供方决议结果：一次有效查询的三种互斥结局，各持不同载荷。NoCandidate 不携带任何
+# 绑定字段，消费者必须对 unite 穷尽 match、仅在 Selected 分支取出绑定引用。
+# binding 与 candidates 分别为成功绑定表与冲突集表的数组下标，仅存在于携带它们的变体之内，
+# 不存在「冲突却仍带单一 provider」「未绑定却带伪 provider」一类的非法状态组合，
+# 该类状态无法经由本联合类型构造。种子 tuple-variant 语法（Selected(binding: T)）尚未落地，
+# 此处以种子已支持的具名载荷变体表达同一代数结构，不改动模型语义、不回退整数。
+unite ProviderResolution {
+    NoCandidate
+    [constructor]
+    Selected { binding: i32 }
+    [constructor]
+    Ambiguous { candidates: i32 }
+}
+
 structure ValkyrieFunctionSymbol {
     symbol: utf8
     package_name: utf8
@@ -261,10 +299,6 @@ micro valkyrie_flags_symbol(name: utf8) -> utf8 {
 
 micro valkyrie_closure_symbol(name: utf8) -> utf8 {
     return "__closure." ++ name
-}
-
-micro valkyrie_locale_resolve_symbol() -> utf8 {
-    return "__locale.resolve"
 }
 
 # 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。
@@ -1263,3 +1297,75 @@ micro valkyrie_flags_eval(module: ValkyrieModule, flags_decl: ValkyrieFlags, exp
     }
 }
 
+
+# 目标适配器 `[x86_64_operator("<目标>")]` 到结构化操作的唯一映射点：
+# 绑定阶段产生结构化操作，HIR/MIR 与目标编码器只消费结果，不再比较符号前后缀。
+micro x64_provider_operation(target: utf8) -> ProviderOperation {
+    if target == "reference.compare_equal" {
+        return ReferenceCompareEqual
+    }
+    if target == "integer.add" || target == "long.add" {
+        return IntegerAdd
+    }
+    if target == "integer.subtract" || target == "long.subtract" {
+        return IntegerSubtract
+    }
+    if target == "integer.multiply" || target == "long.multiply" {
+        return IntegerMultiply
+    }
+    if target == "integer.divide" || target == "long.divide" {
+        return IntegerDivide
+    }
+    if target == "integer.divide_unsigned" || target == "long.divide_unsigned" {
+        return IntegerDivideUnsigned
+    }
+    if target == "integer.remainder" || target == "long.remainder" {
+        return IntegerRemainder
+    }
+    if target == "integer.remainder_unsigned" || target == "long.remainder_unsigned" {
+        return IntegerRemainderUnsigned
+    }
+    if target == "integer.negate" || target == "long.negate" {
+        return IntegerNegate
+    }
+    if target == "integer.and" || target == "long.and" {
+        return IntegerAnd
+    }
+    if target == "integer.or" || target == "long.or" {
+        return IntegerOr
+    }
+    if target == "integer.xor" || target == "long.xor" {
+        return IntegerXor
+    }
+    if target == "integer.shift_left" || target == "long.shift_left" {
+        return IntegerShiftLeft
+    }
+    if target == "integer.shift_right" || target == "long.shift_right" {
+        return IntegerShiftRight
+    }
+    if target == "integer.shift_right_unsigned" || target == "long.shift_right_unsigned" {
+        return IntegerShiftRightUnsigned
+    }
+    if target == "integer.compare_equal" || target == "long.compare_equal" {
+        return IntegerCompareEqual
+    }
+    if target == "integer.compare_less_than" || target == "long.compare_less_than" {
+        return IntegerCompareLessThan
+    }
+    if target == "integer.compare_less_than_unsigned" || target == "long.compare_less_than_unsigned" {
+        return IntegerCompareLessThanUnsigned
+    }
+    if target == "array.new" {
+        return ArrayNew
+    }
+    if target == "array.length" {
+        return ArrayLength
+    }
+    if target == "array.get" {
+        return ArrayGet
+    }
+    if target == "array.set" {
+        return ArraySet
+    }
+    return NoProvider
+}

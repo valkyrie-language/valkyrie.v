@@ -2,6 +2,7 @@ namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie;
 
 using std.collection.{ArrayList};
@@ -139,17 +140,42 @@ micro x64_lower_instruction(
             x64_lower_push_normalize(store_out, x64_lower_normalize_code(ty))
             store_out.push(MovRspOffsetReg32 { offset: offset, src: Rax })
             return Fine(store_out.to_array())
-        case Call { symbol, arguments, return_type }:
+        case Call { declaration, arguments, provider }:
+            # 目标函数按已绑定声明身份解析，不再从语言 IR 读取符号文本与返回类型。
+            # 普通调用（NoProvider）必须解析到模块函数；机器算子按 provider 分派，
+            # 不依赖声明解析（其脱离 provider 的归属留待 provider 出语言 IR 单元）。
+            let callee_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
+            match provider {
+                case NoProvider:
+                    if callee_index < 0 {
+                        return Fail("MIR 已绑定普通调用未解析到目标函数")
+                    }
+                else:
+                    ()
+            }
+            let callee_symbol: utf8 = if callee_index >= 0 {
+                state.functions⁅callee_index as usize⁆.symbol
+            }
+            else {
+                ""
+            }
+            let callee_return_type: utf8 = if callee_index >= 0 {
+                state.functions⁅callee_index as usize⁆.return_type
+            }
+            else {
+                instruction.ty
+            }
             return x64_lower_call(
                 state,
                 locals,
-                symbol,
+                callee_symbol,
+                provider,
                 arguments,
                 instruction.result,
                 local_count,
                 base,
                 abi,
-                return_type,
+                callee_return_type,
                 value_count,
                 value_types)
         case FieldGet { object, field }:
@@ -464,7 +490,7 @@ micro x64_lower_max_call_args(function: MirFunction) -> usize {
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
             match block.instructions⁅instruction_index⁆.kind {
-                case Call { symbol, arguments, return_type }:
+                case Call { declaration, arguments, provider }:
                     if arguments.length() > max_args {
                         max_args = arguments.length()
                     }
@@ -660,6 +686,21 @@ micro x64_lower_function_index_by_symbol(module: MirModule, symbol: utf8) -> i32
     return -1
 }
 
+# 按已绑定声明身份在函数表中定位目标函数：以 `declaration` 结构相等取代按符号文本匹配。
+micro x64_lower_function_index_by_declaration(functions: [MirFunction], declaration: i32) -> i32 {
+    if declaration < 0 {
+        return -1
+    }
+    let mut index: usize = 0
+    while index < functions.length() {
+        if functions⁅index⁆.declaration == declaration {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
 micro x64_lower_module_has_exports(module: MirModule) -> bool {
     let mut index: usize = 0
     while index < module.functions.length() {
@@ -694,9 +735,19 @@ micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
                 let mut instruction_index: usize = 0
                 while instruction_index < block.instructions.length() {
                     match block.instructions⁅instruction_index⁆.kind {
-                        case Call { symbol, arguments, return_type }:
-                            if x64_lower_local_index(reachable, symbol) < 0 {
-                                reachable = x64_lower_push_text(reachable, symbol)
+                        case Call { declaration, arguments, provider }:
+                            # 机器算子由结构化操作编码，不是同名函数引用；可达图不按文本引入函数。
+                            match provider {
+                                case NoProvider:
+                                    let callee_index: i32 = x64_lower_function_index_by_declaration(module.functions, declaration)
+                                    if callee_index >= 0 {
+                                        let callee_symbol: utf8 = module.functions⁅callee_index as usize⁆.symbol
+                                        if x64_lower_local_index(reachable, callee_symbol) < 0 {
+                                            reachable = x64_lower_push_text(reachable, callee_symbol)
+                                        }
+                                    }
+                                else:
+                                    ()
                             }
                         case Closure { function_name }:
                             if x64_lower_local_index(reachable, function_name) < 0 {
@@ -720,6 +771,7 @@ micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
 # 没有导出函数时保持整模块降低（兼容直接调用降低器的测试与诊断路径）。
 micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: NativeAbi) -> Result<bool, utf8> {
     state.types = module.types
+    state.functions = module.functions
     x64_lower_index_types(state)
     let pruned: bool = x64_lower_module_has_exports(module)
     let reachable: [utf8] = if pruned {

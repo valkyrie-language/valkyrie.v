@@ -102,24 +102,55 @@ micro val_spec_map_put(map: ValkyrieSpecNodeMap, key: i32, value: i32) -> Valkyr
     return val_spec_map_put(grown, key, value)
 }
 
-# 特化实例身份：原始声明身份 + 完整类型实参（含接收者具体类型）。
-# 身份与合成符号文本解耦，避免不同实参经符号名清洗后碰撞。
-micro val_spec_instance_key(
-    chosen: ValkyrieFunctionSymbol,
-    params: [utf8],
-    args: [utf8],
+# 特化实例身份 = 原始声明身份（module/function 整数下标）+ 接收者具体类型 + 位置化类型实参。
+# 键为结构体而非拼接文本：分隔符碰撞与「不同实参经符号名清洗后同名」不再可能，
+# 声明身份按整数下标比较，实参按序列逐项比较。合成符号文本只用于展示与符号索引。
+structure SpecializationInstanceKey {
+    module_index: i32
+    function_index: i32
     receiver_type: utf8
-) -> utf8 {
-    let mut key: utf8 = "{chosen.module_index}:{chosen.function_index}|{receiver_type}|"
+    args: [utf8]
+}
+
+structure SpecializationInstanceEntry {
+    key: SpecializationInstanceKey
+    symbol_index: i64
+}
+
+micro val_spec_key_eq(a: SpecializationInstanceKey, b: SpecializationInstanceKey) -> bool {
+    if a.module_index != b.module_index {
+        return false
+    }
+    if a.function_index != b.function_index {
+        return false
+    }
+    if a.receiver_type != b.receiver_type {
+        return false
+    }
+    if a.args.length() != b.args.length() {
+        return false
+    }
     let mut index: usize = 0
-    while index < params.length() && index < args.length() {
-        if index > 0 {
-            key = key ++ ";"
+    while index < a.args.length() {
+        if a.args⁅index⁆ != b.args⁅index⁆ {
+            return false
         }
-        key = key ++ params⁅index⁆ ++ "=" ++ args⁅index⁆
         index = index + 1
     }
-    return key
+    return true
+}
+
+micro val_spec_instance_key(
+    chosen: ValkyrieFunctionSymbol,
+    args: [utf8],
+    receiver_type: utf8
+) -> SpecializationInstanceKey {
+    return SpecializationInstanceKey {
+        module_index: chosen.module_index,
+        function_index: chosen.function_index,
+        receiver_type: receiver_type,
+        args: args
+    }
 }
 
 class ValkyrieSpecializeClone {
@@ -322,7 +353,7 @@ imply ValkyrieSpecializeClone {
             case NullLiteral:
                 kind = NullLiteral
             case Name { path }:
-                kind = Name { path: path }
+                kind = Name { path: valkyrie_substitute_type(path, self.type_params, self.type_args) }
             case LocaleRef { key, arguments }:
                 kind = LocaleRef { key: key, arguments: self.map_expr_list(arguments) }
             case Unary { op, operand }:
@@ -490,7 +521,8 @@ imply ValkyrieAnalyzer {
             return valkyrie_no_specialized_target()
         }
         let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
-        if decl.bounds.length() == 0 || !decl.has_body {
+        # 无约束泛型同样需要具体化：模板本身不进入 HIR/MIR 发射。
+        if !decl.has_body {
             return valkyrie_no_specialized_target()
         }
         let mut params_list: ArrayList<utf8> = ArrayList::new(owner_params.length())
@@ -516,9 +548,17 @@ imply ValkyrieAnalyzer {
             suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(args⁅index⁆)
             index = index + 1
         }
-        # 实例身份由原始声明身份与完整类型实参确定；符号文本只用于展示与索引。
-        let instance_key: utf8 = val_spec_instance_key(chosen, params, args, receiver_type)
-        let existing_symbol_index: i64 = self._specialization_index.lookup(instance_key)
+        # 实例身份由声明整数下标与位置化类型实参的结构相等确定，不做文本拼接。
+        let instance_key: SpecializationInstanceKey = val_spec_instance_key(chosen, args, receiver_type)
+        let mut existing_symbol_index: i64 = -1
+        let mut entry_index: usize = 0
+        while existing_symbol_index < 0 && entry_index < self._specialization_index.length() {
+            let entry: SpecializationInstanceEntry = self._specialization_index⁅entry_index⁆
+            if val_spec_key_eq(entry.key, instance_key) {
+                existing_symbol_index = entry.symbol_index
+            }
+            entry_index = entry_index + 1
+        }
         if existing_symbol_index >= 0 {
             self._specialization_reused = self._specialization_reused + 1
             let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
@@ -549,27 +589,7 @@ imply ValkyrieAnalyzer {
             return valkyrie_no_specialized_target()
         }
         self._specialization_count = self._specialization_count + 1
-        # 收集约束证据文本（形参: 约束列表），与实例符号一起进入证据链。
-        let mut constraint_evidence: ArrayList<utf8> = ArrayList::new(decl.bounds.length())
-        let mut evidence_index: usize = 0
-        while evidence_index < decl.bounds.length() {
-            let bound: ValkyrieTypeBound = decl.bounds⁅evidence_index⁆
-            constraint_evidence.push(bound.parameter ++ ":" ++ bound.trait_name)
-            evidence_index = evidence_index + 1
-        }
-        self._specialization_records.push(ValkyrieSpecializationRecord {
-            symbol: spec_symbol,
-            source_symbol: chosen.symbol,
-            owner_params: owner_params,
-            owner_args: args,
-            receiver_type: receiver_type,
-            type_parameters: chosen.type_parameters,
-            constraints: constraint_evidence.to_array(),
-            candidate_symbol: chosen.symbol
-        })
-        let owner_key: utf8 = self.overload_symbol_sanitize(self.method_owner_key_resolved(chosen.owner_type))
-        let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
-        # 实例化结果仍引用外层泛型形参时，把这些形参带入特化函数供类型检查使用。
+        # 实例化结果仍引用外层泛型形参时，实例仍是模板，不生成也不进入发射。
         let mut remaining_params_list: ArrayList<utf8> = ArrayList::new(self._current_type_parameters.length())
         let mut remaining_index: usize = 0
         while remaining_index < self._current_type_parameters.length() {
@@ -590,6 +610,29 @@ imply ValkyrieAnalyzer {
             remaining_index = remaining_index + 1
         }
         let remaining_params: [utf8] = remaining_params_list.to_array()
+        if remaining_params.length() > 0 {
+            return valkyrie_no_specialized_target()
+        }
+        # 收集约束证据文本（形参: 约束列表），与实例符号一起进入证据链。
+        let mut constraint_evidence: ArrayList<utf8> = ArrayList::new(decl.bounds.length())
+        let mut evidence_index: usize = 0
+        while evidence_index < decl.bounds.length() {
+            let bound: ValkyrieTypeBound = decl.bounds⁅evidence_index⁆
+            constraint_evidence.push(bound.parameter ++ ":" ++ bound.trait_name)
+            evidence_index = evidence_index + 1
+        }
+        self._specialization_records.push(ValkyrieSpecializationRecord {
+            symbol: spec_symbol,
+            source_symbol: chosen.symbol,
+            owner_params: owner_params,
+            owner_args: args,
+            receiver_type: receiver_type,
+            type_parameters: chosen.type_parameters,
+            constraints: constraint_evidence.to_array(),
+            candidate_symbol: chosen.symbol
+        })
+        let owner_key: utf8 = self.overload_symbol_sanitize(self.method_owner_key_resolved(chosen.owner_type))
+        let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
         let specialized: ValkyrieSpecializedModule = valkyrie_specialize_function_module(
             self._modules⁅chosen.module_index⁆,
             chosen.function_index,
@@ -606,6 +649,13 @@ imply ValkyrieAnalyzer {
         let original_unit: ValkyrieSourceUnit = self._units⁅chosen.module_index⁆
         let new_module_index: usize = self._modules.length()
         self._modules.push(specialized.module)
+        let caller_scope: i32 = self._specialized_scope⁅self._current_module⁆
+        if caller_scope >= 0 {
+            self._specialized_scope.push(caller_scope)
+        }
+        else {
+            self._specialized_scope.push(self._current_module as i32)
+        }
         # 特化模块复制原模块导入，直接共享原模块的导入索引表。
         if chosen.module_index < self._import_path_tables.length() {
             self._import_path_tables.push(self._import_path_tables⁅chosen.module_index⁆)
@@ -658,9 +708,9 @@ imply ValkyrieAnalyzer {
             has_self: chosen.has_self
         })
         let new_symbol_index: i64 = self._symbols.length() as i64 - 1
-        let previous_head: i64 = self._symbol_index.lookup(new_name)
-        self._symbol_next.push(previous_head)
-        self._symbol_index = self._symbol_index.insert(new_name, new_symbol_index)
+        # 合成特化实例不写回源码短名候选索引：它只能通过实例引用到达，
+        # 不能被普通名字解析命中；`_symbol_full_index` 仅保留显示/去重查询。
+        self._symbol_next.push(-1)
         let previous_full_head: i64 = self._symbol_full_index.lookup(spec_symbol)
         self._symbol_full_next.push(previous_full_head)
         self._symbol_full_index = self._symbol_full_index.insert(spec_symbol, new_symbol_index)
@@ -668,7 +718,7 @@ imply ValkyrieAnalyzer {
         let mut specialized_origin: ArrayList<i32> = ArrayList::new(1)
         specialized_origin.push(new_symbol_index as i32)
         self._module_function_symbols.push(specialized_origin.to_array())
-        self._specialization_index = self._specialization_index.insert(instance_key, new_symbol_index)
+        self._specialization_index.push(SpecializationInstanceEntry { key: instance_key, symbol_index: new_symbol_index })
         return ValkyrieSpecializedTarget { symbol: spec_symbol, declaration: new_symbol_index as i32 }
     }
 

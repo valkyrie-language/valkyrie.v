@@ -194,9 +194,20 @@ micro run() -> i64 {
                         if field == "size" {
                             size_field_reads = size_field_reads + 1
                         }
-                    case Call { symbol, arguments, return_type }:
-                        if symbol.contains("size") {
-                            size_calls = size_calls + 1
+                    case Call { declaration, arguments, provider }:
+                        # 目标身份经已绑定声明解析回函数符号，不再读取调用节点的符号文本。
+                        let mut callee_index: i32 = -1
+                        let mut probe: usize = 0
+                        while probe < module.functions.length() {
+                            if module.functions⁅probe⁆.declaration == declaration {
+                                callee_index = probe as i32
+                            }
+                            probe = probe + 1
+                        }
+                        if callee_index >= 0 {
+                            if module.functions⁅callee_index as usize⁆.symbol.contains("size") {
+                                size_calls = size_calls + 1
+                            }
                         }
                     else:
                         ()

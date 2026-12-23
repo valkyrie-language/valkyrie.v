@@ -113,22 +113,10 @@
         "依存関係の循環を検出しました。",
     "legion.build.target_unsupported":
         "サポートされていないビルドターゲットです：{0}",
-    "legion.build.target_empty_input":
-        "ビルドターゲットが空です。",
-    "legion.build.target_segment_count":
-        "ビルドターゲットは登録済み短縮形、または3段・4段形式である必要があります：{0}",
-    "legion.build.target_empty_segment":
-        "ビルドターゲットの各段を空にすることはできません：{0}",
-    "legion.build.target_empty_abi":
-        "ビルドターゲットの ABI 段を空にすることはできません：{0}",
     "legion.build.target_field_unknown":
         "ターゲットフィールドを認識できません：{0} = {1}",
-    "legion.build.target_abi_incompatible":
-        "ABI {1} はターゲット {0} のターゲットファミリーまたはシステムと互換性がありません。",
-    "legion.build.target_abi_required":
-        "ターゲット {0} は {1} ファミリーに属し、明示的な ABI が必要で一意な既定値はありません。",
-    "legion.build.host_abi_conflict":
-        "ターゲット {0} が暗黙するホスト契約とマニフェストの host_abi {1} が衝突しています。",
+    "legion.build.target_incompatible":
+        "ターゲットのフィールド組み合わせが互換性がありません：{0}（{1}）",
     "legion.build.canonical_target_invalid":
         "無効な正規ターゲットです：{0}",
     "legion.build.target_undeclared":
@@ -145,8 +133,6 @@
         "コンパイラが成果物を返しませんでした。",
     "legion.backend.artifact_invalid_dos":
         "コンパイラが返した Windows 成果物に有効な DOS ヘッダーがありません。",
-    "legion.backend.artifact_name_unresolved":
-        "解決済みターゲットから成果物ファイル名を導出できません：{0}",
     "legion.backend.artifact_incomplete":
         "成果物の書き込みが不完全です：{0}",
     "legion.backend.locale_bundle_incomplete":

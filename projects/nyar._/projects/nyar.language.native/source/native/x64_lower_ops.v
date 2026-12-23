@@ -2,6 +2,7 @@ namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.hir;
 
 using std.collection.{ArrayList};
 using std.types.{Result};
@@ -381,10 +382,26 @@ micro x64_lower_binary(
     return Fine(out.to_array())
 }
 
+micro x64_lower_provider_binary(
+    op: ValkyrieBinaryOperator,
+    unsigned: bool,
+    arguments: [u32],
+    result: u32,
+    local_count: usize,
+    base: u32,
+    result_ty: utf8
+) -> Result<[X64Instruction], utf8> {
+    if arguments.length() < 2 {
+        return Fail("整数机器算子缺少实参")
+    }
+    return x64_lower_binary(op, arguments⁅0⁆, arguments⁅1⁆, result, local_count, base, unsigned, result_ty)
+}
+
 micro x64_lower_call(
     state: X64LowerState,
     locals: [utf8],
     symbol: utf8,
+    provider: ProviderOperation,
     arguments: [u32],
     result: u32,
     local_count: usize,
@@ -396,7 +413,75 @@ micro x64_lower_call(
 ) -> Result<[X64Instruction], utf8> {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
-    if symbol == "__builtin.raise" {
+    # 机器算子与内建只按绑定阶段结算的结构化操作分派；普通调用不进入此表。
+    let mut op_raise: bool = false
+    let mut op_is_empty: bool = false
+    let mut op_array_push: bool = false
+    let mut op_array_new: bool = false
+    let mut op_array_length: bool = false
+    let mut op_array_get: bool = false
+    let mut op_array_set: bool = false
+    let mut op_closure: bool = false
+    match provider {
+        case ReferenceCompareEqual:
+            return x64_lower_provider_binary(Equal, false, arguments, result, local_count, base, return_type)
+        case IntegerNegate:
+            if arguments.length() < 1 {
+                return Fail("整数机器算子缺少实参")
+            }
+            return x64_lower_unary(Negate, arguments⁅0⁆, result, local_count, base, return_type)
+        case IntegerAdd:
+            return x64_lower_provider_binary(Add, false, arguments, result, local_count, base, return_type)
+        case IntegerSubtract:
+            return x64_lower_provider_binary(Subtract, false, arguments, result, local_count, base, return_type)
+        case IntegerMultiply:
+            return x64_lower_provider_binary(Multiply, false, arguments, result, local_count, base, return_type)
+        case IntegerDivide:
+            return x64_lower_provider_binary(Divide, false, arguments, result, local_count, base, return_type)
+        case IntegerDivideUnsigned:
+            return x64_lower_provider_binary(Divide, true, arguments, result, local_count, base, return_type)
+        case IntegerRemainder:
+            return x64_lower_provider_binary(Remainder, false, arguments, result, local_count, base, return_type)
+        case IntegerRemainderUnsigned:
+            return x64_lower_provider_binary(Remainder, true, arguments, result, local_count, base, return_type)
+        case IntegerAnd:
+            return x64_lower_provider_binary(BitAnd, false, arguments, result, local_count, base, return_type)
+        case IntegerOr:
+            return x64_lower_provider_binary(BitOr, false, arguments, result, local_count, base, return_type)
+        case IntegerXor:
+            return x64_lower_provider_binary(BitXor, false, arguments, result, local_count, base, return_type)
+        case IntegerShiftLeft:
+            return x64_lower_provider_binary(ShiftLeft, false, arguments, result, local_count, base, return_type)
+        case IntegerShiftRight:
+            return x64_lower_provider_binary(ShiftRight, false, arguments, result, local_count, base, return_type)
+        case IntegerShiftRightUnsigned:
+            return x64_lower_provider_binary(ShiftRight, true, arguments, result, local_count, base, return_type)
+        case IntegerCompareEqual:
+            return x64_lower_provider_binary(Equal, false, arguments, result, local_count, base, return_type)
+        case IntegerCompareLessThan:
+            return x64_lower_provider_binary(Less, false, arguments, result, local_count, base, return_type)
+        case IntegerCompareLessThanUnsigned:
+            return x64_lower_provider_binary(Less, true, arguments, result, local_count, base, return_type)
+        case BuiltinRaise:
+            op_raise = true
+        case BuiltinIsEmpty:
+            op_is_empty = true
+        case BuiltinArrayPush:
+            op_array_push = true
+        case ArrayNew:
+            op_array_new = true
+        case ArrayLength:
+            op_array_length = true
+        case ArrayGet:
+            op_array_get = true
+        case ArraySet:
+            op_array_set = true
+        case ClosureLocalCall:
+            op_closure = true
+        else:
+            ()
+    }
+    if op_raise {
         let raise_slot: usize = state.imports.ensure("@win32:RaiseException", "kernel32.dll", "RaiseException")
         out.push(MovRegImm32 { reg: Rcx, imm: 0xC0000409 as u32 })
         out.push(XorReg { dst: Rdx, src: Rdx })
@@ -406,15 +491,12 @@ micro x64_lower_call(
         out.push(MovRspOffsetImm32 { offset: result_offset, value: 0 as u32 })
         return Fine(out.to_array())
     }
-    if symbol == "__x64_op.array.new" || symbol == "__x64_op.array.length"
-        || symbol == "__x64_op.array.get" || symbol == "__x64_op.array.set"
-        || symbol == "__builtin.length" || symbol == "__builtin.is_empty"
-        || symbol == "__builtin.array_push" {
+    if op_array_push || op_array_length || op_is_empty || op_array_new || op_array_get || op_array_set {
         if arguments.length() == 0 {
             return Fail("数组内建调用缺少实参：" ++ symbol)
         }
         let array_offset: i32 = x64_lower_value_offset(arguments⁅0⁆, local_count, base)
-        if symbol == "__builtin.array_push" {
+        if op_array_push {
             if arguments.length() < 2 {
                 return Fail("数组追加内建缺少元素")
             }
@@ -514,13 +596,13 @@ micro x64_lower_call(
             out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(out.to_array())
         }
-        if symbol == "__x64_op.array.length" || symbol == "__builtin.length" {
+        if op_array_length {
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
             out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(out.to_array())
         }
-        if symbol == "__builtin.is_empty" {
+        if op_is_empty {
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
             out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
@@ -528,7 +610,7 @@ micro x64_lower_call(
             out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(out.to_array())
         }
-        if symbol == "__x64_op.array.new" {
+        if op_array_new {
             let temp_size: i32 = x64_lower_value_offset(value_count, local_count, base)
             let temp_heap: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
             let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
@@ -570,7 +652,7 @@ micro x64_lower_call(
             out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(out.to_array())
         }
-        if symbol == "__x64_op.array.get" {
+        if op_array_get {
             if arguments.length() < 2 {
                 return Fail("数组读取内建缺少下标")
             }
@@ -584,7 +666,7 @@ micro x64_lower_call(
             out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(out.to_array())
         }
-        if symbol == "__x64_op.array.set" {
+        if op_array_set {
             if arguments.length() < 3 {
                 return Fail("数组写入内建缺少下标或值")
             }
@@ -619,11 +701,10 @@ micro x64_lower_call(
         }
         index = index + 1
     }
-    if symbol.starts_with("__closure.") {
-        let closure_name: utf8 = symbol.slice(10, symbol.length() - 10)
-        let closure_offset: i32 = x64_lower_local_offset(closure_name, locals, base)
+    if op_closure {
+        let closure_offset: i32 = x64_lower_local_offset(symbol, locals, base)
         if closure_offset < 0 {
-            return Fail("闭包局部变量未分配槽位：" ++ closure_name)
+            return Fail("闭包局部变量未分配槽位：" ++ symbol)
         }
         out.push(MovRegRspOffset { dst: R11, offset: closure_offset })
         out.push(CallReg { reg: R11 })

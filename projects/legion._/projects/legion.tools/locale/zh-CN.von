@@ -113,22 +113,10 @@
         "检测到循环依赖。",
     "legion.build.target_unsupported":
         "存在不支持的构建目标：{0}",
-    "legion.build.target_empty_input":
-        "构建目标为空。",
-    "legion.build.target_segment_count":
-        "构建目标必须是已注册简写或三段式/四段式：{0}",
-    "legion.build.target_empty_segment":
-        "构建目标各段不得为空：{0}",
-    "legion.build.target_empty_abi":
-        "构建目标的 ABI 段不得为空：{0}",
     "legion.build.target_field_unknown":
         "目标字段无法识别：{0} = {1}",
-    "legion.build.target_abi_incompatible":
-        "ABI {1} 与目标 {0} 的目标族或系统不兼容。",
-    "legion.build.target_abi_required":
-        "目标 {0} 属于 {1} 族，要求显式 ABI 且无唯一默认值。",
-    "legion.build.host_abi_conflict":
-        "目标 {0} 隐含的宿主合同与 manifest host_abi {1} 冲突。",
+    "legion.build.target_incompatible":
+        "目标字段组合不兼容：{0}（{1}）",
     "legion.build.canonical_target_invalid":
         "无效的规范目标：{0}",
     "legion.build.target_undeclared":
@@ -145,8 +133,6 @@
         "编译器未返回制品。",
     "legion.backend.artifact_invalid_dos":
         "编译器返回的 Windows 制品没有有效的 DOS 文件头。",
-    "legion.backend.artifact_name_unresolved":
-        "无法由已解析目标推导产物文件名：{0}",
     "legion.backend.artifact_incomplete":
         "制品写入不完整：{0}",
     "legion.backend.locale_bundle_incomplete":

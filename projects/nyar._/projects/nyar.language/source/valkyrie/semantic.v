@@ -21,6 +21,8 @@ class ValkyrieAnalyzer {
     _package_edge_index: ValkyrieNameTable
     _package_graph_active: bool
     _modules: ArrayList<ValkyrieModule>
+    # 特化模块的调用方作用域模块下标（原始模块为 -1），用于解析调用方可见的类型。
+    _specialized_scope: ArrayList<i32>
     _symbols: ArrayList<ValkyrieFunctionSymbol>
     _symbol_index: ValkyrieNameTable
     _symbol_next: ArrayList<i64>
@@ -68,7 +70,7 @@ class ValkyrieAnalyzer {
     _specialization_count: usize
     _specialization_reused: usize
     # 特化实例身份索引：声明身份与完整类型实参 → 已生成符号下标。
-    _specialization_index: ValkyrieNameTable
+    _specialization_index: ArrayList<SpecializationInstanceEntry>
     # 特化工作量计数：实际触及的 AST 节点数与稀疏映射槽总数。
     _specialization_touched_nodes: usize
     _specialization_map_slots: usize
@@ -81,8 +83,12 @@ class ValkyrieAnalyzer {
     # 自举身份表：键是 `[primitive]` 声明的规范身份，不是短名集合。
     _primitive_entries: ArrayList<ValkyriePrimitiveEntry>
     _primitive_identity_index: ValkyrieNameTable
-    # 主机合同提供者索引：合同符号 → 提供者函数符号索引。
-    _host_provider_index: ValkyrieNameTable
+    # 主机合同提供者：候选收集表登记合同声明→全部实现候选（收集期不选胜者），
+    # 成功绑定表与冲突集表由目标决议落账；决议结果 unite ProviderResolution 三态互斥。
+    # 不再以「合同符号 → 提供者符号」的字符串名表索引 provider（Task 2：发射前无字符串身份）。
+    _provider_candidates: ArrayList<ProviderCandidate>
+    _provider_bindings: ArrayList<ProviderBinding>
+    _provider_conflicts: ArrayList<ProviderConflictSet>
     # 变体索引：变体名 → 联合声明与变体位置链。
     _variant_entries: [ValkyrieVariantIndexEntry]
     _variant_index: ValkyrieNameTable
@@ -139,6 +145,12 @@ imply ValkyrieAnalyzer {
             unit_package_ids.push("")
             unit_id_index = unit_id_index + 1
         }
+        let mut specialized_scope: ArrayList<i32> = ArrayList::new(modules.length())
+        let mut scope_index: usize = 0
+        while scope_index < modules.length() {
+            specialized_scope.push(-1)
+            scope_index = scope_index + 1
+        }
         return ValkyrieAnalyzer {
             _units: unit_list,
             _unit_package_ids: unit_package_ids,
@@ -146,6 +158,7 @@ imply ValkyrieAnalyzer {
             _package_edge_index: ValkyrieNameTable::new(0),
             _package_graph_active: false,
             _modules: module_list,
+            _specialized_scope: specialized_scope,
             _symbols: ArrayList::new(0),
             _symbol_index: ValkyrieNameTable::new(0),
             _symbol_next: ArrayList::new(0),
@@ -186,7 +199,7 @@ imply ValkyrieAnalyzer {
             _expected_type_hint: "",
             _specialization_count: 0,
             _specialization_reused: 0,
-            _specialization_index: ValkyrieNameTable::new(0),
+            _specialization_index: ArrayList<SpecializationInstanceEntry>::new(16),
             _specialization_touched_nodes: 0,
             _specialization_map_slots: 0,
             _specialization_records: ArrayList::new(0),
@@ -195,7 +208,9 @@ imply ValkyrieAnalyzer {
             _type_next: [],
             _primitive_entries: ArrayList::new(0),
             _primitive_identity_index: ValkyrieNameTable::new(0),
-            _host_provider_index: ValkyrieNameTable::new(0),
+            _provider_candidates: ArrayList<ProviderCandidate>::new(0),
+            _provider_bindings: ArrayList<ProviderBinding>::new(0),
+            _provider_conflicts: ArrayList<ProviderConflictSet>::new(0),
             _variant_entries: [],
             _variant_index: ValkyrieNameTable::new(0),
             _variant_next: [],
@@ -823,8 +838,9 @@ imply ValkyrieAnalyzer {
         self._enum_variant_index = enum_index_table
     }
 
+    # 收集期：只登记合同声明→实现候选的关系及来源，绝不选胜者、绝不判定冲突。
+    # 同一合同的多平台实现全部保留；是否歧义由 provider_resolution 依本次查询判定。
     micro collect_host_providers(mut self) -> unit {
-        let mut table: ValkyrieNameTable = ValkyrieNameTable::new(0)
         let mut module_index: usize = 0
         while module_index < self._modules.length() {
             let module: ValkyrieModule = self._modules⁅module_index⁆
@@ -835,12 +851,14 @@ imply ValkyrieAnalyzer {
                 while attr_index < candidate.attributes.length() {
                     let attr: ValkyrieAttribute = candidate.attributes⁅attr_index⁆
                     if attr.name == "host_provider" && attr.arguments.length() > 0 {
-                        let contract: utf8 = attr.arguments⁅0⁆
-                        if table.lookup(contract) < 0 {
-                            let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
-                            if provider_index >= 0 {
-                                table = table.insert(contract, provider_index as i64)
-                            }
+                        let contract_symbol: utf8 = valkyrie_normalize_separators(attr.arguments⁅0⁆)
+                        let contract_index: i32 = self.find_symbol_by_name(contract_symbol)
+                        let provider_index: i32 = self.find_symbol_by_origin(module_index, function_index)
+                        if contract_index >= 0 && provider_index >= 0 {
+                            self._provider_candidates.push(ProviderCandidate {
+                                contract: contract_index,
+                                implementation: provider_index
+                            })
                         }
                     }
                     attr_index = attr_index + 1
@@ -849,7 +867,77 @@ imply ValkyrieAnalyzer {
             }
             module_index = module_index + 1
         }
-        self._host_provider_index = table
+    }
+
+    # 目标决议：对给定合同声明，按已收集候选去重后产出互斥结局。重复到达同一实现不
+    # 制造歧义；仅当存在两个以上不同适用实现才判定歧义并落全部冲突来源。结果按合同
+    # 幂等缓存，消费者须穷尽 match unite，非 Selected 分支无法取出绑定引用。
+    micro provider_resolution(self, contract_declaration: i32) -> ProviderResolution {
+        if contract_declaration < 0 {
+            return NoCandidate
+        }
+        let mut cached: usize = 0
+        while cached < self._provider_bindings.length() {
+            if self._provider_bindings⁅cached⁆.contract == contract_declaration {
+                return Selected { binding: cached as i32 }
+            }
+            cached = cached + 1
+        }
+        let mut conflicted: usize = 0
+        while conflicted < self._provider_conflicts.length() {
+            if self._provider_conflicts⁅conflicted⁆.contract == contract_declaration {
+                return Ambiguous { candidates: conflicted as i32 }
+            }
+            conflicted = conflicted + 1
+        }
+        let mut distinct: [i32] = []
+        let mut winner_candidate: i32 = -1
+        let mut cursor: usize = 0
+        while cursor < self._provider_candidates.length() {
+            let entry: ProviderCandidate = self._provider_candidates⁅cursor⁆
+            if entry.contract == contract_declaration {
+                let mut seen: bool = false
+                let mut d: usize = 0
+                while d < distinct.length() {
+                    if distinct⁅d⁆ == entry.implementation {
+                        seen = true
+                        d = distinct.length()
+                    }
+                    d = d + 1
+                }
+                if !seen {
+                    distinct.push(entry.implementation)
+                    winner_candidate = cursor as i32
+                }
+            }
+            cursor = cursor + 1
+        }
+        if distinct.length() == 0 {
+            return NoCandidate
+        }
+        if distinct.length() == 1 {
+            self._provider_bindings.push(ProviderBinding {
+                contract: contract_declaration,
+                candidate: winner_candidate,
+                implementation: distinct⁅0⁆
+            })
+            let binding_id: i32 = (self._provider_bindings.length() - 1) as i32
+            return Selected { binding: binding_id }
+        }
+        self._provider_conflicts.push(ProviderConflictSet {
+            contract: contract_declaration,
+            candidates: distinct
+        })
+        let conflict_id: i32 = (self._provider_conflicts.length() - 1) as i32
+        return Ambiguous { candidates: conflict_id }
+    }
+
+    # Selected 分支从成功绑定表取实现声明下标（纯数组下标，越界为编译器内部引用错误）。
+    micro provider_selected_implementation(self, binding: i32) -> i32 {
+        if binding < 0 || (binding as usize) >= self._provider_bindings.length() {
+            return -1
+        }
+        return self._provider_bindings⁅binding as usize⁆.implementation
     }
 
     micro analyze(mut self) -> bool {
@@ -1064,14 +1152,30 @@ imply ValkyrieAnalyzer {
                 }
                 # 符号携带限定类型身份：跨模块调用按声明命名空间比较类型，不再只比较短名。
                 let symbol_type_params: [utf8] = type_params_list.to_array()
+                let qualified_owner_type: utf8 = self.qualify_type_identity(function_decl.owner_type, module_index, symbol_type_params)
+                let self_params: [utf8] = ["Self"]
+                let self_args: [utf8] = [qualified_owner_type]
                 let mut qualified_param_types: ArrayList<utf8> = ArrayList::new(param_types.length())
                 let mut qualified_param_index: usize = 0
                 while qualified_param_index < param_types.length() {
-                    qualified_param_types.push(self.qualify_type_identity(param_types⁅qualified_param_index⁆, module_index, symbol_type_params))
+                    let raw_param_type: utf8 = param_types⁅qualified_param_index⁆
+                    let substituted_param_type: utf8 = if qualified_owner_type.length() > 0 {
+                        valkyrie_substitute_type(raw_param_type, self_params, self_args)
+                    }
+                    else {
+                        raw_param_type
+                    }
+                    qualified_param_types.push(self.qualify_type_identity(substituted_param_type, module_index, symbol_type_params))
                     qualified_param_index = qualified_param_index + 1
                 }
-                let qualified_owner_type: utf8 = self.qualify_type_identity(function_decl.owner_type, module_index, symbol_type_params)
-                let qualified_return_type: utf8 = self.qualify_type_identity(valkyrie_trim_type_text(function_decl.return_type), module_index, symbol_type_params)
+                let raw_return_type: utf8 = valkyrie_trim_type_text(function_decl.return_type)
+                let substituted_return_type: utf8 = if qualified_owner_type.length() > 0 {
+                    valkyrie_substitute_type(raw_return_type, self_params, self_args)
+                }
+                else {
+                    raw_return_type
+                }
+                let qualified_return_type: utf8 = self.qualify_type_identity(substituted_return_type, module_index, symbol_type_params)
                 symbols.push(ValkyrieFunctionSymbol {
                     declaration_id: symbols.length() as i32,
                     symbol: symbol_name,
@@ -1344,6 +1448,26 @@ imply ValkyrieAnalyzer {
             let module: ValkyrieModule = self._modules⁅module_index⁆
             let module_started: i64 = std.io.monotonic()
             self._current_module = module_index
+            # 特化实例仍带未解析类型形参时不进入发射，跳过其函数体检查以控制自建成本。
+            if module_index < self._specialized_scope.length()
+                && self._specialized_scope⁅module_index⁆ >= 0
+                && module.functions.length() == 1 {
+                let specialized_decl: ValkyrieFunction = module.functions⁅0⁆
+                if specialized_decl.type_parameters.length() > 0
+                    || self.owner_has_unresolved_type_params(specialized_decl.owner_type) {
+                    self._annotations.push(ValkyrieModuleAnnotation {
+                        expr_types: [],
+                        call_symbols: [],
+                        call_declarations: [],
+                        variant_types: [],
+                        variant_names: [],
+                        pattern_types: [],
+                        method_receivers: []
+                    })
+                    module_index = module_index + 1
+                    continue
+                }
+            }
             self._expr_types = valkan_empty_strings(module.expressions.length())
             self._call_symbols = valkan_empty_strings(module.expressions.length())
             self._call_declarations = self.make_unbound_declaration_ids(module.expressions.length())

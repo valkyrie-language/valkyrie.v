@@ -47,6 +47,7 @@ micro compiler_emit_test_contains(haystack: [u8], needle: utf8) -> bool {
 micro compiler_emit_test_module(exported: bool) -> MirModule {
     let span: ValkyrieSpan = compiler_emit_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "answer",
         name: "answer",
         package_name: "test",

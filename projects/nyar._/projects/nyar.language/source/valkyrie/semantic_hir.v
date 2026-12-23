@@ -282,6 +282,12 @@ imply ValkyrieAnalyzer {
                 function_index = function_index + 1
                 continue
             }
+            # 泛型模板只用于特化，不直接发射：未替换的类型形参上无法确定 trait 方法实现。
+            if function_decl.type_parameters.length() > 0
+                || self.owner_has_unresolved_type_params(function_decl.owner_type) {
+                function_index = function_index + 1
+                continue
+            }
             let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index)
             let mut symbol_name: utf8 = function_decl.name.name
             if symbol_entry >= 0 {
@@ -305,6 +311,7 @@ imply ValkyrieAnalyzer {
             }
             let return_type: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(function_decl.return_type))
             functions.push(HirFunction {
+                declaration: symbol_entry,
                 symbol: symbol_name,
                 name: function_decl.name.name,
                 package_name: self._units⁅module_index⁆.package_name,
@@ -336,6 +343,90 @@ imply ValkyrieAnalyzer {
         return origin_slots⁅function_index⁆
     }
 
+    # 调用操作结算：有声明身份时只消费已验证的 provider 绑定；没有声明身份的
+    # 合成字符串操作码仅在本处一次性结算为结构化操作，后端不再比较符号文本。
+    micro call_operation(self, symbol: utf8, declaration: i32) -> ProviderOperation {
+        if declaration >= 0 {
+            return self.call_provider_operation(declaration)
+        }
+        if symbol == "__builtin.raise" {
+            return BuiltinRaise
+        }
+        if symbol == "__builtin.length" {
+            return ArrayLength
+        }
+        if symbol == "__builtin.is_empty" {
+            return BuiltinIsEmpty
+        }
+        if symbol == "__builtin.array_push" {
+            return BuiltinArrayPush
+        }
+        if symbol == "__flags.contains" {
+            return FlagsContains
+        }
+        if symbol == "__flags.intersects" {
+            return FlagsIntersects
+        }
+        if symbol == "__flags.insert" {
+            return FlagsInsert
+        }
+        if symbol == "__flags.remove" {
+            return FlagsRemove
+        }
+        if symbol == "__flags.is_empty" {
+            return FlagsIsEmpty
+        }
+        if symbol == "__flags.bits" {
+            return FlagsBits
+        }
+        if symbol == "__flags.from_bits" {
+            return FlagsFromBits
+        }
+        if symbol == "__flags.member" {
+            return FlagsMember
+        }
+        return NoProvider
+    }
+
+    # 调用声明绑定的目标操作：仅当该声明是已登记提供者的 host_contract 且提供者
+    # 携带已验证的 x86_64_operator 目标时返回结构化操作；普通函数恒为 NoProvider。
+    micro call_provider_operation(self, declaration: i32) -> ProviderOperation {
+        if declaration < 0 {
+            return NoProvider
+        }
+        match self.provider_resolution(declaration) {
+            case Selected { binding }:
+                let provider_index: i32 = self.provider_selected_implementation(binding)
+                if provider_index < 0 || (provider_index as usize) >= self._symbols.length() {
+                    return NoProvider
+                }
+                let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
+                if provider_symbol.module_index >= self._modules.length() {
+                    return NoProvider
+                }
+                let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
+                if provider_symbol.function_index >= provider_module.functions.length() {
+                    return NoProvider
+                }
+                let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
+                let mut ai: usize = 0
+                while ai < provider_decl.attributes.length() {
+                    let attr: ValkyrieAttribute = provider_decl.attributes⁅ai⁆
+                    if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
+                        return x64_provider_operation(attr.arguments⁅0⁆)
+                    }
+                    ai = ai + 1
+                }
+                return NoProvider
+            case Ambiguous { candidates }:
+                # 两个以上不同实现同时适用：决议已落全部冲突来源，此处不选任一实现；
+                # 歧义诊断由呈现层依 candidates 渲染，不并入 NoCandidate 静默路径。
+                return NoProvider
+            case NoCandidate:
+                return NoProvider
+        }
+    }
+
     micro lower_hir_expr_kind(self, module_index: usize, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {
         match expr.kind {
             case IntegerLiteral { value }:
@@ -363,11 +454,13 @@ imply ValkyrieAnalyzer {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
                 }
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, path, [], annotation.call_declarations⁅expr_id as usize⁆)
+                    let name_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
+                    let name_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, name_declaration)
+                    return hir_expr_call([], name_declaration, name_provider)
                 }
                 return hir_expr_name(path)
             case LocaleRef { key, arguments }:
-                return hir_expr_call(valkyrie_locale_resolve_symbol(), key, arguments, -1)
+                return hir_expr_call(arguments, -1, LocaleResolve)
             case Unary { op, operand }:
                 return hir_expr_unary(op, operand)
             case Binary { op, left, right }:
@@ -376,7 +469,9 @@ imply ValkyrieAnalyzer {
                 # 未选中声明的内建语义（数值、比较、拼接等）才保留语法二元节点。
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let operator_arguments: [i32] = [left, right]
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, valkyrie_binary_operator_text(op), operator_arguments, annotation.call_declarations⁅expr_id as usize⁆)
+                    let operator_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
+                    let operator_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, operator_declaration)
+                    return hir_expr_call(operator_arguments, operator_declaration, operator_provider)
                 }
                 return hir_expr_binary(op, left, right)
             case Call { callee, arguments }:
@@ -420,7 +515,9 @@ imply ValkyrieAnalyzer {
                     let cast_target: utf8 = self.resolve_transparent_alias(callee_text)
                     return hir_expr_cast(full_arguments⁅0⁆, cast_target)
                 }
-                return hir_expr_call(symbol_text, callee_text, full_arguments, call_declaration)
+                # 合成操作码在 HIR 边界脱离文本前缀，携带净操作数与结构化操作。
+                let call_provider: ProviderOperation = self.call_operation(symbol_text, call_declaration)
+                return hir_expr_call(full_arguments, call_declaration, call_provider)
             case Field { object, field }:
                 if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
                     return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
@@ -428,7 +525,9 @@ imply ValkyrieAnalyzer {
                 # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let receiver_arguments: [i32] = [object]
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, field, receiver_arguments, annotation.call_declarations⁅expr_id as usize⁆)
+                    let field_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
+                    let field_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, field_declaration)
+                    return hir_expr_call(receiver_arguments, field_declaration, field_provider)
                 }
                 return hir_expr_field(object, field)
             case Deref { value, mutable }:
@@ -436,7 +535,9 @@ imply ValkyrieAnalyzer {
             case Index { object, index, cardinal }:
                 if expr_id >= 0 && expr_id < annotation.call_symbols.length() as i32 && annotation.call_symbols⁅expr_id as usize⁆.length() > 0 {
                     let args: [i32] = [object, index]
-                    return hir_expr_call(annotation.call_symbols⁅expr_id as usize⁆, "", args, annotation.call_declarations⁅expr_id as usize⁆)
+                    let index_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
+                    let index_provider: ProviderOperation = self.call_operation(annotation.call_symbols⁅expr_id as usize⁆, index_declaration)
+                    return hir_expr_call(args, index_declaration, index_provider)
                 }
                 return hir_expr_index(object, index, cardinal)
             case Cast { value, ty }:

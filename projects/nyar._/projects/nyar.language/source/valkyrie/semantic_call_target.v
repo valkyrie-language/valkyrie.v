@@ -105,31 +105,21 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let normalized: utf8 = valkyrie_normalize_separators(callee_text)
-        let sep: i32 = valkyrie_last_separator_index(normalized)
-        let mut call_name: utf8 = if sep >= 0 { normalized.slice(sep as usize + 1, normalized.length() - sep as usize - 1) } else { normalized }
-        let call_prefix: utf8 = if sep > 0 { normalized.slice(0, sep as usize) } else { "" }
-        if call_prefix.length() == 0 {
-            let mut lt_index: i32 = -1
-            let mut scan_byte: usize = 0
-            let mut scan_scalar: usize = 0
-            let scan_bytes: usize = call_name.byte_length()
-            while scan_byte < scan_bytes {
-                if call_name.byte_at(scan_byte) == 60 as u8 {
-                    lt_index = scan_scalar as i32
-                    break
-                }
-                let width: usize = call_name.char_width_at(scan_byte)
-                if width == 0 {
-                    scan_byte = scan_byte + 1
-                }
-                else {
-                    scan_byte = scan_byte + width
-                }
-                scan_scalar = scan_scalar + 1
+        # 先剥离显式泛型实参再按最后分隔符拆前缀与函数名，避免实参中的点号被误当路径分隔符。
+        let mut lookup_text: utf8 = normalized
+        if callee_text.contains("<") || callee_text.contains("⟨") {
+            let generic_base: utf8 = valkyrie_type_base(normalized)
+            if generic_base.length() > 0 && generic_base.length() < normalized.length() {
+                lookup_text = generic_base
             }
-            if lt_index > 0 {
-                call_name = call_name.slice(0, lt_index as usize)
-            }
+        }
+        let sep: i32 = valkyrie_last_separator_index(lookup_text)
+        let mut call_name: utf8 = if sep >= 0 { lookup_text.slice(sep as usize + 1, lookup_text.length() - sep as usize - 1) } else { lookup_text }
+        let call_prefix: utf8 = if sep > 0 { lookup_text.slice(0, sep as usize) } else { "" }
+        # 显式泛型实参（如 `__array_slots::<T>`）参与返回类型与实例符号代入。
+        let mut explicit_type_args: [utf8] = []
+        if callee_text.contains("<") || callee_text.contains("⟨") {
+            explicit_type_args = valkyrie_type_arguments(callee_text)
         }
 
         # 类型构造/转换语法：`i64(x)` 及数值透明别名 `Count(x)` 在无同名函数、局部值与变体且单参数时按显式转换处理
@@ -390,6 +380,9 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         let mut call_return_type: utf8 = selected_match.return_type
+        if explicit_type_args.length() > 0 && explicit_type_args.length() == chosen.type_parameters.length() {
+            call_return_type = valkyrie_substitute_type(call_return_type, chosen.type_parameters, explicit_type_args)
+        }
         if call_prefix.length() > 0 {
             let effective_prefix: utf8 = if valkyrie_type_is_self(call_prefix) && self._current_owner_type.length() > 0 {
                 self._current_owner_type

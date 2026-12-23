@@ -41,6 +41,7 @@ micro x64_lower_test_has_label(encoded: EncodedModule, name: utf8) -> bool {
 micro test_x64_lower_constant_return() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "f",
         name: "f",
         package_name: "test",
@@ -98,6 +99,7 @@ micro test_x64_lower_constant_return() -> unit {
 micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordered() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "entry_order",
         name: "entry_order",
         package_name: "test",
@@ -172,6 +174,7 @@ micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordere
 micro test_x64_lower_internal_call_records_fixup() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let helper: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "helper",
         name: "helper",
         package_name: "test",
@@ -202,6 +205,7 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
         attributes: []
     }
     let main_function: MirFunction = MirFunction {
+        declaration: 1,
         symbol: "main",
         name: "main",
         package_name: "test",
@@ -223,7 +227,7 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
                     MirInstruction {
                         result: 1,
                         ty: "i64",
-                        kind: Call { symbol: "helper", arguments: [0], return_type: "i64" },
+                        kind: Call { declaration: 0, arguments: [0], provider: NoProvider },
                         span: span
                     }
                 ],
@@ -268,6 +272,7 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
 micro test_x64_lower_string_constant_interns_rdata() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "greeting",
         name: "greeting",
         package_name: "test",
@@ -326,6 +331,7 @@ micro test_x64_lower_string_constant_interns_rdata() -> unit {
 micro test_x64_lower_bitwise_binary_succeeds() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "bits",
         name: "bits",
         package_name: "test",
@@ -399,6 +405,7 @@ micro test_x64_lower_bitwise_binary_succeeds() -> unit {
 micro test_x64_lower_stack_arguments_win64() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let helper: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "take_five",
         name: "take_five",
         package_name: "test",
@@ -433,6 +440,7 @@ micro test_x64_lower_stack_arguments_win64() -> unit {
         attributes: []
     }
     let caller: MirFunction = MirFunction {
+        declaration: 1,
         symbol: "caller",
         name: "caller",
         package_name: "test",
@@ -453,7 +461,7 @@ micro test_x64_lower_stack_arguments_win64() -> unit {
                     MirInstruction {
                         result: 5,
                         ty: "i64",
-                        kind: Call { symbol: "take_five", arguments: [0, 1, 2, 3, 4], return_type: "i64" },
+                        kind: Call { declaration: 0, arguments: [0, 1, 2, 3, 4], provider: NoProvider },
                         span: span
                     }
                 ],
@@ -487,6 +495,7 @@ micro test_x64_lower_stack_arguments_win64() -> unit {
 micro test_x64_lower_rejects_unsupported_instruction() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let function: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "unsupported",
         name: "unsupported",
         package_name: "test",
@@ -534,6 +543,7 @@ micro test_x64_lower_rejects_unsupported_instruction() -> unit {
 micro test_x64_lower_external_call_uses_import_slot() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let external_declaration: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "native.get_pid",
         name: "get_pid",
         package_name: "test",
@@ -553,6 +563,7 @@ micro test_x64_lower_external_call_uses_import_slot() -> unit {
         ]
     }
     let caller: MirFunction = MirFunction {
+        declaration: 1,
         symbol: "call_pid",
         name: "call_pid",
         package_name: "test",
@@ -568,7 +579,7 @@ micro test_x64_lower_external_call_uses_import_slot() -> unit {
                     MirInstruction {
                         result: 0,
                         ty: "u32",
-                        kind: Call { symbol: "native.get_pid", arguments: [], return_type: "u32" },
+                        kind: Call { declaration: 0, arguments: [], provider: NoProvider },
                         span: span
                     }
                 ],
@@ -620,6 +631,7 @@ micro test_x64_lower_external_call_uses_import_slot() -> unit {
 micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() -> unit {
     let span: ValkyrieSpan = x64_lower_test_span()
     let first: MirFunction = MirFunction {
+        declaration: 0,
         symbol: "native.first",
         name: "first",
         package_name: "test",
@@ -635,6 +647,7 @@ micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() ->
         }]
     }
     let second: MirFunction = MirFunction {
+        declaration: 1,
         symbol: "native.second",
         name: "second",
         package_name: "test",
@@ -650,6 +663,7 @@ micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() ->
         }]
     }
     let root: MirFunction = MirFunction {
+        declaration: 2,
         symbol: "root",
         name: "root",
         package_name: "test",
@@ -663,12 +677,12 @@ micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() ->
             instructions: [
                 MirInstruction {
                     result: 0, ty: "u32",
-                    kind: Call { symbol: "native.first", arguments: [], return_type: "u32" },
+                    kind: Call { declaration: 0, arguments: [], provider: NoProvider },
                     span: span
                 },
                 MirInstruction {
                     result: 1, ty: "u32",
-                    kind: Call { symbol: "native.second", arguments: [], return_type: "u32" },
+                    kind: Call { declaration: 1, arguments: [], provider: NoProvider },
                     span: span
                 }
             ],

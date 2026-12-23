@@ -119,9 +119,20 @@ micro `interpolation evaluates side effect expression once`() {
                 while instruction_index < block.instructions.length() {
                     let instruction: MirInstruction = block.instructions⁅instruction_index⁆
                     match instruction.kind {
-                        case Call { symbol, arguments, return_type }:
-                            if symbol.contains("next") {
-                                next_calls = next_calls + 1
+                        case Call { declaration, arguments, provider }:
+                            # 目标身份经已绑定声明解析回函数符号，不再读取调用节点的符号文本。
+                            let mut callee_index: i32 = -1
+                            let mut probe: usize = 0
+                            while probe < module.functions.length() {
+                                if module.functions⁅probe⁆.declaration == declaration {
+                                    callee_index = probe as i32
+                                }
+                                probe = probe + 1
+                            }
+                            if callee_index >= 0 {
+                                if module.functions⁅callee_index as usize⁆.symbol.contains("next") {
+                                    next_calls = next_calls + 1
+                                }
                             }
                         else:
                             ()

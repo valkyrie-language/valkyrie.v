@@ -49,6 +49,7 @@ class X64LowerState {
     label_count: usize
     imports: EmitterImportBinder
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
+    functions: [MirFunction]
     types: [MirTypeDecl]
     type_keys: [utf8]
     type_first: [i32]
@@ -70,6 +71,7 @@ micro x64_lower_state() -> X64LowerState {
         label_count: 0,
         imports: emitter_import_binder(),
         text_ptr_fixups: ArrayList::new(0),
+        functions: [],
         types: [],
         type_keys: [],
         type_first: [],

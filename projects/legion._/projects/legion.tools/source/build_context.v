@@ -81,39 +81,16 @@ micro legion_resolve_target(target: utf8) -> TargetResolution {
     return resolve_target(target, legion_host_target())
 }
 
-# 解析层诊断枚举 → 工具 locale 键；文案只在 locale 三件套维护（01 §6.1.2）。
-micro legion_target_syntax_key(issue: TargetSyntaxIssue) -> utf8 {
-    match issue {
-        case EmptyInput:
-            return "legion.build.target_empty_input"
-        case SegmentCount:
-            return "legion.build.target_segment_count"
-        case EmptySegment:
-            return "legion.build.target_empty_segment"
-        case EmptyAbi:
-            return "legion.build.target_empty_abi"
-    }
-}
-
-micro legion_target_conflict_key(conflict: TargetConflict) -> utf8 {
-    match conflict {
-        case AbiIncompatible:
-            return "legion.build.target_abi_incompatible"
-        case AbiRequired:
-            return "legion.build.target_abi_required"
-    }
-}
-
 # 产物名称消费已解析的结构化目标（01 §2.4）：平台标签按架构、系统、ABI 字段渲染，
 # 扩展名按目标族与宿主合同决定；不再解析字符串，也不手写组合白名单。
 micro legion_artifact_file_name(product: utf8, target: CanonicalTarget, host_abi: utf8) -> utf8 {
-    if target.family == TargetFamily.Wasm {
+    if target.family == "wasm" {
         return product ++ ".wasm"
     }
-    if target.family == TargetFamily.Wasi {
+    if target.family == "wasi" {
         return product ++ ".wasi"
     }
-    if !(target.family == TargetFamily.Native) {
+    if target.family != "native" {
         return ""
     }
     let system_tag: utf8 = if target.system == "windows" {
@@ -420,30 +397,28 @@ micro legion_build_contexts(
                     DiagnosticArgument { name: "field", value: field },
                     DiagnosticArgument { name: "value", value: value }
                 ], request.language), 0, 0))
-            case Incompatible { conflict, value }:
-                return Fail(new_von_diagnostic(legion_resource_message(legion_target_conflict_key(conflict), [
+            case Incompatible { detail }:
+                return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_incompatible", [
                     DiagnosticArgument { name: "target", value: requested },
-                    DiagnosticArgument { name: "value", value: value }
+                    DiagnosticArgument { name: "detail", value: detail }
                 ], request.language), 0, 0))
-            case SyntaxError { issue }:
-                return Fail(new_von_diagnostic(legion_resource_message(legion_target_syntax_key(issue), [
+            case SyntaxError { detail }:
+                return Fail(new_von_diagnostic(legion_resource_message("legion.build.target_unsupported", [
                     DiagnosticArgument { name: "target", value: requested }
                 ], request.language), 0, 0))
         }
         let canonical: utf8 = canonical_target_text(parsed)
-        # 简写隐含宿主合同与清单显式宿主合一（01 §2.4）：显式宿主设置与请求冲突时
-        # 在计划形成前失败，不产生后端请求；平台不推出宿主，宿主也不推出平台。
-        let alias_host: utf8 = target_alias_host(requested)
-        let manifest_host: utf8 = manifest.host_abi.trim().to_lower()
-        if alias_host.length() > 0 && manifest_host.length() > 0 && manifest_host != alias_host {
-            return Fail(new_von_diagnostic(legion_resource_message("legion.build.host_abi_conflict", [
-                DiagnosticArgument { name: "target", value: requested },
-                DiagnosticArgument { name: "host_abi", value: manifest_host }
-            ], request.language), 0, 0))
-        }
-        let host_abi: utf8 = if manifest_host.length() > 0 { manifest_host } else { alias_host }
         # declared options 只在 manifest 声明确实存在该 target 时赋值；
         # 未声明即失败，不得使用合成的空 options 继续构建。
+        let host_abi: utf8 = if manifest.host_abi.length() > 0 {
+            manifest.host_abi
+        }
+        else if requested.trim().to_lower() == "node" {
+            "node-api"
+        }
+        else {
+            ""
+        }
         let mut declared: bool = false
         let mut declared_options: LegionBuildTargetOptions = legion_empty_build_target_options()
         let mut ti: usize = 0
