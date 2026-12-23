@@ -9,7 +9,7 @@ using std.collection.{ArrayList};
 using std.types.{Result};
 using std.data.binary.x64.{
     LabelId, label_id, X64Instruction, Label,
-    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative,
+    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative, LeaDataRelative,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
@@ -41,6 +41,7 @@ structure NativeX64ValueSlot {
 structure NativeX64DataLabel {
     data: NativeDataId
     label: LabelId
+    writable: bool
 }
 
 class NativeX64Codegen {
@@ -59,7 +60,7 @@ micro native_x64_codegen() -> NativeX64Codegen {
     }
 }
 
-micro native_x64_data_label(mut codegen: NativeX64Codegen, data: NativeDataId) -> LabelId {
+micro native_x64_data_label(mut codegen: NativeX64Codegen, data: NativeDataId, writable: bool) -> LabelId {
     let mut index: usize = 0
     while index < codegen.data_labels.length() {
         if codegen.data_labels⁅index⁆.data.value == data.value {
@@ -68,8 +69,19 @@ micro native_x64_data_label(mut codegen: NativeX64Codegen, data: NativeDataId) -
         index = index + 1
     }
     let label: LabelId = native_x64_new_label(codegen)
-    codegen.data_labels.push(NativeX64DataLabel { data: data, label: label })
+    codegen.data_labels.push(NativeX64DataLabel { data: data, label: label, writable: writable })
     return label
+}
+
+micro native_x64_data_is_writable(codegen: NativeX64Codegen, data: NativeDataId) -> bool {
+    let mut index: usize = 0
+    while index < codegen.data_labels.length() {
+        if codegen.data_labels⁅index⁆.data.value == data.value {
+            return codegen.data_labels⁅index⁆.writable
+        }
+        index = index + 1
+    }
+    return false
 }
 
 micro native_x64_new_label(mut codegen: NativeX64Codegen) -> LabelId {
@@ -428,7 +440,13 @@ micro native_x64_emit_instruction(
             if result_offset < 0 {
                 return Fail("Native 数据地址结果缺少栈槽")
             }
-            builder.push(LeaRipRelative { dst: Rax, label: native_x64_data_label(codegen, data) })
+            let label: LabelId = native_x64_data_label(codegen, data, native_x64_data_is_writable(codegen, data))
+            if native_x64_data_is_writable(codegen, data) {
+                builder.push(LeaDataRelative { dst: Rax, label: label })
+            }
+            else {
+                builder.push(LeaRipRelative { dst: Rax, label: label })
+            }
             if offset > 0 as u32 {
                 builder.push(MovRegImm32 { reg: Rcx, imm: offset })
                 builder.push(AddRegReg { dst: Rax, src: Rcx })
@@ -519,8 +537,13 @@ micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result
     let mut data_index: usize = 0
     while data_index < module.data_sections.length() {
         let section: NativeDataSection = module.data_sections⁅data_index⁆
-        let label: LabelId = native_x64_data_label(codegen, section.id)
-        builder.add_rdata(label, section.bytes)
+        let label: LabelId = native_x64_data_label(codegen, section.id, section.writable)
+        if section.writable {
+            builder.add_data(label, section.bytes)
+        }
+        else {
+            builder.add_rdata(label, section.bytes)
+        }
         data_index = data_index + 1
     }
     let mut function_index: usize = 0

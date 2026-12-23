@@ -94,9 +94,17 @@ imply NativeModuleBuilder {
     }
 
     micro declare_data(mut self, bytes: [u8]) -> NativeDataId {
+        return self.declare_data_with_writability(bytes, false)
+    }
+
+    micro declare_writable_data(mut self, bytes: [u8]) -> NativeDataId {
+        return self.declare_data_with_writability(bytes, true)
+    }
+
+    micro declare_data_with_writability(mut self, bytes: [u8], writable: bool) -> NativeDataId {
         let id: NativeDataId = NativeDataId { value: self.next_data }
         self.next_data = self.next_data + 1 as u32
-        self.data_sections.push(NativeDataSection { id: id, bytes: bytes })
+        self.data_sections.push(NativeDataSection { id: id, bytes: bytes, writable: writable })
         return id
     }
 

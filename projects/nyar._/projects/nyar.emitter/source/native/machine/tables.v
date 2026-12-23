@@ -46,6 +46,7 @@ structure NativeGlobalDecl {
 structure NativeDataSection {
     id: NativeDataId
     bytes: [u8]
+    writable: bool
 }
 
 structure NativeRelocation {

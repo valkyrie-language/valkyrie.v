@@ -15,6 +15,8 @@ class EmitterPeImageBuilder {
     encoder: X64Encoder
     rdata: ArrayList<u8>
     rdata_labels: ArrayList<X64Label>
+    data: ArrayList<u8>
+    data_labels: ArrayList<X64Label>
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
     import_order: ArrayList<PeNativeImportRequest>
 }
@@ -25,6 +27,8 @@ imply EmitterPeImageBuilder {
             encoder: x64_encoder(),
             rdata: ArrayList::new(0),
             rdata_labels: ArrayList::new(0),
+            data: ArrayList::new(0),
+            data_labels: ArrayList::new(0),
             text_ptr_fixups: ArrayList::new(0),
             import_order: ArrayList::new(0)
         }
@@ -32,6 +36,17 @@ imply EmitterPeImageBuilder {
 
     micro push(mut self, instruction: X64Instruction) -> unit {
         self.encoder.push(instruction)
+    }
+
+    micro add_data(mut self, label: LabelId, data: [u8]) -> u32 {
+        let offset: u32 = self.data.length() as u32
+        x64_set_label(self.data_labels, label, offset)
+        let mut index: usize = 0
+        while index < data.length() {
+            self.data.push(data⁅index⁆)
+            index = index + 1
+        }
+        return offset
     }
 
     # 注册导入并返回 IAT 槽索引；同一 `(dll, function)` 复用首个槽。
@@ -111,9 +126,9 @@ imply EmitterPeImageBuilder {
         return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
-            [],
+            self.data.to_array(),
             self.rdata_labels.to_array(),
-            [],
+            self.data_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             false,
@@ -134,9 +149,9 @@ imply EmitterPeImageBuilder {
         return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
-            [],
+            self.data.to_array(),
             self.rdata_labels.to_array(),
-            [],
+            self.data_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             true,
@@ -151,9 +166,9 @@ imply EmitterPeImageBuilder {
         return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
-            [],
+            self.data.to_array(),
             self.rdata_labels.to_array(),
-            [],
+            self.data_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             true,
@@ -173,9 +188,9 @@ imply EmitterPeImageBuilder {
         return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
-            [],
+            self.data.to_array(),
             self.rdata_labels.to_array(),
-            [],
+            self.data_labels.to_array(),
             self.text_ptr_fixups.to_array(),
             self.import_order.to_array(),
             false,
