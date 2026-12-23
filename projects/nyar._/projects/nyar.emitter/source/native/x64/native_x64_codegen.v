@@ -14,6 +14,7 @@ using std.data.binary.x64.{
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
+    NotReg, NegReg,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
@@ -122,6 +123,9 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                 case Parameter { index, scalar, result }:
                     native_x64_add_value_slot(slots, result)
                 case IntegerConstant { value, result }:
+                    native_x64_add_value_slot(slots, result)
+                case IntegerUnary { operation, scalar, operand, result }:
+                    native_x64_add_value_slot(slots, operand)
                     native_x64_add_value_slot(slots, result)
                 case IntegerBinary { operation, scalar, lhs, rhs, overflow, result }:
                     native_x64_add_value_slot(slots, lhs)
@@ -247,6 +251,21 @@ micro native_x64_emit_instruction(
                 return Fail("Native 常量结果缺少栈槽")
             }
             builder.push(MovRegImm64 { reg: Rax, imm: value as u64 })
+            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(true)
+        case IntegerUnary { operation, scalar, operand, result }:
+            let operand_offset: i32 = native_x64_value_offset(slots, operand, frame_base)
+            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
+            if operand_offset < 0 || result_offset < 0 {
+                return Fail("Native 整数一元运算操作数缺少栈槽")
+            }
+            builder.push(MovRegRspOffset { dst: Rax, offset: operand_offset })
+            match operation {
+                case Negate:
+                    builder.push(NegReg { dst: Rax })
+                case BitNot:
+                    builder.push(NotReg { dst: Rax })
+            }
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case IntegerBinary { operation, scalar, lhs, rhs, overflow, result }:

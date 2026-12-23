@@ -31,6 +31,11 @@ enums NativeCompareOperation {
     GreaterEqualUnsigned
 }
 
+enums NativeUnaryOperation {
+    Negate
+    BitNot
+}
+
 structure NativeSignature {
     parameters: [NativeScalar]
     returns: NativeScalar
@@ -41,6 +46,13 @@ unite NativeInstruction {
     Parameter { index: u32, scalar: NativeScalar, result: NativeValueId }
     [constructor]
     IntegerConstant { value: i64, result: NativeValueId }
+    [constructor]
+    IntegerUnary {
+        operation: NativeUnaryOperation,
+        scalar: NativeScalar,
+        operand: NativeValueId,
+        result: NativeValueId
+    }
     [constructor]
     IntegerBinary {
         operation: NativeIntegerBinaryOperation,

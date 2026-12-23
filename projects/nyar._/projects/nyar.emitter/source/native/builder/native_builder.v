@@ -161,6 +161,33 @@ imply NativeModuleBuilder {
         return Fine(result)
     }
 
+    micro integer_unary(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        operation: NativeUnaryOperation,
+        scalar: NativeScalar,
+        operand: NativeValueId
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("整数一元运算引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("整数一元运算引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(IntegerUnary {
+            operation: operation,
+            scalar: scalar,
+            operand: operand,
+            result: result
+        })
+        return Fine(result)
+    }
+
     micro integer_binary(
         mut self,
         function: NativeFunctionId,
