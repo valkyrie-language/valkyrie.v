@@ -14,5 +14,6 @@ structure NativeFunction {
 structure NativeModule {
     functions: [NativeFunction]
     imports: [NativeImportRequest]
+    data_sections: [NativeDataSection]
     entry: NativeFunctionId
 }

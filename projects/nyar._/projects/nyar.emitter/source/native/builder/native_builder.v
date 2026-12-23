@@ -19,8 +19,10 @@ class NativeFunctionDraft {
 class NativeModuleBuilder {
     functions: ArrayList<NativeFunctionDraft>
     imports: ArrayList<NativeImportRequest>
+    data_sections: ArrayList<NativeDataSection>
     next_function: u32
     next_import: u32
+    next_data: u32
     next_block: u32
     next_value: u32
     has_entry: bool
@@ -32,8 +34,10 @@ micro native_builder() -> NativeModuleBuilder {
     return NativeModuleBuilder {
         functions: ArrayList::new(0),
         imports: ArrayList::new(0),
+        data_sections: ArrayList::new(0),
         next_function: 0 as u32,
         next_import: 0 as u32,
+        next_data: 0 as u32,
         next_block: 0 as u32,
         next_value: 0 as u32,
         has_entry: false,
@@ -87,6 +91,13 @@ imply NativeModuleBuilder {
         self.next_import = self.next_import + 1 as u32
         self.imports.push(native_import_request(id.value, library, symbol))
         return Fine(id)
+    }
+
+    micro declare_data(mut self, bytes: [u8]) -> NativeDataId {
+        let id: NativeDataId = NativeDataId { value: self.next_data }
+        self.next_data = self.next_data + 1 as u32
+        self.data_sections.push(NativeDataSection { id: id, bytes: bytes })
+        return id
     }
 
     micro declare_function(mut self, signature: NativeSignature) -> NativeFunctionId {
@@ -339,6 +350,42 @@ imply NativeModuleBuilder {
         return Fine(result)
     }
 
+    micro address_of_data(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        data: NativeDataId,
+        offset: u32
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("数据地址引用不存在的函数身份")
+        }
+        let mut found: bool = false
+        let mut data_index: usize = 0
+        while data_index < self.data_sections.length() {
+            if self.data_sections⁅data_index⁆.id.value == data.value {
+                found = true
+            }
+            data_index = data_index + 1
+        }
+        if !found {
+            return Fail("数据地址引用不存在的数据区身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("数据地址引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(DataAddress {
+            data: data,
+            offset: offset,
+            result: result
+        })
+        return Fine(result)
+    }
+
     micro load(
         mut self,
         function: NativeFunctionId,
@@ -446,6 +493,7 @@ imply NativeModuleBuilder {
         return Fine(NativeModule {
             functions: functions.to_array(),
             imports: self.imports.to_array(),
+            data_sections: self.data_sections.to_array(),
             entry: self.entry_function
         })
     }

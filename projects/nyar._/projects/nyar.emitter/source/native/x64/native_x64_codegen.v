@@ -9,7 +9,7 @@ using std.collection.{ArrayList};
 using std.types.{Result};
 using std.data.binary.x64.{
     LabelId, label_id, X64Instruction, Label,
-    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport,
+    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
@@ -38,18 +38,38 @@ structure NativeX64ValueSlot {
     slot: u32
 }
 
+structure NativeX64DataLabel {
+    data: NativeDataId
+    label: LabelId
+}
+
 class NativeX64Codegen {
     next_label: u32
     function_labels: ArrayList<NativeX64FunctionLabel>
     block_labels: ArrayList<NativeX64BlockLabel>
+    data_labels: ArrayList<NativeX64DataLabel>
 }
 
 micro native_x64_codegen() -> NativeX64Codegen {
     return NativeX64Codegen {
         next_label: 0 as u32,
         function_labels: ArrayList::new(0),
-        block_labels: ArrayList::new(0)
+        block_labels: ArrayList::new(0),
+        data_labels: ArrayList::new(0)
     }
+}
+
+micro native_x64_data_label(mut codegen: NativeX64Codegen, data: NativeDataId) -> LabelId {
+    let mut index: usize = 0
+    while index < codegen.data_labels.length() {
+        if codegen.data_labels⁅index⁆.data.value == data.value {
+            return codegen.data_labels⁅index⁆.label
+        }
+        index = index + 1
+    }
+    let label: LabelId = native_x64_new_label(codegen)
+    codegen.data_labels.push(NativeX64DataLabel { data: data, label: label })
+    return label
 }
 
 micro native_x64_new_label(mut codegen: NativeX64Codegen) -> LabelId {
@@ -148,6 +168,8 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                         native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
                         argument_index = argument_index + 1
                     }
+                    native_x64_add_value_slot(slots, result)
+                case DataAddress { data, offset, result }:
                     native_x64_add_value_slot(slots, result)
                 case Load { base, offset, scalar, result }:
                     native_x64_add_value_slot(slots, base)
@@ -401,6 +423,18 @@ micro native_x64_emit_instruction(
             builder.push(CallImport { slot: slot })
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
+        case DataAddress { data, offset, result }:
+            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
+            if result_offset < 0 {
+                return Fail("Native 数据地址结果缺少栈槽")
+            }
+            builder.push(LeaRipRelative { dst: Rax, label: native_x64_data_label(codegen, data) })
+            if offset > 0 as u32 {
+                builder.push(MovRegImm32 { reg: Rcx, imm: offset })
+                builder.push(AddRegReg { dst: Rax, src: Rcx })
+            }
+            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(true)
         case Load { base, offset, scalar, result }:
             let base_offset: i32 = native_x64_value_offset(slots, base, frame_base)
             let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
@@ -482,6 +516,13 @@ micro native_x64_emit_function(
 micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result<[u8], utf8> {
     let mut codegen: NativeX64Codegen = native_x64_codegen()
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
+    let mut data_index: usize = 0
+    while data_index < module.data_sections.length() {
+        let section: NativeDataSection = module.data_sections⁅data_index⁆
+        let label: LabelId = native_x64_data_label(codegen, section.id)
+        builder.add_rdata(label, section.bytes)
+        data_index = data_index + 1
+    }
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
         match native_x64_emit_function(codegen, builder, module.imports, module.functions⁅function_index⁆, abi) {
