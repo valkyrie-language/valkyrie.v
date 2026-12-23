@@ -592,9 +592,9 @@ imply ValkyrieAnalyzer {
             let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
             return ValkyrieSpecializedTarget { declaration: existing.declaration_id }
         }
-        # 实例显示名：来源符号 + 本实例在符号表中的槽位下标；不同实例的区分由槽位
-        # （声明身份）保证，不再查文本索引做碰撞探测或追加序号。
-        let spec_symbol: utf8 = chosen.symbol ++ "$sp" ++ "{self._symbols.length()}"
+        # 实例显示名沿用来源声明符号；实例身份由带证据的 SpecializationInstanceKey 决定，
+        # 不再拼 `$sp` 合成后缀，也不让符号表长度决定内部符号拼写。
+        let spec_symbol: utf8 = chosen.symbol
         # 单次分析内的特化实例上限：防止递归泛型生成无限实例。
         if self._specialization_count >= 4096 {
             self.fail_at_with_arguments(
