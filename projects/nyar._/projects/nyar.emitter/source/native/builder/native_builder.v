@@ -124,8 +124,12 @@ imply NativeModuleBuilder {
     }
 
     micro set_entry(mut self, function: NativeFunctionId) -> Result<bool, utf8> {
-        if native_builder_function_index(self, function) < 0 {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
             return Fail("Native 入口引用不存在的函数身份")
+        }
+        if self.functions⁅function_index as usize⁆.blocks.length() == 0 {
+            return Fail("Native 入口函数缺少基本块")
         }
         self.has_entry = true
         self.entry_function = function
@@ -516,6 +520,21 @@ imply NativeModuleBuilder {
                 ()
             else:
                 return Fail("基本块已有终结符，禁止覆盖")
+        }
+        match terminator {
+            case BranchIfZero { then_block, else_block }:
+                if native_builder_block_index(draft, then_block) < 0 {
+                    return Fail("Native 分支 then 目标不属于当前函数")
+                }
+                if native_builder_block_index(draft, else_block) < 0 {
+                    return Fail("Native 分支 else 目标不属于当前函数")
+                }
+            case Jump { target }:
+                if native_builder_block_index(draft, target) < 0 {
+                    return Fail("Native 跳转目标不属于当前函数")
+                }
+            else:
+                ()
         }
         draft.blocks⁅block_index as usize⁆.terminator = terminator
         return Fine(true)
