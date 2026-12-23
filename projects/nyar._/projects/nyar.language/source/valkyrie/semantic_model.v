@@ -936,8 +936,8 @@ micro valkyrie_type_references_name(ty: utf8, name: utf8) -> bool {
         let mut is_start: bool = false
         if byte_index < byte_length {
             let byte: u8 = ty.byte_at(byte_index)
-            is_part = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95
-            is_start = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95
+            is_part = (byte >= b'0' && byte <= b'9') || (byte >= b'A' && byte <= b'Z') || (byte >= b'a' && byte <= b'z') || byte == b'_'
+            is_start = (byte >= b'A' && byte <= b'Z') || (byte >= b'a' && byte <= b'z') || byte == b'_'
         }
         if is_part {
             if run_start_scalar < 0 && is_start {

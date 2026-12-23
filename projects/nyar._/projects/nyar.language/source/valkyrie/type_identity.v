@@ -14,16 +14,16 @@ micro valkyrie_type_is_identifier_byte(byte: u8) -> bool {
     if byte >= 0x80 as u8 {
         return true
     }
-    if byte >= 48 as u8 && byte <= 57 as u8 {
+    if byte >= b'0' && byte <= b'9' {
         return true
     }
-    if byte >= 65 as u8 && byte <= 90 as u8 {
+    if byte >= b'A' && byte <= b'Z' {
         return true
     }
-    if byte >= 97 as u8 && byte <= 122 as u8 {
+    if byte >= b'a' && byte <= b'z' {
         return true
     }
-    if byte == 95 as u8 {
+    if byte == b'_' {
         return true
     }
     return false
