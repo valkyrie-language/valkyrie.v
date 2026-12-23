@@ -574,7 +574,7 @@ micro x64_lower_function(
     while param_publish_index < function.params.length() {
         let param: MirParam = function.params⁅param_publish_index⁆
         let offset: i32 = x64_lower_local_offset(param.name, locals, base)
-        if offset >= 0 && x64_lower_type_may_track(param.ty) {
+        if offset >= 0 && valkyrie_type_may_track(param.ty) {
             let slot: i32 = x64_lower_root_slot_index(root_offsets, offset)
             if slot >= 0 {
                 let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
@@ -601,7 +601,7 @@ micro x64_lower_function(
         while instruction_index < block.instructions.length() {
             let instruction: MirInstruction = block.instructions⁅instruction_index⁆
             let result_offset_for_root: i32 = x64_lower_value_offset(instruction.result, local_count, base)
-            let result_root_slot: i32 = if x64_lower_type_may_track(instruction.ty) {
+            let result_root_slot: i32 = if valkyrie_type_may_track(instruction.ty) {
                 x64_lower_root_slot_index(root_offsets, result_offset_for_root)
             }
             else {
@@ -628,7 +628,7 @@ micro x64_lower_function(
             }
             # 引用类型结果写入栈槽后发布根，保证后续回收不会丢失对象。
             let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
-            if x64_lower_type_may_track(instruction.ty) {
+            if valkyrie_type_may_track(instruction.ty) {
                 let slot: i32 = x64_lower_root_slot_index(root_offsets, result_offset)
                 if slot >= 0 {
                     let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
@@ -643,7 +643,7 @@ micro x64_lower_function(
             match instruction.kind {
                 case StoreLocal { name, value, ty }:
                     let local_offset: i32 = x64_lower_local_offset(name, locals, base)
-                    if local_offset >= 0 && x64_lower_type_may_track(ty) {
+                    if local_offset >= 0 && valkyrie_type_may_track(ty) {
                         let local_slot: i32 = x64_lower_root_slot_index(root_offsets, local_offset)
                         if local_slot >= 0 {
                             let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)

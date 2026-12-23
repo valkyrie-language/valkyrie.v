@@ -620,14 +620,14 @@ micro x64_lower_collect_root_offsets(
     let mut offsets: ArrayList<i32> = ArrayList::new(0)
     let mut local_index: usize = 0
     while local_index < local_types.length() {
-        if x64_lower_type_may_track(local_types⁅local_index⁆) {
+        if valkyrie_type_may_track(local_types⁅local_index⁆) {
             offsets.push(base as i32 + ((local_index * 8) as i32))
         }
         local_index = local_index + 1
     }
     let mut value_index: usize = 0
     while value_index < value_types.length() {
-        if x64_lower_type_may_track(value_types⁅value_index⁆) {
+        if valkyrie_type_may_track(value_types⁅value_index⁆) {
             offsets.push(x64_lower_value_offset(value_index as u32, local_count, base))
         }
         value_index = value_index + 1

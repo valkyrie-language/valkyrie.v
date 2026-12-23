@@ -129,21 +129,6 @@ micro x64_lower_gc_publish_root(
     out.push(CallLabel { label: set_label })
 }
 
-# 类型文本是否需要在根帧中追踪：与 MIR 布局的引用判定共用同一规则。
-micro x64_lower_type_is_reference(ty: utf8) -> bool {
-    return mir_type_is_reference(ty)
-}
-
-# 根槽保守判定：类型未知（空串）时按引用追踪，避免遗漏对象根；
-# 实际值为整数或静态地址时运行时会拒绝发布且不改变根槽，不会产生悬垂。
-micro x64_lower_type_may_track(ty: utf8) -> bool {
-    let text: utf8 = ty.trim()
-    if text.length() == 0 {
-        return true
-    }
-    return mir_type_is_reference(text)
-}
-
 # 在栈上写一个 `RegionV0` 描述符：`bytes` 为区域字节数，`reference_offsets` 为
 # 偏移数组标签（空串表示无引用），`reference_count` 为引用字数量。
 micro x64_lower_gc_write_region(
