@@ -10,6 +10,12 @@ enums NativeIntegerBinaryOperation {
     Add
     Subtract
     Multiply
+    BitAnd
+    BitOr
+    BitXor
+    ShiftLeft
+    ShiftRightSigned
+    ShiftRightUnsigned
 }
 
 enums NativeCompareOperation {

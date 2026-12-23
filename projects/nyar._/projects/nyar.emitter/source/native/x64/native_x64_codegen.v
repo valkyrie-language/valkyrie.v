@@ -13,6 +13,7 @@ using std.data.binary.x64.{
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
+    AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
@@ -270,6 +271,18 @@ micro native_x64_emit_instruction(
                     builder.push(SubRegReg { dst: Rax, src: Rcx })
                 case Multiply:
                     builder.push(ImulRegReg { dst: Rax, src: Rcx })
+                case BitAnd:
+                    builder.push(AndRegReg { dst: Rax, src: Rcx })
+                case BitOr:
+                    builder.push(OrRegReg { dst: Rax, src: Rcx })
+                case BitXor:
+                    builder.push(XorReg64 { dst: Rax, src: Rcx })
+                case ShiftLeft:
+                    builder.push(ShiftLeftCl { dst: Rax })
+                case ShiftRightSigned:
+                    builder.push(ShiftRightArithmeticCl { dst: Rax })
+                case ShiftRightUnsigned:
+                    builder.push(ShiftRightLogicalCl { dst: Rax })
             }
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
