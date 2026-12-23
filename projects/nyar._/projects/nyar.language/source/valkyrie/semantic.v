@@ -36,6 +36,8 @@ class ValkyrieAnalyzer {
     _method_entries: [i32]
     _method_owner_index: ValkyrieNameTable
     _method_owner_tables: [ValkyrieNameTable]
+    # 无接收者（UFCS）自由函数的方法表：直接按方法名索引，不为 Free 制造任何所有者名称。
+    _free_method_index: ValkyrieNameTable
     _method_next: [i64]
     _annotations: ArrayList<ValkyrieModuleAnnotation>
     _failed: bool
@@ -170,6 +172,7 @@ imply ValkyrieAnalyzer {
             _method_entries: [],
             _method_owner_index: ValkyrieNameTable::new(0),
             _method_owner_tables: [],
+            _free_method_index: ValkyrieNameTable::new(0),
             _method_next: [],
             _annotations: ArrayList::new(0),
             _failed: false,
@@ -1276,32 +1279,44 @@ imply ValkyrieAnalyzer {
         let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
         let mut method_owner_index: ValkyrieNameTable = ValkyrieNameTable::new(symbol_count)
         let mut method_owner_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(16)
+        let mut free_method_index: ValkyrieNameTable = ValkyrieNameTable::new(symbol_count)
         let mut method_cursor: usize = 0
         while method_cursor < symbol_count {
             let method_symbol: ValkyrieFunctionSymbol = self._symbols⁅method_cursor⁆
-            let mut owner_key: utf8 = self.method_owner_key_resolved(method_symbol.owner_type)
-            if owner_key.length() == 0 {
-                owner_key = valkyrie_free_method_owner_key()
-            }
-            let mut owner_slot: i64 = method_owner_index.lookup(owner_key)
-            if owner_slot < 0 {
-                method_owner_tables.push(ValkyrieNameTable::new(4))
-                owner_slot = method_owner_tables.length() as i64 - 1
-                method_owner_index = method_owner_index.insert(owner_key, owner_slot)
-            }
-            let mut owner_table: ValkyrieNameTable = method_owner_tables.get((owner_slot + 1) as isize).unwrap()
-            let previous: i64 = owner_table.lookup(method_symbol.name)
-            method_next_list.push(previous)
+            let owner_key: utf8 = self.method_owner_key_resolved(method_symbol.owner_type)
             let entry_index: usize = method_entries.length()
-            method_entries.push(method_cursor as i32)
-            owner_table = owner_table.insert(method_symbol.name, entry_index as i64)
-            method_owner_tables.set((owner_slot + 1) as isize, owner_table)
+            if owner_key.length() == 0 {
+                let previous_free: i64 = free_method_index.lookup(method_symbol.name)
+                method_next_list.push(previous_free)
+                method_entries.push(method_cursor as i32)
+                free_method_index = free_method_index.insert(method_symbol.name, entry_index as i64)
+            }
+            else {
+                let mut owner_slot: i64 = method_owner_index.lookup(owner_key)
+                if owner_slot < 0 {
+                    method_owner_tables.push(ValkyrieNameTable::new(4))
+                    owner_slot = method_owner_tables.length() as i64 - 1
+                    method_owner_index = method_owner_index.insert(owner_key, owner_slot)
+                }
+                let mut owner_table: ValkyrieNameTable = method_owner_tables.get((owner_slot + 1) as isize).unwrap()
+                let previous: i64 = owner_table.lookup(method_symbol.name)
+                method_next_list.push(previous)
+                method_entries.push(method_cursor as i32)
+                owner_table = owner_table.insert(method_symbol.name, entry_index as i64)
+                method_owner_tables.set((owner_slot + 1) as isize, owner_table)
+            }
             method_cursor = method_cursor + 1
         }
         self._method_entries = method_entries.to_array()
         self._method_next = method_next_list.to_array()
         self._method_owner_index = method_owner_index
         self._method_owner_tables = method_owner_tables.to_array()
+        self._free_method_index = free_method_index
+    }
+
+    # 无接收者自由函数的候选链头。
+    micro free_method_candidates_head(self, name: utf8) -> i64 {
+        return self._free_method_index.lookup(name)
     }
 
     micro method_candidates_head(self, owner_key: utf8, name: utf8) -> i64 {

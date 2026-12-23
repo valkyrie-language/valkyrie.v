@@ -453,7 +453,7 @@ imply ValkyrieAnalyzer {
         let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
         let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
         if candidate_indices.length() == 0 {
-            let mut free_symbol_cursor: i64 = self.method_candidates_head(valkyrie_free_method_owner_key(), method_name)
+            let mut free_symbol_cursor: i64 = self.free_method_candidates_head(method_name)
             while free_symbol_cursor >= 0 {
                 let free_symbol_index: usize = self._method_entries⁅free_symbol_cursor as usize⁆ as usize
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅free_symbol_index⁆

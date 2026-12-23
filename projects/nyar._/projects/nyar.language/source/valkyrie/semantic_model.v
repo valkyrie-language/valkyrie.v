@@ -773,11 +773,6 @@ micro valkyrie_split_type_list(inner: utf8) -> [utf8] {
     return result.to_array()
 }
 
-# 无接收者自由函数（UFCS）在方法索引中的所有者键：取无值接收者的名义类型名，
-# 不再用带下划线的合成标识。
-micro valkyrie_free_method_owner_key() -> utf8 {
-    return "unit"
-}
 
 # 顶层 trait 约束拆分：按顶层 `&` 分段并跳过嵌套泛型内的分隔符。
 # 按字节扫描推进，避免逐码点切片导致的重复整串扫描。
