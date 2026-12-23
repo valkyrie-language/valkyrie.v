@@ -274,23 +274,10 @@ micro count_source_lines(source: utf8) -> usize {
     return count
 }
 
-# Locale 资源键即稳定机器错误码，不再维护键到码的反查表。
-# 每个产出包拥有自己的 locale/<language>.von，owner 由包清单身份给出，不再按目录名特判。
-micro locale_owner_for_dir(directory: utf8) -> utf8 {
-    return legion_last_path_segment(normalize_path(directory))
-}
-
-micro locale_package_dirs(package_dirs: [utf8]) -> [utf8] {
-    let mut result: [utf8] = []
-    let mut index: usize = 0
-    while index < package_dirs.length() {
-        let directory: utf8 = normalize_path(package_dirs⁅index⁆)
-        if std.io.directory_exists(path_join(directory, "locale")) {
-            result = push_unique_text(result, directory)
-        }
-        index = index + 1
-    }
-    return result
+# Locale 资源包归属声明：包名来自包清单身份，目录只用于定位 locale 文件。
+structure LegionLocalePackage {
+    name: utf8
+    directory: utf8
 }
 
 micro diagnostic_entries_from_locale_text(source: utf8, language: utf8, owner: utf8) -> [DiagnosticMessageEntry] {
@@ -319,17 +306,17 @@ micro diagnostic_entries_from_locale_text(source: utf8, language: utf8, owner: u
 
 # 从所有拥有 locale 资源的包加载指定语言的整句诊断模板；无源码目录时从交付资源包
 # `locale.bundle` 读取；缺资源返回空表，由呈现端保留错误码与参数。
-micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
-    let owners: [utf8] = locale_package_dirs(package_dirs)
+micro valkyrie_diagnostic_entries_for_language(packages: [LegionLocalePackage], language: utf8) -> [DiagnosticMessageEntry] {
     let mut entries: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
     let mut index: usize = 0
-    while index < owners.length() {
-        let directory: utf8 = owners⁅index⁆
+    while index < packages.length() {
+        let package: LegionLocalePackage = packages⁅index⁆
+        let directory: utf8 = package.directory
         let locale_path: utf8 = path_join(path_join(directory, "locale"), language ++ ".von")
         match std.io.read_file_text(locale_path) {
             case Fine(source):
                 let parsed: [DiagnosticMessageEntry] = diagnostic_entries_from_locale_text(
-                    source, language, locale_owner_for_dir(directory))
+                    source, language, package.name)
                 let mut parsed_index: usize = 0
                 while parsed_index < parsed.length() {
                     entries.push(parsed⁅parsed_index⁆)
@@ -342,8 +329,8 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
     }
     # 源码目录资源优先；交付资源包作为补充与回退，覆盖部分语言缺文件的场景。
     index = 0
-    while index < package_dirs.length() {
-        let candidate: utf8 = path_join(normalize_path(package_dirs⁅index⁆), "locale.bundle")
+    while index < packages.length() {
+        let candidate: utf8 = path_join(packages⁅index⁆.directory, "locale.bundle")
         if std.io.file_exists(candidate) {
             match std.io.read_file(candidate) {
                 case Fine(bytes):
@@ -411,13 +398,13 @@ micro locale_resources_from_text(source: utf8, language: utf8, path: utf8, owner
 }
 
 # 发现并读取指定语言的 locale 资源；缺失语言目录或文件时返回已有资源。
-micro legion_locale_resources_for_languages(package_dirs: [utf8], languages: [utf8]) -> [LocaleResource] {
-    let owners: [utf8] = locale_package_dirs(package_dirs)
+micro legion_locale_resources_for_languages(packages: [LegionLocalePackage], languages: [utf8]) -> [LocaleResource] {
     let mut resources: ArrayList<LocaleResource> = ArrayList::new(0)
     let mut directory_index: usize = 0
-    while directory_index < owners.length() {
-        let directory: utf8 = owners⁅directory_index⁆
-        let owner: utf8 = locale_owner_for_dir(directory)
+    while directory_index < packages.length() {
+        let package: LegionLocalePackage = packages⁅directory_index⁆
+        let directory: utf8 = package.directory
+        let owner: utf8 = package.name
         let mut index: usize = 0
         while index < languages.length() {
             let language: utf8 = languages⁅index⁆
@@ -505,8 +492,8 @@ micro legion_locale_bundle_diagnostic_entries(bundle: [u8], language: utf8) -> [
 }
 
 # 原生单文件/安装包交付入口：把语言包 locale 资源编码为确定性资源包。
-micro legion_locale_bundle_for_languages(package_dirs: [utf8], languages: [utf8]) -> [u8] {
-    let resources: [LocaleResource] = legion_locale_resources_for_languages(package_dirs, languages)
+micro legion_locale_bundle_for_languages(packages: [LegionLocalePackage], languages: [utf8]) -> [u8] {
+    let resources: [LocaleResource] = legion_locale_resources_for_languages(packages, languages)
     return legion_locale_bundle_encode_resources(resources)
 }
 
@@ -549,26 +536,40 @@ micro legion_locale_languages_in_dir(package_dir: utf8) -> [utf8] {
 
 # 由编译计划中的包目录收集资源包；语言从实际资源文件发现，目录为空时返回空包（不装配资源节）。
 micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8] {
-    let mut dirs: [utf8] = []
+    let mut locale_packages: [LegionLocalePackage] = []
     let mut languages: [utf8] = []
     let mut index: usize = 0
     while index < packages.length() {
-        let directory: utf8 = packages⁅index⁆.directory
-        if directory.length() > 0 {
-            dirs = push_unique_text(dirs, directory)
+        let package: ValkyriePackageInput = packages⁅index⁆
+        let directory: utf8 = normalize_path(package.directory)
+        if directory.length() > 0 && package.name.length() > 0 {
             let discovered: [utf8] = legion_locale_languages_in_dir(directory)
-            let mut language_index: usize = 0
-            while language_index < discovered.length() {
-                languages = push_unique_text(languages, discovered⁅language_index⁆)
-                language_index = language_index + 1
+            if discovered.length() > 0 {
+                let mut exists: bool = false
+                let mut scan: usize = 0
+                while scan < locale_packages.length() {
+                    let seen: LegionLocalePackage = locale_packages⁅scan⁆
+                    if seen.name == package.name && seen.directory == directory {
+                        exists = true
+                    }
+                    scan = scan + 1
+                }
+                if !exists {
+                    locale_packages = locale_packages ++ [LegionLocalePackage { name: package.name, directory: directory }]
+                }
+                let mut language_index: usize = 0
+                while language_index < discovered.length() {
+                    languages = push_unique_text(languages, discovered⁅language_index⁆)
+                    language_index = language_index + 1
+                }
             }
         }
         index = index + 1
     }
-    if dirs.length() == 0 || languages.length() == 0 {
+    if locale_packages.length() == 0 || languages.length() == 0 {
         return []
     }
-    return legion_locale_bundle_for_languages(dirs, languages)
+    return legion_locale_bundle_for_languages(locale_packages, languages)
 }
 
 # 从交付资源包读取指定语言诊断条目；无源码目录的安装环境使用。
@@ -584,9 +585,29 @@ micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, ar
     return ""
 }
 
-# 工作区成员扫描：收集所有拥有 locale 资源的包目录，供工具自身消息与语言诊断加载。
-micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8], language: utf8) -> [utf8] {
-    let mut dirs: [utf8] = collected
+# 包资源身份来自包清单 name 字段，目录只负责定位 locale 文件。
+micro legion_locale_package_name(directory: utf8, language: utf8) -> utf8 {
+    let manifest_path: utf8 = path_join(directory, "legion.von")
+    match legion_read_von_document(manifest_path, language) {
+        case Fine(value):
+            let fields: [VonField] = von_as_object(value)
+            let mut index: usize = 0
+            while index < fields.length() {
+                let field: VonField = fields⁅index⁆
+                if field.name == "name" {
+                    return von_as_text(field.value)
+                }
+                index = index + 1
+            }
+            return ""
+        case Fail(_):
+            return ""
+    }
+}
+
+# 工作区成员扫描：收集所有拥有 locale 资源的包身份与目录，供工具自身消息与语言诊断加载。
+micro legion_collect_locale_packages(directory: utf8, collected: [LegionLocalePackage], language: utf8) -> [LegionLocalePackage] {
+    let mut packages: [LegionLocalePackage] = collected
     let workspace_manifest: utf8 = path_join(directory, "legions.von")
     let project_manifest: utf8 = path_join(directory, "legion.von")
     if std.io.file_exists(workspace_manifest) {
@@ -594,48 +615,63 @@ micro legion_collect_locale_package_dirs(directory: utf8, collected: [utf8], lan
             case Fine(manifest):
                 let mut index: usize = 0
                 while index < manifest.members.length() {
-                    dirs = legion_collect_locale_package_dirs(path_join(directory, manifest.members⁅index⁆), dirs, language)
+                    packages = legion_collect_locale_packages(path_join(directory, manifest.members⁅index⁆), packages, language)
                     index = index + 1
                 }
             case Fail(_):
                 ()
         }
-        return dirs
+        return packages
     }
     if std.io.file_exists(project_manifest) && std.io.directory_exists(path_join(directory, "locale")) {
-        return push_unique_text(dirs, normalize_path(directory))
+        let name: utf8 = legion_locale_package_name(directory, language)
+        if name.length() > 0 {
+            let normalized: utf8 = normalize_path(directory)
+            let mut exists: bool = false
+            let mut index: usize = 0
+            while index < packages.length() {
+                let seen: LegionLocalePackage = packages⁅index⁆
+                if seen.name == name && seen.directory == normalized {
+                    exists = true
+                }
+                index = index + 1
+            }
+            if !exists {
+                packages = packages ++ [LegionLocalePackage { name: name, directory: normalized }]
+            }
+        }
     }
-    return dirs
+    return packages
 }
 
-micro legion_locale_package_dirs(language: utf8) -> [utf8] {
+micro legion_locale_packages(language: utf8) -> [LegionLocalePackage] {
     let cwd: Result<utf8, IoError> = std.io.get_current_directory()
     match cwd {
         case Fine(directory):
             let manifest_path: utf8 = find_workspace_manifest_path(directory)
             if manifest_path.length() > 0 {
-                return legion_collect_locale_package_dirs(workspace_root_dir(manifest_path), [], language)
+                return legion_collect_locale_packages(workspace_root_dir(manifest_path), [], language)
             }
-            return legion_collect_locale_package_dirs(directory, [], language)
+            return legion_collect_locale_packages(directory, [], language)
         case Fail(_):
             return []
     }
 }
 
 # 合并被编译包资源与工具自身资源：诊断与 lint 消息可能来自不同产出包。
-micro legion_merged_diagnostic_entries(package_dirs: [utf8], language: utf8) -> [DiagnosticMessageEntry] {
+micro legion_merged_diagnostic_entries(packages: [LegionLocalePackage], language: utf8) -> [DiagnosticMessageEntry] {
     let mut merged: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
     # 工具自身消息优先：同名 owner/code 的项目资源不得覆盖工具消息。
-    let tool_dirs: [utf8] = legion_locale_package_dirs(language)
-    if tool_dirs.length() > 0 {
-        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_dirs, language)
+    let tool_packages: [LegionLocalePackage] = legion_locale_packages(language)
+    if tool_packages.length() > 0 {
+        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_packages, language)
         let mut tool_index: usize = 0
         while tool_index < tool_entries.length() {
             merged.push(tool_entries⁅tool_index⁆)
             tool_index = tool_index + 1
         }
     }
-    let base: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(package_dirs, language)
+    let base: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(packages, language)
     let mut index: usize = 0
     while index < base.length() {
         merged.push(base⁅index⁆)

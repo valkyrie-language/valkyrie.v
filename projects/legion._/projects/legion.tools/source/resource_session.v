@@ -9,7 +9,7 @@ using std.data.text.valkyrie;
 # 后续消息只进行模板查询与参数渲染，不再随消息数量重复遍历工作区与加载资源。
 class LegionToolResourceSession {
     language: utf8
-    package_dirs: [utf8]
+    packages: [LegionLocalePackage]
     entries: [DiagnosticMessageEntry]
     template_index: LegionTextTable
 }
@@ -17,8 +17,8 @@ class LegionToolResourceSession {
 # 建立会话：集中工作区发现、资源读取、解析与模板索引；资源身份随会话固定。
 micro legion_tool_resource_session(language: utf8) -> LegionToolResourceSession {
     let effective_language: utf8 = if language.length() > 0 { language } else { "en-US" }
-    let dirs: [utf8] = legion_locale_package_dirs(effective_language)
-    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(dirs, effective_language)
+    let packages: [LegionLocalePackage] = legion_locale_packages(effective_language)
+    let entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(packages, effective_language)
     let mut index: LegionTextTable = legion_text_table_new(entries.length())
     let mut entry_index: usize = 0
     while entry_index < entries.length() {
@@ -32,7 +32,7 @@ micro legion_tool_resource_session(language: utf8) -> LegionToolResourceSession 
     }
     return LegionToolResourceSession {
         language: effective_language,
-        package_dirs: dirs,
+        packages: packages,
         entries: entries,
         template_index: index
     }
