@@ -733,7 +733,7 @@ imply ValkyrieAnalyzer {
         }
         let mut method_declaration: i32 = chosen.declaration_id
         let specialized_method: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, unwrapped_receiver)
-        if specialized_method.symbol.length() > 0 {
+        if specialized_method.declaration >= 0 {
             method_declaration = specialized_method.declaration
         }
         self._call_declarations⁅call_expr_id as usize⁆ = method_declaration
@@ -985,7 +985,7 @@ imply ValkyrieAnalyzer {
         let mut target_declaration: i32 = chosen.declaration_id
         if !self.symbol_resolves_x64_operator(chosen) && owner_params.length() > 0 {
             let specialized_assoc: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, resolved_prefix)
-            if specialized_assoc.symbol.length() > 0 {
+            if specialized_assoc.declaration >= 0 {
                 target_declaration = specialized_assoc.declaration
             }
         }

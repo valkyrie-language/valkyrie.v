@@ -358,7 +358,7 @@ imply ValkyrieAnalyzer {
         # 机器算子目标按声明属性结构化判定，不检查目标文本前缀。
         if !self.symbol_resolves_x64_operator(chosen) {
             let specialized_free: ValkyrieSpecializedTarget = self.specialize_free_function_target(chosen, argument_ids, argument_types_array)
-            if specialized_free.symbol.length() > 0 {
+            if specialized_free.declaration >= 0 {
                 free_declaration = specialized_free.declaration
             }
         }

@@ -479,7 +479,7 @@ imply ValkyrieAnalyzer {
                 let property_return: utf8 = self.valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
                 let mut property_declaration: i32 = symbol.declaration_id
                 let specialized_property: ValkyrieSpecializedTarget = self.specialize_method_target(symbol, resolved)
-                if specialized_property.symbol.length() > 0 {
+                if specialized_property.declaration >= 0 {
                     property_declaration = specialized_property.declaration
                 }
                 if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {

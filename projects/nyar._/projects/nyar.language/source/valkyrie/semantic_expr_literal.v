@@ -202,7 +202,7 @@ imply ValkyrieAnalyzer {
         # 特化目标携带实例声明身份，不再经符号文本反查。
         let mut declaration: i32 = chosen.declaration_id
         let specialized_target: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, self.valkyrie_unwrap_reference(left_type))
-        if specialized_target.symbol.length() > 0 {
+        if specialized_target.declaration >= 0 {
             declaration = specialized_target.declaration
         }
         if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
