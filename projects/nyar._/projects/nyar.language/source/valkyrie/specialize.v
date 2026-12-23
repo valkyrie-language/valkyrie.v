@@ -532,12 +532,6 @@ imply ValkyrieAnalyzer {
         if params.length() != args.length() || params.length() == 0 {
             return valkyrie_no_specialized_target()
         }
-        let mut suffix: utf8 = ""
-        index = 0
-        while index < args.length() {
-            suffix = suffix ++ "_" ++ self.overload_symbol_sanitize(args⁅index⁆)
-            index = index + 1
-        }
         # 约束证据（形参位置 + trait）在查缓存前收集，属于实例身份的一部分。
         let mut constraint_evidence: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
         let mut evidence_index: usize = 0
@@ -576,18 +570,9 @@ imply ValkyrieAnalyzer {
             let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
             return ValkyrieSpecializedTarget { declaration: existing.declaration_id }
         }
-        let mut spec_symbol: utf8 = self.overload_symbol_sanitize(chosen.symbol) ++ "$sp" ++ suffix
-        spec_symbol = spec_symbol.replace("(", "_")
-        spec_symbol = spec_symbol.replace(")", "_")
-        spec_symbol = spec_symbol.replace(",", "_")
-        # 不同身份经符号名清洗后可能同名：追加区分后缀，保持两个实例独立。
-        if self._symbol_full_index.lookup(spec_symbol) >= 0 {
-            let mut collision: usize = 1
-            while self._symbol_full_index.lookup(spec_symbol ++ "$" ++ "{collision}") >= 0 {
-                collision = collision + 1
-            }
-            spec_symbol = spec_symbol ++ "$" ++ "{collision}"
-        }
+        # 实例显示名：来源符号 + 本实例在符号表中的槽位下标；不同实例的区分由槽位
+        # （声明身份）保证，不再查文本索引做碰撞探测或追加序号。
+        let spec_symbol: utf8 = chosen.symbol ++ "$sp" ++ "{self._symbols.length()}"
         # 单次分析内的特化实例上限：防止递归泛型生成无限实例。
         if self._specialization_count >= 4096 {
             self.fail_at_with_arguments(
@@ -635,8 +620,7 @@ imply ValkyrieAnalyzer {
             constraints: constraint_evidence.to_array(),
             candidate_symbol: chosen.symbol
         })
-        let owner_key: utf8 = self.overload_symbol_sanitize(self.method_owner_key_resolved(chosen.owner_type))
-        let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
+        let new_name: utf8 = chosen.name
         let specialized: ValkyrieSpecializedModule = self.valkyrie_specialize_function_module(
             self._modules⁅chosen.module_index⁆,
             chosen.function_index,
