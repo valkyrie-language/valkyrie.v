@@ -160,7 +160,7 @@ unite HirExprKind {
     [constructor]
     TupleLiteral { elements: [i32] }
     [constructor]
-    Lambda { function_name: utf8 }
+    Lambda { declaration: i32 }
     [constructor]
     Block { block: i32 }
     [constructor]
@@ -365,8 +365,8 @@ micro hir_expr_tuple_literal(elements: [i32]) -> HirExprKind {
     return TupleLiteral { elements: elements }
 }
 
-micro hir_expr_lambda(function_name: utf8) -> HirExprKind {
-    return Lambda { function_name: function_name }
+micro hir_expr_lambda(declaration: i32) -> HirExprKind {
+    return Lambda { declaration: declaration }
 }
 
 micro hir_expr_enum_variant(type_name: utf8, variant: utf8) -> HirExprKind {

@@ -125,7 +125,7 @@ unite MirInstructionKind {
     [constructor]
     TupleLiteral { elements: [u32] }
     [constructor]
-    Closure { function_name: utf8 }
+    Closure { declaration: i32 }
     [constructor]
     EnumVariant { type_name: utf8, variant: utf8 }
     [constructor]

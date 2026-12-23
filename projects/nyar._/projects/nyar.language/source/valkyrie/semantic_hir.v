@@ -527,12 +527,9 @@ imply ValkyrieAnalyzer {
                 let function_count: i32 = module.functions.length() as i32
                 if function_index >= 0 && function_index < function_count {
                     let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index as usize)
-                    if symbol_entry >= 0 {
-                        return hir_expr_lambda(self._symbols⁅symbol_entry as usize⁆.symbol)
-                    }
-                    return hir_expr_lambda(module.functions⁅function_index as usize⁆.name.name)
+                    return hir_expr_lambda(symbol_entry)
                 }
-                return hir_expr_lambda("")
+                return hir_expr_lambda(-1)
             case IfExpr { condition, then_block, has_else, else_block }:
                 return hir_expr_if(condition, then_block, has_else, else_block)
             case BlockExpr { block }:

@@ -134,8 +134,8 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(TupleLiteral { elements: tuple_values }, expr_type, span)
-            case Lambda { function_name }:
-                return self.emit(Closure { function_name: function_name }, expr_type, span)
+            case Lambda { declaration }:
+                return self.emit(Closure { declaration: declaration }, expr_type, span)
             case EnumVariant { type_name, variant }:
                 let resolved_variant_type: utf8 = if type_name == "Self" { self._current_owner_type } else { type_name }
                 return self.emit(EnumVariant { type_name: resolved_variant_type, variant: variant }, expr_type, span)

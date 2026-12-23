@@ -417,9 +417,16 @@ micro x64_lower_instruction(
             return Fine(cast_instructions.to_array())
         else:
             match instruction.kind {
-                case Closure { function_name }:
+                case Closure { declaration }:
+                    let closure_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
+                    let closure_symbol: utf8 = if closure_index >= 0 {
+                        state.functions⁅closure_index as usize⁆.symbol
+                    }
+                    else {
+                        ""
+                    }
                     return Fine([
-                        LeaTextRelative { dst: Rax, label: x64_lower_function_label(function_name) },
+                        LeaTextRelative { dst: Rax, label: x64_lower_function_label(closure_symbol) },
                         MovRspOffsetReg32 { offset: result_offset, src: Rax }
                     ])
                 case ConstFloat { value }:
@@ -768,8 +775,8 @@ micro x64_lower_module_reachable(module: MirModule) -> [i32] {
                                 else:
                                     ()
                             }
-                        case Closure { function_name }:
-                            let closure_index: i32 = x64_lower_function_index_by_symbol(module, function_name)
+                        case Closure { declaration }:
+                            let closure_index: i32 = x64_lower_function_index_by_declaration(module.functions, declaration)
                             if closure_index >= 0 && !x64_lower_reachable_has(reachable, closure_index) {
                                 reachable = x64_lower_reachable_push(reachable, closure_index)
                             }
