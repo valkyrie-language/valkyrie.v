@@ -7,7 +7,7 @@
 重点说明三件事：
 
 - `legion.tools` 如何作为开发者与 `CI` 的统一入口
-- `legion.tools` 如何调用 `source/valkyrie` 与 `nyar`
+- `legion.tools` 如何调用 `source` 与 `nyar`
 - `legion.tools` 应整合哪些流程，以及绝不能越过哪些边界
 
 本文描述的是长期工作流结构，不等同于“当前所有代码都已经拆完”。
@@ -21,14 +21,14 @@
     -> legion.tools
     -> app.v / cli.v
     -> commands/build.v | commands/publish.v | commands/pack.v
-    -> source/valkyrie
+    -> source
     -> nyar
     -> target family / runtime / packaging
 ```
 
 在这条链路里：
 
-- `source/valkyrie` 负责前端解析、绑定、类型检查与诊断
+- `source` 负责前端解析、绑定、类型检查与诊断
 - `nyar` 负责 `OA / EGraph / PE` 元优化核心
 - `legion.tools` 负责把创建、构建、测试、运行、打包、发布等工作流编排起来
 
@@ -53,7 +53,7 @@
 
 - 项目创建与初始化
 - workspace、依赖与配置解析
-- 调用 `source/valkyrie` 执行前端分析
+- 调用 `source` 执行前端分析
 - 串联构建、测试、运行、打包、发布工作流
 - 组织缓存、产物目录与交付记录
 
@@ -104,7 +104,7 @@
 
 ## 设计要求
 
-- 与 `source/valkyrie` 之间保持清晰接口
+- 与 `source` 之间保持清晰接口
 - 与 `nyar` 之间保持清晰调用边界
 - 与 `build_context.v`、`build_planner.v` 之间保持清晰模块边界
 - 新工作流优先整合现有实现

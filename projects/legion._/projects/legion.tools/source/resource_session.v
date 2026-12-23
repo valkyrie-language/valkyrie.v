@@ -51,9 +51,9 @@ micro legion_session_template(session: LegionToolResourceSession, owner: utf8, c
     return entry.template
 }
 
-# 工具自身消息：工具资源优先，缺资源时保留机器码与结构化参数。
+# 工具自身消息：消息由 legion.tools 产生，owner 固定为其自身包身份；不再按错误码前缀猜测 owner。
 micro legion_session_message(session: LegionToolResourceSession, code: utf8, arguments: [DiagnosticArgument]) -> utf8 {
-    let owner: utf8 = if code.starts_with("legion.") { "legion.tools" } else { "nyar.language.valkyrie" }
+    let owner: utf8 = "legion.tools"
     let template: utf8 = legion_session_template(session, owner, code)
     if template.length() > 0 {
         return apply_diagnostic_template(template, arguments)

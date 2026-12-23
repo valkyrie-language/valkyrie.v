@@ -25,7 +25,7 @@
 ## 与其他项目的关系
 
 - `nyar`：提供核心公共部分
-- `nyar.language`：负责语言前端分析
+- `nyar.language.valkyrie`：负责语言前端分析
 - `nyar.package_manager`：负责包管理客户端与工程流程
 - `nyar.package_registry`：负责注册表服务与生态分发
 

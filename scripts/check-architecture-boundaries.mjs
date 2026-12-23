@@ -34,26 +34,35 @@ if (existsSync(obsolete)) {
     fail(`撤销包仍存在: ${relative(repoRoot, obsolete)}`);
 }
 
-for (const name of ['nyar.language.native', 'nyar.language.wasm', 'nyar.language.jvm', 'nyar.language.clr']) {
+for (const name of ['nyar.language', 'nyar.language.native', 'nyar.language.wasm', 'nyar.language.jvm', 'nyar.language.clr']) {
     if (existsSync(join(nyarRoot, name))) {
-        fail(`禁止存在语言×目标同构包: ${name}`);
+        fail(`禁止存在旧语言包或语言×目标同构包: ${name}`);
+    }
+}
+const valkyrieRoot = join(nyarRoot, 'nyar.language.valkyrie');
+if (!existsSync(valkyrieRoot)) {
+    fail('缺少具体语言包 nyar.language.valkyrie');
+}
+for (const obsoletePath of ['source/valkyrie', 'source/bash', 'source/bat', 'source/powershell']) {
+    if (existsSync(join(valkyrieRoot, obsoletePath))) {
+        fail(`语言包遗留重复层级或空占位: ${obsoletePath}`);
     }
 }
 
 // Package manifest dependency checks.
-const languageManifest = join(nyarRoot, 'nyar.language', 'legion.von');
+const languageManifest = join(nyarRoot, 'nyar.language.valkyrie', 'legion.von');
 if (existsSync(languageManifest)) {
     const text = readFileSync(languageManifest, 'utf8');
     for (const forbidden of ['nyar.emitter', 'std.data.binary.x64', 'std.data.binary.pe', 'nyar.language.native']) {
         if (text.includes(`"${forbidden}"`)) {
-            fail(`nyar.language 清单不得依赖 ${forbidden}`);
+            fail(`nyar.language.valkyrie 清单不得依赖 ${forbidden}`);
         }
     }
 }
 const emitterManifest = join(nyarRoot, 'nyar.emitter', 'legion.von');
 if (existsSync(emitterManifest)) {
     const text = readFileSync(emitterManifest, 'utf8');
-    for (const forbidden of ['nyar.language', 'nyar.language.native']) {
+    for (const forbidden of ['nyar.language.valkyrie', 'nyar.language.native']) {
         if (text.includes(`"${forbidden}"`)) {
             fail(`nyar.emitter 清单不得依赖 ${forbidden}`);
         }
@@ -65,10 +74,16 @@ if (existsSync(workspaceManifest)) {
     if (text.includes('nyar.language.native')) {
         fail('nyar 工作区清单仍包含 nyar.language.native');
     }
+    if (text.includes('"projects/nyar.language"')) {
+        fail('nyar 工作区清单仍包含旧 nyar.language 成员');
+    }
+    if (!text.includes('"projects/nyar.language.valkyrie"')) {
+        fail('nyar 工作区清单缺少 nyar.language.valkyrie 成员');
+    }
 }
 
 // Source boundary checks.
-const languageFiles = walk(join(nyarRoot, 'nyar.language', 'source'), path => path.endsWith('.v'));
+const languageFiles = walk(join(nyarRoot, 'nyar.language.valkyrie', 'source'), path => path.endsWith('.v'));
 const languageForbidden = [
     'nyar.emitter',
     'std.data.binary.x64',
@@ -90,7 +105,7 @@ for (const file of languageFiles) {
 
 const emitterFiles = walk(join(nyarRoot, 'nyar.emitter', 'source'), path => path.endsWith('.v'));
 const emitterForbidden = [
-    'nyar.language',
+    'nyar.language.valkyrie',
     'ValkyrieFunctionSymbol',
     'ValkyrieType',
     'ValkyrieSpan',

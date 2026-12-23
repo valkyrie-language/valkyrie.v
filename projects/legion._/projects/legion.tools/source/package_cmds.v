@@ -275,14 +275,9 @@ micro count_source_lines(source: utf8) -> usize {
 }
 
 # Locale 资源键即稳定机器错误码，不再维护键到码的反查表。
-# 每个产出包拥有自己的 locale/<language>.von，owner 由包目录名派生；
-# 语言包沿用既有诊断 owner `nyar.language.valkyrie`。
+# 每个产出包拥有自己的 locale/<language>.von，owner 由包清单身份给出，不再按目录名特判。
 micro locale_owner_for_dir(directory: utf8) -> utf8 {
-    let name: utf8 = legion_last_path_segment(normalize_path(directory))
-    if name == "nyar.language" {
-        return "nyar.language.valkyrie"
-    }
-    return name
+    return legion_last_path_segment(normalize_path(directory))
 }
 
 micro locale_package_dirs(package_dirs: [utf8]) -> [utf8] {

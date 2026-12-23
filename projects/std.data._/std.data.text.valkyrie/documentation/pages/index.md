@@ -15,7 +15,7 @@ There is **no** parallel `std.data.text.v` package — do not reintroduce it.
 
 ## Owns
 
-- Valkyrie AST / CST / lexer / span models for `nyar.language` consumption
+- Valkyrie AST / CST / lexer / span models for `nyar.language.valkyrie` consumption
 
 ## Does not own
 

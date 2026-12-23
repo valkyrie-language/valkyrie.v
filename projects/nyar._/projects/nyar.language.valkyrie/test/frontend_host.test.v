@@ -570,14 +570,14 @@ micro `dotted locale references accept direct and parameterized forms`() {
         "micro parameterized(expected: utf8, actual: utf8) -> utf8 \{ return §valkyrie.typecheck.assignment_mismatch(expected, actual) \}\n"
     let resources: [LocaleResource] = [
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "en-US",
             key: "valkyrie.parse.no_sources",
             template: "No sources.",
             path: "en.von"
         },
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "en-US",
             key: "valkyrie.typecheck.assignment_mismatch",
             template: "Cannot assign \{1\} to a value of type \{0\}.",
@@ -590,7 +590,7 @@ micro `dotted locale references accept direct and parameterized forms`() {
     }
     let missing: [LocaleResource] = [
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "en-US",
             key: "valkyrie.parse.no_sources",
             template: "No sources.",

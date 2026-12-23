@@ -4,7 +4,7 @@
     description: "Valkyrie × native 目标适配器 — MIR 降低、宿主包装与制品装配",
     type: "library",
     dependencies: { "std": { version: "workspace" },
-        "nyar.language": { version: "workspace" },
+        "nyar.language.valkyrie": { version: "workspace" },
         "nyar.optimizer": { version: "workspace" },
         "std.data.digest": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" },

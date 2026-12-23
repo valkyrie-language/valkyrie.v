@@ -313,7 +313,7 @@ const NESTED_WORKSPACE_PREFIX = {
         'projects/nyar.analyzer',
         'projects/nyar.optimizer',
         'projects/nyar.emitter',
-        'projects/nyar.language',
+        'projects/nyar.language.valkyrie',
         'projects/nyar.package_manager',
         'projects/nyar.package_registry',
     ],

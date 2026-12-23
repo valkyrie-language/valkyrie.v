@@ -25,7 +25,7 @@
 ## 与其他项目的关系
 
 - `nyar`：核心公共部分
-- `nyar.language`：各种语言前端分析
+- `nyar.language.valkyrie`：各种语言前端分析
 - `nyar.package_manager`：包管理能力
 - `nyar.package_registry`：包注册表能力
 

@@ -237,14 +237,8 @@ micro valkyrie_locale_bundle_entries(bytes: [u8], language: utf8) -> [Diagnostic
             while index < resources.length() {
                 let resource: LocaleResource = resources⁅index⁆
                 if resource.language == language {
-                    let owner: utf8 = if resource.package_name == "nyar.language" {
-                        "nyar.language.valkyrie"
-                    }
-                    else {
-                        resource.package_name
-                    }
                     entries.push(DiagnosticMessageEntry {
-                        owner: owner,
+                        owner: resource.package_name,
                         code: resource.key,
                         language: resource.language,
                         template: resource.template

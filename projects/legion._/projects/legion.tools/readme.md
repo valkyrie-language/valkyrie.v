@@ -5,7 +5,7 @@
 ## 定位
 
 - 作为 `Valkyrie` 的主要工具入口
-- 基于 `projects/nyar._/projects/nyar.language/source/valkyrie` 前端组织开发者工作流
+- 基于 `projects/nyar._/projects/nyar.language.valkyrie/source` 前端组织开发者工作流
 - 同时承担构造器、工程编排与包管理职责
 - 承载项目构建、测试、打包与发布相关工作流
 
@@ -23,14 +23,14 @@
 - 具体语言前端分析逻辑
 - 单一运行时家族的专用执行器逻辑
 - 其他框架专用的 `CLI` 业务流程
-- 再实现一套与 `source/valkyrie` 平行的 `Valkyrie` 前端
+- 再实现一套与 `source` 平行的 `Valkyrie` 前端
 
 ## 与其他项目的关系
 
 - 基于 `nyar` 体系的公共基础设施
 - 与 `legend.tools`、`atlas.tools`、`asgard.tools` 同属工具项目
 - 各个工具之间职责独立，不互相从属
-- `projects/nyar._/projects/nyar.language/source/valkyrie`：提供 `Valkyrie` 语言前端（AST/CST 在 `std.data.text.valkyrie`；正式产物必须由 canonical Compiler 生成）
+- `projects/nyar._/projects/nyar.language.valkyrie/source`：提供 `Valkyrie` 语言前端（AST/CST 在 `std.data.text.valkyrie`；正式产物必须由 canonical Compiler 生成）
 - `legion.tools`：基于该前端整合工作流，而不是重复实现语义层
 
 ## 文档

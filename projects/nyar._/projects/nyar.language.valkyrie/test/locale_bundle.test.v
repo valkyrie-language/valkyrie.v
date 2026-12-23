@@ -9,14 +9,14 @@ using nyar.language.valkyrie;
 micro `locale bundle round trips sorted resources`() {
     let resources: [LocaleResource] = [
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "zh-CN",
             key: "example.b",
             template: "乙 \{0\}",
             path: "zh.von"
         },
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "en-US",
             key: "example.a",
             template: "A \{0\}",
@@ -41,7 +41,7 @@ micro `locale bundle round trips sorted resources`() {
             if decoded⁅1⁆.language != "zh-CN" || decoded⁅1⁆.template != "乙 \{0\}" {
                 panic("bundle template must round trip")
             }
-            if decoded⁅0⁆.package_name != "nyar.language" || decoded⁅1⁆.package_name != "nyar.language" {
+            if decoded⁅0⁆.package_name != "nyar.language.valkyrie" || decoded⁅1⁆.package_name != "nyar.language.valkyrie" {
                 panic("bundle entries must preserve resource owner package")
             }
         case Fail(error):
@@ -53,7 +53,7 @@ micro `locale bundle round trips sorted resources`() {
 micro `locale bundle rejects corrupted checksum and filters language`() {
     let resources: [LocaleResource] = [
         LocaleResource {
-            package_name: "nyar.language",
+            package_name: "nyar.language.valkyrie",
             language: "en-US",
             key: "example.a",
             template: "A",

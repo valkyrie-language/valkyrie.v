@@ -18,7 +18,7 @@ Valkyrie 源码文本模型包：AST / CST / 词法 / `TextSpan`。
 ## 职责
 
 - 拥有 Valkyrie 源码的 AST / CST / lexer / span 模型
-- 供 `nyar.language` 前端消费；AST **不**长期放在 `nyar.language/source/valkyrie`
+- 供 `nyar.language.valkyrie` 前端消费；AST **不**长期放在 `nyar.language.valkyrie/source`
 
 ## 非职责
 
