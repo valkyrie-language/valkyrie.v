@@ -30,6 +30,12 @@ structure NativeFixupId {
     value: u32
 }
 
+structure NativeExport {
+    id: NativeExportId
+    function: NativeFunctionId
+    name: utf8
+}
+
 structure NativeImportRequest {
     id: NativeImportId
     library: utf8

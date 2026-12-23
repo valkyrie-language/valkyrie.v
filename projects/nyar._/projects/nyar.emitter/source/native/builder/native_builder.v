@@ -20,9 +20,11 @@ class NativeModuleBuilder {
     functions: ArrayList<NativeFunctionDraft>
     imports: ArrayList<NativeImportRequest>
     data_sections: ArrayList<NativeDataSection>
+    exports: ArrayList<NativeExport>
     next_function: u32
     next_import: u32
     next_data: u32
+    next_export: u32
     next_block: u32
     next_value: u32
     has_entry: bool
@@ -35,9 +37,11 @@ micro native_builder() -> NativeModuleBuilder {
         functions: ArrayList::new(0),
         imports: ArrayList::new(0),
         data_sections: ArrayList::new(0),
+        exports: ArrayList::new(0),
         next_function: 0 as u32,
         next_import: 0 as u32,
         next_data: 0 as u32,
+        next_export: 0 as u32,
         next_block: 0 as u32,
         next_value: 0 as u32,
         has_entry: false,
@@ -126,6 +130,26 @@ imply NativeModuleBuilder {
         self.has_entry = true
         self.entry_function = function
         return Fine(true)
+    }
+
+    micro export_function(mut self, function: NativeFunctionId, name: utf8) -> Result<NativeExportId, utf8> {
+        if name.length() == 0 {
+            return Fail("Native 导出缺少公开名称")
+        }
+        if native_builder_function_index(self, function) < 0 {
+            return Fail("Native 导出引用不存在的函数身份")
+        }
+        let mut index: usize = 0
+        while index < self.exports.length() {
+            if self.exports⁅index⁆.name == name {
+                return Fail("Native 导出公开名称重复")
+            }
+            index = index + 1
+        }
+        let id: NativeExportId = NativeExportId { value: self.next_export }
+        self.next_export = self.next_export + 1 as u32
+        self.exports.push(NativeExport { id: id, function: function, name: name })
+        return Fine(id)
     }
 
     micro create_block(mut self, function: NativeFunctionId) -> Result<NativeBlockId, utf8> {
@@ -533,6 +557,7 @@ imply NativeModuleBuilder {
             functions: functions.to_array(),
             imports: self.imports.to_array(),
             data_sections: self.data_sections.to_array(),
+            exports: self.exports.to_array(),
             entry: self.entry_function
         })
     }
