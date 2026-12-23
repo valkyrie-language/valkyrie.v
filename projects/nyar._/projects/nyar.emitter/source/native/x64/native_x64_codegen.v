@@ -5,10 +5,11 @@ using nyar.emitter.native.machine;
 using nyar.emitter.native.builder;
 using nyar.emitter.native.abi;
 using nyar.emitter.native.link;
+using std.data.binary.pe.{PeNativeExport};
 using std.collection.{ArrayList};
 using std.types.{Result};
 using std.data.binary.x64.{
-    LabelId, label_id, X64Instruction, Label,
+    LabelId, label_id, X64Instruction, Label, EncodedModule, x64_label_offset,
     SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative, LeaDataRelative,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
@@ -629,4 +630,49 @@ micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result
     }
     let entry_label: LabelId = native_x64_function_label(codegen, module.entry)
     return builder.build_executable(entry_label)
+}
+
+micro native_x64_emit_dll(module: NativeModule, abi: NativeAbi, module_name: utf8) -> Result<[u8], utf8> {
+    let mut codegen: NativeX64Codegen = native_x64_codegen()
+    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
+    let mut data_index: usize = 0
+    while data_index < module.data_sections.length() {
+        let section: NativeDataSection = module.data_sections⁅data_index⁆
+        let label: LabelId = native_x64_data_label(codegen, section.id, section.writable)
+        if section.writable {
+            builder.add_data(label, section.bytes)
+        }
+        else {
+            builder.add_rdata(label, section.bytes)
+        }
+        data_index = data_index + 1
+    }
+    let mut function_index: usize = 0
+    while function_index < module.functions.length() {
+        match native_x64_emit_function(codegen, builder, module.imports, module.functions⁅function_index⁆, abi) {
+            case Fine(_):
+                ()
+            case Fail(error):
+                return Fail(error)
+        }
+        function_index = function_index + 1
+    }
+    let encoded: EncodedModule = match builder.finish_encoded() {
+        case Fine(value):
+            value
+        case Fail(error):
+            return Fail(error)
+    }
+    let mut exports: ArrayList<PeNativeExport> = ArrayList::new(module.exports.length())
+    let mut export_index: usize = 0
+    while export_index < module.exports.length() {
+        let export_item: NativeExport = module.exports⁅export_index⁆
+        let offset: i32 = x64_label_offset(encoded.labels, native_x64_function_label(codegen, export_item.function))
+        if offset < 0 {
+            return Fail("Native 导出函数缺少标签")
+        }
+        exports.push(PeNativeExport { name: export_item.name, offset: offset as u32 })
+        export_index = export_index + 1
+    }
+    return builder.build_encoded_dll(encoded, module_name, exports.to_array())
 }

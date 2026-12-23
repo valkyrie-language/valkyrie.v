@@ -63,6 +63,10 @@ imply EmitterPeImageBuilder {
         return self.import_order.length() - 1
     }
 
+    micro finish_encoded(self) -> Result<EncodedModule, utf8> {
+        return self.encoder.finish()
+    }
+
     # 向 `.rdata` 追加数据并返回标签偏移；数据尾部补 NUL 分隔。
     micro add_rdata(mut self, label: LabelId, data: [u8]) -> u32 {
         let offset: u32 = self.rdata.length() as u32

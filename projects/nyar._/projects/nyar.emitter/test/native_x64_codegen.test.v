@@ -301,6 +301,12 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
         case Fail(error):
             panic("位运算入口设置失败")
     }
+    match builder.export_function(function_id, "bitops") {
+        case Fine(_):
+            ()
+        case Fail(error):
+            panic("位运算导出失败")
+    }
     let module: NativeModule = match builder.finish() {
         case Fine(value):
             value
@@ -314,6 +320,14 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
             }
         case Fail(error):
             panic("位运算 Native 模块应成功发射")
+    }
+    match native_x64_emit_dll(module, Win64, "bitops.dll") {
+        case Fine(bytes):
+            if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
+                panic("位运算模块 DLL 制品异常")
+            }
+        case Fail(error):
+            panic("位运算 Native 模块应成功导出 DLL")
     }
 }
 
