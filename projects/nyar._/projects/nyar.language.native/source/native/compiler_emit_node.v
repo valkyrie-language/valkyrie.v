@@ -33,92 +33,11 @@ structure ValkyrieNodeExport {
     public_name_bytes: u32
 }
 
-structure ValkyrieNodeImportSlots {
-    create_function: usize
-    set_property: usize
-    create_bigint: usize
-    get_boolean: usize
-    get_cb_info: usize
-    get_bigint: usize
-    get_boolean_value: usize
-    get_array_length: usize
-    get_element: usize
-    create_array: usize
-    set_element: usize
-    get_string_utf8: usize
-    create_string_utf8: usize
-    throw_type_error: usize
-    throw_error: usize
-    get_instance_data: usize
-    set_instance_data: usize
-}
-
-micro valkyrie_node_export_is_integer(ty: utf8) -> bool {
-    if ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64" {
-        return true
-    }
-    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" {
-        return true
-    }
-    if ty == "isize" || ty == "usize" {
-        return true
-    }
-    return false
-}
-
-micro valkyrie_node_export_param_supported(param_ty: utf8) -> bool {
-    if param_ty == "bool" || param_ty == "[i64]" || param_ty == "utf8" {
-        return true
-    }
-    return valkyrie_node_export_is_integer(param_ty)
-}
-
-micro valkyrie_node_export_supported(function: MirFunction) -> bool {
-    let mut param_index: usize = 0
-    while param_index < function.params.length() {
-        if !valkyrie_node_export_param_supported(function.params⁅param_index⁆.ty) {
-            return false
-        }
-        param_index = param_index + 1
-    }
-    if function.return_type == "bool" || function.return_type == "[i64]" || function.return_type == "utf8" || function.return_type == "unit" {
-        return true
-    }
-    return valkyrie_node_export_is_integer(function.return_type)
-}
-
-# 附加导入请求：包装器与注册入口共用的 N-API 符号。
-micro valkyrie_node_import_slot(state: X64LowerState, function: utf8) -> usize {
-    return state.imports.ensure("@node:" ++ function, "node.exe", function)
-}
-
-micro valkyrie_node_import_slots(state: X64LowerState) -> ValkyrieNodeImportSlots {
-    return ValkyrieNodeImportSlots {
-        create_function: valkyrie_node_import_slot(state, "napi_create_function"),
-        set_property: valkyrie_node_import_slot(state, "napi_set_named_property"),
-        create_bigint: valkyrie_node_import_slot(state, "napi_create_bigint_int64"),
-        get_boolean: valkyrie_node_import_slot(state, "napi_get_boolean"),
-        get_cb_info: valkyrie_node_import_slot(state, "napi_get_cb_info"),
-        get_bigint: valkyrie_node_import_slot(state, "napi_get_value_bigint_int64"),
-        get_boolean_value: valkyrie_node_import_slot(state, "napi_get_value_bool"),
-        get_array_length: valkyrie_node_import_slot(state, "napi_get_array_length"),
-        get_element: valkyrie_node_import_slot(state, "napi_get_element"),
-        create_array: valkyrie_node_import_slot(state, "napi_create_array_with_length"),
-        set_element: valkyrie_node_import_slot(state, "napi_set_element"),
-        get_string_utf8: valkyrie_node_import_slot(state, "napi_get_value_string_utf8"),
-        create_string_utf8: valkyrie_node_import_slot(state, "napi_create_string_utf8"),
-        throw_type_error: valkyrie_node_import_slot(state, "napi_throw_type_error"),
-        throw_error: valkyrie_node_import_slot(state, "napi_throw_error"),
-        get_instance_data: valkyrie_node_import_slot(state, "napi_get_instance_data"),
-        set_instance_data: valkyrie_node_import_slot(state, "napi_set_instance_data")
-    }
-}
-
 # 宿主桥分配统一进入共享托管堆；`heap_offset` 槽保存新对象指针，
 # 其后的 3 个槽（+8/+16/+24）作为 RegionV0 描述符临时区，+32 为动态大小槽。
 micro valkyrie_node_heap_allocate(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     size_offset: i32,
     heap_offset: i32
 ) -> unit {
@@ -142,7 +61,7 @@ micro valkyrie_node_heap_allocate(
 # 立即数大小的宿主桥分配：用于 8 字节文本对象（offset 0 为引用字段）。
 micro valkyrie_node_heap_allocate_immediate(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     bytes: u32,
     heap_offset: i32
 ) -> unit {
@@ -167,7 +86,7 @@ micro valkyrie_node_heap_allocate_immediate(
 # 计数 + 固定尾字节（`len + 1`）的宿主桥分配：大小写入 heap_offset + 32 槽。
 micro valkyrie_node_heap_allocate_count_plus(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     count_offset: i32,
     extra: u32,
     heap_offset: i32
@@ -203,7 +122,7 @@ micro valkyrie_node_arg_register(index: u32) -> Reg64 {
 # 把一个 JS BigInt 序列实参复制成宿主可见的 guest `[i64]` 堆数组。
 micro valkyrie_node_emit_array_param(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     param_index: u32,
     env_offset: i32,
     argv_offset: i32,
@@ -295,7 +214,7 @@ micro valkyrie_node_emit_array_param(
 # 把 guest `[i64]` 堆数组复制为 JS BigInt 数组作为回调返回值。
 micro valkyrie_node_emit_array_return(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     env_offset: i32,
     result_offset: i32,
     out_offset: i32,
@@ -351,7 +270,7 @@ micro valkyrie_node_emit_array_return(
 # 把 JS 字符串实参复制为 guest utf8（`Utf8Text` 对象 + `[u8]` 槽数组）。
 micro valkyrie_node_emit_string_param(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     param_index: u32,
     scratch_root: usize,
     env_offset: i32,
@@ -472,7 +391,7 @@ micro valkyrie_node_emit_string_param(
 # 把 guest utf8（`Utf8Text` 对象 + `[u8]` 槽数组）复制为 JS 字符串回调结果。
 micro valkyrie_node_emit_string_return(
     state: X64LowerState,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     env_offset: i32,
     result_offset: i32,
     out_offset: i32,
@@ -534,7 +453,7 @@ micro valkyrie_node_emit_string_return(
 micro valkyrie_node_emit_export_wrapper(
     state: X64LowerState,
     export_item: ValkyrieNodeExport,
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     error_message_label: LabelId
 ) -> Result<bool, utf8> {
     let function: MirFunction = export_item.function
@@ -829,7 +748,7 @@ micro valkyrie_node_emit_finalizer(state: X64LowerState) -> unit {
 micro valkyrie_node_emit_registration(
     state: X64LowerState,
     exports: [ValkyrieNodeExport],
-    slots: ValkyrieNodeImportSlots,
+    slots: NodeHostImportSlots,
     runtime_error_label: LabelId
 ) -> unit {
     # Win64：影子空间 32 字节 + 两个栈参数 16 字节，帧槽从 48 起，互不重叠。
@@ -980,7 +899,7 @@ micro valkyrie_emit_x64_node_addon(
     }
     let bigint_error_label: LabelId = x64_lower_add_cstring(state, "expected bigint arguments")
     let runtime_error_label: LabelId = x64_lower_add_cstring(state, "module runtime initialization failed")
-    let slots: ValkyrieNodeImportSlots = valkyrie_node_import_slots(state)
+    let slots: NodeHostImportSlots = node_host_import_slots(state.imports)
     let mut export_index: usize = 0
     while export_index < exports.length() {
         match valkyrie_node_emit_export_wrapper(state, exports⁅export_index⁆, slots, bigint_error_label) {
