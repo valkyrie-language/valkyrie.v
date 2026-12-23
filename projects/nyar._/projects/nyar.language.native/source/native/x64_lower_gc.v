@@ -1,6 +1,7 @@
 namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
+using nyar.emitter.native.runtime;
 using nyar.language.valkyrie.mir;
 
 using std.collection.{ArrayList};
@@ -129,62 +130,19 @@ micro x64_lower_gc_publish_root(
     out.push(CallLabel { label: set_label })
 }
 
-# 在栈上写一个 `RegionV0` 描述符：`bytes` 为区域字节数，`reference_offsets` 为
-# 偏移数组标签（空串表示无引用），`reference_count` 为引用字数量。
-micro x64_lower_gc_write_region(
-    desc_offset: i32,
-    bytes: u32,
-    reference_offsets_label: X64OptionalLabel,
-    reference_count: u32,
-    mut out: ArrayList<X64Instruction>
-) -> unit {
-    out.push(MovRegImm32 { reg: Rax, imm: bytes })
-    out.push(MovRspOffsetReg32 { offset: desc_offset, src: Rax })
-    if reference_offsets_label.present {
-        out.push(LeaRipRelative { dst: Rax, label: reference_offsets_label.label })
-    }
-    else {
-        out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
-    }
-    out.push(MovRspOffsetReg32 { offset: desc_offset + 8, src: Rax })
-    out.push(MovRegImm32 { reg: Rax, imm: reference_count })
-    out.push(MovRspOffsetReg32 { offset: desc_offset + 16, src: Rax })
-}
-
-# 动态大小区域的描述符：`bytes_offset` 指向保存区域字节数的栈槽。
-micro x64_lower_gc_write_region_dynamic(
-    desc_offset: i32,
-    bytes_offset: i32,
-    reference_offsets_label: X64OptionalLabel,
-    reference_count: u32,
-    mut out: ArrayList<X64Instruction>
-) -> unit {
-    out.push(MovRegRspOffset { dst: Rax, offset: bytes_offset })
-    out.push(MovRspOffsetReg32 { offset: desc_offset, src: Rax })
-    if reference_offsets_label.present {
-        out.push(LeaRipRelative { dst: Rax, label: reference_offsets_label.label })
-    }
-    else {
-        out.push(MovRegImm32 { reg: Rax, imm: 0 as u32 })
-    }
-    out.push(MovRspOffsetReg32 { offset: desc_offset + 8, src: Rax })
-    out.push(MovRegImm32 { reg: Rax, imm: reference_count })
-    out.push(MovRspOffsetReg32 { offset: desc_offset + 16, src: Rax })
-}
-
 # 固定大小对象分配：描述符在栈上构造后调用托管堆。
 # `desc_offset` 需要 3 个连续 qword 临时槽。
 micro x64_lower_gc_allocate_fixed(
     state: X64LowerState,
     alignment: u32,
     bytes: u32,
-    reference_offsets_label: X64OptionalLabel,
+    reference_offsets_label: NativeOptionalLabel,
     reference_count: u32,
     desc_offset: i32,
     out_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    x64_lower_gc_write_region(desc_offset, bytes, reference_offsets_label, reference_count, out)
+    native_gc_write_region(desc_offset, bytes, reference_offsets_label, reference_count, out)
     x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
 }
 
@@ -193,13 +151,13 @@ micro x64_lower_gc_allocate_dynamic(
     state: X64LowerState,
     alignment: u32,
     size_offset: i32,
-    reference_offsets_label: X64OptionalLabel,
+    reference_offsets_label: NativeOptionalLabel,
     reference_count: u32,
     desc_offset: i32,
     out_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    x64_lower_gc_write_region_dynamic(desc_offset, size_offset, reference_offsets_label, reference_count, out)
+    native_gc_write_region_dynamic(desc_offset, size_offset, reference_offsets_label, reference_count, out)
     x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
 }
 
@@ -209,9 +167,9 @@ micro x64_lower_gc_allocate_repeated(
     state: X64LowerState,
     alignment: u32,
     prefix_bytes: u32,
-    prefix_refs_label: X64OptionalLabel,
+    prefix_refs_label: NativeOptionalLabel,
     prefix_ref_count: u32,
-    element_refs_label: X64OptionalLabel,
+    element_refs_label: NativeOptionalLabel,
     element_ref_count: u32,
     count_offset: i32,
     prefix_desc_offset: i32,
@@ -219,8 +177,8 @@ micro x64_lower_gc_allocate_repeated(
     out_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    x64_lower_gc_write_region(prefix_desc_offset, prefix_bytes, prefix_refs_label, prefix_ref_count, out)
-    x64_lower_gc_write_region(element_desc_offset, 8 as u32, element_refs_label, element_ref_count, out)
+    native_gc_write_region(prefix_desc_offset, prefix_bytes, prefix_refs_label, prefix_ref_count, out)
+    native_gc_write_region(element_desc_offset, 8 as u32, element_refs_label, element_ref_count, out)
     x64_lower_gc_allocate(state, alignment, prefix_desc_offset, element_desc_offset, count_offset, out_offset, out)
 }
 

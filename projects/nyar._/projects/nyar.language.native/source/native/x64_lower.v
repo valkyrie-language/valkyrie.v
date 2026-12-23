@@ -1,6 +1,7 @@
 namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
+using nyar.emitter.native.runtime;
 using nyar.language.valkyrie.mir;
 
 using std.collection.{ArrayList};
@@ -74,19 +75,6 @@ structure X64BlockLabel {
 structure X64BlockCursor {
     function: FunctionId
     next_block: u32
-}
-
-structure X64OptionalLabel {
-    present: bool
-    label: LabelId
-}
-
-micro x64_lower_no_label() -> X64OptionalLabel {
-    return X64OptionalLabel { present: false, label: label_id(0) }
-}
-
-micro x64_lower_some_label(id: LabelId) -> X64OptionalLabel {
-    return X64OptionalLabel { present: true, label: id }
 }
 
 structure ValkyrieX64LoweredModule {
@@ -369,9 +357,9 @@ micro x64_lower_register_module_functions(mut state: X64LowerState, functions: [
 }
 
 # 登记对象引用偏移表到 `.rdata` 并返回标签；无引用时显式表示为空。
-micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> X64OptionalLabel {
+micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> NativeOptionalLabel {
     if offsets.length() == 0 {
-        return x64_lower_no_label()
+        return native_optional_label_none()
     }
     let mut values: ArrayList<u64> = ArrayList::new(offsets.length())
     let mut index: usize = 0
@@ -380,7 +368,7 @@ micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> X64
         index = index + 1
     }
     let table_label: LabelId = x64_lower_add_rdata_qwords(state, values.to_array())
-    return x64_lower_some_label(table_label)
+    return native_optional_label_some(table_label)
 }
 
 # 数组类型 `[T]` 的元素是否为托管引用。

@@ -2,6 +2,7 @@ namespace nyar.language.native;
 
 using nyar.language.native;
 using nyar.language.native.mir;
+using nyar.emitter.native.runtime;
 using nyar.language.valkyrie;
 
 using std.collection.{ArrayList};
@@ -46,7 +47,7 @@ micro valkyrie_node_heap_allocate(
         state,
         8 as u32,
         size_offset,
-        x64_lower_no_label(),
+        native_optional_label_none(),
         0 as u32,
         heap_offset + 8,
         heap_offset,
@@ -65,7 +66,7 @@ micro valkyrie_node_heap_allocate_immediate(
     bytes: u32,
     heap_offset: i32
 ) -> unit {
-    let object_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [0 as u32])
+    let object_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_allocate_fixed(
         state,
@@ -100,7 +101,7 @@ micro valkyrie_node_heap_allocate_count_plus(
         state,
         8 as u32,
         heap_offset + 32,
-        x64_lower_no_label(),
+        native_optional_label_none(),
         0 as u32,
         heap_offset + 8,
         heap_offset,

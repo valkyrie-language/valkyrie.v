@@ -1,6 +1,7 @@
 namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
+using nyar.emitter.native.runtime;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.hir;
@@ -73,10 +74,10 @@ micro x64_lower_string_literal(
     let temp_heap: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_array: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
-    let object_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [0 as u32])
+    let object_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 字节数组对象：16 字节头加每字节一个标量槽，无引用。
-    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, x64_lower_no_label(), 0 as u32, desc_offset, temp_heap, out)
+    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_array, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
     out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
@@ -129,7 +130,7 @@ micro x64_lower_concat(
     let right_loop: LabelId = x64_lower_next_block(state)
     let right_done: LabelId = x64_lower_next_block(state)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
-    let object_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [0 as u32])
+    let object_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 解析左右数组指针与长度（对象首字段为数组指针，数组首字段为元素个数）。
     out.push(MovRegRspOffset { dst: Rax, offset: left_offset })
@@ -153,7 +154,7 @@ micro x64_lower_concat(
     out.push(AddRegReg { dst: Rax, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
     # 结果字节数组：16 字节头加标量字节槽，无引用。
-    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, x64_lower_no_label(), 0 as u32, desc_offset, temp_heap, out)
+    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out_array, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_total })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -474,11 +475,11 @@ micro x64_lower_call(
                 ""
             }
             let element_is_ref: bool = x64_lower_array_element_is_reference(receiver_ty)
-            let element_refs_label: X64OptionalLabel = if element_is_ref {
+            let element_refs_label: NativeOptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
             else {
-                x64_lower_no_label()
+                native_optional_label_none()
             }
             let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
             let loop_label: LabelId = x64_lower_next_block(state)
@@ -499,7 +500,7 @@ micro x64_lower_call(
                 state,
                 8 as u32,
                 16 as u32,
-                x64_lower_no_label(),
+                native_optional_label_none(),
                 0 as u32,
                 element_refs_label,
                 element_ref_count,
@@ -576,11 +577,11 @@ micro x64_lower_call(
             let prefix_desc: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
             let element_desc: i32 = x64_lower_value_offset(value_count + 13, local_count, base)
             let element_is_ref: bool = x64_lower_array_element_is_reference(return_type)
-            let element_refs_label: X64OptionalLabel = if element_is_ref {
+            let element_refs_label: NativeOptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
             else {
-                x64_lower_no_label()
+                native_optional_label_none()
             }
             let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
@@ -593,7 +594,7 @@ micro x64_lower_call(
                 state,
                 8 as u32,
                 16 as u32,
-                x64_lower_no_label(),
+                native_optional_label_none(),
                 0 as u32,
                 element_refs_label,
                 element_ref_count,
@@ -1049,7 +1050,7 @@ micro x64_lower_struct_new(
     let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
-    let refs_label: X64OptionalLabel = x64_lower_reference_table(state, decl.reference_offsets)
+    let refs_label: NativeOptionalLabel = x64_lower_reference_table(state, decl.reference_offsets)
     let ref_count: u32 = decl.reference_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_allocate_fixed(state, 8 as u32, object_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
@@ -1102,7 +1103,7 @@ micro x64_lower_array_literal(
     else {
         ref_offsets = x64_lower_tuple_reference_offsets(result_ty)
     }
-    let refs_label: X64OptionalLabel = x64_lower_reference_table(state, ref_offsets)
+    let refs_label: NativeOptionalLabel = x64_lower_reference_table(state, ref_offsets)
     let ref_count: u32 = ref_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
@@ -1209,7 +1210,7 @@ micro x64_lower_variant_construct(
     if has_payload {
         let payload_bytes: u32 = (field_names.length() * 8) as u32
         let payload_refs: [u32] = x64_lower_variant_reference_offsets(state, type_name, variant)
-        let payload_refs_label: X64OptionalLabel = x64_lower_reference_table(state, payload_refs)
+        let payload_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, payload_refs)
         let payload_ref_count: u32 = payload_refs.length() as u32
         x64_lower_gc_allocate_fixed(
             state,
@@ -1238,7 +1239,7 @@ micro x64_lower_variant_construct(
             field_index = field_index + 1
         }
     }
-    let carrier_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [8 as u32])
+    let carrier_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [8 as u32])
     x64_lower_gc_allocate_fixed(
         state,
         8 as u32,
