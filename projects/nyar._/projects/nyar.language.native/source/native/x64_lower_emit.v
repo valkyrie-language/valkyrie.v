@@ -44,7 +44,7 @@ micro x64_lower_instruction(
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
     match instruction.kind {
         case ConstInt { value }:
-            let parsed: i64 = match x64_lower_parse_i64(value) {
+            let parsed: i64 = match valkyrie_parse_i64_literal(value) {
                 case Fine(number):
                     number
                 case Fail(error):
@@ -71,7 +71,7 @@ micro x64_lower_instruction(
                 value_count,
                 result_root_slot))
         case ConstChar { value }:
-            let codepoint: u64 = match x64_lower_parse_char(value) {
+            let codepoint: u64 = match valkyrie_parse_char_literal(value) {
                 case Fine(number):
                     number
                 case Fail(error):
