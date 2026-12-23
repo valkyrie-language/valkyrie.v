@@ -692,6 +692,7 @@ imply ValkyrieAnalyzer {
         let return_type: utf8 = valkyrie_substitute_type(chosen.return_type, params, args)
         self._symbols.push(ValkyrieFunctionSymbol {
             declaration_id: self._symbols.length() as i32,
+            provider_operation: chosen.provider_operation,
             symbol: spec_symbol,
             package_name: original_unit.package_name,
             namespace_name: chosen.namespace_name,

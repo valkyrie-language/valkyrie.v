@@ -70,6 +70,10 @@ structure ValkyrieFunctionSymbol {
     # 声明身份：全局符号表下标（01 §4.17）。`module_index + function_index` 是可重排稳定来源，
     # 符号表下标供调用点直引；合成与临时拷贝符号继承来源声明的身份。
     declaration_id: i32
+    # 提供者目标操作：登记期把目标适配器源码标注 `[x86_64_operator("<目标>")]` 的
+    # 作者拼写一次性解析为结构化操作并缓存。HIR/MIR 只读此字段，不再按名反查属性。
+    # 非提供者函数恒为 NoProvider；拷贝与特化符号继承来源的解析结果。
+    provider_operation: ProviderOperation
 }
 
 structure ValkyrieLocal {
@@ -1300,8 +1304,9 @@ micro valkyrie_flags_eval(module: ValkyrieModule, flags_decl: ValkyrieFlags, exp
 }
 
 
-# 目标适配器 `[x86_64_operator("<目标>")]` 到结构化操作的唯一映射点：
-# 绑定阶段产生结构化操作，HIR/MIR 与目标编码器只消费结果，不再比较符号前后缀。
+# 目标适配器源码标注 `[x86_64_operator("<目标>")]` 的作者拼写到结构化操作的唯一映射点。
+# 只在符号登记期调用（源串→结构是合法的边界转换），解析结果缓存到
+# `ValkyrieFunctionSymbol.provider_operation`；HIR/MIR 与目标编码器只读缓存，不再按名反查。
 micro x64_provider_operation(target: utf8) -> ProviderOperation {
     if target == "reference.compare_equal" {
         return ReferenceCompareEqual

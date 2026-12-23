@@ -1189,8 +1189,18 @@ imply ValkyrieAnalyzer {
                     raw_return_type
                 }
                 let qualified_return_type: utf8 = self.qualify_type_identity(substituted_return_type, module_index, symbol_type_params)
+                let mut provider_operation: ProviderOperation = NoProvider
+                let mut pa: usize = 0
+                while pa < function_decl.attributes.length() {
+                    let pattr: ValkyrieAttribute = function_decl.attributes[pa]
+                    if pattr.name == "x86_64_operator" && pattr.arguments.length() > 0 {
+                        provider_operation = x64_provider_operation(pattr.arguments[0])
+                    }
+                    pa = pa + 1
+                }
                 symbols.push(ValkyrieFunctionSymbol {
                     declaration_id: symbols.length() as i32,
+                    provider_operation: provider_operation,
                     symbol: symbol_name,
                     package_name: self._units⁅module_index⁆.package_name,
                     namespace_name: ns,

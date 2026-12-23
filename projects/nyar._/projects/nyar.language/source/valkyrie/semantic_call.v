@@ -683,6 +683,7 @@ imply ValkyrieAnalyzer {
             }
             let adjusted: ValkyrieFunctionSymbol = ValkyrieFunctionSymbol {
                 declaration_id: candidate.declaration_id,
+                provider_operation: candidate.provider_operation,
                 symbol: candidate.symbol,
                 package_name: candidate.package_name,
                 namespace_name: candidate.namespace_name,

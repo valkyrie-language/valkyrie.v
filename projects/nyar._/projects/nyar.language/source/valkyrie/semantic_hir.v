@@ -353,8 +353,8 @@ imply ValkyrieAnalyzer {
         return synthetic
     }
 
-    # 调用声明绑定的目标操作：仅当该声明是已登记提供者的 host_contract 且提供者
-    # 携带已验证的 x86_64_operator 目标时返回结构化操作；普通函数恒为 NoProvider。
+    # 调用声明绑定的目标操作：直接读提供者符号在登记期缓存的结构化操作；普通函数恒为
+    # NoProvider。HIR 结算期不再遍历属性名或重解析 `x86_64_operator` 源串。
     micro call_provider_operation(self, declaration: i32) -> ProviderOperation {
         if declaration < 0 {
             return NoProvider
@@ -366,23 +366,7 @@ imply ValkyrieAnalyzer {
                     return NoProvider
                 }
                 let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
-                if provider_symbol.module_index >= self._modules.length() {
-                    return NoProvider
-                }
-                let provider_module: ValkyrieModule = self._modules⁅provider_symbol.module_index⁆
-                if provider_symbol.function_index >= provider_module.functions.length() {
-                    return NoProvider
-                }
-                let provider_decl: ValkyrieFunction = provider_module.functions⁅provider_symbol.function_index⁆
-                let mut ai: usize = 0
-                while ai < provider_decl.attributes.length() {
-                    let attr: ValkyrieAttribute = provider_decl.attributes⁅ai⁆
-                    if attr.name == "x86_64_operator" && attr.arguments.length() > 0 {
-                        return x64_provider_operation(attr.arguments⁅0⁆)
-                    }
-                    ai = ai + 1
-                }
-                return NoProvider
+                return provider_symbol.provider_operation
             case Ambiguous { candidates }:
                 # 两个以上不同实现同时适用：决议已落全部冲突来源，此处不选任一实现；
                 # 歧义诊断由呈现层依 candidates 渲染，不并入 NoCandidate 静默路径。
