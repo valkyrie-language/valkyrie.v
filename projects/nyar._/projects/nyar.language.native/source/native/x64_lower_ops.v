@@ -50,7 +50,7 @@ micro x64_lower_unary(
         else:
             return Fail("MIR 降低暂不支持该一元运算")
     }
-    x64_lower_push_normalize(out, x64_lower_normalize_of(result_ty))
+    x64_lower_push_normalize(out, valkyrie_integer_normalize_of(result_ty))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }
@@ -328,7 +328,7 @@ micro x64_lower_binary(
         else:
             return Fail("MIR 降低暂不支持该二元运算")
     }
-    x64_lower_push_normalize(out, x64_lower_normalize_of(result_ty))
+    x64_lower_push_normalize(out, valkyrie_integer_normalize_of(result_ty))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }
@@ -667,7 +667,7 @@ micro x64_lower_call(
         }
         out.push(MovRegRspOffset { dst: R11, offset: closure_offset })
         out.push(CallReg { reg: R11 })
-        x64_lower_push_normalize(out, x64_lower_normalize_of(return_type))
+        x64_lower_push_normalize(out, valkyrie_integer_normalize_of(return_type))
         out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
         return Fine(out.to_array())
     }
@@ -682,7 +682,7 @@ micro x64_lower_call(
         }
         out.push(CallLabel { label: x64_lower_function_label(state, target.function) })
     }
-    x64_lower_push_normalize(out, x64_lower_normalize_of(return_type))
+    x64_lower_push_normalize(out, valkyrie_integer_normalize_of(return_type))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }

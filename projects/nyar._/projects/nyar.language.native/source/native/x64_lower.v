@@ -569,39 +569,7 @@ micro x64_lower_root_slot_index(offsets: [i32], target: i32) -> i32 {
     return -1
 }
 
-# 窄整数规范化决策：由类型直接给出符号/零扩展；`Wide` 表示宽类型无需规范化。
-# 用封闭枚举替代 0–6 魔法数字；因 V 枚举无 ==，判定经 match 谓词。
-enums IntegerNormalize {
-    Sign8
-    Sign16
-    Sign32
-    Zero8
-    Zero16
-    Zero32
-    Wide
-}
-
-micro x64_lower_normalize_of(ty: utf8) -> IntegerNormalize {
-    if ty == "i8" { return Sign8 }
-    if ty == "i16" { return Sign16 }
-    if ty == "i32" { return Sign32 }
-    if ty == "u8" { return Zero8 }
-    if ty == "u16" { return Zero16 }
-    if ty == "u32" { return Zero32 }
-    if ty == "char" { return Zero32 }
-    return Wide
-}
-
-micro x64_lower_needs_normalize(op: IntegerNormalize) -> bool {
-    match op {
-        case Wide:
-            return false
-        case _:
-            return true
-    }
-}
-
-micro x64_lower_push_normalize(mut out: ArrayList<X64Instruction>, op: IntegerNormalize) -> unit {
+micro x64_lower_push_normalize(mut out: ArrayList<X64Instruction>, op: ValkyrieIntegerNormalize) -> unit {
     match op {
         case Sign8:
             out.push(SignExtend8)
@@ -620,7 +588,7 @@ micro x64_lower_push_normalize(mut out: ArrayList<X64Instruction>, op: IntegerNo
     }
 }
 
-micro x64_lower_encoder_push_normalize(state: X64LowerState, op: IntegerNormalize) -> unit {
+micro x64_lower_encoder_push_normalize(state: X64LowerState, op: ValkyrieIntegerNormalize) -> unit {
     match op {
         case Sign8:
             state.encoder.push(SignExtend8)

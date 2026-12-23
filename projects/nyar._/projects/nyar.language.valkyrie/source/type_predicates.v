@@ -78,3 +78,33 @@ micro valkyrie_is_concat_operator(op: ValkyrieBinaryOperator) -> bool {
             return false
     }
 }
+
+enums ValkyrieIntegerNormalize {
+    Sign8
+    Sign16
+    Sign32
+    Zero8
+    Zero16
+    Zero32
+    Wide
+}
+
+micro valkyrie_integer_normalize_of(ty: utf8) -> ValkyrieIntegerNormalize {
+    if ty == "i8" { return Sign8 }
+    if ty == "i16" { return Sign16 }
+    if ty == "i32" { return Sign32 }
+    if ty == "u8" { return Zero8 }
+    if ty == "u16" { return Zero16 }
+    if ty == "u32" { return Zero32 }
+    if ty == "char" { return Zero32 }
+    return Wide
+}
+
+micro valkyrie_integer_needs_normalize(op: ValkyrieIntegerNormalize) -> bool {
+    match op {
+        case Wide:
+            return false
+        case _:
+            return true
+    }
+}
