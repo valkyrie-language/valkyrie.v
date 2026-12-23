@@ -45,12 +45,12 @@ imply i32 {
     }
 
     # 半开区间 `[start, end)`；端点不假设顺序，`start > end` 得到零次迭代的空区间。
-    infix `..`(self, rhs: Self): std::types::Range {
+    infix `..`(self, rhs: Self): std::types::Range<i32> {
         return std::types::range(self, rhs)
     }
 
     # 闭区间 `[start, end]`。
-    infix `..=`(self, rhs: Self): std::types::InclusiveRange {
+    infix `..=`(self, rhs: Self): std::types::InclusiveRange<i32> {
         return std::types::inclusive_range(self, rhs)
     }
 

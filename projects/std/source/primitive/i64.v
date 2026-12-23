@@ -45,12 +45,12 @@ imply i64 {
     }
 
     # 半开区间 `[start, end)`；64 位目标 `isize = i64`，本 impl 同时服务 `isize`。
-    infix `..`(self, rhs: Self): std::types::Range {
+    infix `..`(self, rhs: Self): std::types::Range<i64> {
         return std::types::range(self, rhs)
     }
 
     # 闭区间 `[start, end]`。
-    infix `..=`(self, rhs: Self): std::types::InclusiveRange {
+    infix `..=`(self, rhs: Self): std::types::InclusiveRange<i64> {
         return std::types::inclusive_range(self, rhs)
     }
 
