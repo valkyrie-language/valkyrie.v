@@ -6,7 +6,7 @@ using std.text;
 # 实现体由各 target 的 adaptor provider 绑定；未绑定 provider 的 target
 # 在 provider 选择门禁处结构化失败，std 侧不以近似实现冒充。
 
-[primitive("std::text::utf8")]
+[primitive(std::text::utf8)]
 class Utf8Text {
     _repr: [u8]
 }
