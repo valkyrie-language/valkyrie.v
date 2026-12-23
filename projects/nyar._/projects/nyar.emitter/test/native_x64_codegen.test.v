@@ -316,3 +316,63 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
             panic("位运算 Native 模块应成功发射")
     }
 }
+
+[test]
+micro test_native_x64_builds_import_and_readonly_data_module() -> unit {
+    let mut builder: NativeModuleBuilder = native_builder()
+    let import_id: NativeImportId = match builder.declare_import("kernel32.dll", "GetProcessHeap") {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("外部导入声明失败")
+    }
+    let data_id: NativeDataId = builder.declare_data([1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    let function_id: NativeFunctionId = builder.declare_function(NativeSignature {
+        parameters: [],
+        returns: I64
+    })
+    let block: NativeBlockId = match builder.create_block(function_id) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("导入数据模块块创建失败")
+    }
+    let address: NativeValueId = match builder.address_of_data(function_id, block, data_id, 1 as u32) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("数据地址构造失败")
+    }
+    let imported: NativeValueId = match builder.call_import(function_id, block, import_id, []) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("外部导入调用构造失败")
+    }
+    match builder.terminate(function_id, block, ReturnValue { value: imported }) {
+        case Fine(_):
+            ()
+        case Fail(error):
+            panic("导入数据模块返回失败")
+    }
+    match builder.set_entry(function_id) {
+        case Fine(_):
+            ()
+        case Fail(error):
+            panic("导入数据模块入口设置失败")
+    }
+    let module: NativeModule = match builder.finish() {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("导入数据模块构造失败")
+    }
+    match native_x64_emit_executable(module, Win64) {
+        case Fine(bytes):
+            if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
+                panic("导入数据模块 PE 制品异常")
+            }
+        case Fail(error):
+            panic("导入数据 Native 模块应成功发射")
+    }
+}
