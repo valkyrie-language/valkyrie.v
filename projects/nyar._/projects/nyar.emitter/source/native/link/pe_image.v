@@ -49,7 +49,7 @@ imply EmitterPeImageBuilder {
     }
 
     # 向 `.rdata` 追加数据并返回标签偏移；数据尾部补 NUL 分隔。
-    micro add_rdata(mut self, label: utf8, data: [u8]) -> u32 {
+    micro add_rdata(mut self, label: LabelId, data: [u8]) -> u32 {
         let offset: u32 = self.rdata.length() as u32
         x64_set_label(self.rdata_labels, label, offset)
         let mut index: usize = 0
@@ -62,7 +62,7 @@ imply EmitterPeImageBuilder {
     }
 
     # 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽。
-    micro add_rdata_text_ptr(mut self, slot_label: utf8, text_label: utf8) -> u32 {
+    micro add_rdata_text_ptr(mut self, slot_label: LabelId, text_label: LabelId) -> u32 {
         let offset: u32 = self.rdata.length() as u32
         x64_set_label(self.rdata_labels, slot_label, offset)
         let mut index: usize = 0
@@ -75,7 +75,7 @@ imply EmitterPeImageBuilder {
     }
 
     # 在 `.rdata` 追加连续 qword 槽位，各指向 `.text` 标签；`base_label` 标记首槽。
-    micro add_rdata_text_ptr_sequence(mut self, base_label: utf8, text_labels: [utf8]) -> u32 {
+    micro add_rdata_text_ptr_sequence(mut self, base_label: LabelId, text_labels: [LabelId]) -> u32 {
         let offset: u32 = self.rdata.length() as u32
         x64_set_label(self.rdata_labels, base_label, offset)
         let mut index: usize = 0
@@ -96,11 +96,16 @@ imply EmitterPeImageBuilder {
     }
 
     # 写出 PE32+ 可执行文件；入口标签必须存在于 `.text`。
-    micro build_executable(self, entry_label: utf8) -> Result<[u8], utf8> {
-        let encoded: EncodedModule = self.encoder.finish()
+    micro build_executable(self, entry_label: LabelId) -> Result<[u8], utf8> {
+        let encoded: EncodedModule = match self.encoder.finish() {
+            case Fine(module):
+                module
+            case Fail(error):
+                return Fail(error)
+        }
         let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
         if entry_offset < 0 {
-            return Fail("缺少入口标签：" ++ entry_label)
+            return Fail("缺少入口标签：{entry_label.value}")
         }
         let empty_exports: [PeNativeExport] = []
         return emitter_build_pe_image(
@@ -120,7 +125,12 @@ imply EmitterPeImageBuilder {
 
     # 写出 PE32+ DLL；导出符号的偏移由调用方给出。
     micro build_dll(self, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
-        let encoded: EncodedModule = self.encoder.finish()
+        let encoded: EncodedModule = match self.encoder.finish() {
+            case Fine(module):
+                module
+            case Fail(error):
+                return Fail(error)
+        }
         return emitter_build_pe_image(
             encoded,
             self.rdata.to_array(),
@@ -154,10 +164,10 @@ imply EmitterPeImageBuilder {
     }
 
     # 由已编码模块直接写出可执行文件。
-    micro build_encoded_executable(self, encoded: EncodedModule, entry_label: utf8) -> Result<[u8], utf8> {
+    micro build_encoded_executable(self, encoded: EncodedModule, entry_label: LabelId) -> Result<[u8], utf8> {
         let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
         if entry_offset < 0 {
-            return Fail("缺少入口标签：" ++ entry_label)
+            return Fail("缺少入口标签：{entry_label.value}")
         }
         let empty_exports: [PeNativeExport] = []
         return emitter_build_pe_image(
@@ -248,7 +258,7 @@ micro emitter_build_pe_image(
         let fixup: X64TextPtrFixup = text_ptr_fixups⁅ptr_index⁆
         let text_offset: i32 = x64_label_offset(encoded.labels, fixup.label)
         if text_offset < 0 {
-            return Fail("缺少 .text 标签：" ++ fixup.label)
+            return Fail("缺少 .text 标签：{fixup.label.value}")
         }
         let value: u64 = 0x180000000 as u64
             + (layout.text.rva + text_offset as u32) as u64

@@ -94,10 +94,19 @@ micro x64_setcc_opcode(cc: ConditionCode) -> u8 {
     }
 }
 
+# 机器标签身份：由目标计划分配，编码器只按编号记录偏移和回填，不解析显示名。
+structure LabelId {
+    value: u32
+}
+
+micro label_id(value: u32) -> LabelId {
+    return LabelId { value: value }
+}
+
 # x86-64 指令 IR。偏移字段统一为 i32；内存操作数偏移在编码时截断为 disp8。
 unite X64Instruction {
     [constructor]
-    Label { name: utf8 }
+    Label { id: LabelId }
     [constructor]
     SubRsp { imm: u32 }
     [constructor]
@@ -111,9 +120,9 @@ unite X64Instruction {
     [constructor]
     XorReg { dst: Reg64, src: Reg64 }
     [constructor]
-    LeaRipRelative { dst: Reg64, label: utf8 }
-    LeaDataRelative { dst: Reg64, label: utf8 }
-    LeaTextRelative { dst: Reg64, label: utf8 }
+    LeaRipRelative { dst: Reg64, label: LabelId }
+    LeaDataRelative { dst: Reg64, label: LabelId }
+    LeaTextRelative { dst: Reg64, label: LabelId }
     [constructor]
     CallImport { slot: usize }
     [constructor]
@@ -187,13 +196,13 @@ unite X64Instruction {
     [constructor]
     TestRegReg { dst: Reg64, src: Reg64 }
     [constructor]
-    Je { label: utf8 }
+    Je { label: LabelId }
     [constructor]
-    Jne { label: utf8 }
+    Jne { label: LabelId }
     [constructor]
-    Jmp { label: utf8 }
+    Jmp { label: LabelId }
     [constructor]
-    CallLabel { label: utf8 }
+    CallLabel { label: LabelId }
     [constructor]
     CallReg { reg: Reg64 }
     Syscall
@@ -203,13 +212,13 @@ unite X64Instruction {
 # fixup 种类。
 unite X64FixupKind {
     [constructor]
-    RipRelativeRData { label: utf8 }
+    RipRelativeRData { label: LabelId }
     [constructor]
-    RipRelativeData { label: utf8 }
+    RipRelativeData { label: LabelId }
     [constructor]
     ImportSlot { slot: usize }
     [constructor]
-    TextRelative { label: utf8 }
+    TextRelative { label: LabelId }
 }
 
 structure X64Fixup {
@@ -218,7 +227,7 @@ structure X64Fixup {
 }
 
 structure X64Label {
-    name: utf8
+    id: LabelId
     offset: u32
 }
 
@@ -231,7 +240,7 @@ structure EncodedModule {
 # `.text` 标签指针修复记录：容器装配层在数据段指定偏移写入目标标签地址。
 structure X64TextPtrFixup {
     offset: u32
-    label: utf8
+    label: LabelId
 }
 
 class X64ByteWriter {
@@ -652,10 +661,14 @@ micro x64_emit_neg_reg(mut out: X64ByteWriter, dst: Reg64) -> unit {
     out.push_u8(x64_modrm(3 as u8, 3 as u8, x64_reg_low3(dst)))
 }
 
-micro x64_label_offset(labels: [X64Label], name: utf8) -> i32 {
+micro x64_label_id_eq(left: LabelId, right: LabelId) -> bool {
+    return left.value == right.value
+}
+
+micro x64_label_offset(labels: [X64Label], id: LabelId) -> i32 {
     let mut index: usize = 0
     while index < labels.length() {
-        if labels⁅index⁆.name == name {
+        if x64_label_id_eq(labels⁅index⁆.id, id) {
             return labels⁅index⁆.offset as i32
         }
         index = index + 1
@@ -663,93 +676,46 @@ micro x64_label_offset(labels: [X64Label], name: utf8) -> i32 {
     return -1
 }
 
-micro x64_set_label(mut labels: ArrayList<X64Label>, name: utf8, offset: u32) -> unit {
+micro x64_label_exists(labels: [X64Label], id: LabelId) -> bool {
+    return x64_label_offset(labels, id) >= 0
+}
+
+micro x64_label_list_has(labels: ArrayList<X64Label>, id: LabelId) -> bool {
     let mut index: usize = 0
     while index < labels.length() {
-        if labels⁅index⁆.name == name {
-            labels⁅index⁆ = X64Label { name: name, offset: offset }
+        if x64_label_id_eq(labels⁅index⁆.id, id) {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+micro x64_labels_unique(labels: [X64Label]) -> bool {
+    let mut left: usize = 0
+    while left < labels.length() {
+        let mut right: usize = left + 1
+        while right < labels.length() {
+            if x64_label_id_eq(labels⁅left⁆.id, labels⁅right⁆.id) {
+                return false
+            }
+            right = right + 1
+        }
+        left = left + 1
+    }
+    return true
+}
+
+micro x64_set_label(mut labels: ArrayList<X64Label>, id: LabelId, offset: u32) -> unit {
+    let mut index: usize = 0
+    while index < labels.length() {
+        if x64_label_id_eq(labels⁅index⁆.id, id) {
+            labels⁅index⁆ = X64Label { id: id, offset: offset }
             return
         }
         index = index + 1
     }
-    labels.push(X64Label { name: name, offset: offset })
-}
-
-structure X64LabelIndex {
-    keys: [utf8]
-    values: [i32]
-    capacity: usize
-}
-
-micro x64_label_hash(text: utf8) -> usize {
-    let length: usize = text.byte_length()
-    let mut hash: usize = 2166136261
-    let mut index: usize = 0
-    while index < length {
-        hash = hash ^ (text.byte_at(index) as usize)
-        hash = hash * 16777619
-        index = index + 1
-    }
-    return hash
-}
-
-micro x64_label_index_new(hint: usize) -> X64LabelIndex {
-    let mut capacity: usize = 16
-    while capacity < hint * 2 + 8 {
-        capacity = capacity * 2
-    }
-    let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
-    let mut values: ArrayList<i32> = ArrayList::new(capacity)
-    let mut index: usize = 0
-    while index < capacity {
-        keys.push("")
-        values.push(-1)
-        index = index + 1
-    }
-    return X64LabelIndex {
-        keys: keys.to_array(),
-        values: values.to_array(),
-        capacity: capacity
-    }
-}
-
-micro x64_label_index_get(index: X64LabelIndex, name: utf8) -> i32 {
-    if name.length() == 0 || index.capacity == 0 {
-        return -1
-    }
-    let mut slot: usize = x64_label_hash(name) % index.capacity
-    let mut probes: usize = 0
-    while probes < index.capacity {
-        let current: utf8 = index.keys⁅slot⁆
-        if current.length() == 0 {
-            return -1
-        }
-        if current == name {
-            return index.values⁅slot⁆
-        }
-        slot = (slot + 1) % index.capacity
-        probes = probes + 1
-    }
-    return -1
-}
-
-micro x64_label_index_put(index: X64LabelIndex, name: utf8, value: i32) -> X64LabelIndex {
-    if name.length() == 0 || index.capacity == 0 {
-        return index
-    }
-    let mut slot: usize = x64_label_hash(name) % index.capacity
-    let mut probes: usize = 0
-    while probes < index.capacity {
-        let current: utf8 = index.keys⁅slot⁆
-        if current.length() == 0 || current == name {
-            index.keys⁅slot⁆ = name
-            index.values⁅slot⁆ = value
-            return index
-        }
-        slot = (slot + 1) % index.capacity
-        probes = probes + 1
-    }
-    return index
+    labels.push(X64Label { id: id, offset: offset })
 }
 
 class X64Encoder {
@@ -762,27 +728,19 @@ imply X64Encoder {
     }
 
     # 第一遍编码：记录标签与 fixup，不解析跨节地址。
-    micro finish(self) -> EncodedModule {
+    micro finish(self) -> Result<EncodedModule, utf8> {
         let mut out: X64ByteWriter = x64_byte_writer()
         let mut fixups: ArrayList<X64Fixup> = ArrayList::new(0)
         let mut labels: ArrayList<X64Label> = ArrayList::new(0)
-        let mut label_indices: X64LabelIndex = x64_label_index_new(self.instructions.length())
         let mut index: usize = 0
         while index < self.instructions.length() {
             let instruction: X64Instruction = self.instructions⁅index⁆
             match instruction {
-                case Label { name }:
-                    let position: u32 = out.position() as u32
-                    let existing: i32 = x64_label_index_get(label_indices, name)
-                    if existing >= 0 {
-                        let slot: usize = existing as usize
-                        labels⁅slot⁆ = X64Label { name: name, offset: position }
+                case Label { id }:
+                    if x64_label_list_has(labels, id) {
+                        return Fail("重复定义机器标签：{id.value}")
                     }
-                    else {
-                        let slot: i32 = labels.length() as i32
-                        labels.push(X64Label { name: name, offset: position })
-                        label_indices = x64_label_index_put(label_indices, name, slot)
-                    }
+                    labels.push(X64Label { id: id, offset: out.position() as u32 })
                 case SubRsp { imm }:
                     x64_emit_sub_rsp(out, imm)
                 case AddRsp { imm }:
@@ -939,11 +897,11 @@ imply X64Encoder {
             }
             index = index + 1
         }
-        return EncodedModule {
+        return Fine(EncodedModule {
             text: out.finish(),
             fixups: fixups.to_array(),
             labels: labels.to_array()
-        }
+        })
     }
 }
 
@@ -951,7 +909,7 @@ micro x64_encoder() -> X64Encoder {
     return X64Encoder { instructions: ArrayList::new(0) }
 }
 
-micro x64_encode(instructions: [X64Instruction]) -> EncodedModule {
+micro x64_encode(instructions: [X64Instruction]) -> Result<EncodedModule, utf8> {
     let mut encoder: X64Encoder = x64_encoder()
     let mut index: usize = 0
     while index < instructions.length() {
@@ -975,41 +933,23 @@ micro x64_apply_fixups(
     out.push_bytes(module.text)
     let min_disp: i64 = 0 - 2147483647 - 1
     let max_disp: i64 = 2147483647
-    let mut text_labels: X64LabelIndex = x64_label_index_new(module.labels.length())
-    let mut text_label_index: usize = 0
-    while text_label_index < module.labels.length() {
-        let label: X64Label = module.labels⁅text_label_index⁆
-        if x64_label_index_get(text_labels, label.name) < 0 {
-            text_labels = x64_label_index_put(text_labels, label.name, label.offset as i32)
-        }
-        text_label_index = text_label_index + 1
+    if !x64_labels_unique(module.labels) {
+        return Fail("重复定义 .text 机器标签")
     }
-    let mut rdata_label_map: X64LabelIndex = x64_label_index_new(rdata_offsets.length())
-    let mut rdata_label_index: usize = 0
-    while rdata_label_index < rdata_offsets.length() {
-        let label: X64Label = rdata_offsets⁅rdata_label_index⁆
-        if x64_label_index_get(rdata_label_map, label.name) < 0 {
-            rdata_label_map = x64_label_index_put(rdata_label_map, label.name, label.offset as i32)
-        }
-        rdata_label_index = rdata_label_index + 1
+    if !x64_labels_unique(rdata_offsets) {
+        return Fail("重复定义 .rdata 机器标签")
     }
-    let mut data_label_map: X64LabelIndex = x64_label_index_new(data_offsets.length())
-    let mut data_label_index: usize = 0
-    while data_label_index < data_offsets.length() {
-        let label: X64Label = data_offsets⁅data_label_index⁆
-        if x64_label_index_get(data_label_map, label.name) < 0 {
-            data_label_map = x64_label_index_put(data_label_map, label.name, label.offset as i32)
-        }
-        data_label_index = data_label_index + 1
+    if !x64_labels_unique(data_offsets) {
+        return Fail("重复定义 .data 机器标签")
     }
     let mut index: usize = 0
     while index < module.fixups.length() {
         let fixup: X64Fixup = module.fixups⁅index⁆
         match fixup.kind {
             case RipRelativeRData { label }:
-                let target_offset: i32 = x64_label_index_get(rdata_label_map, label)
+                let target_offset: i32 = x64_label_offset(rdata_offsets, label)
                 if target_offset < 0 {
-                    return Fail("缺少 .rdata 标签：" ++ label)
+                    return Fail("缺少 .rdata 机器标签")
                 }
                 let instr_end: u32 = fixup.offset + 4 as u32
                 let target_rva: u32 = rdata_rva + target_offset as u32
@@ -1020,9 +960,9 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case RipRelativeData { label }:
-                let target_offset: i32 = x64_label_index_get(data_label_map, label)
+                let target_offset: i32 = x64_label_offset(data_offsets, label)
                 if target_offset < 0 {
-                    return Fail("缺少 .data 标签：" ++ label)
+                    return Fail("缺少 .data 机器标签")
                 }
                 let instr_end: u32 = fixup.offset + 4 as u32
                 let target_rva: u32 = data_rva + target_offset as u32
@@ -1045,9 +985,9 @@ micro x64_apply_fixups(
                 }
                 out.overwrite_u32_le(fixup.offset as usize, (delta as i32) as u32)
             case TextRelative { label }:
-                let target_offset: i32 = x64_label_index_get(text_labels, label)
+                let target_offset: i32 = x64_label_offset(module.labels, label)
                 if target_offset < 0 {
-                    return Fail("缺少 .text 标签：" ++ label)
+                    return Fail("缺少 .text 机器标签")
                 }
                 # 目标与下一条指令同处 `.text`，节基址相消，直接用节内偏移求差。
                 let instr_end: u32 = fixup.offset + 4 as u32

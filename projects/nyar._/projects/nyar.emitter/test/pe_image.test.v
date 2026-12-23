@@ -6,9 +6,11 @@ using std.data.binary.pe;
 [test]
 micro test_emitter_pe_rejects_absolute_code_pointer_in_dll() -> unit {
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    builder.push(Label { name: "callback" })
+    let callback: LabelId = label_id(1 as u32)
+    let slot: LabelId = label_id(2 as u32)
+    builder.push(Label { id: callback })
     builder.push(Ret)
-    builder.add_rdata_text_ptr("slot", "callback")
+    builder.add_rdata_text_ptr(slot, callback)
     match builder.build_dll("callback.dll", []) {
         case Fine(bytes):
             panic("DLL 不得发射无法重定位的绝对代码地址")
@@ -62,10 +64,11 @@ micro emitter_pe_contains(haystack: [u8], needle: utf8) -> bool {
 [test]
 micro test_emitter_pe_writes_entry_point_stub() -> unit {
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    builder.push(Label { name: "_start" })
+    let start_label: LabelId = label_id(1 as u32)
+    builder.push(Label { id: start_label })
     builder.push(XorReg { dst: Rax, src: Rax })
     builder.push(Ret)
-    match builder.build_executable("_start") {
+    match builder.build_executable(start_label) {
         case Fine(bytes):
             if emitter_pe_u16(bytes, 0) != 0x5A4D {
                 panic("DOS 魔数不符")
@@ -94,11 +97,13 @@ micro test_emitter_pe_writes_entry_point_stub() -> unit {
 micro test_emitter_pe_writes_import_directory_section() -> unit {
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
     let slot: usize = builder.import_symbol("KERNEL32.dll", "ExitProcess")
-    builder.push(Label { name: "_start" })
+    let start_label: LabelId = label_id(1 as u32)
+    let message_label: LabelId = label_id(2 as u32)
+    builder.push(Label { id: start_label })
     builder.push(CallImport { slot: slot })
     builder.push(Ret)
-    builder.add_rdata("message", [104, 101, 108, 108, 111])
-    match builder.build_executable("_start") {
+    builder.add_rdata(message_label, [104, 101, 108, 108, 111])
+    match builder.build_executable(start_label) {
         case Fine(bytes):
             if emitter_pe_u16(bytes, 0x40 + 6) != 3 {
                 panic("应写出 .text/.rdata/.idata 三节")
@@ -125,7 +130,8 @@ micro test_emitter_pe_writes_import_directory_section() -> unit {
 [test]
 micro test_emitter_pe_rejects_unknown_entry_label() -> unit {
     let builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    match builder.build_executable("missing") {
+    let missing: LabelId = label_id(1 as u32)
+    match builder.build_executable(missing) {
         case Fine(bytes):
             panic("缺少入口标签必须失败")
         case Fail(error):
@@ -136,7 +142,8 @@ micro test_emitter_pe_rejects_unknown_entry_label() -> unit {
 [test]
 micro test_emitter_pe_builds_dll_with_export() -> unit {
     let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    builder.push(Label { name: "entry" })
+    let entry_label: LabelId = label_id(1 as u32)
+    builder.push(Label { id: entry_label })
     builder.push(XorReg { dst: Rax, src: Rax })
     builder.push(Ret)
     let exports: [PeNativeExport] = [

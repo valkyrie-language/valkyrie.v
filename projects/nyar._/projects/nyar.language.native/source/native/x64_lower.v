@@ -8,7 +8,7 @@ using std.types.{Result};
 using std.data.text.valkyrie;
 using std.data.binary.x64.{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
 using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
-using std.data.binary.x64.{X64Label, x64_set_label};
+using std.data.binary.x64.{X64Label, x64_set_label, LabelId, label_id};
 using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64.{MovMemRegReg, MovRegMemReg, LeaRegMem};
 using std.data.binary.x64.{AndRegReg, OrRegReg, XorReg64, NotReg};
@@ -28,6 +28,67 @@ using std.data.binary.pe.{PeNativeImportRequest};
 # 所有 SSA 值与具名局部变量各占 8 字节栈槽；调用约定、帧布局与对齐由 nyar.emitter 的 ABI 服务给出。
 # 未覆盖的 MIR 形状以明确错误闭合，不生成占位指令或伪造成功。
 
+structure FunctionId {
+    value: i32
+}
+
+micro function_id(value: i32) -> FunctionId {
+    return FunctionId { value: value }
+}
+
+structure BlockId {
+    value: u32
+}
+
+micro block_id(value: u32) -> BlockId {
+    return BlockId { value: value }
+}
+
+# 目标计划拥有的函数/标签映射：声明或合成槽位只在这里换成 FunctionId。
+structure X64FunctionEntry {
+    declaration: i32
+    function: FunctionId
+}
+
+structure X64FunctionLookup {
+    found: bool
+    function: FunctionId
+}
+
+structure X64FunctionOwnerEntry {
+    owner: i32
+    function: FunctionId
+}
+
+structure X64FunctionLabel {
+    function: FunctionId
+    label: LabelId
+}
+
+structure X64BlockLabel {
+    function: FunctionId
+    block: BlockId
+    label: LabelId
+}
+
+structure X64BlockCursor {
+    function: FunctionId
+    next_block: u32
+}
+
+structure X64OptionalLabel {
+    present: bool
+    label: LabelId
+}
+
+micro x64_lower_no_label() -> X64OptionalLabel {
+    return X64OptionalLabel { present: false, label: label_id(0) }
+}
+
+micro x64_lower_some_label(id: LabelId) -> X64OptionalLabel {
+    return X64OptionalLabel { present: true, label: id }
+}
+
 structure ValkyrieX64LoweredModule {
     encoded: EncodedModule
     rdata: [u8]
@@ -46,7 +107,44 @@ class X64LowerState {
     data: ArrayList<u8>
     data_labels: ArrayList<X64Label>
     string_count: usize
-    label_count: usize
+    next_label_value: u32
+    next_function_value: i32
+    declared_functions: ArrayList<X64FunctionEntry>
+    owner_functions: ArrayList<X64FunctionOwnerEntry>
+    function_labels: ArrayList<X64FunctionLabel>
+    block_labels: ArrayList<X64BlockLabel>
+    block_cursors: ArrayList<X64BlockCursor>
+    current_function: FunctionId
+    gc_heap_label: LabelId
+    gc_stats_label: LabelId
+    gc_create_function: FunctionId
+    gc_destroy_function: FunctionId
+    gc_push_frame_function: FunctionId
+    gc_set_root_function: FunctionId
+    gc_pop_frame_function: FunctionId
+    gc_allocate_function: FunctionId
+    gc_collect_function: FunctionId
+    gc_stats_function: FunctionId
+    gc_mark_push_function: FunctionId
+    locale_bundle_ptr_function: FunctionId
+    locale_bundle_len_function: FunctionId
+    stats_query_function: FunctionId
+    node_finalize_function: FunctionId
+    node_register_function: FunctionId
+    gc_create_label: LabelId
+    gc_destroy_label: LabelId
+    gc_push_frame_label: LabelId
+    gc_set_root_label: LabelId
+    gc_pop_frame_label: LabelId
+    gc_allocate_label: LabelId
+    gc_collect_label: LabelId
+    gc_stats_label_entry: LabelId
+    gc_mark_push_label: LabelId
+    locale_bundle_ptr_label: LabelId
+    locale_bundle_len_label: LabelId
+    stats_query_label: LabelId
+    node_finalize_label: LabelId
+    node_register_label: LabelId
     imports: EmitterImportBinder
     text_ptr_fixups: ArrayList<X64TextPtrFixup>
     functions: [MirFunction]
@@ -61,14 +159,51 @@ class X64LowerState {
 }
 
 micro x64_lower_state() -> X64LowerState {
-    return X64LowerState {
+    let mut state: X64LowerState = X64LowerState {
         encoder: x64_encoder(),
         rdata: ArrayList::new(0),
         rdata_labels: ArrayList::new(0),
         data: ArrayList::new(0),
         data_labels: ArrayList::new(0),
         string_count: 0,
-        label_count: 0,
+        next_label_value: 0,
+        next_function_value: 0,
+        declared_functions: ArrayList::new(0),
+        owner_functions: ArrayList::new(0),
+        function_labels: ArrayList::new(0),
+        block_labels: ArrayList::new(0),
+        block_cursors: ArrayList::new(0),
+        current_function: function_id(0),
+        gc_heap_label: label_id(0),
+        gc_stats_label: label_id(0),
+        gc_create_function: function_id(0),
+        gc_destroy_function: function_id(0),
+        gc_push_frame_function: function_id(0),
+        gc_set_root_function: function_id(0),
+        gc_pop_frame_function: function_id(0),
+        gc_allocate_function: function_id(0),
+        gc_collect_function: function_id(0),
+        gc_stats_function: function_id(0),
+        gc_mark_push_function: function_id(0),
+        locale_bundle_ptr_function: function_id(0),
+        locale_bundle_len_function: function_id(0),
+        stats_query_function: function_id(0),
+        node_finalize_function: function_id(0),
+        node_register_function: function_id(0),
+        gc_create_label: label_id(0),
+        gc_destroy_label: label_id(0),
+        gc_push_frame_label: label_id(0),
+        gc_set_root_label: label_id(0),
+        gc_pop_frame_label: label_id(0),
+        gc_allocate_label: label_id(0),
+        gc_collect_label: label_id(0),
+        gc_stats_label_entry: label_id(0),
+        gc_mark_push_label: label_id(0),
+        locale_bundle_ptr_label: label_id(0),
+        locale_bundle_len_label: label_id(0),
+        stats_query_label: label_id(0),
+        node_finalize_label: label_id(0),
+        node_register_label: label_id(0),
         imports: emitter_import_binder(),
         text_ptr_fixups: ArrayList::new(0),
         functions: [],
@@ -81,35 +216,171 @@ micro x64_lower_state() -> X64LowerState {
         gc_runtime_emitted: false,
         gc_context_register: false
     }
+    x64_lower_init_target_identities(state)
+    return state
 }
 
-# 登记对象引用偏移表到 `.rdata` 并返回标签；空表返回空串（表示无引用）。
-# 同一组偏移复用同一标签，避免重复表数据。
-micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> utf8 {
-    if offsets.length() == 0 {
-        return ""
-    }
-    let mut label: utf8 = "gc:refs"
+micro x64_lower_new_label(mut state: X64LowerState) -> LabelId {
+    let id: LabelId = label_id(state.next_label_value)
+    state.next_label_value = state.next_label_value + 1
+    return id
+}
+
+micro x64_lower_new_function(mut state: X64LowerState) -> FunctionId {
+    let id: FunctionId = function_id(state.next_function_value)
+    state.next_function_value = state.next_function_value + 1
+    state.block_cursors.push(X64BlockCursor { function: id, next_block: 0 as u32 })
+    return id
+}
+
+micro x64_lower_init_target_identities(mut state: X64LowerState) -> unit {
+    state.gc_heap_label = x64_lower_new_label(state)
+    state.gc_stats_label = x64_lower_new_label(state)
+    state.gc_create_function = x64_lower_new_function(state)
+    state.gc_destroy_function = x64_lower_new_function(state)
+    state.gc_push_frame_function = x64_lower_new_function(state)
+    state.gc_set_root_function = x64_lower_new_function(state)
+    state.gc_pop_frame_function = x64_lower_new_function(state)
+    state.gc_allocate_function = x64_lower_new_function(state)
+    state.gc_collect_function = x64_lower_new_function(state)
+    state.gc_stats_function = x64_lower_new_function(state)
+    state.gc_mark_push_function = x64_lower_new_function(state)
+    state.locale_bundle_ptr_function = x64_lower_new_function(state)
+    state.locale_bundle_len_function = x64_lower_new_function(state)
+    state.stats_query_function = x64_lower_new_function(state)
+    state.node_finalize_function = x64_lower_new_function(state)
+    state.node_register_function = x64_lower_new_function(state)
+    state.gc_create_label = x64_lower_function_label(state, state.gc_create_function)
+    state.gc_destroy_label = x64_lower_function_label(state, state.gc_destroy_function)
+    state.gc_push_frame_label = x64_lower_function_label(state, state.gc_push_frame_function)
+    state.gc_set_root_label = x64_lower_function_label(state, state.gc_set_root_function)
+    state.gc_pop_frame_label = x64_lower_function_label(state, state.gc_pop_frame_function)
+    state.gc_allocate_label = x64_lower_function_label(state, state.gc_allocate_function)
+    state.gc_collect_label = x64_lower_function_label(state, state.gc_collect_function)
+    state.gc_stats_label_entry = x64_lower_function_label(state, state.gc_stats_function)
+    state.gc_mark_push_label = x64_lower_function_label(state, state.gc_mark_push_function)
+    state.locale_bundle_ptr_label = x64_lower_function_label(state, state.locale_bundle_ptr_function)
+    state.locale_bundle_len_label = x64_lower_function_label(state, state.locale_bundle_len_function)
+    state.stats_query_label = x64_lower_function_label(state, state.stats_query_function)
+    state.node_finalize_label = x64_lower_function_label(state, state.node_finalize_function)
+    state.node_register_label = x64_lower_function_label(state, state.node_register_function)
+}
+
+micro x64_lower_function_label(mut state: X64LowerState, function: FunctionId) -> LabelId {
     let mut index: usize = 0
-    while index < offsets.length() {
-        label = label ++ "_" ++ "{offsets⁅index⁆}"
+    while index < state.function_labels.length() {
+        let entry: X64FunctionLabel = state.function_labels⁅index⁆
+        if entry.function.value == function.value {
+            return entry.label
+        }
         index = index + 1
     }
-    let mut known: usize = 0
-    while known < state.rdata_labels.length() {
-        if state.rdata_labels⁅known⁆.name == label {
-            return label
+    let id: LabelId = x64_lower_new_label(state)
+    state.function_labels.push(X64FunctionLabel { function: function, label: id })
+    return id
+}
+
+micro x64_lower_block_label(mut state: X64LowerState, function: FunctionId, block: BlockId) -> LabelId {
+    let mut index: usize = 0
+    while index < state.block_labels.length() {
+        let entry: X64BlockLabel = state.block_labels⁅index⁆
+        if entry.function.value == function.value && entry.block.value == block.value {
+            return entry.label
         }
-        known = known + 1
+        index = index + 1
+    }
+    let id: LabelId = x64_lower_new_label(state)
+    state.block_labels.push(X64BlockLabel { function: function, block: block, label: id })
+    return id
+}
+
+micro x64_lower_new_block(mut state: X64LowerState, function: FunctionId) -> BlockId {
+    let mut index: usize = 0
+    while index < state.block_cursors.length() {
+        let cursor: X64BlockCursor = state.block_cursors⁅index⁆
+        if cursor.function.value == function.value {
+            let id: BlockId = block_id(cursor.next_block)
+            state.block_cursors⁅index⁆ = X64BlockCursor {
+                function: function,
+                next_block: cursor.next_block + 1 as u32
+            }
+            return id
+        }
+        index = index + 1
+    }
+    state.block_cursors.push(X64BlockCursor { function: function, next_block: 1 as u32 })
+    return block_id(0 as u32)
+}
+
+micro x64_lower_next_block(mut state: X64LowerState) -> LabelId {
+    let block: BlockId = x64_lower_new_block(state, state.current_function)
+    return x64_lower_block_label(state, state.current_function, block)
+}
+
+micro x64_lower_declared_function_id(state: X64LowerState, declaration: i32) -> X64FunctionLookup {
+    let mut index: usize = 0
+    while index < state.declared_functions.length() {
+        let entry: X64FunctionEntry = state.declared_functions⁅index⁆
+        if entry.declaration == declaration {
+            return X64FunctionLookup { found: true, function: entry.function }
+        }
+        index = index + 1
+    }
+    return X64FunctionLookup { found: false, function: function_id(0) }
+}
+
+micro x64_lower_register_declared_function(mut state: X64LowerState, declaration: i32, max_block: u32) -> unit {
+    let existing: X64FunctionLookup = x64_lower_declared_function_id(state, declaration)
+    if existing.found {
+        return
+    }
+    let function: FunctionId = x64_lower_new_function(state)
+    state.declared_functions.push(X64FunctionEntry { declaration: declaration, function: function })
+    let mut index: usize = 0
+    while index < state.block_cursors.length() {
+        let cursor: X64BlockCursor = state.block_cursors⁅index⁆
+        if cursor.function.value == function.value {
+            state.block_cursors⁅index⁆ = X64BlockCursor {
+                function: function,
+                next_block: max_block + 1 as u32
+            }
+            return
+        }
+        index = index + 1
+    }
+}
+
+micro x64_lower_register_module_functions(mut state: X64LowerState, functions: [MirFunction]) -> unit {
+    let mut index: usize = 0
+    while index < functions.length() {
+        let function: MirFunction = functions⁅index⁆
+        let mut max_block: u32 = 0
+        let mut block_index: usize = 0
+        while block_index < function.blocks.length() {
+            let block: u32 = function.blocks⁅block_index⁆.id
+            if block >= max_block {
+                max_block = block + 1 as u32
+            }
+            block_index = block_index + 1
+        }
+        x64_lower_register_declared_function(state, function.declaration, max_block)
+        index = index + 1
+    }
+}
+
+# 登记对象引用偏移表到 `.rdata` 并返回标签；无引用时显式表示为空。
+micro x64_lower_reference_table(mut state: X64LowerState, offsets: [u32]) -> X64OptionalLabel {
+    if offsets.length() == 0 {
+        return x64_lower_no_label()
     }
     let mut values: ArrayList<u64> = ArrayList::new(offsets.length())
-    index = 0
+    let mut index: usize = 0
     while index < offsets.length() {
         values.push(offsets⁅index⁆ as u64)
         index = index + 1
     }
-    x64_lower_add_rdata_qwords(state, label, values.to_array())
-    return label
+    let table_label: LabelId = x64_lower_add_rdata_qwords(state, values.to_array())
+    return x64_lower_some_label(table_label)
 }
 
 # 数组类型 `[T]` 的元素是否为托管引用。
@@ -157,8 +428,9 @@ micro x64_lower_tuple_reference_offsets(ty: utf8) -> [u32] {
     return result.to_array()
 }
 
-# 在 `.rdata` 追加 qword 序列并登记标签：用于托管堆引用偏移表等只读描述数据。
-micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: [u64]) -> unit {
+# 在 `.rdata` 追加 qword 序列并登记新标签：用于托管堆引用偏移表等只读描述数据。
+micro x64_lower_add_rdata_qwords(mut state: X64LowerState, values: [u64]) -> LabelId {
+    let label: LabelId = x64_lower_new_label(state)
     let offset: u32 = state.rdata.length() as u32
     x64_set_label(state.rdata_labels, label, offset)
     let mut index: usize = 0
@@ -172,16 +444,14 @@ micro x64_lower_add_rdata_qwords(mut state: X64LowerState, label: utf8, values: 
         }
         index = index + 1
     }
+    return label
 }
 
-# 在可写 `.data` 节追加零初始化字节区并登记标签（幂等）；返回节内偏移。
-micro x64_lower_add_data_bytes(mut state: X64LowerState, label: utf8, bytes: u32) -> u32 {
-    let mut known: usize = 0
-    while known < state.data_labels.length() {
-        if state.data_labels⁅known⁆.name == label {
-            return state.data_labels⁅known⁆.offset
-        }
-        known = known + 1
+# 在可写 `.data` 节追加零初始化字节区并登记标签；返回节内偏移。
+micro x64_lower_add_data_bytes(mut state: X64LowerState, label: LabelId, bytes: u32) -> u32 {
+    let existing: i32 = x64_label_offset(state.data_labels.to_array(), label)
+    if existing >= 0 {
+        return existing as u32
     }
     let offset: u32 = state.data.length() as u32
     x64_set_label(state.data_labels, label, offset)
@@ -194,23 +464,8 @@ micro x64_lower_add_data_bytes(mut state: X64LowerState, label: utf8, bytes: u32
 }
 
 # 在可写 `.data` 节追加 8 字节零初始化全局槽并返回其节内偏移。
-# 同名槽幂等复用，避免同一全局句柄被重复分配。
-micro x64_lower_add_data_slot(mut state: X64LowerState, label: utf8) -> u32 {
-    let mut known: usize = 0
-    while known < state.data_labels.length() {
-        if state.data_labels⁅known⁆.name == label {
-            return state.data_labels⁅known⁆.offset
-        }
-        known = known + 1
-    }
-    let offset: u32 = state.data.length() as u32
-    x64_set_label(state.data_labels, label, offset)
-    let mut index: usize = 0
-    while index < 8 {
-        state.data.push(0 as u8)
-        index = index + 1
-    }
-    return offset
+micro x64_lower_add_data_slot(mut state: X64LowerState, label: LabelId) -> u32 {
+    return x64_lower_add_data_bytes(state, label, 8 as u32)
 }
 
 # 登记 `[c("dll", "symbol")]` 外部函数：导入槽绑定归 `nyar.emitter` 的链接服务。
@@ -226,8 +481,9 @@ micro x64_lower_register_external(mut state: X64LowerState, function: MirFunctio
     }
 }
 
-# 追加 NUL 结尾字符串到 `.rdata` 并返回标签名。
-micro x64_lower_add_cstring(mut state: X64LowerState, label: utf8, text: utf8) -> utf8 {
+# 追加 NUL 结尾字符串到 `.rdata` 并返回新分配的数据标签。
+micro x64_lower_add_cstring(mut state: X64LowerState, text: utf8) -> LabelId {
+    let label: LabelId = x64_lower_new_label(state)
     let offset: u32 = state.rdata.length() as u32
     x64_set_label(state.rdata_labels, label, offset)
     let raw: [u8] = text.bytes()
@@ -240,8 +496,9 @@ micro x64_lower_add_cstring(mut state: X64LowerState, label: utf8, text: utf8) -
     return label
 }
 
-# 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽。
-micro x64_lower_add_text_ptr(mut state: X64LowerState, slot_label: utf8, text_label: utf8) -> unit {
+# 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽，返回槽标签。
+micro x64_lower_add_text_ptr(mut state: X64LowerState, text_label: LabelId) -> LabelId {
+    let slot_label: LabelId = x64_lower_new_label(state)
     let offset: u32 = state.rdata.length() as u32
     x64_set_label(state.rdata_labels, slot_label, offset)
     let mut index: usize = 0
@@ -250,13 +507,7 @@ micro x64_lower_add_text_ptr(mut state: X64LowerState, slot_label: utf8, text_la
         index = index + 1
     }
     state.text_ptr_fixups.push(X64TextPtrFixup { offset: offset, label: text_label })
-}
-
-# 生成模块内唯一的控制流标签名。
-micro x64_lower_next_label(mut state: X64LowerState, prefix: utf8) -> utf8 {
-    let label: utf8 = "{prefix}:{state.label_count}"
-    state.label_count = state.label_count + 1
-    return label
+    return slot_label
 }
 
 micro x64_lower_push_text(items: [utf8], value: utf8) -> [utf8] {

@@ -9,7 +9,7 @@ using std.types.{Result};
 using std.data.text.valkyrie;
 using std.data.binary.x64.{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
 using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative};
-using std.data.binary.x64.{X64Label, x64_set_label};
+using std.data.binary.x64.{X64Label, x64_set_label, LabelId};
 using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64.{MovMemRegReg, MovRegMemReg, LeaRegMem};
 using std.data.binary.x64.{AndRegReg, OrRegReg, XorReg64, NotReg};
@@ -170,10 +170,10 @@ micro x64_lower_string_literal(
     let temp_heap: i32 = x64_lower_value_offset(value_count, local_count, base)
     let temp_array: i32 = x64_lower_value_offset(value_count + 1, local_count, base)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
-    let object_refs_label: utf8 = x64_lower_reference_table(state, [0 as u32])
+    let object_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 字节数组对象：16 字节头加每字节一个标量槽，无引用。
-    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, "", 0 as u32, desc_offset, temp_heap, out)
+    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, x64_lower_no_label(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_array, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
     out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
@@ -221,12 +221,12 @@ micro x64_lower_concat(
     let temp_out: i32 = x64_lower_value_offset(value_count + 7, local_count, base)
     let temp_out_array: i32 = x64_lower_value_offset(value_count + 8, local_count, base)
     let temp_index: i32 = x64_lower_value_offset(value_count + 9, local_count, base)
-    let left_loop: utf8 = x64_lower_next_label(state, "concat:left")
-    let left_done: utf8 = left_loop ++ ":done"
-    let right_loop: utf8 = x64_lower_next_label(state, "concat:right")
-    let right_done: utf8 = right_loop ++ ":done"
+    let left_loop: LabelId = x64_lower_next_block(state)
+    let left_done: LabelId = x64_lower_next_block(state)
+    let right_loop: LabelId = x64_lower_next_block(state)
+    let right_done: LabelId = x64_lower_next_block(state)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
-    let object_refs_label: utf8 = x64_lower_reference_table(state, [0 as u32])
+    let object_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 解析左右数组指针与长度（对象首字段为数组指针，数组首字段为元素个数）。
     out.push(MovRegRspOffset { dst: Rax, offset: left_offset })
@@ -250,7 +250,7 @@ micro x64_lower_concat(
     out.push(AddRegReg { dst: Rax, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
     # 结果字节数组：16 字节头加标量字节槽，无引用。
-    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, "", 0 as u32, desc_offset, temp_heap, out)
+    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, x64_lower_no_label(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out_array, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_total })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -268,7 +268,7 @@ micro x64_lower_concat(
     # 复制左数组各槽。
     out.push(XorReg { dst: Rax, src: Rax })
     out.push(MovRspOffsetReg32 { offset: temp_index, src: Rax })
-    out.push(Label { name: left_loop })
+    out.push(Label { id: left_loop })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_index })
     out.push(MovRegRspOffset { dst: Rdx, offset: temp_left_len })
     out.push(CmpRegReg { dst: Rcx, src: Rdx })
@@ -287,11 +287,11 @@ micro x64_lower_concat(
     out.push(AddRegReg { dst: Rcx, src: Rdx })
     out.push(MovRspOffsetReg32 { offset: temp_index, src: Rcx })
     out.push(Jmp { label: left_loop })
-    out.push(Label { name: left_done })
+    out.push(Label { id: left_done })
     # 复制右数组各槽到 left_len 之后。
     out.push(XorReg { dst: Rax, src: Rax })
     out.push(MovRspOffsetReg32 { offset: temp_index, src: Rax })
-    out.push(Label { name: right_loop })
+    out.push(Label { id: right_loop })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_index })
     out.push(MovRegRspOffset { dst: Rdx, offset: temp_right_len })
     out.push(CmpRegReg { dst: Rcx, src: Rdx })
@@ -315,7 +315,7 @@ micro x64_lower_concat(
     out.push(AddRegReg { dst: Rcx, src: Rdx })
     out.push(MovRspOffsetReg32 { offset: temp_index, src: Rcx })
     out.push(Jmp { label: right_loop })
-    out.push(Label { name: right_done })
+    out.push(Label { id: right_done })
     out.push(MovRegRspOffset { dst: Rax, offset: temp_out })
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
@@ -446,7 +446,7 @@ micro x64_lower_provider_binary(
 }
 
 micro x64_lower_call(
-    state: X64LowerState,
+    mut state: X64LowerState,
     locals: [utf8],
     declaration: i32,
     provider: ProviderOperation,
@@ -571,15 +571,15 @@ micro x64_lower_call(
                 ""
             }
             let element_is_ref: bool = x64_lower_array_element_is_reference(receiver_ty)
-            let element_refs_label: utf8 = if element_is_ref {
+            let element_refs_label: X64OptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
             else {
-                ""
+                x64_lower_no_label()
             }
             let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
-            let loop_label: utf8 = x64_lower_next_label(state, "array_push_loop")
-            let done_label: utf8 = x64_lower_next_label(state, "array_push_done")
+            let loop_label: LabelId = x64_lower_next_block(state)
+            let done_label: LabelId = x64_lower_next_block(state)
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
             out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             out.push(MovRspOffsetReg32 { offset: temp_len, src: Rax })
@@ -596,7 +596,7 @@ micro x64_lower_call(
                 state,
                 8 as u32,
                 16 as u32,
-                "",
+                x64_lower_no_label(),
                 0 as u32,
                 element_refs_label,
                 element_ref_count,
@@ -616,7 +616,7 @@ micro x64_lower_call(
             # 复制旧数组元素槽。
             out.push(XorReg { dst: Rcx, src: Rcx })
             out.push(MovRspOffsetReg32 { offset: temp_index, src: Rcx })
-            out.push(Label { name: loop_label })
+            out.push(Label { id: loop_label })
             out.push(MovRegRspOffset { dst: Rcx, offset: temp_index })
             out.push(MovRegRspOffset { dst: Rdx, offset: temp_len })
             out.push(CmpRegReg { dst: Rcx, src: Rdx })
@@ -637,7 +637,7 @@ micro x64_lower_call(
             out.push(AddRegReg { dst: Rcx, src: Rdx })
             out.push(MovRspOffsetReg32 { offset: temp_index, src: Rcx })
             out.push(Jmp { label: loop_label })
-            out.push(Label { name: done_label })
+            out.push(Label { id: done_label })
             # 追加元素到新数组末尾槽。
             out.push(MovRegRspOffset { dst: R9, offset: temp_len })
             out.push(MovRegImm32 { reg: Rcx, imm: 3 as u32 })
@@ -673,11 +673,11 @@ micro x64_lower_call(
             let prefix_desc: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
             let element_desc: i32 = x64_lower_value_offset(value_count + 13, local_count, base)
             let element_is_ref: bool = x64_lower_array_element_is_reference(return_type)
-            let element_refs_label: utf8 = if element_is_ref {
+            let element_refs_label: X64OptionalLabel = if element_is_ref {
                 x64_lower_reference_table(state, [0 as u32])
             }
             else {
-                ""
+                x64_lower_no_label()
             }
             let element_ref_count: u32 = if element_is_ref { 1 as u32 } else { 0 as u32 }
             out.push(MovRegRspOffset { dst: Rax, offset: array_offset })
@@ -690,7 +690,7 @@ micro x64_lower_call(
                 state,
                 8 as u32,
                 16 as u32,
-                "",
+                x64_lower_no_label(),
                 0 as u32,
                 element_refs_label,
                 element_ref_count,
@@ -773,20 +773,17 @@ micro x64_lower_call(
         out.push(CallImport { slot: import_slot as usize })
     }
     else {
-        out.push(CallLabel { label: x64_lower_function_label(callee_symbol) })
+        let target: X64FunctionLookup = x64_lower_declared_function_id(state, declaration)
+        if !target.found {
+            return Fail("调用目标缺少函数身份：" ++ callee_symbol)
+        }
+        out.push(CallLabel { label: x64_lower_function_label(state, target.function) })
     }
     x64_lower_push_normalize(out, x64_lower_normalize_of(return_type))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
 }
 
-micro x64_lower_function_label(symbol: utf8) -> utf8 {
-    return "fn:{symbol}"
-}
-
-micro x64_lower_block_label(symbol: utf8, block_id: u32) -> utf8 {
-    return "fn:{symbol}#b{block_id}"
-}
 
 # 取类型名的基名：去掉命名空间前缀与泛型实参部分。
 micro x64_lower_type_base_name(type_name: utf8) -> utf8 {
@@ -1149,7 +1146,7 @@ micro x64_lower_struct_new(
     let temp_object: i32 = x64_lower_value_offset(value_count + 2, local_count, base)
     let desc_offset: i32 = x64_lower_value_offset(value_count + 10, local_count, base)
     let result_offset: i32 = x64_lower_value_offset(instruction.result, local_count, base)
-    let refs_label: utf8 = x64_lower_reference_table(state, decl.reference_offsets)
+    let refs_label: X64OptionalLabel = x64_lower_reference_table(state, decl.reference_offsets)
     let ref_count: u32 = decl.reference_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_allocate_fixed(state, 8 as u32, object_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
@@ -1202,7 +1199,7 @@ micro x64_lower_array_literal(
     else {
         ref_offsets = x64_lower_tuple_reference_offsets(result_ty)
     }
-    let refs_label: utf8 = x64_lower_reference_table(state, ref_offsets)
+    let refs_label: X64OptionalLabel = x64_lower_reference_table(state, ref_offsets)
     let ref_count: u32 = ref_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
@@ -1309,7 +1306,7 @@ micro x64_lower_variant_construct(
     if has_payload {
         let payload_bytes: u32 = (field_names.length() * 8) as u32
         let payload_refs: [u32] = x64_lower_variant_reference_offsets(state, type_name, variant)
-        let payload_refs_label: utf8 = x64_lower_reference_table(state, payload_refs)
+        let payload_refs_label: X64OptionalLabel = x64_lower_reference_table(state, payload_refs)
         let payload_ref_count: u32 = payload_refs.length() as u32
         x64_lower_gc_allocate_fixed(
             state,
@@ -1338,7 +1335,7 @@ micro x64_lower_variant_construct(
             field_index = field_index + 1
         }
     }
-    let carrier_refs_label: utf8 = x64_lower_reference_table(state, [8 as u32])
+    let carrier_refs_label: X64OptionalLabel = x64_lower_reference_table(state, [8 as u32])
     x64_lower_gc_allocate_fixed(
         state,
         8 as u32,

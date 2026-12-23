@@ -2,10 +2,11 @@ namespace std.data.binary.x64;
 
 [test]
 micro test_x64_lea_callback_uses_the_text_label() -> unit {
-    let encoded: EncodedModule = x64_encode([
-        LeaTextRelative { dst: R9, label: "callback" },
+    let callback: LabelId = label_id(1 as u32)
+    let encoded: EncodedModule = x64_encode_ok([
+        LeaTextRelative { dst: R9, label: callback },
         Ret,
-        Label { name: "callback" },
+        Label { id: callback },
         Ret
     ])
     match x64_apply_fixups(encoded, 0x4000, [], 0, [], 0, []) {
@@ -16,6 +17,14 @@ micro test_x64_lea_callback_uses_the_text_label() -> unit {
     }
 }
 
+micro x64_encode_ok(instructions: [X64Instruction]) -> EncodedModule {
+    match x64_encode(instructions) {
+        case Fine(module):
+            return module
+        case Fail(error):
+            panic("x86-64 编码不应失败：" ++ error)
+    }
+}
 # x86-64 两遍编码与 fixup 回填合同：指令字节、标签偏移、跨节相对寻址与错误闭合。
 
 micro x64_expect_bytes(actual: [u8], expected: [u8]) -> unit {
@@ -33,7 +42,7 @@ micro x64_expect_bytes(actual: [u8], expected: [u8]) -> unit {
 
 [test]
 micro test_x64_return_zero_stub() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         XorReg { dst: Rax, src: Rax },
         Ret
     ])
@@ -42,18 +51,35 @@ micro test_x64_return_zero_stub() -> unit {
 
 [test]
 micro test_x64_records_label_offsets() -> unit {
-    let module: EncodedModule = x64_encode([
-        Label { name: "entry" },
+    let entry: LabelId = label_id(1 as u32)
+    let module: EncodedModule = x64_encode_ok([
+        Label { id: entry },
         Ret
     ])
-    if x64_label_offset(module.labels, "entry") != 0 {
+    if x64_label_offset(module.labels, entry) != 0 {
         panic("入口标签偏移应为 0")
     }
 }
 
 [test]
+micro test_x64_rejects_duplicate_label_definition() -> unit {
+    let duplicated: LabelId = label_id(1 as u32)
+    match x64_encode([
+        Label { id: duplicated },
+        Ret,
+        Label { id: duplicated },
+        Ret
+    ]) {
+        case Fine(module):
+            panic("重复 LabelId 定义必须失败")
+        case Fail(error):
+            ()
+    }
+}
+
+[test]
 micro test_x64_stack_and_immediate_forms() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         SubRsp { imm: 0x20 },
         MovRegImm32 { reg: Rax, imm: 42 },
         MovRegImm64 { reg: R8, imm: 0x1122334455667788 },
@@ -69,7 +95,7 @@ micro test_x64_stack_and_immediate_forms() -> unit {
 
 [test]
 micro test_x64_register_forms_and_rex() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         MovRegReg { dst: Rax, src: Rcx },
         MovRegReg { dst: R8, src: R9 },
         CmpRegReg { dst: Rax, src: Rcx },
@@ -89,7 +115,7 @@ micro test_x64_register_forms_and_rex() -> unit {
 
 [test]
 micro test_x64_bitwise_shift_and_unsigned_forms() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         AndRegReg { dst: Rax, src: Rcx },
         OrRegReg { dst: Rax, src: Rcx },
         XorReg64 { dst: Rax, src: Rcx },
@@ -113,7 +139,7 @@ micro test_x64_bitwise_shift_and_unsigned_forms() -> unit {
         0x0F, 0x92, 0xC0, 0x48, 0x0F, 0xB6, 0xC0,
         0x0F, 0x93, 0xC0, 0x48, 0x0F, 0xB6, 0xC0
     ])
-    let extended: EncodedModule = x64_encode([
+    let extended: EncodedModule = x64_encode_ok([
         AndRegReg { dst: R8, src: R9 }
     ])
     x64_expect_bytes(extended.text, [0x4D, 0x21, 0xC8])
@@ -121,7 +147,7 @@ micro test_x64_bitwise_shift_and_unsigned_forms() -> unit {
 
 [test]
 micro test_x64_narrow_extend_forms() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         SignExtend8,
         SignExtend16,
         SignExtend32,
@@ -141,7 +167,7 @@ micro test_x64_narrow_extend_forms() -> unit {
 
 [test]
 micro test_x64_memory_operand_disp_forms() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         MovRegMemReg { dst: Rax, base: Rcx, offset: 0 },
         MovRegMemReg { dst: Rax, base: Rcx, offset: 16 },
         MovRegMemReg { dst: Rax, base: Rcx, offset: 0x100 },
@@ -165,7 +191,7 @@ micro test_x64_memory_operand_disp_forms() -> unit {
 
 [test]
 micro test_x64_imul_reg_reg_semantics() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         ImulRegReg { dst: Rax, src: Rcx },
         ImulRegReg { dst: R9, src: R10 }
     ])
@@ -178,7 +204,7 @@ micro test_x64_imul_reg_reg_semantics() -> unit {
 
 [test]
 micro test_x64_setcc_and_division() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         SetccRax { cc: Equal },
         IdivReg { divisor: Rcx },
         Syscall
@@ -192,10 +218,11 @@ micro test_x64_setcc_and_division() -> unit {
 
 [test]
 micro test_x64_text_relative_fixups() -> unit {
-    let module: EncodedModule = x64_encode([
-        Je { label: "done" },
+    let done: LabelId = label_id(1 as u32)
+    let module: EncodedModule = x64_encode_ok([
+        Je { label: done },
         Ret,
-        Label { name: "done" },
+        Label { id: done },
         Ret
     ])
     match x64_apply_fixups(module, 0x1000 as u32, [], 0 as u32, [], 0 as u32, []) {
@@ -212,7 +239,7 @@ micro test_x64_text_relative_fixups() -> unit {
 
 [test]
 micro test_x64_import_slot_fixup() -> unit {
-    let module: EncodedModule = x64_encode([
+    let module: EncodedModule = x64_encode_ok([
         CallImport { slot: 0 },
         Ret
     ])
@@ -229,14 +256,15 @@ micro test_x64_import_slot_fixup() -> unit {
 
 [test]
 micro test_x64_rdata_fixup_and_missing_label() -> unit {
-    let module: EncodedModule = x64_encode([
-        LeaRipRelative { dst: Rax, label: "msg" },
+    let msg: LabelId = label_id(1 as u32)
+    let module: EncodedModule = x64_encode_ok([
+        LeaRipRelative { dst: Rax, label: msg },
         Ret
     ])
     match x64_apply_fixups(
         module,
         0x1000 as u32,
-        [X64Label { name: "msg", offset: 0 as u32 }],
+        [X64Label { id: msg, offset: 0 as u32 }],
         0x3000 as u32,
         [],
         0 as u32,

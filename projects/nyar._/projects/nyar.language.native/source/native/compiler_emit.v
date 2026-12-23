@@ -7,7 +7,7 @@ using nyar.language.valkyrie;
 using std.collection.{ArrayList};
 using std.types.{Result};
 using nyar.language.valkyrie.mir;
-using std.data.binary.x64.{EncodedModule, X64TextPtrFixup, x64_label_offset};
+using std.data.binary.x64.{EncodedModule, X64TextPtrFixup, x64_label_offset, LabelId};
 using nyar.emitter.native.link.{emitter_build_pe_image};
 using std.data.binary.x64.{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
 using std.data.binary.pe.{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
@@ -37,23 +37,23 @@ micro valkyrie_emit_x64_dll(
     # 正式资源装配：locale 资源包同时进入 `.rsrc` 资源节与 `.rdata` 只读区，
     # 并导出访问函数供宿主在无源码目录环境读取。
     if locale_bundle.length() > 0 {
-        let bundle_label: utf8 = "nyar:locale_bundle"
+        let bundle_label: LabelId = x64_lower_new_label(state)
         x64_set_label(state.rdata_labels, bundle_label, state.rdata.length() as u32)
         let mut bundle_index: usize = 0
         while bundle_index < locale_bundle.length() {
             state.rdata.push(locale_bundle⁅bundle_index⁆)
             bundle_index = bundle_index + 1
         }
-        state.encoder.push(Label { name: "fn:nyar_locale_bundle_ptr" })
+        state.encoder.push(Label { id: state.locale_bundle_ptr_label })
         state.encoder.push(LeaRipRelative { dst: Rax, label: bundle_label })
         state.encoder.push(Ret)
-        state.encoder.push(Label { name: "fn:nyar_locale_bundle_len" })
+        state.encoder.push(Label { id: state.locale_bundle_len_label })
         state.encoder.push(MovRegImm32 { reg: Rax, imm: locale_bundle.length() as u32 })
         state.encoder.push(Ret)
     }
     # 分阶段统计导出：查询托管堆统计并写入 `.data` 统计区，返回该区地址。
     x64_lower_gc_ensure_stats(state)
-    state.encoder.push(Label { name: "fn:nyar_gc_stats" })
+    state.encoder.push(Label { id: state.gc_stats_label_entry })
     let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
     x64_lower_gc_query_stats_direct(state, stats_out)
     let mut stats_index: usize = 0
@@ -61,9 +61,14 @@ micro valkyrie_emit_x64_dll(
         state.encoder.push(stats_out⁅stats_index⁆)
         stats_index = stats_index + 1
     }
-    state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label() })
+    state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label(state) })
     state.encoder.push(Ret)
-    let lowered: ValkyrieX64LoweredModule = x64_lower_finish(state)
+    let lowered: ValkyrieX64LoweredModule = match x64_lower_finish(state) {
+        case Fine(value):
+            value
+        case Fail(error):
+            return Fail(error)
+    }
     let encoded: EncodedModule = lowered.encoded
     let mut exports: ArrayList<PeNativeExport> = ArrayList::new(0)
     let mut export_names: ArrayList<utf8> = ArrayList::new(0)
@@ -71,7 +76,11 @@ micro valkyrie_emit_x64_dll(
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
         if function.is_exported {
-            let offset: i32 = x64_label_offset(encoded.labels, "fn:" ++ function.symbol)
+            let target: X64FunctionLookup = x64_lower_declared_function_id(state, function.declaration)
+            if !target.found {
+                return Fail("缺少导出函数身份：" ++ function.symbol)
+            }
+            let offset: i32 = x64_label_offset(encoded.labels, x64_lower_function_label(state, target.function))
             if offset < 0 {
                 return Fail("缺少导出函数标签：" ++ function.symbol)
             }
@@ -84,15 +93,15 @@ micro valkyrie_emit_x64_dll(
         function_index = function_index + 1
     }
     if locale_bundle.length() > 0 {
-        let ptr_offset: i32 = x64_label_offset(encoded.labels, "fn:nyar_locale_bundle_ptr")
-        let len_offset: i32 = x64_label_offset(encoded.labels, "fn:nyar_locale_bundle_len")
+        let ptr_offset: i32 = x64_label_offset(encoded.labels, state.locale_bundle_ptr_label)
+        let len_offset: i32 = x64_label_offset(encoded.labels, state.locale_bundle_len_label)
         if ptr_offset < 0 || len_offset < 0 {
             return Fail("缺少 locale 资源访问函数标签")
         }
         exports.push(PeNativeExport { name: "nyar_locale_bundle_ptr", offset: ptr_offset as u32 })
         exports.push(PeNativeExport { name: "nyar_locale_bundle_len", offset: len_offset as u32 })
     }
-    let stats_offset: i32 = x64_label_offset(encoded.labels, "fn:nyar_gc_stats")
+    let stats_offset: i32 = x64_label_offset(encoded.labels, state.gc_stats_label_entry)
     if stats_offset < 0 {
         return Fail("缺少统计查询函数标签")
     }
@@ -134,14 +143,37 @@ micro valkyrie_emit_x64_executable(
     entry_symbol: utf8,
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
-    let lowered: ValkyrieX64LoweredModule = match mir_lower_module_x64_full(module, abi) {
+    let state: X64LowerState = x64_lower_state()
+    let mut entry_declaration: i32 = -1
+    let mut entry_index: usize = 0
+    while entry_index < module.functions.length() {
+        if module.functions⁅entry_index⁆.symbol == entry_symbol {
+            entry_declaration = module.functions⁅entry_index⁆.declaration
+            break
+        }
+        entry_index = entry_index + 1
+    }
+    if entry_declaration < 0 {
+        return Fail("缺少入口标签：" ++ entry_symbol)
+    }
+    match mir_lower_module_into(state, module, abi) {
+        case Fine(_):
+            ()
+        case Fail(error):
+            return Fail(error)
+    }
+    let lowered: ValkyrieX64LoweredModule = match x64_lower_finish(state) {
         case Fine(value):
             value
         case Fail(error):
             return Fail(error)
     }
     let encoded: EncodedModule = lowered.encoded
-    let entry_offset: i32 = x64_label_offset(encoded.labels, "fn:" ++ entry_symbol)
+    let entry_target: X64FunctionLookup = x64_lower_declared_function_id(state, entry_declaration)
+    if !entry_target.found {
+        return Fail("缺少入口函数身份：" ++ entry_symbol)
+    }
+    let entry_offset: i32 = x64_label_offset(encoded.labels, x64_lower_function_label(state, entry_target.function))
     if entry_offset < 0 {
         return Fail("缺少入口标签：" ++ entry_symbol)
     }

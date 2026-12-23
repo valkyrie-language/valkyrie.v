@@ -10,7 +10,7 @@ using std.types.{Result};
 using std.data.text.valkyrie;
 using std.data.binary.x64.{X64Encoder, EncodedModule, x64_encoder, X64Instruction};
 using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegImm64, MovRegReg, XorReg, LeaRipRelative, LeaTextRelative};
-using std.data.binary.x64.{X64Label, x64_set_label};
+using std.data.binary.x64.{X64Label, x64_set_label, LabelId};
 using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, AddRegReg, SubRegReg, ImulRegReg, IdivReg};
 using std.data.binary.x64.{MovMemRegReg, MovRegMemReg, LeaRegMem};
 using std.data.binary.x64.{MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg};
@@ -418,15 +418,12 @@ micro x64_lower_instruction(
         else:
             match instruction.kind {
                 case Closure { declaration }:
-                    let closure_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
-                    let closure_symbol: utf8 = if closure_index >= 0 {
-                        state.functions⁅closure_index as usize⁆.symbol
-                    }
-                    else {
-                        ""
+                    let closure_target: X64FunctionLookup = x64_lower_declared_function_id(state, declaration)
+                    if !closure_target.found {
+                        return Fail("闭包目标缺少函数身份")
                     }
                     return Fine([
-                        LeaTextRelative { dst: Rax, label: x64_lower_function_label(closure_symbol) },
+                        LeaTextRelative { dst: Rax, label: x64_lower_function_label(state, closure_target.function) },
                         MovRspOffsetReg32 { offset: result_offset, src: Rax }
                     ])
                 case ConstFloat { value }:
@@ -442,8 +439,8 @@ micro x64_lower_instruction(
 micro x64_lower_terminator(
     state: X64LowerState,
     terminator: MirTerminator,
-    symbol: utf8,
-    block_id: u32,
+    function: FunctionId,
+    current_block: u32,
     local_count: usize,
     base: u32,
     frame_size: u32,
@@ -468,19 +465,19 @@ micro x64_lower_terminator(
             return Fine(void_out.to_array())
         case Jump { target }:
             return Fine([
-                Jmp { label: x64_lower_block_label(symbol, target) }
+                Jmp { label: x64_lower_block_label(state, function, block_id(target)) }
             ])
         case CondBranch { condition, then_target, else_target }:
             let condition_offset: i32 = x64_lower_value_offset(condition, local_count, base)
             return Fine([
                 MovRegRspOffset { dst: Rax, offset: condition_offset },
                 CmpRegImm32 { reg: Rax, imm: 0 as u32 },
-                Jne { label: x64_lower_block_label(symbol, then_target) },
-                Jmp { label: x64_lower_block_label(symbol, else_target) }
+                Jne { label: x64_lower_block_label(state, function, block_id(then_target)) },
+                Jmp { label: x64_lower_block_label(state, function, block_id(else_target)) }
             ])
         case Unreachable:
             return Fine([
-                Jmp { label: x64_lower_block_label(symbol, block_id) }
+                Jmp { label: x64_lower_block_label(state, function, block_id(current_block)) }
             ])
         else:
             return Fail("MIR 降低暂不支持该终止符")
@@ -526,7 +523,12 @@ micro x64_lower_function(
     let frame_size: u32 = native_abi_frame_size(base, slot_count)
     let root_offsets: [i32] = x64_lower_collect_root_offsets(local_types, value_types, local_count, base)
 
-    state.encoder.push(Label { name: x64_lower_function_label(function.symbol) })
+    let target_function: X64FunctionLookup = x64_lower_declared_function_id(state, function.declaration)
+    if !target_function.found {
+        return Fail("MIR 函数缺少目标身份：" ++ function.symbol)
+    }
+    state.current_function = target_function.function
+    state.encoder.push(Label { id: x64_lower_function_label(state, target_function.function) })
     if frame_size > 0 {
         state.encoder.push(SubRsp { imm: frame_size })
     }
@@ -588,13 +590,13 @@ micro x64_lower_function(
     }
 
     if function.blocks⁅0⁆.id != function.entry_block {
-        state.encoder.push(Jmp { label: x64_lower_block_label(function.symbol, function.entry_block) })
+        state.encoder.push(Jmp { label: x64_lower_block_label(state, target_function.function, block_id(function.entry_block)) })
     }
 
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
         let block: MirBlock = function.blocks⁅block_index⁆
-        state.encoder.push(Label { name: x64_lower_block_label(function.symbol, block.id) })
+        state.encoder.push(Label { id: x64_lower_block_label(state, target_function.function, block_id(block.id)) })
         let mut instruction_index: usize = 0
         while instruction_index < block.instructions.length() {
             let instruction: MirInstruction = block.instructions⁅instruction_index⁆
@@ -661,7 +663,7 @@ micro x64_lower_function(
         let terminator_instructions: [X64Instruction] = match x64_lower_terminator(
             state,
             block.terminator,
-            function.symbol,
+            target_function.function,
             block.id,
             local_count,
             base,
@@ -682,16 +684,6 @@ micro x64_lower_function(
     return Fine(true)
 }
 
-micro x64_lower_function_index_by_symbol(module: MirModule, symbol: utf8) -> i32 {
-    let mut index: usize = 0
-    while index < module.functions.length() {
-        if module.functions⁅index⁆.symbol == symbol {
-            return index as i32
-        }
-        index = index + 1
-    }
-    return -1
-}
 
 # 按已绑定声明身份在函数表中定位目标函数：以 `declaration` 结构相等取代按符号文本匹配。
 micro x64_lower_function_index_by_declaration(functions: [MirFunction], declaration: i32) -> i32 {
@@ -800,6 +792,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     state.types = module.types
     state.functions = module.functions
     x64_lower_index_types(state)
+    x64_lower_register_module_functions(state, module.functions)
     let pruned: bool = x64_lower_module_has_exports(module)
     let reachable: [i32] = if pruned {
         x64_lower_module_reachable(module)
@@ -831,7 +824,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
         }
         # 同一布局内重复定义必须结构化失败，禁止标签静默覆盖产生错误制品。
         if defined_declarations.contains(function.declaration) {
-            return Fail("重复的函数定义标签：fn:" ++ function.symbol)
+            return Fail("重复的函数定义声明")
         }
         defined_declarations.push(function.declaration)
         match x64_lower_function(state, function, abi) {
@@ -845,25 +838,31 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     return Fine(true)
 }
 
-micro x64_lower_finish(mut state: X64LowerState) -> ValkyrieX64LoweredModule {
+micro x64_lower_finish(mut state: X64LowerState) -> Result<ValkyrieX64LoweredModule, utf8> {
     x64_lower_gc_emit_runtime(state)
-    return ValkyrieX64LoweredModule {
-        encoded: state.encoder.finish(),
+    let encoded: EncodedModule = match state.encoder.finish() {
+        case Fine(module):
+            module
+        case Fail(error):
+            return Fail(error)
+    }
+    return Fine(ValkyrieX64LoweredModule {
+        encoded: encoded,
         rdata: state.rdata.to_array(),
         data: state.data.to_array(),
         rdata_labels: state.rdata_labels.to_array(),
         data_labels: state.data_labels.to_array(),
         imports: state.imports.requests(),
         text_ptr_fixups: state.text_ptr_fixups.to_array()
-    }
+    })
 }
 
-# 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；每个函数以 `fn:<symbol>` 为标签。
+# 降低整个 MIR 模块为 `.text` 编码结果与 `.rdata` 字符串描述符；函数身份由声明绑定记录给出。
 micro mir_lower_module_x64_full(module: MirModule, abi: NativeAbi) -> Result<ValkyrieX64LoweredModule, utf8> {
     let state: X64LowerState = x64_lower_state()
     match mir_lower_module_into(state, module, abi) {
         case Fine(ok):
-            return Fine(x64_lower_finish(state))
+            return x64_lower_finish(state)
         case Fail(error):
             return Fail(error)
     }

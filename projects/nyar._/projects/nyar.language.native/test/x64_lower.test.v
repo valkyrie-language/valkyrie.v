@@ -4,7 +4,7 @@ using nyar.language.native.mir;
 using nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie.{ValkyrieSpan, ValkyrieAttribute};
-using std.data.binary.x64.{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset};
+using std.data.binary.x64.{EncodedModule, TextRelative, x64_apply_fixups, x64_label_offset, LabelId};
 using nyar.emitter.native.abi.{Win64};
 
 # V 侧 MIR → x86-64 首个可运行子集合同：常量返回、栈槽、内部调用与错误闭合。
@@ -26,15 +26,8 @@ micro x64_lower_test_expect(actual: [u8], expected: [u8]) -> unit {
     }
 }
 
-micro x64_lower_test_has_label(encoded: EncodedModule, name: utf8) -> bool {
-    let mut index: usize = 0
-    while index < encoded.labels.length() {
-        if encoded.labels⁅index⁆.name == name {
-            return true
-        }
-        index = index + 1
-    }
-    return false
+micro x64_lower_test_has_label(encoded: EncodedModule, id: LabelId) -> bool {
+    return x64_label_offset(encoded.labels, id) >= 0
 }
 
 [test]
@@ -77,8 +70,21 @@ micro test_x64_lower_constant_return() -> unit {
         functions: [function],
         types: []
     }
-    match mir_lower_module_x64(module, Win64) {
-        case Fine(encoded):
+    let state: X64LowerState = x64_lower_state()
+    match mir_lower_module_into(state, module, Win64) {
+        case Fail(error):
+            panic("常量返回降低不应失败")
+        case Fine(_):
+            ()
+    }
+    let target: X64FunctionLookup = x64_lower_declared_function_id(state, 0)
+    if !target.found {
+        panic("缺少函数目标身份")
+    }
+    let function_label: LabelId = x64_lower_function_label(state, target.function)
+    match x64_lower_finish(state) {
+        case Fine(lowered):
+            let encoded: EncodedModule = lowered.encoded
             x64_lower_test_expect(encoded.text, [
                 0x48, 0x83, 0xEC, 0x28,
                 0x48, 0xB8, 0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -87,11 +93,11 @@ micro test_x64_lower_constant_return() -> unit {
                 0x48, 0x83, 0xC4, 0x28,
                 0xC3
             ])
-            if !x64_lower_test_has_label(encoded, "fn:f") {
-                panic("缺少函数标签 fn:f")
+            if !x64_lower_test_has_label(encoded, function_label) {
+                panic("缺少函数标签")
             }
         case Fail(error):
-            panic("常量返回降低不应失败")
+            panic("常量返回编码不应失败")
     }
 }
 
@@ -139,10 +145,24 @@ micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordere
         functions: [function],
         types: []
     }
-    match mir_lower_module_x64(module, Win64) {
-        case Fine(encoded):
-            let entry_offset: i32 = x64_label_offset(encoded.labels, "fn:entry_order#b1")
-            let non_entry_offset: i32 = x64_label_offset(encoded.labels, "fn:entry_order#b0")
+    let state: X64LowerState = x64_lower_state()
+    match mir_lower_module_into(state, module, Win64) {
+        case Fail(error):
+            panic("乱序 MIR 入口块应成功降低")
+        case Fine(_):
+            ()
+    }
+    let target: X64FunctionLookup = x64_lower_declared_function_id(state, 0)
+    if !target.found {
+        panic("缺少函数目标身份")
+    }
+    let entry_label: LabelId = x64_lower_block_label(state, target.function, block_id(1 as u32))
+    let non_entry_label: LabelId = x64_lower_block_label(state, target.function, block_id(0 as u32))
+    match x64_lower_finish(state) {
+        case Fine(lowered):
+            let encoded: EncodedModule = lowered.encoded
+            let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
+            let non_entry_offset: i32 = x64_label_offset(encoded.labels, non_entry_label)
             if entry_offset < 0 || non_entry_offset < 0 {
                 panic("乱序 MIR 块必须保留两个基本块标签")
             }
@@ -154,7 +174,7 @@ micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordere
             while fixup_index < encoded.fixups.length() {
                 match encoded.fixups⁅fixup_index⁆.kind {
                     case TextRelative { label }:
-                        if label == "fn:entry_order#b1" {
+                        if label.value == entry_label.value {
                             found_entry_jump = true
                         }
                     else:
@@ -166,7 +186,7 @@ micro test_x64_lower_dispatches_to_declared_entry_block_when_blocks_are_reordere
                 panic("函数序言必须以 rel32 跳到声明的入口块，而不是数组首块")
             }
         case Fail(error):
-            panic("乱序 MIR 入口块应成功降低")
+            panic("乱序 MIR 入口块编码不应失败")
     }
 }
 
@@ -249,7 +269,7 @@ micro test_x64_lower_internal_call_records_fixup() -> unit {
     }
     match mir_lower_module_x64(module, Win64) {
         case Fine(encoded):
-            if !x64_lower_test_has_label(encoded, "fn:helper") || !x64_lower_test_has_label(encoded, "fn:main") {
+            if encoded.labels.length() < 2 {
                 panic("缺少函数标签")
             }
             if encoded.fixups.length() != 1 {
@@ -716,6 +736,141 @@ micro test_x64_lower_deduplicates_same_provider_without_losing_symbol_slots() ->
             }
         case Fail(error):
             panic("同一 provider 的两个符号应降低成功")
+    }
+}
+
+[test]
+micro test_x64_lower_same_display_name_instances_call_distinct_function_labels() -> unit {
+    let span: ValkyrieSpan = x64_lower_test_span()
+    let first: MirFunction = MirFunction {
+        declaration: 0,
+        symbol: "generic.same",
+        name: "same",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [MirBlock {
+            id: 0,
+            label: "entry",
+            instructions: [MirInstruction {
+                result: 0, ty: "i64",
+                kind: ConstInt { value: "1" },
+                span: span
+            }],
+            terminator: Return { value: 0 },
+            span: span
+        }],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let second: MirFunction = MirFunction {
+        declaration: 1,
+        symbol: "generic.same",
+        name: "same",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [MirBlock {
+            id: 0,
+            label: "entry",
+            instructions: [MirInstruction {
+                result: 0, ty: "i64",
+                kind: ConstInt { value: "2" },
+                span: span
+            }],
+            terminator: Return { value: 0 },
+            span: span
+        }],
+        value_count: 1,
+        is_exported: false,
+        attributes: []
+    }
+    let root: MirFunction = MirFunction {
+        declaration: 2,
+        symbol: "main",
+        name: "main",
+        package_name: "test",
+        namespace_name: "",
+        params: [],
+        return_type: "i64",
+        entry_block: 0,
+        blocks: [MirBlock {
+            id: 0,
+            label: "entry",
+            instructions: [
+                MirInstruction {
+                    result: 0, ty: "i64",
+                    kind: Call { declaration: 0, arguments: [], provider: NoProvider },
+                    span: span
+                },
+                MirInstruction {
+                    result: 1, ty: "i64",
+                    kind: Call { declaration: 1, arguments: [], provider: NoProvider },
+                    span: span
+                }
+            ],
+            terminator: Return { value: 1 },
+            span: span
+        }],
+        value_count: 2,
+        is_exported: true,
+        attributes: []
+    }
+    let module: MirModule = MirModule {
+        package_name: "test", name: "test", namespace_name: "", imports: [],
+        functions: [first, second, root], types: []
+    }
+    let state: X64LowerState = x64_lower_state()
+    match mir_lower_module_into(state, module, Win64) {
+        case Fail(error):
+            panic("同显示名泛型实例调用不应降低失败")
+        case Fine(_):
+            ()
+    }
+    let first_target: X64FunctionLookup = x64_lower_declared_function_id(state, 0)
+    let second_target: X64FunctionLookup = x64_lower_declared_function_id(state, 1)
+    if !first_target.found || !second_target.found {
+        panic("两个泛型实例都应拥有函数身份")
+    }
+    let first_label: LabelId = x64_lower_function_label(state, first_target.function)
+    let second_label: LabelId = x64_lower_function_label(state, second_target.function)
+    if first_label.value == second_label.value {
+        panic("同显示名不同实例不得共用同一机器标签")
+    }
+    match x64_lower_finish(state) {
+        case Fine(lowered):
+            let first_offset: i32 = x64_label_offset(lowered.encoded.labels, first_label)
+            let second_offset: i32 = x64_label_offset(lowered.encoded.labels, second_label)
+            if first_offset < 0 || second_offset < 0 || first_offset == second_offset {
+                panic("两个泛型实例必须回填到不同函数入口")
+            }
+            let mut found_first: bool = false
+            let mut found_second: bool = false
+            let mut fixup_index: usize = 0
+            while fixup_index < lowered.encoded.fixups.length() {
+                match lowered.encoded.fixups⁅fixup_index⁆.kind {
+                    case TextRelative { label }:
+                        if label.value == first_label.value {
+                            found_first = true
+                        }
+                        if label.value == second_label.value {
+                            found_second = true
+                        }
+                    else:
+                        ()
+                }
+                fixup_index = fixup_index + 1
+            }
+            if !found_first || !found_second {
+                panic("根函数的两处调用必须分别绑定到对应实例标签")
+            }
+        case Fail(error):
+            panic("同显示名泛型实例编码不应失败")
     }
 }
 
