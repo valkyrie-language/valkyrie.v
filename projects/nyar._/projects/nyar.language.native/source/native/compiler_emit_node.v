@@ -10,7 +10,7 @@ using std.types.{Result};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64.{EncodedModule, x64_label_offset};
-using nyar.emitter.native.link.{emitter_build_pe_image};
+using nyar.emitter.native.link.{emitter_build_pe_image, emitter_locale_resource_entries};
 using std.data.binary.x64.{X64Instruction};
 using std.data.binary.x64.{LeaTextRelative};
 using std.data.binary.x64.{Label, SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRspOffsetImm32, MovRegRspOffset, MovRspOffsetReg32};
@@ -941,12 +941,7 @@ micro valkyrie_emit_x64_node_addon(
     native_export_list.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
     let native_exports: [PeNativeExport] = native_export_list.to_array()
     let imports: [PeNativeImportRequest] = lowered.imports
-    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
-        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
-    }
-    else {
-        []
-    }
+    let resource_entries: [PeResourceEntry] = emitter_locale_resource_entries(locale_bundle)
     let image_bytes: [u8] = match emitter_build_pe_image(
         lowered.encoded,
         lowered.rdata,

@@ -8,7 +8,7 @@ using std.collection.{ArrayList};
 using std.types.{Result};
 using nyar.language.valkyrie.mir;
 using std.data.binary.x64.{EncodedModule, X64TextPtrFixup, x64_label_offset, LabelId};
-using nyar.emitter.native.link.{emitter_build_pe_image};
+using nyar.emitter.native.link.{emitter_build_pe_image, emitter_locale_resource_entries};
 using std.data.binary.x64.{Label, LeaRipRelative, LeaDataRelative, MovRegImm32, Ret, Rax, X64Instruction, x64_set_label};
 using std.data.binary.pe.{PeNativeExport, PeNativeImportRequest, PeResourceEntry};
 using nyar.emitter.native.abi.{NativeAbi};
@@ -107,12 +107,7 @@ micro valkyrie_emit_x64_dll(
     }
     exports.push(PeNativeExport { name: "nyar_gc_stats", offset: stats_offset as u32 })
     let imports: [PeNativeImportRequest] = lowered.imports
-    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
-        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
-    }
-    else {
-        []
-    }
+    let resource_entries: [PeResourceEntry] = emitter_locale_resource_entries(locale_bundle)
     let image_bytes: [u8] = match emitter_build_pe_image(
         encoded,
         lowered.rdata,
@@ -180,12 +175,7 @@ micro valkyrie_emit_x64_executable(
     let empty_fixups: [X64TextPtrFixup] = lowered.text_ptr_fixups
     let imports: [PeNativeImportRequest] = lowered.imports
     let empty_exports: [PeNativeExport] = []
-    let resource_entries: [PeResourceEntry] = if locale_bundle.length() > 0 {
-        [PeResourceEntry { id: 1 as u32, data: locale_bundle }]
-    }
-    else {
-        []
-    }
+    let resource_entries: [PeResourceEntry] = emitter_locale_resource_entries(locale_bundle)
     let image_bytes: [u8] = match emitter_build_pe_image(
         encoded,
         lowered.rdata,
