@@ -394,6 +394,35 @@ imply NativeModuleBuilder {
         return Fine(result)
     }
 
+    micro integer_cast(
+        mut self,
+        function: NativeFunctionId,
+        block: NativeBlockId,
+        value: NativeValueId,
+        from: NativeScalar,
+        to: NativeScalar,
+        kind: NativeCastKind
+    ) -> Result<NativeValueId, utf8> {
+        let function_index: i32 = native_builder_function_index(self, function)
+        if function_index < 0 {
+            return Fail("整数转换引用不存在的函数身份")
+        }
+        let draft: NativeFunctionDraft = self.functions⁅function_index as usize⁆
+        let block_index: i32 = native_builder_block_index(draft, block)
+        if block_index < 0 {
+            return Fail("整数转换引用不存在的基本块")
+        }
+        let result: NativeValueId = native_builder_allocate_value(self)
+        draft.blocks⁅block_index as usize⁆.instructions.push(IntegerCast {
+            value: value,
+            from: from,
+            to: to,
+            kind: kind,
+            result: result
+        })
+        return Fine(result)
+    }
+
     micro load(
         mut self,
         function: NativeFunctionId,

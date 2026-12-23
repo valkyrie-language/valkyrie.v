@@ -16,6 +16,7 @@ using std.data.binary.x64.{
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
     NotReg, NegReg, Cqo, IdivReg, DivReg,
+    SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
@@ -183,6 +184,9 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                     }
                     native_x64_add_value_slot(slots, result)
                 case DataAddress { data, offset, result }:
+                    native_x64_add_value_slot(slots, result)
+                case IntegerCast { value, from, to, kind, result }:
+                    native_x64_add_value_slot(slots, value)
                     native_x64_add_value_slot(slots, result)
                 case Load { base, offset, scalar, result }:
                     native_x64_add_value_slot(slots, base)
@@ -465,6 +469,44 @@ micro native_x64_emit_instruction(
             if offset > 0 as u32 {
                 builder.push(MovRegImm32 { reg: Rcx, imm: offset })
                 builder.push(AddRegReg { dst: Rax, src: Rcx })
+            }
+            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(true)
+        case IntegerCast { value, from, to, kind, result }:
+            let value_offset: i32 = native_x64_value_offset(slots, value, frame_base)
+            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
+            if value_offset < 0 || result_offset < 0 {
+                return Fail("Native 整数转换操作数缺少栈槽")
+            }
+            builder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+            match kind {
+                case SignExtend:
+                    match from {
+                        case Bool:
+                            builder.push(SignExtend8)
+                        case I32:
+                            builder.push(SignExtend32)
+                        case I64:
+                            ()
+                    }
+                case ZeroExtend:
+                    match from {
+                        case Bool:
+                            builder.push(ZeroExtend8)
+                        case I32:
+                            builder.push(ZeroExtend32)
+                        case I64:
+                            ()
+                    }
+                case Truncate:
+                    match to {
+                        case Bool:
+                            builder.push(ZeroExtend8)
+                        case I32:
+                            builder.push(ZeroExtend32)
+                        case I64:
+                            ()
+                    }
             }
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)

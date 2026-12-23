@@ -40,6 +40,12 @@ enums NativeUnaryOperation {
     BitNot
 }
 
+enums NativeCastKind {
+    SignExtend
+    ZeroExtend
+    Truncate
+}
+
 structure NativeSignature {
     parameters: [NativeScalar]
     returns: NativeScalar
@@ -82,6 +88,14 @@ unite NativeInstruction {
     DataAddress { data: NativeDataId, offset: u32, result: NativeValueId }
     [constructor]
     Load { base: NativeValueId, offset: i32, scalar: NativeScalar, result: NativeValueId }
+    [constructor]
+    IntegerCast {
+        value: NativeValueId,
+        from: NativeScalar,
+        to: NativeScalar,
+        kind: NativeCastKind,
+        result: NativeValueId
+    }
     [constructor]
     Store { base: NativeValueId, offset: i32, scalar: NativeScalar, value: NativeValueId }
 }
