@@ -722,9 +722,9 @@ imply ValkyrieAnalyzer {
         # 合成特化实例不写回源码短名候选索引：它只能通过实例引用到达，
         # 不能被普通名字解析命中；`_symbol_full_index` 仅保留显示/去重查询。
         self._symbol_next.push(-1)
-        let previous_full_head: i64 = self._symbol_full_index.lookup(spec_symbol)
-        self._symbol_full_next.push(previous_full_head)
-        self._symbol_full_index = self._symbol_full_index.insert(spec_symbol, new_symbol_index)
+        # 实例沿用来源符号显示名：不写回 `_symbol_full_index`，避免遮蔽原声明的全名条目；
+        # 特化实例只能经声明引用到达。
+        self._symbol_full_next.push(-1)
         # 特化模块只有一个函数：来源索引追加对应槽位。
         let mut specialized_origin: ArrayList<i32> = ArrayList::new(1)
         specialized_origin.push(new_symbol_index as i32)
