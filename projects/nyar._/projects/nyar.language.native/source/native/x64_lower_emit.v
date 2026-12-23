@@ -52,7 +52,7 @@ micro x64_lower_instruction(
             }
             let mut const_out: ArrayList<X64Instruction> = ArrayList::new(0)
             const_out.push(MovRegImm64 { reg: Rax, imm: parsed as u64 })
-            x64_lower_push_normalize(const_out, x64_lower_normalize_code(instruction.ty))
+            x64_lower_push_normalize(const_out, x64_lower_normalize_of(instruction.ty))
             const_out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(const_out.to_array())
         case ConstBool { value }:
@@ -137,7 +137,7 @@ micro x64_lower_instruction(
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
             let mut store_out: ArrayList<X64Instruction> = ArrayList::new(0)
             store_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
-            x64_lower_push_normalize(store_out, x64_lower_normalize_code(ty))
+            x64_lower_push_normalize(store_out, x64_lower_normalize_of(ty))
             store_out.push(MovRspOffsetReg32 { offset: offset, src: Rax })
             return Fine(store_out.to_array())
         case Call { declaration, arguments, provider }:
@@ -405,8 +405,8 @@ micro x64_lower_instruction(
             }
             let mut cast_instructions: ArrayList<X64Instruction> = ArrayList::new(0)
             cast_instructions.push(MovRegRspOffset { dst: Rax, offset: value_offset })
-            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_code(source_ty))
-            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_code(ty))
+            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_of(source_ty))
+            x64_lower_push_normalize(cast_instructions, x64_lower_normalize_of(ty))
             cast_instructions.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(cast_instructions.to_array())
         else:
@@ -450,7 +450,7 @@ micro x64_lower_terminator(
             # 先退出根帧（调用破坏易失寄存器），再从栈槽恢复返回值到 Rax。
             x64_lower_gc_leave_frame(state, return_out)
             return_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
-            x64_lower_push_normalize(return_out, x64_lower_normalize_code(return_type))
+            x64_lower_push_normalize(return_out, x64_lower_normalize_of(return_type))
             return_out.push(AddRsp { imm: frame_size })
             return_out.push(Ret)
             return Fine(return_out.to_array())
@@ -545,10 +545,10 @@ micro x64_lower_function(
             state.encoder.push(MovRegRspOffset { dst: Rax, offset: incoming_offset })
             state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
         }
-        let normalize_code: i32 = x64_lower_normalize_code(param.ty)
-        if normalize_code != 0 {
+        let normalize: IntegerNormalize = x64_lower_normalize_of(param.ty)
+        if x64_lower_needs_normalize(normalize) {
             state.encoder.push(MovRegRspOffset { dst: Rax, offset: offset })
-            x64_lower_encoder_push_normalize(state, normalize_code)
+            x64_lower_encoder_push_normalize(state, normalize)
             state.encoder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
         }
         param_index = param_index + 1
