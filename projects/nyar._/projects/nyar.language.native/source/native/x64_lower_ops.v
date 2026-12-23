@@ -365,7 +365,7 @@ micro x64_lower_call(
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     let result_offset: i32 = x64_lower_value_offset(result, local_count, base)
     # 目标函数由声明身份解析；符号文本只用于诊断与发射标签。
-    let callee_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
+    let callee_index: i32 = valkyrie_function_index_by_declaration(state.functions, declaration)
     let callee_symbol: utf8 = if callee_index >= 0 && (callee_index as usize) < state.functions.length() {
         state.functions⁅callee_index as usize⁆.symbol
     }

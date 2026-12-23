@@ -144,7 +144,7 @@ micro x64_lower_instruction(
             # 目标函数按已绑定声明身份解析，不再从语言 IR 读取符号文本与返回类型。
             # 普通调用（NoProvider）必须解析到模块函数；机器算子按 provider 分派，
             # 不依赖声明解析（其脱离 provider 的归属留待 provider 出语言 IR 单元）。
-            let callee_index: i32 = x64_lower_function_index_by_declaration(state.functions, declaration)
+            let callee_index: i32 = valkyrie_function_index_by_declaration(state.functions, declaration)
             match provider {
                 case NoProvider:
                     if callee_index < 0 {
@@ -686,105 +686,6 @@ micro x64_lower_function(
 
 
 # 按已绑定声明身份在函数表中定位目标函数：以 `declaration` 结构相等取代按符号文本匹配。
-micro x64_lower_function_index_by_declaration(functions: [MirFunction], declaration: i32) -> i32 {
-    if declaration < 0 {
-        return -1
-    }
-    let mut index: usize = 0
-    while index < functions.length() {
-        if functions⁅index⁆.declaration == declaration {
-            return index as i32
-        }
-        index = index + 1
-    }
-    return -1
-}
-
-micro x64_lower_module_has_exports(module: MirModule) -> bool {
-    let mut index: usize = 0
-    while index < module.functions.length() {
-        if module.functions⁅index⁆.is_exported {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-micro x64_lower_reachable_has(reachable: [i32], function_index: i32) -> bool {
-    let mut index: usize = 0
-    while index < reachable.length() {
-        if reachable⁅index⁆ == function_index {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-micro x64_lower_reachable_push(reachable: [i32], function_index: i32) -> [i32] {
-    let mut next: ArrayList<i32> = ArrayList::new(reachable.length() + 1)
-    let mut index: usize = 0
-    while index < reachable.length() {
-        next.push(reachable⁅index⁆)
-        index = index + 1
-    }
-    next.push(function_index)
-    return next.to_array()
-}
-
-# 从所有导出函数出发收集可达函数下标集合（module.functions 下标），
-# 去重与裁剪按下标比较，不再保存或按符号文本查找。
-micro x64_lower_module_reachable(module: MirModule) -> [i32] {
-    let mut reachable: [i32] = []
-    let mut index: usize = 0
-    while index < module.functions.length() {
-        let function: MirFunction = module.functions⁅index⁆
-        if function.is_exported && !x64_lower_reachable_has(reachable, index as i32) {
-            reachable = x64_lower_reachable_push(reachable, index as i32)
-        }
-        index = index + 1
-    }
-    let mut cursor: usize = 0
-    while cursor < reachable.length() {
-        let function_index: i32 = reachable⁅cursor⁆
-        if function_index >= 0 && (function_index as usize) < module.functions.length() {
-            let function: MirFunction = module.functions⁅function_index as usize⁆
-            let mut block_index: usize = 0
-            while block_index < function.blocks.length() {
-                let block: MirBlock = function.blocks⁅block_index⁆
-                let mut instruction_index: usize = 0
-                while instruction_index < block.instructions.length() {
-                    match block.instructions⁅instruction_index⁆.kind {
-                        case Call { declaration, arguments, provider }:
-                            # 机器算子由结构化操作编码，不是同名函数引用；可达图不按文本引入函数。
-                            match provider {
-                                case NoProvider:
-                                    let callee_index: i32 = x64_lower_function_index_by_declaration(module.functions, declaration)
-                                    if callee_index >= 0 && !x64_lower_reachable_has(reachable, callee_index) {
-                                        reachable = x64_lower_reachable_push(reachable, callee_index)
-                                    }
-                                else:
-                                    ()
-                            }
-                        case Closure { declaration }:
-                            let closure_index: i32 = x64_lower_function_index_by_declaration(module.functions, declaration)
-                            if closure_index >= 0 && !x64_lower_reachable_has(reachable, closure_index) {
-                                reachable = x64_lower_reachable_push(reachable, closure_index)
-                            }
-                        else:
-                            ()
-                    }
-                    instruction_index = instruction_index + 1
-                }
-                block_index = block_index + 1
-            }
-        }
-        cursor = cursor + 1
-    }
-    return reachable
-}
-
 # 把 MIR 模块的函数降低到已有状态中，供后续追加宿主包装代码。
 # 存在导出函数时只降低从导出可达的函数并只登记实际引用的外部导入；
 # 没有导出函数时保持整模块降低（兼容直接调用降低器的测试与诊断路径）。
@@ -793,9 +694,9 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     state.functions = module.functions
     x64_lower_index_types(state)
     x64_lower_register_module_functions(state, module.functions)
-    let pruned: bool = x64_lower_module_has_exports(module)
+    let pruned: bool = valkyrie_module_has_exports(module)
     let reachable: [i32] = if pruned {
-        x64_lower_module_reachable(module)
+        valkyrie_module_reachable(module)
     }
     else {
         []
@@ -804,7 +705,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     while extern_index < module.functions.length() {
         let candidate: MirFunction = module.functions⁅extern_index⁆
         if candidate.blocks.length() == 0 && mir_function_is_external(candidate) {
-            if !pruned || x64_lower_reachable_has(reachable, extern_index as i32) {
+            if !pruned || valkyrie_reachable_has(reachable, extern_index as i32) {
                 x64_lower_register_external(state, candidate)
             }
         }
@@ -818,7 +719,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
             function_index = function_index + 1
             continue
         }
-        if pruned && !x64_lower_reachable_has(reachable, function_index as i32) {
+        if pruned && !valkyrie_reachable_has(reachable, function_index as i32) {
             function_index = function_index + 1
             continue
         }
