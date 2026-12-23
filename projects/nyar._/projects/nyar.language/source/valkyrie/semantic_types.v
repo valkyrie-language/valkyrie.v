@@ -429,10 +429,10 @@ imply ValkyrieAnalyzer {
             return true
         }
         let node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if node.kind == 6 {
+        if valkyrie_node_is_optional(node) {
             return self.type_is_known(node.inner)
         }
-        if node.kind == 3 {
+        if valkyrie_node_is_function(node) {
             let params_list: [utf8] = node.parameters
             let mut param_index: usize = 0
             while param_index < params_list.length() {
@@ -443,10 +443,10 @@ imply ValkyrieAnalyzer {
             }
             return self.type_is_known(node.return_type)
         }
-        if node.kind == 1 || node.kind == 2 || node.kind == 5 {
+        if valkyrie_node_is_array(node) || valkyrie_node_is_reference(node) || valkyrie_node_is_pointer(node) {
             return self.type_is_known(node.inner)
         }
-        if node.kind == 4 {
+        if valkyrie_node_is_tuple(node) {
             let parts: [utf8] = node.parameters
             let mut part_index: usize = 0
             while part_index < parts.length() {

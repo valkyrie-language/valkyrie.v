@@ -17,7 +17,7 @@ imply ValkyrieAnalyzer {
         argument_types: [utf8]
     ) -> utf8 {
         let function_node: ValkyrieTypeNode = valkyrie_type_node(function_type)
-        if function_node.kind != 3 {
+        if !valkyrie_node_is_function(function_node) {
             return ""
         }
         let params_list: [utf8] = function_node.parameters
@@ -236,7 +236,7 @@ imply ValkyrieAnalyzer {
             let raw_receiver_type: utf8 = valkyrie_trim_type_text(argument_types⁅0⁆)
             let receiver_type: utf8 = self.resolve_transparent_alias(raw_receiver_type)
             let receiver_node: ValkyrieTypeNode = valkyrie_type_node(receiver_type)
-            if receiver_node.kind == 1 {
+            if valkyrie_node_is_array(receiver_node) {
                 let element_type: utf8 = receiver_node.inner
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
                     self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
@@ -694,20 +694,6 @@ imply ValkyrieAnalyzer {
         return result_type
     }
 
-    # 结构化类型形状码：把已解析到声明终点的类型文本一次性归类为数组/引用/函数/名义四种节点，
-    # 调用方按节点种类分派，不再在绑定规则里反复比较前缀。0=名义，1=数组，2=引用，3=函数。
-    micro type_shape_kind(self, ty: utf8) -> i32 {
-        return valkyrie_type_node(ty).kind
-    }
-
-    micro type_shape_inner(self, ty: utf8, kind: i32) -> utf8 {
-        return valkyrie_type_node(ty).inner
-    }
-
-    micro type_shape_prefix(self, ty: utf8) -> usize {
-        return valkyrie_type_node(ty).prefix_len
-    }
-
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
         # 形参和实参都先沿透明别名解析到结构类型，再按数组、引用、函数结构本身绑定泛型；
         # 别名只是声明侧的书签，不能决定这里的分派。
@@ -715,9 +701,13 @@ imply ValkyrieAnalyzer {
         let resolved_actual: utf8 = self.resolve_transparent_alias(actual)
         let declared_node: ValkyrieTypeNode = valkyrie_type_node(resolved_declared)
         let actual_node: ValkyrieTypeNode = valkyrie_type_node(resolved_actual)
-        let declared_shape: i32 = declared_node.kind
-        let actual_shape: i32 = actual_node.kind
-        if type_params.length() == 0 && declared_shape == 0 {
+        let declared_nominal: bool = valkyrie_node_is_nominal(declared_node)
+        let declared_array: bool = valkyrie_node_is_array(declared_node)
+        let declared_reference: bool = valkyrie_node_is_reference(declared_node)
+        let declared_function: bool = valkyrie_node_is_function(declared_node)
+        let actual_array: bool = valkyrie_node_is_array(actual_node)
+        let actual_function: bool = valkyrie_node_is_function(actual_node)
+        if type_params.length() == 0 && declared_nominal {
             if !self.types_compatible(declared, actual, argument_id) {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
@@ -731,12 +721,12 @@ imply ValkyrieAnalyzer {
         if direct_slot >= 0 {
             inner_name = declared
         }
-        else if declared_shape == 1 {
+        else if declared_array {
             if resolved_actual == "[]" {
                 return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
             inner_name = declared_node.inner
-            if actual_shape == 1 {
+            if actual_array {
                 inner_actual = actual_node.inner
             }
             else if self.type_is_std_array_container(actual) {
@@ -748,11 +738,11 @@ imply ValkyrieAnalyzer {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
         }
-        else if declared_shape == 2 {
+        else if declared_reference {
             inner_name = declared_node.inner
             inner_actual = valkyrie_unwrap_reference(actual)
         }
-        else if declared_shape == 3 && actual_shape == 3 {
+        else if declared_function && actual_function {
             let declared_params: [utf8] = declared_node.parameters
             let actual_params: [utf8] = actual_node.parameters
             if declared_params.length() == actual_params.length() {

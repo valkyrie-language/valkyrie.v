@@ -155,10 +155,23 @@ structure ValkyriePrimitiveEntry {
     kind: i32
 }
 
+# 类型结构形状：名义、数组、引用、函数、元组/分组、原始指针、可选七种封闭分类。
+# 取代旧 `kind: i32`（0=名义，1=数组，2=引用，3=函数，4=元组，5=原始指针，6=可选）的
+# 魔法数字编码；消费方不得再按整数分派，只能经 `valkyrie_node_is_*` 谓词或 `match` 判定。
+enums TypeShape {
+    Nominal
+    Array
+    Reference
+    Function
+    Tuple
+    Pointer
+    Optional
+}
+
 # 类型结构节点：数组/引用/函数/元组/原始指针/可选在语法边界一次性构造，
-# 调用方读取 kind、inner、parameters、return_type 与 prefix_len，不再自行切分类型文本。
+# 调用方读取 shape、inner、parameters、return_type 与 prefix_len，不再自行切分类型文本。
 structure ValkyrieTypeNode {
-    kind: i32
+    shape: TypeShape
     inner: utf8
     parameters: [utf8]
     return_type: utf8
@@ -344,7 +357,7 @@ micro valkyrie_unwrap_reference(ty: utf8) -> utf8 {
     let mut guard: i32 = 0
     while guard < 8 {
         let node: ValkyrieTypeNode = valkyrie_type_node(text)
-        if node.kind != 2 {
+        if !valkyrie_node_is_reference(node) {
             break
         }
         text = node.inner
@@ -356,7 +369,7 @@ micro valkyrie_unwrap_reference(ty: utf8) -> utf8 {
 micro valkyrie_normalize_optional(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
     let node: ValkyrieTypeNode = valkyrie_type_node(text)
-    if node.kind == 6 && node.inner.length() > 0 {
+    if valkyrie_node_is_optional(node) && node.inner.length() > 0 {
         return "Option<" ++ node.inner ++ ">"
     }
     return text
@@ -1075,7 +1088,7 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
         return trimmed
     }
     let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-    if node.kind == 3 {
+    if valkyrie_node_is_function(node) {
         let mut result: utf8 = "fn("
         if node.prefix_len == 6 as usize {
             result = "micro("
@@ -1093,11 +1106,11 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
         result = result ++ "->" ++ valkyrie_substitute_type(node.return_type, params, args)
         return result
     }
-    if node.kind == 1 {
+    if valkyrie_node_is_array(node) {
         let inner: utf8 = valkyrie_substitute_type(node.inner, params, args)
         return "[" ++ inner ++ "]"
     }
-    if node.kind == 4 && node.inner.length() > 0 {
+    if valkyrie_node_is_tuple(node) && node.inner.length() > 0 {
         let parts: [utf8] = node.parameters
         let mut result: utf8 = "("
         let mut index: usize = 0

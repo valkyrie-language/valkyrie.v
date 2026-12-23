@@ -10,7 +10,7 @@ using std.data.text.valkyrie;
 # - 元组类型按元素个数组装方法检索键，使 `(T,)` 实现可匹配 `(i64,)` 接收者。
 
 # 语法边界构建类型结构节点：显示文本到节点只在这里解析一次。
-# 0=名义，1=数组，2=引用，3=函数，4=元组/分组，5=原始指针，6=可选。
+# 形状以封闭 `TypeShape` 表达，不再是 0–6 整数编码。
 micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
     let trimmed: utf8 = valkyrie_trim_type_text(ty)
     let structural: bool = trimmed.starts_with("[") || trimmed.starts_with("&") || trimmed.starts_with("(")
@@ -18,7 +18,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
         || trimmed.starts_with("fn(") || trimmed.ends_with("?")
     if trimmed.length() == 0 || !structural {
         return ValkyrieTypeNode {
-            kind: 0,
+            shape: Nominal,
             inner: trimmed,
             parameters: [],
             return_type: "",
@@ -28,7 +28,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
     }
     if trimmed.length() >= 3 && trimmed.starts_with("[") && trimmed.ends_with("]") {
         return ValkyrieTypeNode {
-            kind: 1,
+            shape: Array,
             inner: valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 2)),
             parameters: [],
             return_type: "",
@@ -45,7 +45,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             is_mut = true
         }
         return ValkyrieTypeNode {
-            kind: 2,
+            shape: Reference,
             inner: target,
             parameters: [],
             return_type: "",
@@ -65,7 +65,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             params = valkyrie_split_type_list(left.slice(prefix, left.length() - prefix - 1))
         }
         return ValkyrieTypeNode {
-            kind: 3,
+            shape: Function,
             inner: left,
             parameters: params,
             return_type: trimmed.slice(arrow as usize + 2, trimmed.length() - arrow as usize - 2).trim(),
@@ -80,7 +80,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             parts = valkyrie_split_type_list(inside)
         }
         return ValkyrieTypeNode {
-            kind: 4,
+            shape: Tuple,
             inner: inside,
             parameters: parts,
             return_type: "",
@@ -94,7 +94,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
             pointer_mut = true
         }
         return ValkyrieTypeNode {
-            kind: 5,
+            shape: Pointer,
             inner: valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 1)),
             parameters: [],
             return_type: "",
@@ -104,7 +104,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
     }
     if trimmed.length() >= 2 && trimmed.ends_with("?") {
         return ValkyrieTypeNode {
-            kind: 6,
+            shape: Optional,
             inner: valkyrie_trim_type_text(trimmed.slice(0, trimmed.length() - 1)),
             parameters: [],
             return_type: "",
@@ -113,7 +113,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
         }
     }
     return ValkyrieTypeNode {
-        kind: 0,
+        shape: Nominal,
         inner: trimmed,
         parameters: [],
         return_type: "",
@@ -122,9 +122,74 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
     }
 }
 
+# TypeShape 封闭枚举谓词：V 的 enums 不支持 `==`，所有"是否某形状"的布尔判定
+# 统一经这些谓词，内部用 `match` 穷尽；消费方不再直接比较 `shape`，也不再持有整数。
+micro valkyrie_node_is_nominal(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Nominal:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_array(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Array:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_reference(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Reference:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_function(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Function:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_tuple(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Tuple:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_pointer(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Pointer:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_node_is_optional(node: ValkyrieTypeNode) -> bool {
+    match node.shape {
+        case Optional:
+            return true
+        case _:
+            return false
+    }
+}
+
 # 原始指针类型：`◇T` 只读、`◆T` 可变。
 micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
-    return valkyrie_type_node(ty).kind == 5
+    return valkyrie_node_is_pointer(valkyrie_type_node(ty))
 }
 
 # 简单类型文本判定：仅含 ASCII 标识符/点号字符，不含任何需要规范化的结构记号。
@@ -217,25 +282,25 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
         return trimmed
     }
     let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-    if node.kind == 3 || node.kind == 6 {
+    if valkyrie_node_is_function(node) || valkyrie_node_is_optional(node) {
         return trimmed
     }
-    if node.kind == 1 {
+    if valkyrie_node_is_array(node) {
         return "[" ++ valkyrie_type_canonical(node.inner) ++ "]"
     }
-    if node.kind == 2 {
+    if valkyrie_node_is_reference(node) {
         if node.mutable {
             return "&mut" ++ valkyrie_type_canonical(node.inner)
         }
         return "&" ++ valkyrie_type_canonical(node.inner)
     }
-    if node.kind == 5 {
+    if valkyrie_node_is_pointer(node) {
         if node.mutable {
             return "◆" ++ valkyrie_type_canonical(node.inner)
         }
         return "◇" ++ valkyrie_type_canonical(node.inner)
     }
-    if node.kind == 4 {
+    if valkyrie_node_is_tuple(node) {
         if node.inner.length() == 0 {
             return "unit"
         }

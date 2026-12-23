@@ -317,7 +317,7 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 let pointer_node: ValkyrieTypeNode = valkyrie_type_node(pointer_type)
-                if pointer_node.kind != 5 {
+                if !valkyrie_node_is_pointer(pointer_node) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.deref",

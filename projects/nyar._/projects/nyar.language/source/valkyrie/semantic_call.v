@@ -376,7 +376,7 @@ imply ValkyrieAnalyzer {
             return "bool"
         }
         let array_receiver_node: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
-        if array_receiver_node.kind == 1 {
+        if valkyrie_node_is_array(array_receiver_node) {
             let array_element_type: utf8 = array_receiver_node.inner
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
@@ -418,7 +418,7 @@ imply ValkyrieAnalyzer {
         }
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
         let field_function_node: ValkyrieTypeNode = valkyrie_type_node(field_function_type)
-        if field_function_node.kind == 3 {
+        if valkyrie_node_is_function(field_function_node) {
             let field_called: utf8 = self.try_function_value_call(
                 call_expr_id, valkyrie_closure_symbol(method_name), field_function_type, argument_ids, argument_types.to_array())
             if self._failed {
@@ -436,7 +436,7 @@ imply ValkyrieAnalyzer {
         let mut receiver_base: utf8 = self.method_owner_key_resolved(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
         let array_receiver_node2: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
-        if array_receiver_node2.kind == 1 {
+        if valkyrie_node_is_array(array_receiver_node2) {
             receiver_base = "Array"
             receiver_args = [array_receiver_node2.inner]
         }

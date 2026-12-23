@@ -534,7 +534,7 @@ imply ValkyrieAnalyzer {
             return "__tuple{arity}"
         }
         let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-        if node.kind == 1 {
+        if valkyrie_node_is_array(node) {
             return "std.collection.Array"
         }
         let primitive_slot: i32 = self.primitive_entry_for_type(trimmed)
@@ -570,7 +570,7 @@ imply ValkyrieAnalyzer {
             return trimmed
         }
         let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-        if node.kind == 2 || node.kind == 3 || node.kind == 4 || node.kind == 5 || node.kind == 6 {
+        if valkyrie_node_is_reference(node) || valkyrie_node_is_function(node) || valkyrie_node_is_tuple(node) || valkyrie_node_is_pointer(node) || valkyrie_node_is_optional(node) {
             return trimmed
         }
         let raw_base: utf8 = valkyrie_type_base(trimmed)
@@ -685,29 +685,29 @@ imply ValkyrieAnalyzer {
         }
         let exp_node: ValkyrieTypeNode = valkyrie_type_node(exp_norm)
         let act_node: ValkyrieTypeNode = valkyrie_type_node(act_norm)
-        if exp_node.kind == 1 && self.type_is_std_array_container(act_norm) {
+        if valkyrie_node_is_array(exp_node) && self.type_is_std_array_container(act_norm) {
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
             if self.types_compatible(exp_node.inner, act_element, expr_id) {
                 return true
             }
         }
-        if act_node.kind == 1 && self.type_is_std_array_container(exp_norm) {
+        if valkyrie_node_is_array(act_node) && self.type_is_std_array_container(exp_norm) {
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
             if self.types_compatible(exp_element, act_node.inner, expr_id) {
                 return true
             }
         }
-        if exp_node.kind == 2 {
+        if valkyrie_node_is_reference(exp_node) {
             if self.types_compatible(exp_node.inner, act_norm, expr_id) {
                 return true
             }
         }
-        if act_node.kind == 2 {
+        if valkyrie_node_is_reference(act_node) {
             if self.types_compatible(exp_norm, act_node.inner, expr_id) {
                 return true
             }
         }
-        if exp_node.kind == 3 && act_node.kind == 3 {
+        if valkyrie_node_is_function(exp_node) && valkyrie_node_is_function(act_node) {
             let exp_params: [utf8] = exp_node.parameters
             let act_params: [utf8] = act_node.parameters
             if exp_params.length() == act_params.length()
@@ -901,7 +901,7 @@ imply ValkyrieAnalyzer {
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         let tuple_node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if tuple_node.kind != 4 || ty.length() < 3 {
+        if !valkyrie_node_is_tuple(tuple_node) || ty.length() < 3 {
             return ""
         }
         if field.length() == 0 {

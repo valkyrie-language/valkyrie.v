@@ -645,7 +645,7 @@ imply ValkyrieAnalyzer {
     micro index_result_type(self, raw_type: utf8) -> utf8 {
         let ty: utf8 = self.resolve_transparent_alias(raw_type)
         let node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if node.kind == 1 {
+        if valkyrie_node_is_array(node) {
             return node.inner
         }
         return ""
@@ -871,7 +871,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro is_builtin_length_receiver(self, ty: utf8) -> bool {
-        return valkyrie_type_node(ty).kind == 1
+        return valkyrie_node_is_array(valkyrie_type_node(ty))
     }
 
 }

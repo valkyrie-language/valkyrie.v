@@ -233,7 +233,7 @@ imply ValkyrieAnalyzer {
         let array_hint: utf8 = valkyrie_trim_type_text(saved_array_hint)
         let mut element_hint: utf8 = ""
         let array_hint_node: ValkyrieTypeNode = valkyrie_type_node(array_hint)
-        if array_hint_node.kind == 1 {
+        if valkyrie_node_is_array(array_hint_node) {
             element_hint = array_hint_node.inner
         }
         if element_hint.length() > 0 {
@@ -431,7 +431,7 @@ imply ValkyrieAnalyzer {
         }
         let ty: utf8 = valkyrie_trim_type_text(iterable_type)
         let ty_node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if ty_node.kind == 1 {
+        if valkyrie_node_is_array(ty_node) {
             return ty_node.inner
         }
         if self.type_is_std_array_container(ty) {

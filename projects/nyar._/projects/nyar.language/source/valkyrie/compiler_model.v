@@ -323,7 +323,7 @@ micro valkyrie_type_is_option(ty: utf8) -> bool {
 }
 
 micro valkyrie_type_is_array_sugar(ty: utf8) -> bool {
-    return valkyrie_type_node(ty).kind == 1
+    return valkyrie_node_is_array(valkyrie_type_node(ty))
 }
 
 micro valkyrie_entity_name(name: utf8) -> utf8 {
