@@ -2,6 +2,30 @@ namespace nyar.emitter.native.link;
 
 using std.data.binary.x64;
 using std.data.binary.pe;
+using std.collection.{ArrayList};
+
+[test]
+micro test_native_pe_artifact_valid_checks_dos_and_pe_signatures() -> unit {
+    let mut list: ArrayList<u8> = ArrayList::new(68)
+    let mut index: usize = 0
+    while index < 68 {
+        list.push(0 as u8)
+        index = index + 1
+    }
+    let mut bytes: [u8] = list.to_array()
+    bytes⁅0⁆ = 77 as u8
+    bytes⁅1⁆ = 90 as u8
+    bytes⁅60⁆ = 64 as u8
+    bytes⁅64⁆ = 80 as u8
+    bytes⁅65⁆ = 69 as u8
+    if !native_pe_artifact_valid(bytes) {
+        panic("合法 PE 签名必须通过制品校验")
+    }
+    bytes⁅64⁆ = 0 as u8
+    if native_pe_artifact_valid(bytes) {
+        panic("缺失 PE 签名的制品必须被拒绝")
+    }
+}
 
 [test]
 micro test_emitter_pe_rejects_absolute_code_pointer_in_dll() -> unit {
