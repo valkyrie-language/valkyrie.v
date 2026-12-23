@@ -18,7 +18,6 @@ class ValkyrieAnalyzer {
     # 每个源码单元所属的包实例身份与显式依赖边；为空表示未提供工程图。
     _unit_package_ids: ArrayList<utf8>
     _package_edges: ArrayList<ValkyriePackageEdge>
-    _package_edge_index: ValkyrieNameTable
     _package_graph_active: bool
     _modules: ArrayList<ValkyrieModule>
     # 特化模块的调用方作用域模块下标（原始模块为 -1），用于解析调用方可见的类型。
@@ -159,7 +158,6 @@ imply ValkyrieAnalyzer {
             _units: unit_list,
             _unit_package_ids: unit_package_ids,
             _package_edges: ArrayList::new(0),
-            _package_edge_index: ValkyrieNameTable::new(0),
             _package_graph_active: false,
             _modules: module_list,
             _specialized_scope: specialized_scope,
@@ -384,17 +382,11 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         self._package_edges = ArrayList::new(edges.length())
-        let mut edge_table: ValkyrieNameTable = ValkyrieNameTable::new(edges.length())
         let mut edge_index: usize = 0
         while edge_index < edges.length() {
-            let edge: ValkyriePackageEdge = edges⁅edge_index⁆
-            self._package_edges.push(edge)
-            if edge.from_id.length() > 0 && edge.to_id.length() > 0 {
-                edge_table = edge_table.insert(edge.from_id ++ "|" ++ edge.to_id, 1)
-            }
+            self._package_edges.push(edges⁅edge_index⁆)
             edge_index = edge_index + 1
         }
-        self._package_edge_index = edge_table
         # 只要调用方提供了包实例 ID，就视为已提供工程包图；零条边表示互不可见。
         self._package_graph_active = unit_package_ids.length() > 0
     }
@@ -406,7 +398,16 @@ imply ValkyrieAnalyzer {
         if from_id == to_id {
             return true
         }
-        return self._package_edge_index.lookup(from_id ++ "|" ++ to_id) >= 0
+        # 按边的两端结构化字段匹配，不再铸造 `from|to` 合成键做查表。
+        let mut index: usize = 0
+        while index < self._package_edges.length() {
+            let edge: ValkyriePackageEdge = self._package_edges⁅index⁆
+            if edge.from_id == from_id && edge.to_id == to_id {
+                return true
+            }
+            index = index + 1
+        }
+        return false
     }
 
     micro failed(self) -> bool {
