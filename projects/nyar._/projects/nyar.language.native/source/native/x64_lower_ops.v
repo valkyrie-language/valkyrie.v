@@ -1,6 +1,7 @@
 namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
+using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.hir;
 
@@ -28,88 +29,6 @@ using nyar.emitter.native.abi.{NativeAbi, native_abi_arg_register, native_abi_ar
 # 未覆盖的 MIR 形状以明确错误闭合，不生成占位指令或伪造成功。
 
 
-# 指针类型 `◇T`/`◆T` 的被指类型文本；非指针返回空串。
-micro x64_lower_pointer_pointee(ty: utf8) -> utf8 {
-    let trimmed: utf8 = ty.trim()
-    if trimmed.length() < 2 {
-        return ""
-    }
-    let prefix: utf8 = trimmed.slice(0, 1)
-    if prefix != "◇" && prefix != "◆" {
-        return ""
-    }
-    return trimmed.slice(1, trimmed.length() - 1).trim()
-}
-
-# 被指类型的访存宽度：封闭枚举，8 字节类型显式列出，未知类型归 `Unknown`
-# 由调用方报错，不再静默默认为 8。
-enums PointeeWidth {
-    Bytes1
-    Bytes2
-    Bytes4
-    Bytes8
-    Unknown
-}
-
-micro pointee_width_is_1(width: PointeeWidth) -> bool {
-    match width {
-        case Bytes1:
-            return true
-        case _:
-            return false
-    }
-}
-
-micro pointee_width_is_2(width: PointeeWidth) -> bool {
-    match width {
-        case Bytes2:
-            return true
-        case _:
-            return false
-    }
-}
-
-micro pointee_width_is_4(width: PointeeWidth) -> bool {
-    match width {
-        case Bytes4:
-            return true
-        case _:
-            return false
-    }
-}
-
-micro pointee_width_is_unknown(width: PointeeWidth) -> bool {
-    match width {
-        case Unknown:
-            return true
-        case _:
-            return false
-    }
-}
-
-micro x64_lower_pointee_width(ty: utf8) -> PointeeWidth {
-    if ty == "u8" || ty == "i8" || ty == "bool" {
-        return Bytes1
-    }
-    if ty == "u16" || ty == "i16" {
-        return Bytes2
-    }
-    if ty == "u32" || ty == "i32" || ty == "char" || ty == "f32" {
-        return Bytes4
-    }
-    if ty == "u64" || ty == "i64" || ty == "f64" || ty == "usize" || ty == "isize" {
-        return Bytes8
-    }
-    return Unknown
-}
-
-micro x64_lower_pointee_signed(ty: utf8) -> bool {
-    if ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64" || ty == "isize" {
-        return true
-    }
-    return false
-}
-
 micro x64_lower_unary(
     op: ValkyrieUnaryOperator,
     operand: u32,
@@ -134,22 +53,6 @@ micro x64_lower_unary(
     x64_lower_push_normalize(out, x64_lower_normalize_of(result_ty))
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
     return Fine(out.to_array())
-}
-
-micro x64_lower_type_is_unsigned(ty: utf8) -> bool {
-    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize" || ty == "char" {
-        return true
-    }
-    return false
-}
-
-micro x64_lower_is_concat(op: ValkyrieBinaryOperator) -> bool {
-    match op {
-        case Concat:
-            return true
-        else:
-            return false
-    }
 }
 
 # utf8 运行时布局对齐 std `Utf8Text`：值是对象指针，`[object+0]` 指向 `[u8]` 数组，

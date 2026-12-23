@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
+using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
 
 # 语言类型引用/根追踪资格：目标 lowering 不解释类型文本或引用规则。
@@ -16,4 +17,64 @@ micro valkyrie_type_may_track(ty: utf8) -> bool {
         return true
     }
     return mir_type_is_reference(text)
+}
+
+# 指针被指对象语义与整数符号性：目标 lowering 接收已确定的类型事实。
+micro valkyrie_pointer_pointee(ty: utf8) -> utf8 {
+    let trimmed: utf8 = ty.trim()
+    if trimmed.length() < 2 {
+        return ""
+    }
+    let prefix: utf8 = trimmed.slice(0, 1)
+    if prefix != "◇" && prefix != "◆" {
+        return ""
+    }
+    return trimmed.slice(1, trimmed.length() - 1).trim()
+}
+
+enums ValkyriePointeeWidth {
+    Bytes1
+    Bytes2
+    Bytes4
+    Bytes8
+    Unknown
+}
+
+micro valkyrie_pointee_width(ty: utf8) -> ValkyriePointeeWidth {
+    if ty == "u8" || ty == "i8" || ty == "bool" {
+        return Bytes1
+    }
+    if ty == "u16" || ty == "i16" {
+        return Bytes2
+    }
+    if ty == "u32" || ty == "i32" || ty == "char" || ty == "f32" {
+        return Bytes4
+    }
+    if ty == "u64" || ty == "i64" || ty == "f64" || ty == "usize" || ty == "isize" {
+        return Bytes8
+    }
+    return Unknown
+}
+
+micro valkyrie_pointee_signed(ty: utf8) -> bool {
+    if ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64" || ty == "isize" {
+        return true
+    }
+    return false
+}
+
+micro valkyrie_type_is_unsigned(ty: utf8) -> bool {
+    if ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize" || ty == "char" {
+        return true
+    }
+    return false
+}
+
+micro valkyrie_is_concat_operator(op: ValkyrieBinaryOperator) -> bool {
+    match op {
+        case Concat:
+            return true
+        else:
+            return false
+    }
 }

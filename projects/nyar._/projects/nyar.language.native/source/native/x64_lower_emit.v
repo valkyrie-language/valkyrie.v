@@ -94,7 +94,7 @@ micro x64_lower_instruction(
         case Unary { op, operand }:
             return x64_lower_unary(op, operand, instruction.result, local_count, base, instruction.ty)
         case Binary { op, left, right }:
-            if x64_lower_is_concat(op) {
+            if valkyrie_is_concat_operator(op) {
                 return x64_lower_concat(
                     state,
                     left,
@@ -118,7 +118,7 @@ micro x64_lower_instruction(
                 instruction.result,
                 local_count,
                 base,
-                x64_lower_type_is_unsigned(operand_ty),
+                valkyrie_type_is_unsigned(operand_ty),
                 instruction.ty)
         case LoadLocal { name, ty }:
             let offset: i32 = x64_lower_local_offset(name, locals, base)
@@ -224,11 +224,11 @@ micro x64_lower_instruction(
             else {
                 ""
             }
-            let pointee: utf8 = x64_lower_pointer_pointee(pointer_ty)
+            let pointee: utf8 = valkyrie_pointer_pointee(pointer_ty)
             if pointee.length() == 0 {
                 return Fail("MIR 指针解引用需要 ◇T/◆T 接收者：" ++ pointer_ty)
             }
-            let width: PointeeWidth = x64_lower_pointee_width(pointee)
+            let width: ValkyriePointeeWidth = valkyrie_pointee_width(pointee)
             if pointee_width_is_unknown(width) {
                 return Fail("MIR 指针解引用被指类型无已知访存宽度：" ++ pointee)
             }
@@ -247,7 +247,7 @@ micro x64_lower_instruction(
             else {
                 load_out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             }
-            if x64_lower_pointee_signed(pointee) {
+            if valkyrie_pointee_signed(pointee) {
                 if pointee_width_is_1(width) {
                     load_out.push(SignExtend8)
                 }
@@ -270,8 +270,8 @@ micro x64_lower_instruction(
             if !pointer_ty.starts_with("◆") {
                 return Fail("MIR 指针写入需要可变指针 ◆T 接收者：" ++ pointer_ty)
             }
-            let pointee: utf8 = x64_lower_pointer_pointee(pointer_ty)
-            let width: PointeeWidth = x64_lower_pointee_width(pointee)
+            let pointee: utf8 = valkyrie_pointer_pointee(pointer_ty)
+            let width: ValkyriePointeeWidth = valkyrie_pointee_width(pointee)
             if pointee_width_is_unknown(width) {
                 return Fail("MIR 指针写入被指类型无已知访存宽度：" ++ pointee)
             }
