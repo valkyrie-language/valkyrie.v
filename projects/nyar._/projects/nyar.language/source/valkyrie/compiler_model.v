@@ -323,8 +323,7 @@ micro valkyrie_type_is_option(ty: utf8) -> bool {
 }
 
 micro valkyrie_type_is_array_sugar(ty: utf8) -> bool {
-    let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    return trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3
+    return valkyrie_type_node(ty).kind == 1
 }
 
 micro valkyrie_entity_name(name: utf8) -> utf8 {

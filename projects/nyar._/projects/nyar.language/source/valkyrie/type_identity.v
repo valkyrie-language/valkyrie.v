@@ -107,12 +107,7 @@ micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
 
 # 原始指针类型：`◇T` 只读、`◆T` 可变。
 micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
-    let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    if trimmed.length() < 2 {
-        return false
-    }
-    let prefix: utf8 = trimmed.slice(0, 1)
-    return prefix == "◇" || prefix == "◆"
+    return valkyrie_type_node(ty).kind == 5
 }
 
 # 简单类型文本判定：仅含 ASCII 标识符/点号字符，不含任何需要规范化的结构记号。
