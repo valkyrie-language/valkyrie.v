@@ -598,6 +598,7 @@ imply ValkyrieParser {
             body_block: body_block,
             attributes: [],
             is_private: true,
+            is_lambda: true,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
         let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }

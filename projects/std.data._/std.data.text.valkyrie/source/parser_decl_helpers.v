@@ -265,6 +265,7 @@ imply ValkyrieParser {
             body_block: body_block,
             attributes: attrs,
             is_private: is_private,
+            is_lambda: false,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }

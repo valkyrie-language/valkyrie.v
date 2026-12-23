@@ -112,6 +112,8 @@ structure ValkyrieFunction {
     body_block: i32
     attributes: [ValkyrieAttribute]
     is_private: bool
+    # 匿名函数（lambda）的结构标记：语义层不靠名字前缀识别。
+    is_lambda: bool
     span: ValkyrieSpan
 }
 

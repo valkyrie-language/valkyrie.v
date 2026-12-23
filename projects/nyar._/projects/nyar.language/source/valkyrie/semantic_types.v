@@ -613,7 +613,7 @@ imply ValkyrieAnalyzer {
         if !function_decl.has_body {
             return
         }
-        if function_decl.name.name.starts_with("$lambda_") {
+        if function_decl.is_lambda {
             return
         }
         self._current_module = module_index

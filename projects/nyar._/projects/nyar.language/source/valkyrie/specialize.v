@@ -472,6 +472,7 @@ imply ValkyrieAnalyzer {
             body_block: new_body,
             attributes: original.attributes,
             is_private: original.is_private,
+            is_lambda: original.is_lambda,
             span: original.span
         }
         let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
