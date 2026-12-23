@@ -83,5 +83,5 @@ unite NativeInstruction {
     [constructor]
     Load { base: NativeValueId, offset: i32, scalar: NativeScalar, result: NativeValueId }
     [constructor]
-    Store { base: NativeValueId, offset: i32, value: NativeValueId }
+    Store { base: NativeValueId, offset: i32, scalar: NativeScalar, value: NativeValueId }
 }

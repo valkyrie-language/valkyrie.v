@@ -12,6 +12,7 @@ using std.data.binary.x64.{
     SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative, LeaDataRelative,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
+    MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
     NotReg, NegReg, Cqo, IdivReg, DivReg,
@@ -186,7 +187,7 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                 case Load { base, offset, scalar, result }:
                     native_x64_add_value_slot(slots, base)
                     native_x64_add_value_slot(slots, result)
-                case Store { base, offset, value }:
+                case Store { base, offset, scalar, value }:
                     native_x64_add_value_slot(slots, base)
                     native_x64_add_value_slot(slots, value)
             }
@@ -474,10 +475,17 @@ micro native_x64_emit_instruction(
                 return Fail("Native 访存读取操作数缺少栈槽")
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: base_offset })
-            builder.push(MovRegMemReg { dst: Rax, base: Rax, offset: offset })
+            match scalar {
+                case I32:
+                    builder.push(MovzxRegMem32 { dst: Rax, base: Rax, offset: offset })
+                case Bool:
+                    builder.push(MovzxRegMem8 { dst: Rax, base: Rax, offset: offset })
+                case I64:
+                    builder.push(MovRegMemReg { dst: Rax, base: Rax, offset: offset })
+            }
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
-        case Store { base, offset, value }:
+        case Store { base, offset, scalar, value }:
             let base_offset: i32 = native_x64_value_offset(slots, base, frame_base)
             let value_offset: i32 = native_x64_value_offset(slots, value, frame_base)
             if base_offset < 0 || value_offset < 0 {
@@ -485,7 +493,14 @@ micro native_x64_emit_instruction(
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: base_offset })
             builder.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
-            builder.push(MovMemRegReg { base: Rax, offset: offset, src: Rcx })
+            match scalar {
+                case I32:
+                    builder.push(MovMem32Reg { base: Rax, offset: offset, src: Rcx })
+                case Bool:
+                    builder.push(MovMem8Reg { base: Rax, offset: offset, src: Rcx })
+                case I64:
+                    builder.push(MovMemRegReg { base: Rax, offset: offset, src: Rcx })
+            }
             return Fine(true)
     }
 }

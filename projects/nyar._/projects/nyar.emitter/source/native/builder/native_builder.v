@@ -427,6 +427,7 @@ imply NativeModuleBuilder {
         block: NativeBlockId,
         base: NativeValueId,
         offset: i32,
+        scalar: NativeScalar,
         value: NativeValueId
     ) -> Result<bool, utf8> {
         let function_index: i32 = native_builder_function_index(self, function)
@@ -441,6 +442,7 @@ imply NativeModuleBuilder {
         draft.blocks⁅block_index as usize⁆.instructions.push(Store {
             base: base,
             offset: offset,
+            scalar: scalar,
             value: value
         })
         return Fine(true)
