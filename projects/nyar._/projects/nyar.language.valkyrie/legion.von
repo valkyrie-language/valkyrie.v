@@ -4,6 +4,7 @@
     description: "Valkyrie 语言实现 — 语义、类型、HIR/MIR、特化与语言诊断",
     type: "library",
     dependencies: { "std": { version: "workspace" },
+        "nyar": { version: "workspace" },
         "std.data.text.valkyrie": { version: "workspace" }
     },
     build: [

@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie.test;
 
 using std.data.text.valkyrie;
 using nyar.language.valkyrie;
+using nyar;
 using nyar.language.valkyrie.mir;
 
 # 独立宿主验收：显式内存输入直接驱动 Nyar 的 Valkyrie 前端，

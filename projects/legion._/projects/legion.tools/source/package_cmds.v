@@ -8,6 +8,7 @@ using std.types::{Result};
 using std.data.text.valkyrie;
 using std.data.text.von;
 using nyar.package_registry;
+using nyar;
 using nyar.package_manager;
 using nyar.language.valkyrie;
 
