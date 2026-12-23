@@ -513,9 +513,9 @@ micro x64_lower_function(
     function: MirFunction,
     abi: NativeAbi
 ) -> Result<bool, utf8> {
-    let locals: [utf8] = x64_lower_collect_locals(function)
-    let value_types: [utf8] = x64_lower_collect_value_types(function)
-    let local_types: [utf8] = x64_lower_collect_local_types(function, locals)
+    let locals: [utf8] = valkyrie_collect_mir_locals(function)
+    let value_types: [utf8] = valkyrie_collect_mir_value_types(function)
+    let local_types: [utf8] = valkyrie_collect_mir_local_types(function, locals)
     let local_count: usize = locals.length()
     let max_call_args: usize = x64_lower_max_call_args(function)
     let base: u32 = native_abi_frame_base_offset(abi, max_call_args)

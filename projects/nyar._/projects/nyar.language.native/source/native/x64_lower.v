@@ -532,84 +532,6 @@ micro x64_lower_local_index(locals: [utf8], name: utf8) -> i32 {
     return -1
 }
 
-micro x64_lower_collect_locals(function: MirFunction) -> [utf8] {
-    let mut locals: [utf8] = []
-    let mut param_index: usize = 0
-    while param_index < function.params.length() {
-        let name: utf8 = function.params⁅param_index⁆.name
-        if x64_lower_local_index(locals, name) < 0 {
-            locals = x64_lower_push_text(locals, name)
-        }
-        param_index = param_index + 1
-    }
-    let mut block_index: usize = 0
-    while block_index < function.blocks.length() {
-        let block: MirBlock = function.blocks⁅block_index⁆
-        let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            match block.instructions⁅instruction_index⁆.kind {
-                case LoadLocal { name, ty }:
-                    if x64_lower_local_index(locals, name) < 0 {
-                        locals = x64_lower_push_text(locals, name)
-                    }
-                case StoreLocal { name, value, ty }:
-                    if x64_lower_local_index(locals, name) < 0 {
-                        locals = x64_lower_push_text(locals, name)
-                    }
-                else:
-                    ()
-            }
-            instruction_index = instruction_index + 1
-        }
-        block_index = block_index + 1
-    }
-    return locals
-}
-
-# 收集与 locals 槽位对齐的局部类型；未知类型留空，由根槽收集按保守规则处理。
-micro x64_lower_collect_local_types(function: MirFunction, locals: [utf8]) -> [utf8] {
-    let mut types: ArrayList<utf8> = ArrayList::new(locals.length())
-    let mut fill: usize = 0
-    while fill < locals.length() {
-        types.push("")
-        fill = fill + 1
-    }
-    let mut array: [utf8] = types.to_array()
-    let mut param_index: usize = 0
-    while param_index < function.params.length() {
-        let name: utf8 = function.params⁅param_index⁆.name
-        let index: i32 = x64_lower_local_index(locals, name)
-        if index >= 0 && array⁅index as usize⁆.length() == 0 {
-            array⁅index as usize⁆ = function.params⁅param_index⁆.ty
-        }
-        param_index = param_index + 1
-    }
-    let mut block_index: usize = 0
-    while block_index < function.blocks.length() {
-        let block: MirBlock = function.blocks⁅block_index⁆
-        let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            match block.instructions⁅instruction_index⁆.kind {
-                case LoadLocal { name, ty }:
-                    let index: i32 = x64_lower_local_index(locals, name)
-                    if index >= 0 && array⁅index as usize⁆.length() == 0 {
-                        array⁅index as usize⁆ = ty
-                    }
-                case StoreLocal { name, value, ty }:
-                    let index: i32 = x64_lower_local_index(locals, name)
-                    if index >= 0 && array⁅index as usize⁆.length() == 0 {
-                        array⁅index as usize⁆ = ty
-                    }
-                else:
-                    ()
-            }
-            instruction_index = instruction_index + 1
-        }
-        block_index = block_index + 1
-    }
-    return array
-}
-
 # 函数根槽的栈偏移表：局部引用槽在前，SSA 引用槽在后，索引即根帧槽号。
 micro x64_lower_collect_root_offsets(
     local_types: [utf8],
@@ -645,29 +567,6 @@ micro x64_lower_root_slot_index(offsets: [i32], target: i32) -> i32 {
         index = index + 1
     }
     return -1
-}
-
-micro x64_lower_collect_value_types(function: MirFunction) -> [utf8] {
-    let mut types: ArrayList<utf8> = ArrayList::new(function.value_count as usize)
-    let mut fill_index: usize = 0
-    while fill_index < function.value_count as usize {
-        types.push("i64")
-        fill_index = fill_index + 1
-    }
-    let mut block_index: usize = 0
-    while block_index < function.blocks.length() {
-        let block: MirBlock = function.blocks⁅block_index⁆
-        let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            let instruction: MirInstruction = block.instructions⁅instruction_index⁆
-            if instruction.result < function.value_count {
-                types⁅instruction.result as usize⁆ = instruction.ty
-            }
-            instruction_index = instruction_index + 1
-        }
-        block_index = block_index + 1
-    }
-    return types.to_array()
 }
 
 # 窄整数规范化决策：由类型直接给出符号/零扩展；`Wide` 表示宽类型无需规范化。
