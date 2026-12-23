@@ -975,7 +975,7 @@ micro valkyrie_emit_x64_node_addon(
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
         if function.is_exported {
-            if !valkyrie_node_export_supported(function) {
+            if !valkyrie_export_supported(function) {
                 return Fail("Node-API 导出暂不支持该函数签名：" ++ function.symbol)
             }
             let public_name: utf8 = valkyrie_node_export_public_name(function)
