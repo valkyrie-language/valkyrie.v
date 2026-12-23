@@ -149,6 +149,40 @@ for (const file of emitterFiles) {
     }
 }
 
+// Transitive dependency closure checks: language analysis must not require any
+// target emitter or binary format package, and emitter must not reach language.
+const manifestByName = new Map();
+for (const file of walk(projectsRoot, path => path.endsWith('legion.von'))) {
+    const text = readFileSync(file, 'utf8');
+    const match = text.match(/\bname\s*:\s*"([^"]+)"/);
+    if (match) manifestByName.set(match[1], file);
+}
+function manifestDeps(name, seen = new Set()) {
+    if (seen.has(name)) return seen;
+    seen.add(name);
+    const file = manifestByName.get(name);
+    if (!file) return seen;
+    const text = readFileSync(file, 'utf8');
+    const depsBlock = text.match(/dependencies\s*:\s*\{([\s\S]*?)\n\s*\}/);
+    if (!depsBlock) return seen;
+    for (const match of depsBlock[1].matchAll(/"([^"]+)"\s*:\s*\{\s*version\s*:/g)) {
+        manifestDeps(match[1], seen);
+    }
+    return seen;
+}
+const languageClosure = manifestDeps('nyar.language.valkyrie');
+for (const forbidden of ['nyar.emitter', 'nyar.language.native', 'std.data.binary.x64', 'std.data.binary.pe']) {
+    if (languageClosure.has(forbidden)) {
+        fail(`nyar.language.valkyrie 依赖闭包不得包含 ${forbidden}`);
+    }
+}
+const emitterClosure = manifestDeps('nyar.emitter');
+for (const forbidden of ['nyar.language.valkyrie', 'nyar.language.native']) {
+    if (emitterClosure.has(forbidden)) {
+        fail(`nyar.emitter 依赖闭包不得包含 ${forbidden}`);
+    }
+}
+
 if (failures.length > 0) {
     console.error('architecture boundary violations:');
     for (const failure of failures) console.error(' - ' + failure);
