@@ -228,30 +228,33 @@ micro x64_lower_instruction(
             if pointee.length() == 0 {
                 return Fail("MIR 指针解引用需要 ◇T/◆T 接收者：" ++ pointer_ty)
             }
-            let width: i32 = x64_lower_pointee_width(pointee)
+            let width: PointeeWidth = x64_lower_pointee_width(pointee)
+            if pointee_width_is_unknown(width) {
+                return Fail("MIR 指针解引用被指类型无已知访存宽度：" ++ pointee)
+            }
             let pointer_offset: i32 = x64_lower_value_offset(pointer, local_count, base)
             let mut load_out: ArrayList<X64Instruction> = ArrayList::new(0)
             load_out.push(MovRegRspOffset { dst: Rax, offset: pointer_offset })
-            if width == 1 {
+            if pointee_width_is_1(width) {
                 load_out.push(MovzxRegMem8 { dst: Rax, base: Rax, offset: 0 })
             }
-            else if width == 2 {
+            else if pointee_width_is_2(width) {
                 load_out.push(MovzxRegMem16 { dst: Rax, base: Rax, offset: 0 })
             }
-            else if width == 4 {
+            else if pointee_width_is_4(width) {
                 load_out.push(MovzxRegMem32 { dst: Rax, base: Rax, offset: 0 })
             }
             else {
                 load_out.push(MovRegMemReg { dst: Rax, base: Rax, offset: 0 })
             }
             if x64_lower_pointee_signed(pointee) {
-                if width == 1 {
+                if pointee_width_is_1(width) {
                     load_out.push(SignExtend8)
                 }
-                else if width == 2 {
+                else if pointee_width_is_2(width) {
                     load_out.push(SignExtend16)
                 }
-                else if width == 4 {
+                else if pointee_width_is_4(width) {
                     load_out.push(SignExtend32)
                 }
             }
@@ -268,19 +271,22 @@ micro x64_lower_instruction(
                 return Fail("MIR 指针写入需要可变指针 ◆T 接收者：" ++ pointer_ty)
             }
             let pointee: utf8 = x64_lower_pointer_pointee(pointer_ty)
-            let width: i32 = x64_lower_pointee_width(pointee)
+            let width: PointeeWidth = x64_lower_pointee_width(pointee)
+            if pointee_width_is_unknown(width) {
+                return Fail("MIR 指针写入被指类型无已知访存宽度：" ++ pointee)
+            }
             let pointer_offset: i32 = x64_lower_value_offset(pointer, local_count, base)
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
             let mut store_out: ArrayList<X64Instruction> = ArrayList::new(0)
             store_out.push(MovRegRspOffset { dst: Rax, offset: pointer_offset })
             store_out.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
-            if width == 1 {
+            if pointee_width_is_1(width) {
                 store_out.push(MovMem8Reg { base: Rax, offset: 0, src: Rcx })
             }
-            else if width == 2 {
+            else if pointee_width_is_2(width) {
                 store_out.push(MovMem16Reg { base: Rax, offset: 0, src: Rcx })
             }
-            else if width == 4 {
+            else if pointee_width_is_4(width) {
                 store_out.push(MovMem32Reg { base: Rax, offset: 0, src: Rcx })
             }
             else {

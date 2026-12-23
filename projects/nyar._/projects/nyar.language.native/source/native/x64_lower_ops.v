@@ -41,18 +41,66 @@ micro x64_lower_pointer_pointee(ty: utf8) -> utf8 {
     return trimmed.slice(1, trimmed.length() - 1).trim()
 }
 
-# 被指类型的访存宽度（字节）：1/2/4/8。
-micro x64_lower_pointee_width(ty: utf8) -> i32 {
+# 被指类型的访存宽度：封闭枚举，8 字节类型显式列出，未知类型归 `Unknown`
+# 由调用方报错，不再静默默认为 8。
+enums PointeeWidth {
+    Bytes1
+    Bytes2
+    Bytes4
+    Bytes8
+    Unknown
+}
+
+micro pointee_width_is_1(width: PointeeWidth) -> bool {
+    match width {
+        case Bytes1:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro pointee_width_is_2(width: PointeeWidth) -> bool {
+    match width {
+        case Bytes2:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro pointee_width_is_4(width: PointeeWidth) -> bool {
+    match width {
+        case Bytes4:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro pointee_width_is_unknown(width: PointeeWidth) -> bool {
+    match width {
+        case Unknown:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro x64_lower_pointee_width(ty: utf8) -> PointeeWidth {
     if ty == "u8" || ty == "i8" || ty == "bool" {
-        return 1
+        return Bytes1
     }
     if ty == "u16" || ty == "i16" {
-        return 2
+        return Bytes2
     }
     if ty == "u32" || ty == "i32" || ty == "char" || ty == "f32" {
-        return 4
+        return Bytes4
     }
-    return 8
+    if ty == "u64" || ty == "i64" || ty == "f64" || ty == "usize" || ty == "isize" {
+        return Bytes8
+    }
+    return Unknown
 }
 
 micro x64_lower_pointee_signed(ty: utf8) -> bool {
