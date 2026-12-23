@@ -290,7 +290,7 @@ imply ValkyrieSpecializeClone {
                 kind = Let {
                     is_mutable: is_mutable,
                     name: name,
-                    ty: valkyrie_substitute_type(ty, self.type_params, self.type_args),
+                    ty: self.valkyrie_substitute_type(ty, self.type_params, self.type_args),
                     has_type: has_type,
                     has_init: has_init,
                     init: self.map_expr(init)
@@ -353,7 +353,7 @@ imply ValkyrieSpecializeClone {
             case NullLiteral:
                 kind = NullLiteral
             case Name { path }:
-                kind = Name { path: valkyrie_substitute_type(path, self.type_params, self.type_args) }
+                kind = Name { path: self.valkyrie_substitute_type(path, self.type_params, self.type_args) }
             case LocaleRef { key, arguments }:
                 kind = LocaleRef { key: key, arguments: self.map_expr_list(arguments) }
             case Unary { op, operand }:
@@ -369,10 +369,10 @@ imply ValkyrieSpecializeClone {
             case Index { object, index, cardinal }:
                 kind = Index { object: self.map_expr(object), index: self.map_expr(index), cardinal: cardinal }
             case Cast { value, ty }:
-                kind = Cast { value: self.map_expr(value), ty: valkyrie_substitute_type(ty, self.type_params, self.type_args) }
+                kind = Cast { value: self.map_expr(value), ty: self.valkyrie_substitute_type(ty, self.type_params, self.type_args) }
             case StructLiteral { type_name, field_names, field_values }:
                 kind = StructLiteral {
-                    type_name: valkyrie_substitute_type(type_name, self.type_params, self.type_args),
+                    type_name: self.valkyrie_substitute_type(type_name, self.type_params, self.type_args),
                     field_names: field_names,
                     field_values: self.map_expr_list(field_values)
                 }
@@ -413,99 +413,101 @@ imply ValkyrieSpecializeClone {
     }
 }
 
-micro valkyrie_specialize_function_module(
-    module: ValkyrieModule,
-    function_index: usize,
-    type_params: [utf8],
-    type_args: [utf8],
-    receiver_type: utf8,
-    new_name: utf8,
-    remaining_type_params: [utf8]
-) -> ValkyrieSpecializedModule {
-    if function_index >= module.functions.length() {
-        return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
-    }
-    let original: ValkyrieFunction = module.functions⁅function_index⁆
-    if !original.has_body || original.body_block < 0 {
-        return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
-    }
-    let mut clone: ValkyrieSpecializeClone = ValkyrieSpecializeClone::new(module, type_params, type_args)
-    let new_body: i32 = clone.map_block(original.body_block)
-    if clone.failed || new_body < 0 {
-        return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
-    }
-    let mut parameters: ArrayList<ValkyrieParameter> = ArrayList::new(original.parameters.length())
-    let mut param_index: usize = 0
-    while param_index < original.parameters.length() {
-        let param: ValkyrieParameter = original.parameters⁅param_index⁆
-        let mut p_ty: utf8 = valkyrie_substitute_type(param.ty, type_params, type_args)
-        if param.is_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
-            p_ty = receiver_type
-        }
-        parameters.push(ValkyrieParameter {
-            name: param.name,
-            ty: p_ty,
-            # 特化实例的类型文本已经过泛型代入，原语法节点不再对应；结构身份待 T4 重建。
-            ty_syntax: -1,
-            is_mutable: param.is_mutable,
-            is_self: param.is_self,
-            default_text: param.default_text,
-            span: param.span
-        })
-        param_index = param_index + 1
-    }
-    # 保留仍被外层泛型形参引用的约束证据，并同步代入已确定的类型实参。
-    let mut remaining_bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(original.bounds.length())
-    let mut bound_index: usize = 0
-    while bound_index < original.bounds.length() {
-        let bound: ValkyrieTypeBound = original.bounds⁅bound_index⁆
-        if valkan_string_list_contains(remaining_type_params, bound.parameter) {
-            remaining_bounds.push(ValkyrieTypeBound {
-                parameter: bound.parameter,
-                trait_name: valkyrie_substitute_type(bound.trait_name, type_params, type_args)
-            })
-        }
-        bound_index = bound_index + 1
-    }
-    let new_function: ValkyrieFunction = ValkyrieFunction {
-        name: IdentifierNode { name: new_name, span: original.name.span },
-        keyword: original.keyword,
-        owner_type: valkyrie_substitute_type(original.owner_type, type_params, type_args),
-        namespace_path: original.namespace_path,
-        # 泛型上下文内实例化时仍被引用的外层形参必须保留，供类型检查识别。
-        type_parameters: remaining_type_params,
-        parameters: parameters.to_array(),
-        return_type: valkyrie_substitute_type(original.return_type, type_params, type_args),
-        return_type_syntax: -1,
-        bounds: remaining_bounds.to_array(),
-        has_body: true,
-        body_block: new_body,
-        attributes: original.attributes,
-        is_private: original.is_private,
-        span: original.span
-    }
-    let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
-    functions.push(new_function)
-    # 特化实例保留原始模块路径：实例身份由符号与模块索引区分，
-    # 诊断必须回到原始 Source ID、包实例与真实行号，不得暴露合成路径后缀。
-    let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path)
-    specialized.namespace_path = module.namespace_path
-    specialized.imports = module.imports
-    specialized.functions = functions.to_array()
-    specialized.expressions = clone.expressions.to_array()
-    specialized.statements = clone.statements.to_array()
-    specialized.blocks = clone.blocks.to_array()
-    specialized.patterns = clone.patterns.to_array()
-    specialized.match_arms = clone.match_arms.to_array()
-    return ValkyrieSpecializedModule {
-        ok: true,
-        module: specialized,
-        touched_nodes: clone.touched_nodes,
-        map_slots: clone.map_slots()
-    }
-}
 
 imply ValkyrieAnalyzer {
+    micro valkyrie_specialize_function_module(
+        self,
+        module: ValkyrieModule,
+        function_index: usize,
+        type_params: [utf8],
+        type_args: [utf8],
+        receiver_type: utf8,
+        new_name: utf8,
+        remaining_type_params: [utf8]
+    ) -> ValkyrieSpecializedModule {
+        if function_index >= module.functions.length() {
+            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
+        }
+        let original: ValkyrieFunction = module.functions⁅function_index⁆
+        if !original.has_body || original.body_block < 0 {
+            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
+        }
+        let mut clone: ValkyrieSpecializeClone = ValkyrieSpecializeClone::new(module, type_params, type_args)
+        let new_body: i32 = clone.map_block(original.body_block)
+        if clone.failed || new_body < 0 {
+            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
+        }
+        let mut parameters: ArrayList<ValkyrieParameter> = ArrayList::new(original.parameters.length())
+        let mut param_index: usize = 0
+        while param_index < original.parameters.length() {
+            let param: ValkyrieParameter = original.parameters⁅param_index⁆
+            let mut p_ty: utf8 = self.valkyrie_substitute_type(param.ty, type_params, type_args)
+            if param.is_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
+                p_ty = receiver_type
+            }
+            parameters.push(ValkyrieParameter {
+                name: param.name,
+                ty: p_ty,
+                # 特化实例的类型文本已经过泛型代入，原语法节点不再对应；结构身份待 T4 重建。
+                ty_syntax: -1,
+                is_mutable: param.is_mutable,
+                is_self: param.is_self,
+                default_text: param.default_text,
+                span: param.span
+            })
+            param_index = param_index + 1
+        }
+        # 保留仍被外层泛型形参引用的约束证据，并同步代入已确定的类型实参。
+        let mut remaining_bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(original.bounds.length())
+        let mut bound_index: usize = 0
+        while bound_index < original.bounds.length() {
+            let bound: ValkyrieTypeBound = original.bounds⁅bound_index⁆
+            if valkan_string_list_contains(remaining_type_params, bound.parameter) {
+                remaining_bounds.push(ValkyrieTypeBound {
+                    parameter: bound.parameter,
+                    trait_name: self.valkyrie_substitute_type(bound.trait_name, type_params, type_args)
+                })
+            }
+            bound_index = bound_index + 1
+        }
+        let new_function: ValkyrieFunction = ValkyrieFunction {
+            name: IdentifierNode { name: new_name, span: original.name.span },
+            keyword: original.keyword,
+            owner_type: self.valkyrie_substitute_type(original.owner_type, type_params, type_args),
+            namespace_path: original.namespace_path,
+            # 泛型上下文内实例化时仍被引用的外层形参必须保留，供类型检查识别。
+            type_parameters: remaining_type_params,
+            parameters: parameters.to_array(),
+            return_type: self.valkyrie_substitute_type(original.return_type, type_params, type_args),
+            return_type_syntax: -1,
+            bounds: remaining_bounds.to_array(),
+            has_body: true,
+            body_block: new_body,
+            attributes: original.attributes,
+            is_private: original.is_private,
+            span: original.span
+        }
+        let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
+        functions.push(new_function)
+        # 特化实例保留原始模块路径：实例身份由符号与模块索引区分，
+        # 诊断必须回到原始 Source ID、包实例与真实行号，不得暴露合成路径后缀。
+        let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path)
+        specialized.namespace_path = module.namespace_path
+        specialized.imports = module.imports
+        specialized.functions = functions.to_array()
+        specialized.expressions = clone.expressions.to_array()
+        specialized.statements = clone.statements.to_array()
+        specialized.blocks = clone.blocks.to_array()
+        specialized.patterns = clone.patterns.to_array()
+        specialized.match_arms = clone.match_arms.to_array()
+        return ValkyrieSpecializedModule {
+            ok: true,
+            module: specialized,
+            touched_nodes: clone.touched_nodes,
+            map_slots: clone.map_slots()
+        }
+    }
+
     # 给定带约束泛型函数与已解出的类型实参，取得或生成具体化符号；不适用时返回空串。
     micro ensure_specialized_function(
         mut self,
@@ -633,7 +635,7 @@ imply ValkyrieAnalyzer {
         })
         let owner_key: utf8 = self.overload_symbol_sanitize(self.method_owner_key_resolved(chosen.owner_type))
         let new_name: utf8 = "__sp_" ++ owner_key ++ "_" ++ self.overload_symbol_sanitize(chosen.name) ++ suffix
-        let specialized: ValkyrieSpecializedModule = valkyrie_specialize_function_module(
+        let specialized: ValkyrieSpecializedModule = self.valkyrie_specialize_function_module(
             self._modules⁅chosen.module_index⁆,
             chosen.function_index,
             params,
@@ -681,7 +683,7 @@ imply ValkyrieAnalyzer {
         let mut param_types_list: ArrayList<utf8> = ArrayList::new(chosen.param_types.length())
         let mut param_index: usize = 0
         while param_index < chosen.param_types.length() {
-            let mut p_ty: utf8 = valkyrie_substitute_type(chosen.param_types⁅param_index⁆, params, args)
+            let mut p_ty: utf8 = self.valkyrie_substitute_type(chosen.param_types⁅param_index⁆, params, args)
             if param_index == 0 && chosen.has_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
                 p_ty = receiver_type
             }
@@ -689,7 +691,7 @@ imply ValkyrieAnalyzer {
             param_index = param_index + 1
         }
         let param_types: [utf8] = param_types_list.to_array()
-        let return_type: utf8 = valkyrie_substitute_type(chosen.return_type, params, args)
+        let return_type: utf8 = self.valkyrie_substitute_type(chosen.return_type, params, args)
         self._symbols.push(ValkyrieFunctionSymbol {
             declaration_id: self._symbols.length() as i32,
             provider_operation: chosen.provider_operation,

@@ -251,7 +251,7 @@ imply ValkyrieAnalyzer {
                 }
                 field_index = field_index + 1
             }
-            let declared_resolved: utf8 = valkyrie_substitute_type(declared, found_params, bindings)
+            let declared_resolved: utf8 = self.valkyrie_substitute_type(declared, found_params, bindings)
             let value_type: utf8 = self.expr_type(field_values⁅index⁆)
             if !self.types_compatible(declared_resolved, value_type, field_values⁅index⁆) {
                 self.fail_at_with_arguments(
@@ -402,12 +402,12 @@ imply ValkyrieAnalyzer {
     }
 
     micro struct_field_type_impl(self, raw_type: utf8, field: utf8) -> utf8 {
-        let mut resolved: utf8 = valkyrie_unwrap_reference(raw_type)
+        let mut resolved: utf8 = self.valkyrie_unwrap_reference(raw_type)
         let mut alias_guard: i32 = 0
         while alias_guard < 8 {
             let alias: utf8 = self.valkyrie_alias_target(resolved)
             if alias.length() > 0 {
-                resolved = valkyrie_unwrap_reference(alias)
+                resolved = self.valkyrie_unwrap_reference(alias)
                 alias_guard = alias_guard + 1
             }
             else {
@@ -428,7 +428,7 @@ imply ValkyrieAnalyzer {
                             let owner_params: [utf8] = item.type_parameters
                             let owner_args: [utf8] = valkyrie_type_arguments(resolved)
                             let qualified_field_type: utf8 = self.qualify_type_identity(item.fields⁅field_index⁆.ty, entry.module_index, owner_params)
-                            return valkyrie_substitute_type(qualified_field_type, owner_params, owner_args)
+                            return self.valkyrie_substitute_type(qualified_field_type, owner_params, owner_args)
                         }
                         field_index = field_index + 1
                     }
@@ -440,13 +440,13 @@ imply ValkyrieAnalyzer {
     }
 
     micro zero_arg_property_type(self, expr_id: i32, object_id: i32, raw_type: utf8, property: utf8) -> utf8 {
-        let unwrapped: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(raw_type))
+        let unwrapped: utf8 = self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(raw_type))
         let mut resolved: utf8 = unwrapped
         let mut alias_guard: i32 = 0
         while alias_guard < 8 {
             let alias: utf8 = self.valkyrie_alias_target(resolved)
             if alias.length() > 0 {
-                resolved = valkyrie_unwrap_reference(alias)
+                resolved = self.valkyrie_unwrap_reference(alias)
                 alias_guard = alias_guard + 1
             }
             else {
@@ -476,7 +476,7 @@ imply ValkyrieAnalyzer {
                     combined_args.push(receiver_args⁅owner_index⁆)
                     owner_index = owner_index + 1
                 }
-                let property_return: utf8 = valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
+                let property_return: utf8 = self.valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
                 let mut property_target: utf8 = self.resolve_target_symbol(symbol)
                 let mut property_declaration: i32 = symbol.declaration_id
                 let specialized_property: ValkyrieSpecializedTarget = self.specialize_method_target(symbol, resolved)
@@ -499,7 +499,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro try_index_operator(mut self, expr_id: i32, object_id: i32, object_type: utf8, index_id: i32, span: ValkyrieSpan) -> utf8 {
-        let unwrapped: utf8 = valkyrie_unwrap_reference(object_type)
+        let unwrapped: utf8 = self.valkyrie_unwrap_reference(object_type)
         let mut resolved: utf8 = unwrapped
         let mut alias_guard: i32 = 0
         while alias_guard < 8 {
@@ -575,11 +575,11 @@ imply ValkyrieAnalyzer {
             combined_args.push(receiver_args⁅owner_index⁆)
             owner_index = owner_index + 1
         }
-        return valkyrie_substitute_type(chosen.return_type, combined_params.to_array(), combined_args.to_array())
+        return self.valkyrie_substitute_type(chosen.return_type, combined_params.to_array(), combined_args.to_array())
     }
 
     micro index_set_operator_type(mut self, object_type: utf8, cardinal: bool, span: ValkyrieSpan) -> utf8 {
-        let unwrapped: utf8 = valkyrie_unwrap_reference(object_type)
+        let unwrapped: utf8 = self.valkyrie_unwrap_reference(object_type)
         let mut resolved: utf8 = unwrapped
         let mut alias_guard: i32 = 0
         while alias_guard < 8 {
@@ -639,14 +639,13 @@ imply ValkyrieAnalyzer {
             combined_args.push(receiver_args⁅owner_index⁆)
             owner_index = owner_index + 1
         }
-        return valkyrie_substitute_type(chosen.param_types⁅2⁆, combined_params.to_array(), combined_args.to_array())
+        return self.valkyrie_substitute_type(chosen.param_types⁅2⁆, combined_params.to_array(), combined_args.to_array())
     }
 
     micro index_result_type(self, raw_type: utf8) -> utf8 {
         let ty: utf8 = self.resolve_transparent_alias(raw_type)
-        let node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if valkyrie_node_is_array(node) {
-            return node.inner
+        if self.type_shape_is_array(ty) {
+            return self.type_inner_text(ty)
         }
         return ""
     }
@@ -871,7 +870,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro is_builtin_length_receiver(self, ty: utf8) -> bool {
-        return valkyrie_node_is_array(valkyrie_type_node(ty))
+        return self.type_shape_is_array(ty)
     }
 
 }

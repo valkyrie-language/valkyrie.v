@@ -37,7 +37,7 @@ imply ValkyrieAnalyzer {
                 return ty
             case StringLiteral { value, quote, quote_prefix, template }:
                 let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
-                let hint_unwrapped: utf8 = valkyrie_trim_type_text(valkyrie_unwrap_reference(hint))
+                let hint_unwrapped: utf8 = valkyrie_trim_type_text(self.valkyrie_unwrap_reference(hint))
                 let mut wants_char: bool = false
                 let mut text_type: utf8 = ""
                 if quote_prefix == "b" {
@@ -283,7 +283,7 @@ imply ValkyrieAnalyzer {
                     return ""
                 }
                 let trimmed_object: utf8 = valkyrie_trim_type_text(object_type)
-                if field == "length" && (valkyrie_type_is_array_sugar(trimmed_object)
+                if field == "length" && (self.type_shape_is_array(trimmed_object)
                     || self.type_is_std_array_container(trimmed_object)) {
                     self.set_expr_type(expr_id, "usize")
                     return "usize"
@@ -316,8 +316,7 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return ""
                 }
-                let pointer_node: ValkyrieTypeNode = valkyrie_type_node(pointer_type)
-                if !valkyrie_node_is_pointer(pointer_node) {
+                if !self.type_shape_is_pointer(pointer_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.deref",
@@ -328,7 +327,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                if mutable && !pointer_node.mutable {
+                if mutable && !self.type_mutable_of(pointer_type) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.deref_mutable",
@@ -406,11 +405,11 @@ imply ValkyrieAnalyzer {
                 }
                 let value_castable: bool = self.type_is_numeric_identity(value_type)
                     || self.type_is_char_identity(value_type)
-                    || valkyrie_type_is_raw_pointer(value_type)
+                    || self.type_shape_is_pointer(value_type)
                     || valkyrie_trim_type_text(value_type) == "any"
                 let target_castable: bool = self.type_is_numeric_identity(target_type)
                     || self.type_is_char_identity(target_type)
-                    || valkyrie_type_is_raw_pointer(target_type)
+                    || self.type_shape_is_pointer(target_type)
                     || target_type == "any"
                 if !value_castable || !target_castable {
                     self.fail_at_with_arguments(

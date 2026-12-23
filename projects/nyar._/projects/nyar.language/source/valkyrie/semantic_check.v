@@ -533,8 +533,7 @@ imply ValkyrieAnalyzer {
         if arity > 0 {
             return "__tuple{arity}"
         }
-        let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-        if valkyrie_node_is_array(node) {
+        if self.type_shape_is_array(trimmed) {
             return "std.collection.Array"
         }
         let primitive_slot: i32 = self.primitive_entry_for_type(trimmed)
@@ -569,8 +568,7 @@ imply ValkyrieAnalyzer {
         if trimmed.length() == 0 {
             return trimmed
         }
-        let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-        if valkyrie_node_is_reference(node) || valkyrie_node_is_function(node) || valkyrie_node_is_tuple(node) || valkyrie_node_is_pointer(node) || valkyrie_node_is_optional(node) {
+        if self.type_shape_is_reference(trimmed) || self.type_shape_is_function(trimmed) || self.type_shape_is_tuple(trimmed) || self.type_shape_is_pointer(trimmed) || self.type_shape_is_optional(trimmed) {
             return trimmed
         }
         let raw_base: utf8 = valkyrie_type_base(trimmed)
@@ -625,13 +623,13 @@ imply ValkyrieAnalyzer {
             valkyrie_trim_type_text(expected)
         }
         else {
-            valkyrie_type_canonical(valkyrie_normalize_optional(expected))
+            valkyrie_type_canonical(self.valkyrie_normalize_optional(expected))
         }
         let act_norm: utf8 = if valkyrie_type_is_canonical_text(valkyrie_trim_type_text(actual)) {
             valkyrie_trim_type_text(actual)
         }
         else {
-            valkyrie_type_canonical(valkyrie_normalize_optional(actual))
+            valkyrie_type_canonical(self.valkyrie_normalize_optional(actual))
         }
         if exp_norm == act_norm {
             return true
@@ -683,41 +681,39 @@ imply ValkyrieAnalyzer {
         if self.type_is_array_sugar_identity(exp_norm) && valkyrie_type_is_empty_array(act_norm) {
             return true
         }
-        let exp_node: ValkyrieTypeNode = valkyrie_type_node(exp_norm)
-        let act_node: ValkyrieTypeNode = valkyrie_type_node(act_norm)
-        if valkyrie_node_is_array(exp_node) && self.type_is_std_array_container(act_norm) {
+        if self.type_shape_is_array(exp_norm) && self.type_is_std_array_container(act_norm) {
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
-            if self.types_compatible(exp_node.inner, act_element, expr_id) {
+            if self.types_compatible(self.type_inner_text(exp_norm), act_element, expr_id) {
                 return true
             }
         }
-        if valkyrie_node_is_array(act_node) && self.type_is_std_array_container(exp_norm) {
+        if self.type_shape_is_array(act_norm) && self.type_is_std_array_container(exp_norm) {
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
-            if self.types_compatible(exp_element, act_node.inner, expr_id) {
+            if self.types_compatible(exp_element, self.type_inner_text(act_norm), expr_id) {
                 return true
             }
         }
-        if valkyrie_node_is_reference(exp_node) {
-            if self.types_compatible(exp_node.inner, act_norm, expr_id) {
+        if self.type_shape_is_reference(exp_norm) {
+            if self.types_compatible(self.type_inner_text(exp_norm), act_norm, expr_id) {
                 return true
             }
         }
-        if valkyrie_node_is_reference(act_node) {
-            if self.types_compatible(exp_norm, act_node.inner, expr_id) {
+        if self.type_shape_is_reference(act_norm) {
+            if self.types_compatible(exp_norm, self.type_inner_text(act_norm), expr_id) {
                 return true
             }
         }
-        if valkyrie_node_is_function(exp_node) && valkyrie_node_is_function(act_node) {
-            let exp_params: [utf8] = exp_node.parameters
-            let act_params: [utf8] = act_node.parameters
-            if exp_params.length() == act_params.length()
-                && self.types_compatible(exp_node.return_type, act_node.return_type, expr_id) {
+        if self.type_shape_is_function(exp_norm) && self.type_shape_is_function(act_norm) {
+            let exp_param_count: usize = self.type_parameter_count(exp_norm)
+            let act_param_count: usize = self.type_parameter_count(act_norm)
+            if exp_param_count == act_param_count
+                && self.types_compatible(self.type_return_text(exp_norm), self.type_return_text(act_norm), expr_id) {
                 let mut all_params_ok: bool = true
                 let mut fn_param_index: usize = 0
-                while fn_param_index < exp_params.length() {
+                while fn_param_index < exp_param_count {
                     if !self.types_compatible(
-                        valkyrie_strip_mut_prefix(exp_params⁅fn_param_index⁆),
-                        valkyrie_strip_mut_prefix(act_params⁅fn_param_index⁆), -1) {
+                        valkyrie_strip_mut_prefix(self.type_parameter_text(exp_norm, fn_param_index)),
+                        valkyrie_strip_mut_prefix(self.type_parameter_text(act_norm, fn_param_index)), -1) {
                         all_params_ok = false
                     }
                     fn_param_index = fn_param_index + 1
@@ -895,13 +891,12 @@ imply ValkyrieAnalyzer {
     # 数组结构身份的声明判定：透明别名沿声明链解析到最终数组类型；用户类别名不因别名取得数组待遇。
     micro type_is_array_sugar_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return valkyrie_type_is_array_sugar(resolved)
+        return self.type_shape_is_array(resolved)
     }
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
-        let tuple_node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if !valkyrie_node_is_tuple(tuple_node) || ty.length() < 3 {
+        if !self.type_shape_is_tuple(ty) || ty.length() < 3 {
             return ""
         }
         if field.length() == 0 {
@@ -918,11 +913,11 @@ imply ValkyrieAnalyzer {
             index = index * 10 + (byte as i32 - 48)
             cursor = cursor + 1
         }
-        let parts: [utf8] = tuple_node.parameters
-        if index as usize >= parts.length() {
+        let part_count: usize = self.type_parameter_count(ty)
+        if index as usize >= part_count {
             return ""
         }
-        return parts⁅index as usize⁆.trim()
+        return self.type_parameter_text(ty, index as usize).trim()
     }
 
 }

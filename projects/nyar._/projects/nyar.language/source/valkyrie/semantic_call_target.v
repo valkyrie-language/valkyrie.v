@@ -16,12 +16,11 @@ imply ValkyrieAnalyzer {
         argument_ids: [i32],
         argument_types: [utf8]
     ) -> utf8 {
-        let function_node: ValkyrieTypeNode = valkyrie_type_node(function_type)
-        if !valkyrie_node_is_function(function_node) {
+        if !self.type_shape_is_function(function_type) {
             return ""
         }
-        let params_list: [utf8] = function_node.parameters
-        if params_list.length() != argument_ids.length() {
+        let param_count: usize = self.type_parameter_count(function_type)
+        if param_count != argument_ids.length() {
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.function_value_call_arity",
@@ -33,8 +32,8 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let mut param_index: usize = 0
-        while param_index < params_list.length() {
-            let expected: utf8 = valkyrie_trim_type_text(params_list⁅param_index⁆)
+        while param_index < param_count {
+            let expected: utf8 = valkyrie_trim_type_text(self.type_parameter_text(function_type, param_index))
             if !self.types_compatible(expected, argument_types⁅param_index⁆, argument_ids⁅param_index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
@@ -51,7 +50,7 @@ imply ValkyrieAnalyzer {
             }
             param_index = param_index + 1
         }
-        let return_type: utf8 = valkyrie_trim_type_text(function_node.return_type)
+        let return_type: utf8 = valkyrie_trim_type_text(self.type_return_text(function_type))
         self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
         # 闭包值调用使用合成符号，不指向函数声明。
         self._call_declarations⁅call_expr_id as usize⁆ = -1
@@ -192,7 +191,7 @@ imply ValkyrieAnalyzer {
                         while variant_index < item.variants.length() {
                             let variant: ValkyrieVariant = item.variants⁅variant_index⁆
                             if variant.name == call_name && variant.fields.length() == 1 {
-                                variant_arg_hint = valkyrie_substitute_type(variant.fields⁅0⁆.ty, item.type_parameters, hint_args)
+                                variant_arg_hint = self.valkyrie_substitute_type(variant.fields⁅0⁆.ty, item.type_parameters, hint_args)
                             }
                             variant_index = variant_index + 1
                         }
@@ -235,9 +234,8 @@ imply ValkyrieAnalyzer {
         if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "push" && argument_ids.length() == 2 {
             let raw_receiver_type: utf8 = valkyrie_trim_type_text(argument_types⁅0⁆)
             let receiver_type: utf8 = self.resolve_transparent_alias(raw_receiver_type)
-            let receiver_node: ValkyrieTypeNode = valkyrie_type_node(receiver_type)
-            if valkyrie_node_is_array(receiver_node) {
-                let element_type: utf8 = receiver_node.inner
+            if self.type_shape_is_array(receiver_type) {
+                let element_type: utf8 = self.type_inner_text(receiver_type)
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
                     self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
                     self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinArrayPush
@@ -383,7 +381,7 @@ imply ValkyrieAnalyzer {
         }
         let mut call_return_type: utf8 = selected_match.return_type
         if explicit_type_args.length() > 0 && explicit_type_args.length() == chosen.type_parameters.length() {
-            call_return_type = valkyrie_substitute_type(call_return_type, chosen.type_parameters, explicit_type_args)
+            call_return_type = self.valkyrie_substitute_type(call_return_type, chosen.type_parameters, explicit_type_args)
         }
         if call_prefix.length() > 0 {
             let effective_prefix: utf8 = if valkyrie_type_is_self(call_prefix) && self._current_owner_type.length() > 0 {
@@ -408,7 +406,7 @@ imply ValkyrieAnalyzer {
                 combined_args.push(owner_args⁅owner_index⁆)
                 owner_index = owner_index + 1
             }
-            call_return_type = valkyrie_substitute_type(call_return_type, combined_params.to_array(), combined_args.to_array())
+            call_return_type = self.valkyrie_substitute_type(call_return_type, combined_params.to_array(), combined_args.to_array())
         }
         self.set_expr_type(call_expr_id, call_return_type)
         return call_return_type
@@ -650,7 +648,7 @@ imply ValkyrieAnalyzer {
         }
         index = 0
         while index < found_fields.length() {
-            let declared: utf8 = valkyrie_substitute_type(found_fields⁅index⁆.ty, found_params, bindings)
+            let declared: utf8 = self.valkyrie_substitute_type(found_fields⁅index⁆.ty, found_params, bindings)
             if !self.types_compatible(declared, argument_types⁅index⁆, argument_ids⁅index⁆) {
                 self.fail_at_with_arguments(
                     Typecheck,
@@ -699,14 +697,12 @@ imply ValkyrieAnalyzer {
         # 别名只是声明侧的书签，不能决定这里的分派。
         let resolved_declared: utf8 = self.resolve_transparent_alias(declared)
         let resolved_actual: utf8 = self.resolve_transparent_alias(actual)
-        let declared_node: ValkyrieTypeNode = valkyrie_type_node(resolved_declared)
-        let actual_node: ValkyrieTypeNode = valkyrie_type_node(resolved_actual)
-        let declared_nominal: bool = valkyrie_node_is_nominal(declared_node)
-        let declared_array: bool = valkyrie_node_is_array(declared_node)
-        let declared_reference: bool = valkyrie_node_is_reference(declared_node)
-        let declared_function: bool = valkyrie_node_is_function(declared_node)
-        let actual_array: bool = valkyrie_node_is_array(actual_node)
-        let actual_function: bool = valkyrie_node_is_function(actual_node)
+        let declared_nominal: bool = self.type_shape_is_nominal(resolved_declared)
+        let declared_array: bool = self.type_shape_is_array(resolved_declared)
+        let declared_reference: bool = self.type_shape_is_reference(resolved_declared)
+        let declared_function: bool = self.type_shape_is_function(resolved_declared)
+        let actual_array: bool = self.type_shape_is_array(resolved_actual)
+        let actual_function: bool = self.type_shape_is_function(resolved_actual)
         if type_params.length() == 0 && declared_nominal {
             if !self.types_compatible(declared, actual, argument_id) {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
@@ -725,9 +721,9 @@ imply ValkyrieAnalyzer {
             if resolved_actual == "[]" {
                 return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
-            inner_name = declared_node.inner
+            inner_name = self.type_inner_text(resolved_declared)
             if actual_array {
-                inner_actual = actual_node.inner
+                inner_actual = self.type_inner_text(resolved_actual)
             }
             else if self.type_is_std_array_container(actual) {
                 # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
@@ -739,18 +735,18 @@ imply ValkyrieAnalyzer {
             }
         }
         else if declared_reference {
-            inner_name = declared_node.inner
-            inner_actual = valkyrie_unwrap_reference(actual)
+            inner_name = self.type_inner_text(resolved_declared)
+            inner_actual = self.valkyrie_unwrap_reference(actual)
         }
         else if declared_function && actual_function {
-            let declared_params: [utf8] = declared_node.parameters
-            let actual_params: [utf8] = actual_node.parameters
-            if declared_params.length() == actual_params.length() {
+            let declared_param_count: usize = self.type_parameter_count(resolved_declared)
+            let actual_param_count: usize = self.type_parameter_count(resolved_actual)
+            if declared_param_count == actual_param_count {
                 let mut fn_param_index: usize = 0
-                while fn_param_index < declared_params.length() {
+                while fn_param_index < declared_param_count {
                     let param_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
-                        valkyrie_strip_mut_prefix(declared_params⁅fn_param_index⁆),
-                        valkyrie_strip_mut_prefix(actual_params⁅fn_param_index⁆),
+                        valkyrie_strip_mut_prefix(self.type_parameter_text(resolved_declared, fn_param_index)),
+                        valkyrie_strip_mut_prefix(self.type_parameter_text(resolved_actual, fn_param_index)),
                         argument_id, type_params, updated)
                     if !param_bind.ok {
                         return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
@@ -762,7 +758,7 @@ imply ValkyrieAnalyzer {
                     fn_param_index = fn_param_index + 1
                 }
                 let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
-                    declared_node.return_type, actual_node.return_type, argument_id, type_params, updated)
+                    self.type_return_text(resolved_declared), self.type_return_text(resolved_actual), argument_id, type_params, updated)
                 if !ret_bind.ok {
                     return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
                 }
@@ -874,7 +870,7 @@ imply ValkyrieAnalyzer {
                 tp_index = tp_index + 1
             }
             if used_params.length() > 0 {
-                return_type = valkyrie_substitute_type(return_type, used_params.to_array(), used_args.to_array())
+                return_type = self.valkyrie_substitute_type(return_type, used_params.to_array(), used_args.to_array())
             }
         }
         return ValkyrieCandidateMatch {

@@ -323,7 +323,7 @@ imply ValkyrieAnalyzer {
                 let mut index: usize = 0
                 while index < fields.length() {
                     names.push(fields⁅index⁆.name)
-                    types.push(valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
+                    types.push(self.valkyrie_substitute_type(fields⁅index⁆.ty, params, args))
                     index = index + 1
                 }
                 return ValkyriePatternLayout { ok: true, message: "", field_names: names.to_array(), binding_types: types.to_array() }
@@ -356,7 +356,7 @@ imply ValkyrieAnalyzer {
                         }
                     }
                     names.push(field_name)
-                    types.push(valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
+                    types.push(self.valkyrie_substitute_type(fields⁅found as usize⁆.ty, params, args))
                     index = index + 1
                 }
                 return ValkyriePatternLayout { ok: true, message: "", field_names: names.to_array(), binding_types: types.to_array() }
@@ -428,29 +428,28 @@ imply ValkyrieAnalyzer {
         if self.type_is_language_builtin(ty) {
             return true
         }
-        let node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if valkyrie_node_is_optional(node) {
-            return self.type_is_known(node.inner)
+        if self.type_shape_is_optional(ty) {
+            return self.type_is_known(self.type_inner_text(ty))
         }
-        if valkyrie_node_is_function(node) {
-            let params_list: [utf8] = node.parameters
+        if self.type_shape_is_function(ty) {
+            let param_count: usize = self.type_parameter_count(ty)
             let mut param_index: usize = 0
-            while param_index < params_list.length() {
-                if !self.type_is_known(valkyrie_strip_mut_prefix(params_list⁅param_index⁆)) {
+            while param_index < param_count {
+                if !self.type_is_known(valkyrie_strip_mut_prefix(self.type_parameter_text(ty, param_index))) {
                     return false
                 }
                 param_index = param_index + 1
             }
-            return self.type_is_known(node.return_type)
+            return self.type_is_known(self.type_return_text(ty))
         }
-        if valkyrie_node_is_array(node) || valkyrie_node_is_reference(node) || valkyrie_node_is_pointer(node) {
-            return self.type_is_known(node.inner)
+        if self.type_shape_is_array(ty) || self.type_shape_is_reference(ty) || self.type_shape_is_pointer(ty) {
+            return self.type_is_known(self.type_inner_text(ty))
         }
-        if valkyrie_node_is_tuple(node) {
-            let parts: [utf8] = node.parameters
+        if self.type_shape_is_tuple(ty) {
+            let part_count: usize = self.type_parameter_count(ty)
             let mut part_index: usize = 0
-            while part_index < parts.length() {
-                if !self.type_is_known(parts⁅part_index⁆.trim()) {
+            while part_index < part_count {
+                if !self.type_is_known(self.type_parameter_text(ty, part_index).trim()) {
                     return false
                 }
                 part_index = part_index + 1
@@ -875,5 +874,82 @@ imply ValkyrieAnalyzer {
         self._current_return_type = saved_return_type
         self._current_loop_depth = saved_loop_depth
         self._current_has_return = saved_has_return
+    }
+
+    # ── 类型驻留身份 API ─────────────────────────────────────────
+    # 类型文本只在语法边界驻留一次为 TypeId；形状与子类型判定读记录的
+    # TypeConstructor 与子 TypeId，不再用显示文本做 starts_with / slice 反解析。
+
+    micro type_id_of(self, ty: utf8) -> i32 {
+        return valkyrie_type_store_intern(self._type_store, ty)
+    }
+
+    micro type_constructor_of(self, ty: utf8) -> TypeConstructor {
+        let type_id: i32 = self.type_id_of(ty)
+        return valkyrie_type_store_constructor(self._type_store, type_id)
+    }
+
+    micro type_shape_is_nominal(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_nominal(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_array(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_array(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_reference(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_reference(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_pointer(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_pointer(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_function(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_function(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_tuple(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_tuple(self.type_constructor_of(ty))
+    }
+
+    micro type_shape_is_optional(self, ty: utf8) -> bool {
+        return valkyrie_constructor_is_optional(self.type_constructor_of(ty))
+    }
+
+    # 单子类型构造（数组/引用/指针/可选）的目标显示文本。
+    micro type_inner_text(self, ty: utf8) -> utf8 {
+        let type_id: i32 = self.type_id_of(ty)
+        return valkyrie_type_store_child_text(self._type_store, type_id, 0)
+    }
+
+    # 参数/元素个数：函数不含返回值，元组为各元素；其他形状为 0 或子类型数。
+    micro type_parameter_count(self, ty: utf8) -> usize {
+        let type_id: i32 = self.type_id_of(ty)
+        let count: usize = valkyrie_type_store_child_count(self._type_store, type_id)
+        let constructor: TypeConstructor = valkyrie_type_store_constructor(self._type_store, type_id)
+        if valkyrie_constructor_is_function(constructor) && count > 0 {
+            return count - 1
+        }
+        return count
+    }
+
+    micro type_parameter_text(self, ty: utf8, index: usize) -> utf8 {
+        let type_id: i32 = self.type_id_of(ty)
+        return valkyrie_type_store_child_text(self._type_store, type_id, index)
+    }
+
+    micro type_return_text(self, ty: utf8) -> utf8 {
+        let type_id: i32 = self.type_id_of(ty)
+        let count: usize = valkyrie_type_store_child_count(self._type_store, type_id)
+        if count == 0 {
+            return ""
+        }
+        return valkyrie_type_store_child_text(self._type_store, type_id, count - 1)
+    }
+
+    micro type_mutable_of(self, ty: utf8) -> bool {
+        let type_id: i32 = self.type_id_of(ty)
+        return valkyrie_type_store_mutable(self._type_store, type_id)
     }
 }

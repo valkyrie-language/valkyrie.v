@@ -381,28 +381,6 @@ micro valkan_filled_i32(count: usize, value: i32) -> [i32] {
     return result.to_array()
 }
 
-micro valkyrie_unwrap_reference(ty: utf8) -> utf8 {
-    let mut text: utf8 = valkyrie_trim_type_text(ty)
-    let mut guard: i32 = 0
-    while guard < 8 {
-        let node: ValkyrieTypeNode = valkyrie_type_node(text)
-        if !valkyrie_node_is_reference(node) {
-            break
-        }
-        text = node.inner
-        guard = guard + 1
-    }
-    return text
-}
-
-micro valkyrie_normalize_optional(ty: utf8) -> utf8 {
-    let text: utf8 = valkyrie_trim_type_text(ty)
-    let node: ValkyrieTypeNode = valkyrie_type_node(text)
-    if valkyrie_node_is_optional(node) && node.inner.length() > 0 {
-        return "Option<" ++ node.inner ++ ">"
-    }
-    return text
-}
 
 micro valkyrie_strip_mut_prefix(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
@@ -1102,78 +1080,6 @@ micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
     return valkyrie_split_type_list(valkyrie_generic_inner(type_name))
 }
 
-micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
-    let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    if trimmed.length() == 0 {
-        return trimmed
-    }
-    let slot: i32 = valkan_string_list_index(params, trimmed)
-    if slot >= 0 && slot < args.length() as i32 {
-        return args⁅slot as usize⁆
-    }
-    let structural: bool = trimmed.starts_with("[") || trimmed.starts_with("&") || trimmed.starts_with("(")
-        || trimmed.starts_with("◇") || trimmed.starts_with("◆") || trimmed.starts_with("micro(")
-        || trimmed.starts_with("fn(")
-    if !structural && !valkyrie_type_has_generic_args(trimmed) {
-        return trimmed
-    }
-    let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
-    if valkyrie_node_is_function(node) {
-        let mut result: utf8 = "fn("
-        if node.prefix_len == 6 as usize {
-            result = "micro("
-        }
-        let param_parts: [utf8] = node.parameters
-        let mut part_index: usize = 0
-        while part_index < param_parts.length() {
-            if part_index > 0 {
-                result = result ++ ","
-            }
-            result = result ++ valkyrie_substitute_type(valkyrie_strip_mut_prefix(param_parts⁅part_index⁆), params, args)
-            part_index = part_index + 1
-        }
-        result = result ++ ")"
-        result = result ++ "->" ++ valkyrie_substitute_type(node.return_type, params, args)
-        return result
-    }
-    if valkyrie_node_is_array(node) {
-        let inner: utf8 = valkyrie_substitute_type(node.inner, params, args)
-        return "[" ++ inner ++ "]"
-    }
-    if valkyrie_node_is_tuple(node) && node.inner.length() > 0 {
-        let parts: [utf8] = node.parameters
-        let mut result: utf8 = "("
-        let mut index: usize = 0
-        while index < parts.length() {
-            if index > 0 {
-                result = result ++ ","
-            }
-            result = result ++ valkyrie_substitute_type(parts⁅index⁆, params, args)
-            index = index + 1
-        }
-        if parts.length() == 1 && valkyrie_type_has_top_level_comma(node.inner) {
-            result = result ++ ","
-        }
-        result = result ++ ")"
-        return result
-    }
-    let base: utf8 = valkyrie_type_base(trimmed)
-    let generic_args: [utf8] = valkyrie_type_arguments(trimmed)
-    if generic_args.length() > 0 {
-        let mut result: utf8 = base ++ "<"
-        let mut index: usize = 0
-        while index < generic_args.length() {
-            if index > 0 {
-                result = result ++ ","
-            }
-            result = result ++ valkyrie_substitute_type(generic_args⁅index⁆, params, args)
-            index = index + 1
-        }
-        result = result ++ ">"
-        return result
-    }
-    return trimmed
-}
 
 micro valkyrie_has_integer_suffix(text: utf8) -> bool {
     let trimmed: utf8 = text.trim()
@@ -1418,4 +1324,102 @@ micro x64_provider_operation(target: utf8) -> ProviderOperation {
         return ArraySet
     }
     return NoProvider
+}
+
+imply ValkyrieAnalyzer {
+    # 引用展开：逐层剥掉 Reference 构造，形状从驻留 TypeId 的 TypeConstructor 取。
+    micro valkyrie_unwrap_reference(self, ty: utf8) -> utf8 {
+        let mut text: utf8 = valkyrie_trim_type_text(ty)
+        let mut guard: i32 = 0
+        while guard < 8 {
+            if !self.type_shape_is_reference(text) {
+                break
+            }
+            text = self.type_inner_text(text)
+            guard = guard + 1
+        }
+        return text
+    }
+
+    # 可选糖规范化：`T?` → `Option<T>`，形状由驻留 TypeId 判定。
+    micro valkyrie_normalize_optional(self, ty: utf8) -> utf8 {
+        let text: utf8 = valkyrie_trim_type_text(ty)
+        if self.type_shape_is_optional(text) {
+            let inner: utf8 = self.type_inner_text(text)
+            if inner.length() > 0 {
+                return "Option<" ++ inner ++ ">"
+            }
+        }
+        return text
+    }
+
+    # 泛型代入：形状判定读驻留 TypeId 的构造子与子类型，不在显示文本上做前缀探测。
+    micro valkyrie_substitute_type(self, ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
+        let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        if trimmed.length() == 0 {
+            return trimmed
+        }
+        let slot: i32 = valkan_string_list_index(params, trimmed)
+        if slot >= 0 && slot < args.length() as i32 {
+            return args⁅slot as usize⁆
+        }
+        if self.type_shape_is_function(trimmed) {
+            let mut result: utf8 = "fn("
+            if trimmed.starts_with("micro(") {
+                result = "micro("
+            }
+            let param_count: usize = self.type_parameter_count(trimmed)
+            let mut part_index: usize = 0
+            while part_index < param_count {
+                if part_index > 0 {
+                    result = result ++ ","
+                }
+                result = result ++ self.valkyrie_substitute_type(valkyrie_strip_mut_prefix(self.type_parameter_text(trimmed, part_index)), params, args)
+                part_index = part_index + 1
+            }
+            result = result ++ ")"
+            result = result ++ "->" ++ self.valkyrie_substitute_type(self.type_return_text(trimmed), params, args)
+            return result
+        }
+        if self.type_shape_is_array(trimmed) {
+            let inner: utf8 = self.valkyrie_substitute_type(self.type_inner_text(trimmed), params, args)
+            return "[" ++ inner ++ "]"
+        }
+        if self.type_shape_is_tuple(trimmed) && self.type_parameter_count(trimmed) > 0 {
+            let part_count: usize = self.type_parameter_count(trimmed)
+            let mut result: utf8 = "("
+            let mut index: usize = 0
+            while index < part_count {
+                if index > 0 {
+                    result = result ++ ","
+                }
+                result = result ++ self.valkyrie_substitute_type(self.type_parameter_text(trimmed, index), params, args)
+                index = index + 1
+            }
+            if part_count == 1 {
+                let inside_text: utf8 = valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 2))
+                if valkyrie_type_has_top_level_comma(inside_text) {
+                    result = result ++ ","
+                }
+            }
+            result = result ++ ")"
+            return result
+        }
+        let base: utf8 = valkyrie_type_base(trimmed)
+        let generic_args: [utf8] = valkyrie_type_arguments(trimmed)
+        if generic_args.length() > 0 {
+            let mut result: utf8 = base ++ "<"
+            let mut index: usize = 0
+            while index < generic_args.length() {
+                if index > 0 {
+                    result = result ++ ","
+                }
+                result = result ++ self.valkyrie_substitute_type(generic_args⁅index⁆, params, args)
+                index = index + 1
+            }
+            result = result ++ ">"
+            return result
+        }
+        return trimmed
+    }
 }

@@ -1176,7 +1176,7 @@ imply ValkyrieAnalyzer {
                 while qualified_param_index < param_types.length() {
                     let raw_param_type: utf8 = param_types⁅qualified_param_index⁆
                     let substituted_param_type: utf8 = if qualified_owner_type.length() > 0 {
-                        valkyrie_substitute_type(raw_param_type, self_params, self_args)
+                        self.valkyrie_substitute_type(raw_param_type, self_params, self_args)
                     }
                     else {
                         raw_param_type
@@ -1186,7 +1186,7 @@ imply ValkyrieAnalyzer {
                 }
                 let raw_return_type: utf8 = valkyrie_trim_type_text(function_decl.return_type)
                 let substituted_return_type: utf8 = if qualified_owner_type.length() > 0 {
-                    valkyrie_substitute_type(raw_return_type, self_params, self_args)
+                    self.valkyrie_substitute_type(raw_return_type, self_params, self_args)
                 }
                 else {
                     raw_return_type

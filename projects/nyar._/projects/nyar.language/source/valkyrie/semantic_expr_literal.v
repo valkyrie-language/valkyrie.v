@@ -80,7 +80,7 @@ imply ValkyrieAnalyzer {
             }
             let left_array: utf8 = self.resolve_transparent_alias(left_type)
             let right_array: utf8 = self.resolve_transparent_alias(right_type)
-            if left_array == right_array && valkyrie_type_is_array_sugar(left_array) {
+            if left_array == right_array && self.type_shape_is_array(left_array) {
                 return left_type
             }
             self.fail_at_with_arguments(
@@ -145,7 +145,7 @@ imply ValkyrieAnalyzer {
         right_type: utf8
     ) -> utf8 {
         let op_text: utf8 = valkyrie_binary_operator_text(op)
-        let left_base: utf8 = self.method_owner_key_resolved(valkyrie_unwrap_reference(left_type))
+        let left_base: utf8 = self.method_owner_key_resolved(self.valkyrie_unwrap_reference(left_type))
         let mut selected: i32 = -1
         let mut selected_return: utf8 = ""
         let mut symbol_cursor: i64 = self.method_candidates_head(left_base, op_text)
@@ -154,7 +154,7 @@ imply ValkyrieAnalyzer {
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
                 let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
-                let owner_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(left_type))
+                let owner_args: [utf8] = valkyrie_type_arguments(self.valkyrie_unwrap_reference(left_type))
                 let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
                 combined_params.push("Self")
                 let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
@@ -171,8 +171,8 @@ imply ValkyrieAnalyzer {
                 }
                 let combined_params_array: [utf8] = combined_params.to_array()
                 let combined_args_array: [utf8] = combined_args.to_array()
-                let self_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
-                let other_param: utf8 = valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
+                let self_param: utf8 = self.valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
+                let other_param: utf8 = self.valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
                 if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
                     if selected >= 0 {
                         self.fail_at_with_arguments(
@@ -189,7 +189,7 @@ imply ValkyrieAnalyzer {
                         return ""
                     }
                     selected = symbol_index as i32
-                    selected_return = valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
+                    selected_return = self.valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
                 }
             }
             symbol_cursor = self._method_next⁅symbol_cursor as usize⁆
@@ -202,7 +202,7 @@ imply ValkyrieAnalyzer {
         # 特化目标携带实例声明身份，不再经符号文本反查。
         let mut target_text: utf8 = self.resolve_target_symbol(chosen)
         let mut declaration: i32 = chosen.declaration_id
-        let specialized_target: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, valkyrie_unwrap_reference(left_type))
+        let specialized_target: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, self.valkyrie_unwrap_reference(left_type))
         if specialized_target.symbol.length() > 0 {
             target_text = specialized_target.symbol
             declaration = specialized_target.declaration
@@ -232,9 +232,8 @@ imply ValkyrieAnalyzer {
         let saved_array_hint: utf8 = self._expected_type_hint
         let array_hint: utf8 = valkyrie_trim_type_text(saved_array_hint)
         let mut element_hint: utf8 = ""
-        let array_hint_node: ValkyrieTypeNode = valkyrie_type_node(array_hint)
-        if valkyrie_node_is_array(array_hint_node) {
-            element_hint = array_hint_node.inner
+        if self.type_shape_is_array(array_hint) {
+            element_hint = self.type_inner_text(array_hint)
         }
         if element_hint.length() > 0 {
             self._expected_type_hint = element_hint
@@ -430,9 +429,8 @@ imply ValkyrieAnalyzer {
             }
         }
         let ty: utf8 = valkyrie_trim_type_text(iterable_type)
-        let ty_node: ValkyrieTypeNode = valkyrie_type_node(ty)
-        if valkyrie_node_is_array(ty_node) {
-            return ty_node.inner
+        if self.type_shape_is_array(ty) {
+            return self.type_inner_text(ty)
         }
         if self.type_is_std_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)

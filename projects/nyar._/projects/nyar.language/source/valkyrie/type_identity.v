@@ -220,10 +220,7 @@ micro valkyrie_node_is_optional(node: ValkyrieTypeNode) -> bool {
     }
 }
 
-# 原始指针类型：`◇T` 只读、`◆T` 可变。
-micro valkyrie_type_is_raw_pointer(ty: utf8) -> bool {
-    return valkyrie_node_is_pointer(valkyrie_type_node(ty))
-}
+# 原始指针类型：`◇T` 只读、`◆T` 可变。形状判定经分析器的驻留类型身份。
 
 # 简单类型文本判定：仅含 ASCII 标识符/点号字符，不含任何需要规范化的结构记号。
 # 对此类文本，`valkyrie_type_canonical(trim)` 恒等于 `trim`，可跳过递归规范化与字符串重建。
@@ -527,5 +524,101 @@ micro valkyrie_type_store_constructor(store: ValkyrieTypeStore, type_id: i32) ->
 
 micro valkyrie_type_store_children(store: ValkyrieTypeStore, type_id: i32) -> [i32] {
     return store.records⁅type_id as usize⁆.children
+}
+
+# ── 类型驻留访问器：形状与子类型都从 TypeId 的 TypeConstructor 取 ──────────
+
+micro valkyrie_type_store_display(store: ValkyrieTypeStore, type_id: i32) -> utf8 {
+    return store.records⁅type_id as usize⁆.display
+}
+
+micro valkyrie_type_store_child_count(store: ValkyrieTypeStore, type_id: i32) -> usize {
+    return store.records⁅type_id as usize⁆.children.length()
+}
+
+# 子类型显示文本：仅用于递归比较与诊断显示，类型身份仍是子 TypeId。
+micro valkyrie_type_store_child_text(store: ValkyrieTypeStore, type_id: i32, index: usize) -> utf8 {
+    let children: [i32] = store.records⁅type_id as usize⁆.children
+    if index >= children.length() {
+        return ""
+    }
+    let child_id: i32 = children⁅index⁆
+    return store.records⁅child_id as usize⁆.display
+}
+
+micro valkyrie_type_store_mutable(store: ValkyrieTypeStore, type_id: i32) -> bool {
+    let constructor: TypeConstructor = store.records⁅type_id as usize⁆.constructor
+    match constructor {
+        case Reference { mutable }:
+            return mutable
+        case Pointer { mutable }:
+            return mutable
+        case _:
+            return false
+    }
+}
+
+# TypeConstructor 封闭判定：形状由构造子得出，不再由显示文本前缀探测。
+micro valkyrie_constructor_is_nominal(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Nominal { name }:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_array(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Array:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_reference(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Reference { mutable }:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_pointer(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Pointer { mutable }:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_function(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Function:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_tuple(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Tuple:
+            return true
+        case _:
+            return false
+    }
+}
+
+micro valkyrie_constructor_is_optional(constructor: TypeConstructor) -> bool {
+    match constructor {
+        case Optional:
+            return true
+        case _:
+            return false
+    }
 }
 

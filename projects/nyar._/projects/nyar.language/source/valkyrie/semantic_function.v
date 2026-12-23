@@ -86,8 +86,8 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_empty_array(right_ty) && left_ty.length() > 0 {
             return left_ty
         }
-        let optional_left: utf8 = valkyrie_normalize_optional(left_ty)
-        let optional_right: utf8 = valkyrie_normalize_optional(right_ty)
+        let optional_left: utf8 = self.valkyrie_normalize_optional(left_ty)
+        let optional_right: utf8 = self.valkyrie_normalize_optional(right_ty)
         if optional_left == optional_right {
             return optional_left
         }

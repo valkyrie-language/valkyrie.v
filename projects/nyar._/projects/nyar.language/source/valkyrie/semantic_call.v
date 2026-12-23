@@ -75,7 +75,7 @@ imply ValkyrieAnalyzer {
                                         while assoc_index < impl_item.assoc_names.length() {
                                             if impl_item.assoc_names⁅assoc_index⁆ == assoc_name
                                                 && assoc_index < impl_item.assoc_types.length() {
-                                                let resolved: utf8 = valkyrie_substitute_type(
+                                                let resolved: utf8 = self.valkyrie_substitute_type(
                                                     impl_item.assoc_types⁅assoc_index⁆, item_owner_params, actual_args)
                                                 if resolved.length() > 0 {
                                                     result_params.push(assoc_target)
@@ -127,7 +127,7 @@ imply ValkyrieAnalyzer {
                     if impl_assoc_index < impl_item.assoc_types.length() {
                         assoc_raw = impl_item.assoc_types⁅impl_assoc_index⁆
                     }
-                    let assoc_value: utf8 = valkyrie_substitute_type(assoc_raw, impl_owner_params, impl_receiver_args)
+                    let assoc_value: utf8 = self.valkyrie_substitute_type(assoc_raw, impl_owner_params, impl_receiver_args)
                     bound_assoc_params.push(assoc_name)
                     bound_assoc_args.push(assoc_value)
                     impl_assoc_index = impl_assoc_index + 1
@@ -175,7 +175,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let hint_receiver_base: utf8 = self.method_owner_key_resolved(
-            valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
+            self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type)))
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
         # 期望类型提示按接收者所有者键命中方法候选索引，不再按短名扫描同名方法逐个计算 owner。
@@ -202,9 +202,9 @@ imply ValkyrieAnalyzer {
                 let hint_owner_params: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
                 if hint_owner_params.length() > 0 {
                     # 泛型所有者：用接收者实参替换所有者形参，让字面量参数拿到具体期望类型。
-                    let receiver_args: [utf8] = valkyrie_type_arguments(valkyrie_unwrap_reference(receiver_type))
+                    let receiver_args: [utf8] = valkyrie_type_arguments(self.valkyrie_unwrap_reference(receiver_type))
                     if receiver_args.length() == hint_owner_params.length() {
-                        expected_hint = valkyrie_substitute_type(expected_hint, hint_owner_params, receiver_args)
+                        expected_hint = self.valkyrie_substitute_type(expected_hint, hint_owner_params, receiver_args)
                     }
                     else {
                         expected_hint = ""
@@ -231,7 +231,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
-        let unwrapped_receiver: utf8 = valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type))
+        let unwrapped_receiver: utf8 = self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type))
         let resolved_receiver: utf8 = self.resolve_transparent_alias(unwrapped_receiver)
         let flags_receiver: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed_receiver))
         if self.flags_type_exists(flags_receiver) {
@@ -375,9 +375,8 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "bool")
             return "bool"
         }
-        let array_receiver_node: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
-        if valkyrie_node_is_array(array_receiver_node) {
-            let array_element_type: utf8 = array_receiver_node.inner
+        if self.type_shape_is_array(resolved_receiver) {
+            let array_element_type: utf8 = self.type_inner_text(resolved_receiver)
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
@@ -417,8 +416,7 @@ imply ValkyrieAnalyzer {
             return bits_type
         }
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
-        let field_function_node: ValkyrieTypeNode = valkyrie_type_node(field_function_type)
-        if valkyrie_node_is_function(field_function_node) {
+        if self.type_shape_is_function(field_function_type) {
             let field_called: utf8 = self.try_function_value_call(
                 call_expr_id, valkyrie_closure_symbol(method_name), field_function_type, argument_ids, argument_types.to_array())
             if self._failed {
@@ -432,13 +430,12 @@ imply ValkyrieAnalyzer {
             }
         }
         let raw_receiver_base: utf8 = self.method_owner_key_resolved(
-            valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
+            self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type)))
         let mut receiver_base: utf8 = self.method_owner_key_resolved(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
-        let array_receiver_node2: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
-        if valkyrie_node_is_array(array_receiver_node2) {
+        if self.type_shape_is_array(resolved_receiver) {
             receiver_base = "Array"
-            receiver_args = [array_receiver_node2.inner]
+            receiver_args = [self.type_inner_text(resolved_receiver)]
         }
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
         let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
@@ -677,7 +674,7 @@ imply ValkyrieAnalyzer {
                 }
                 else {
                     adjusted_params.push(
-                        valkyrie_substitute_type(candidate.param_types⁅param_index⁆, loop_params_array, loop_args_array))
+                        self.valkyrie_substitute_type(candidate.param_types⁅param_index⁆, loop_params_array, loop_args_array))
                 }
                 param_index = param_index + 1
             }
@@ -693,7 +690,7 @@ imply ValkyrieAnalyzer {
                 function_index: candidate.function_index,
                 param_names: candidate.param_names,
                 param_types: adjusted_params.to_array(),
-                return_type: valkyrie_substitute_type(candidate.return_type, loop_params_array, loop_args_array),
+                return_type: self.valkyrie_substitute_type(candidate.return_type, loop_params_array, loop_args_array),
                 type_parameters: method_type_params.to_array(),
                 is_private: candidate.is_private,
                 is_exported: candidate.is_exported,
@@ -778,7 +775,7 @@ imply ValkyrieAnalyzer {
         if trait_base.length() == 0 || !self.trait_type_exists(trait_base) {
             return -1
         }
-        let receiver_base: utf8 = self.method_owner_key_resolved(valkyrie_unwrap_reference(receiver_type))
+        let receiver_base: utf8 = self.method_owner_key_resolved(self.valkyrie_unwrap_reference(receiver_type))
         if receiver_base.length() == 0 || receiver_base == trait_base {
             return -1
         }
@@ -1033,7 +1030,7 @@ imply ValkyrieAnalyzer {
             combined_args.push(bound_assoc_args.get((assoc_index + 1) as isize).unwrap())
             assoc_index = assoc_index + 1
         }
-        let return_type: utf8 = valkyrie_substitute_type(selected_match.return_type, combined_params.to_array(), combined_args.to_array())
+        let return_type: utf8 = self.valkyrie_substitute_type(selected_match.return_type, combined_params.to_array(), combined_args.to_array())
         self.set_expr_type(call_expr_id, return_type)
         return return_type
     }
