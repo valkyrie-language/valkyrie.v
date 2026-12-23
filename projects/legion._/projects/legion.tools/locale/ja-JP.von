@@ -131,7 +131,7 @@
         "コンパイルセッションチェックに失敗しました。",
     "legion.backend.artifact_missing":
         "コンパイラが成果物を返しませんでした。",
-    "legion.backend.artifact_invalid_dos":
+    "legion.backend.artifact_invalid":
         "コンパイラが返した Windows 成果物に有効な DOS ヘッダーがありません。",
     "legion.backend.artifact_incomplete":
         "成果物の書き込みが不完全です：{0}",

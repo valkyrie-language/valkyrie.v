@@ -131,7 +131,7 @@
         "编译会话检查未通过。",
     "legion.backend.artifact_missing":
         "编译器未返回制品。",
-    "legion.backend.artifact_invalid_dos":
+    "legion.backend.artifact_invalid":
         "编译器返回的 Windows 制品没有有效的 DOS 文件头。",
     "legion.backend.artifact_incomplete":
         "制品写入不完整：{0}",

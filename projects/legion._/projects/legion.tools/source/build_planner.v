@@ -4,6 +4,7 @@ using legion;
 
 using nyar;
 using nyar.language.valkyrie;
+using nyar.emitter.native.link;
 using nyar.language.native;
 using std.io;
 using std.types.{Result, Fine, Fail, Option, Some, None};
@@ -1547,8 +1548,8 @@ micro execute_backend_request(request: LegionBackendExecutionRequest) -> LegionB
                 DiagnosticArgument { name: "path", value: backend_stats_path(request.output_dir) }
             ], language))
     }
-    if compiled.artifact.length() < 64 || compiled.artifact⁅0⁆ != 77 || compiled.artifact⁅1⁆ != 90 {
-        return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid_dos", [], language))
+    if !native_pe_artifact_valid(compiled.artifact) {
+        return legion_backend_failure(legion_resource_message("legion.backend.artifact_invalid", [], language))
     }
     let artifact_name: utf8 = legion_artifact_file_name(request.product_name, request.resolved_target, request.host_abi)
     if artifact_name.length() == 0 {

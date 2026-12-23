@@ -131,7 +131,7 @@
         "Compile session check failed.",
     "legion.backend.artifact_missing":
         "Compiler returned no artifact.",
-    "legion.backend.artifact_invalid_dos":
+    "legion.backend.artifact_invalid":
         "Compiler returned a Windows artifact without a valid DOS header.",
     "legion.backend.artifact_incomplete":
         "Artifact write incomplete: {0}",
