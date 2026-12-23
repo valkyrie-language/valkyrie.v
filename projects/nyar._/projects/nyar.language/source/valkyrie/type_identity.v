@@ -265,27 +265,3 @@ micro valkyrie_type_is_tuple_type(ty: utf8) -> bool {
     return valkyrie_type_tuple_arity(ty) > 0
 }
 
-# 方法检索键：单元类型保持 `unit`，元组按 arity 归并，数组走既有 `Array` 通道。
-# 内建文本别名与标准库声明类型共用同一所有者身份（`utf8`/`string` → `Utf8Text`，`utf16` → `Utf16Text`）。
-micro valkyrie_method_owner_key(ty: utf8) -> utf8 {
-    let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    let arity: i32 = valkyrie_type_tuple_arity(trimmed)
-    if arity > 0 {
-        return "__tuple" ++ "{arity}"
-    }
-    let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed))
-    let base: utf8 = valkyrie_type_last_segment(base_text)
-    if valkyrie_type_is_array_sugar(trimmed) {
-        return "std.collection.Array"
-    }
-    if base_text == "utf8" || base_text == "string" {
-        return "std.text.Utf8Text"
-    }
-    if base_text == "utf16" {
-        return "std.text.Utf16Text"
-    }
-    if base_text.length() > base.length() {
-        return base_text
-    }
-    return base
-}

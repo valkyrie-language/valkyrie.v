@@ -521,15 +521,40 @@ imply ValkyrieAnalyzer {
         return base
     }
 
-    # 方法所有者键按声明身份：用户类型解析为规范限定名，内建文本/数组糖映射到标准声明全名。
+    # 方法所有者键按声明身份：用户类型解析为规范限定名，
+    # 内建文本/数组糖经自举身份表与类型节点映射到标准声明全名。
     micro method_owner_key_resolved(self, ty: utf8) -> utf8 {
         let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        let arity: i32 = valkyrie_type_tuple_arity(trimmed)
+        if arity > 0 {
+            return "__tuple{arity}"
+        }
+        let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
+        if node.kind == 1 {
+            return "std.collection.Array"
+        }
+        let primitive_slot: i32 = self.primitive_entry_for_type(trimmed)
+        if primitive_slot >= 0 {
+            let entry: ValkyriePrimitiveEntry = self._primitive_entries⁅primitive_slot as usize⁆
+            if entry.identity == "std.text.utf8" || entry.identity == "std.text.Utf8Text" {
+                return "std.text.Utf8Text"
+            }
+            if entry.identity == "std.text.utf16" || entry.identity == "std.text.Utf16Text" {
+                return "std.text.Utf16Text"
+            }
+            return entry.declaration_key
+        }
         let key: utf8 = self.type_declaration_key(trimmed)
         let base_key: utf8 = valkyrie_normalize_separators(valkyrie_type_base(key))
         if key.length() > 0 && base_key.length() > valkyrie_type_last_segment(base_key).length() {
-            return valkyrie_method_owner_key(key)
+            return base_key
         }
-        return valkyrie_method_owner_key(trimmed)
+        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed))
+        let base: utf8 = valkyrie_type_last_segment(base_text)
+        if base_text.length() > base.length() {
+            return base_text
+        }
+        return base
     }
 
     # 把类型文本顶层与泛型实参中、在指定模块作用域可见的名义类型改写为限定身份（命名空间.名字）。
