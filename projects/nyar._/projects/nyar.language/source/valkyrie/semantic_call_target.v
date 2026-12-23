@@ -51,8 +51,7 @@ imply ValkyrieAnalyzer {
             param_index = param_index + 1
         }
         let return_type: utf8 = valkyrie_trim_type_text(self.type_return_text(function_type))
-        self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
-        # 闭包值调用使用合成符号，不指向函数声明。
+        # 闭包值调用不指向函数声明。
         self._call_declarations⁅call_expr_id as usize⁆ = -1
         self.set_expr_type(call_expr_id, return_type)
         return return_type
@@ -70,7 +69,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let local_type: utf8 = self._current_locals.get((local_index as usize + 1) as isize).unwrap().ty
-        return self.try_function_value_call(call_expr_id, valkyrie_closure_symbol(call_name), local_type, argument_ids, argument_types)
+        return self.try_function_value_call(call_expr_id, call_name, local_type, argument_ids, argument_types)
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32]) -> utf8 {
@@ -225,7 +224,6 @@ imply ValkyrieAnalyzer {
 
         # 名字只作为内建回退入口：用户可见的同名声明优先参与正常候选决议。
         if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "raise" {
-            self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("raise")
             self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinRaise
             self.set_expr_type(call_expr_id, "void")
             return "void"
@@ -237,7 +235,6 @@ imply ValkyrieAnalyzer {
             if self.type_shape_is_array(receiver_type) {
                 let element_type: utf8 = self.type_inner_text(receiver_type)
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
-                    self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
                     self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinArrayPush
                     self.set_expr_type(call_expr_id, raw_receiver_type)
                     return raw_receiver_type
@@ -357,17 +354,14 @@ imply ValkyrieAnalyzer {
         }
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        let mut free_target: utf8 = self.resolve_target_symbol(chosen)
         let mut free_declaration: i32 = chosen.declaration_id
         # 机器算子目标按声明属性结构化判定，不检查目标文本前缀。
         if !self.symbol_resolves_x64_operator(chosen) {
             let specialized_free: ValkyrieSpecializedTarget = self.specialize_free_function_target(chosen, argument_ids, argument_types_array)
             if specialized_free.symbol.length() > 0 {
-                free_target = specialized_free.symbol
                 free_declaration = specialized_free.declaration
             }
         }
-        self._call_symbols⁅call_expr_id as usize⁆ = free_target
         self._call_declarations⁅call_expr_id as usize⁆ = free_declaration
         # 整数未定后缀字面量在调用点按形参类型落定
         index = 0

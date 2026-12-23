@@ -84,7 +84,6 @@ structure ValkyrieLocal {
 
 structure ValkyrieModuleAnnotation {
     expr_types: [utf8]
-    call_symbols: [utf8]
     # 调用点选中的声明身份（符号表下标）；-1 表示合成操作或未选中声明。
     call_declarations: [i32]
     # 合成调用的结构化操作：绑定期由已判定的类别变体一次性结算（不再经伪符号文本回填）。
@@ -334,19 +333,6 @@ micro valkan_string_list_index(items: [utf8], value: utf8) -> i32 {
         index = index + 1
     }
     return -1
-}
-
-# 特殊调用目标名：语义层唯一的字符串物化点；其余位置只传类别或名称。
-micro valkyrie_builtin_symbol(name: utf8) -> utf8 {
-    return "__builtin." ++ name
-}
-
-micro valkyrie_flags_symbol(name: utf8) -> utf8 {
-    return "__flags." ++ name
-}
-
-micro valkyrie_closure_symbol(name: utf8) -> utf8 {
-    return "__closure." ++ name
 }
 
 # 可变长文本列表中的查找：与 valkan_string_list_index 语义一致但无需转数组。

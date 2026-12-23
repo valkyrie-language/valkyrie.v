@@ -29,7 +29,6 @@ imply ValkyrieAnalyzer {
         else {
             ValkyrieModuleAnnotation {
                 expr_types: [],
-                call_symbols: [],
                 call_declarations: [],
                 call_synthetic: [],
                 variant_types: [],

@@ -608,43 +608,6 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    micro resolve_target_symbol(self, chosen: ValkyrieFunctionSymbol) -> utf8 {
-        if chosen.module_index >= self._modules.length() {
-            return chosen.symbol
-        }
-        let module: ValkyrieModule = self._modules⁅chosen.module_index⁆
-        if chosen.function_index >= module.functions.length() {
-            return chosen.symbol
-        }
-        let decl: ValkyrieFunction = module.functions⁅chosen.function_index⁆
-        let mut attr_index: usize = 0
-        while attr_index < decl.attributes.length() {
-            let attr: ValkyrieAttribute = decl.attributes⁅attr_index⁆
-            if self.valkyrie_x64_operator_attr_present(attr) {
-                return chosen.symbol
-            }
-            if attr.name == "host_contract"
-                && (!decl.has_body || self.host_declaration_empty_body(chosen.module_index, decl)) {
-                match self.provider_resolution(chosen.declaration_id) {
-                    case Selected { binding }:
-                        let provider_index: i32 = self.provider_selected_implementation(binding)
-                        if provider_index >= 0 && (provider_index as usize) < self._symbols.length() {
-                            # 成功绑定的 provider 符号只作去重索引与诊断显示；机器操作经 ProviderOperation 传递。
-                            let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
-                            return provider_symbol.symbol
-                        }
-                    case Ambiguous { candidates }:
-                        # 歧义不选任一实现，交由呈现层依冲突集报告；本函数不返回任一 provider 符号。
-                        ()
-                    case NoCandidate:
-                        ()
-                }
-            }
-            attr_index = attr_index + 1
-        }
-        return chosen.symbol
-    }
-
     micro check_function(mut self, module_index: usize, function_index: usize) -> unit {
         let function_decl: ValkyrieFunction = self._modules⁅module_index⁆.functions⁅function_index⁆
         if !function_decl.has_body {

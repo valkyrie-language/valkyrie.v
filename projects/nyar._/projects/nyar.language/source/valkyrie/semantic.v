@@ -49,7 +49,6 @@ class ValkyrieAnalyzer {
     _current_loop_depth: i32
     _current_has_return: bool
     _expr_types: [utf8]
-    _call_symbols: [utf8]
     _call_declarations: [i32]
     _call_synthetic: [ProviderOperation]
     _variant_types: [utf8]
@@ -184,7 +183,6 @@ imply ValkyrieAnalyzer {
             _current_loop_depth: 0,
             _current_has_return: false,
             _expr_types: [],
-            _call_symbols: [],
             _call_declarations: [],
             _call_synthetic: [],
             _variant_types: [],
@@ -1483,7 +1481,6 @@ imply ValkyrieAnalyzer {
                     || self.owner_has_unresolved_type_params(specialized_decl.owner_type) {
                     self._annotations.push(ValkyrieModuleAnnotation {
                         expr_types: [],
-                        call_symbols: [],
                         call_declarations: [],
                         call_synthetic: [],
                         variant_types: [],
@@ -1496,7 +1493,6 @@ imply ValkyrieAnalyzer {
                 }
             }
             self._expr_types = valkan_empty_strings(module.expressions.length())
-            self._call_symbols = valkan_empty_strings(module.expressions.length())
             self._call_declarations = self.make_unbound_declaration_ids(module.expressions.length())
             self._call_synthetic = self.make_no_provider_ops(module.expressions.length())
             self._variant_types = valkan_empty_strings(module.expressions.length())
@@ -1560,7 +1556,6 @@ imply ValkyrieAnalyzer {
             }
             self._annotations.push(ValkyrieModuleAnnotation {
                 expr_types: self._expr_types,
-                call_symbols: self._call_symbols,
                 call_declarations: self._call_declarations,
                 call_synthetic: self._call_synthetic,
                 variant_types: self._variant_types,

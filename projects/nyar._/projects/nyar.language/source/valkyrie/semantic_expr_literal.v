@@ -200,15 +200,12 @@ imply ValkyrieAnalyzer {
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         # 与显式成员调用同一目标链：先解析声明目标，泛型所有者在具体接收者下取特化实例；
         # 特化目标携带实例声明身份，不再经符号文本反查。
-        let mut target_text: utf8 = self.resolve_target_symbol(chosen)
         let mut declaration: i32 = chosen.declaration_id
         let specialized_target: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, self.valkyrie_unwrap_reference(left_type))
         if specialized_target.symbol.length() > 0 {
-            target_text = specialized_target.symbol
             declaration = specialized_target.declaration
         }
-        if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-            self._call_symbols⁅expr_id as usize⁆ = target_text
+        if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
             self._call_declarations⁅expr_id as usize⁆ = declaration
         }
         if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {

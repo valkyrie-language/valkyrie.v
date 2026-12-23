@@ -477,15 +477,12 @@ imply ValkyrieAnalyzer {
                     owner_index = owner_index + 1
                 }
                 let property_return: utf8 = self.valkyrie_substitute_type(symbol.return_type, combined_params.to_array(), combined_args.to_array())
-                let mut property_target: utf8 = self.resolve_target_symbol(symbol)
                 let mut property_declaration: i32 = symbol.declaration_id
                 let specialized_property: ValkyrieSpecializedTarget = self.specialize_method_target(symbol, resolved)
                 if specialized_property.symbol.length() > 0 {
-                    property_target = specialized_property.symbol
                     property_declaration = specialized_property.declaration
                 }
-                if expr_id >= 0 && expr_id < self._call_symbols.length() as i32 {
-                    self._call_symbols⁅expr_id as usize⁆ = property_target
+                if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
                     self._call_declarations⁅expr_id as usize⁆ = property_declaration
                 }
                 if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
@@ -552,7 +549,6 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅found as usize⁆
-        self._call_symbols⁅expr_id as usize⁆ = self.resolve_target_symbol(chosen)
         if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
             self._call_declarations⁅expr_id as usize⁆ = chosen.declaration_id
         }
