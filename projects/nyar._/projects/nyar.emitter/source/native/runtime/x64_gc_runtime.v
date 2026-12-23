@@ -1,11 +1,9 @@
-namespace nyar.language.native.mir;
+namespace nyar.emitter.native.runtime;
 
-using nyar.language.native.mir;
 using nyar.emitter.native.runtime;
-using nyar.language.valkyrie.mir;
+using nyar.emitter.native.link.{EmitterImportBinder};
 
 using std.collection.{ArrayList};
-using std.data.text.valkyrie;
 using std.data.binary.x64.{X64Instruction, Label, LeaDataRelative, LeaRspOffset, LeaRipRelative};
 using std.data.binary.x64.{SubRsp, AddRsp, MovRegImm32, MovRegReg, MovRegMemReg, MovMemRegReg, MovMemRegImm32};
 using std.data.binary.x64.{MovRegRspOffset, MovRspOffsetReg32, MovRspOffsetImm32, CmpRegImm32, CmpRegReg};
@@ -13,7 +11,6 @@ using std.data.binary.x64.{TestRegReg, XorReg, AddRegReg, SubRegReg, AndRegReg, 
 using std.data.binary.x64.{ShiftLeftCl, SetccRax, Je, Jne, Jmp, CallLabel, CallImport, Ret};
 using std.data.binary.x64.{Reg64, Rax, Rcx, Rdx, R8, R9, R10, R11, Rbx, Rsp, R12, R13, R14, R15, Rsi, Rdi};
 using std.data.binary.x64.{ConditionCode, Above, AboveEqual, Below, LabelId};
-
 # 原生目标共享托管堆 ABI 合同（v0）。
 # 运行期服务编入本映像的 `.text` 节，由 `gc:*` 内部标签提供；PE 只导入系统
 # `kernel32.dll` 的进程堆原语（GetProcessHeap/HeapAlloc/HeapFree），不依赖
@@ -29,59 +26,59 @@ using std.data.binary.x64.{ConditionCode, Above, AboveEqual, Below, LabelId};
 #   -40 elem_refs  -32 elem_ref_count  -24 elem_count  -16 elem_bytes  -8 mark
 # 对象负载从偏移 0 开始，与 MIR 结构/数组布局一致；标记清扫非移动。
 
-micro x64_lower_gc_heap_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_heap_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_heap_label
 }
 
-micro x64_lower_gc_create_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_create_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_create_label
 }
 
-micro x64_lower_gc_destroy_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_destroy_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_destroy_label
 }
 
-micro x64_lower_gc_push_frame_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_push_frame_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_push_frame_label
 }
 
-micro x64_lower_gc_set_root_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_set_root_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_set_root_label
 }
 
-micro x64_lower_gc_pop_frame_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_pop_frame_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_pop_frame_label
 }
 
-micro x64_lower_gc_allocate_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_allocate_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_allocate_label
 }
 
-micro x64_lower_gc_collect_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_collect_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_collect_label
 }
 
-micro x64_lower_gc_stats_label_fn(state: X64LowerState) -> LabelId {
+micro native_x64_gc_stats_label_fn(state: X64GcRuntimeState) -> LabelId {
     return state.gc_stats_label_entry
 }
 
-micro x64_lower_gc_mark_push_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_mark_push_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_mark_push_label
 }
 
 # 懒创建堆句柄：`__gc_heap` 为空时调用 `gc:create` 并写回 `.data` 槽。
-micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
+micro native_x64_gc_ensure_heap(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
     if state.gc_context_register {
         return
     }
-    let heap_label: LabelId = x64_lower_gc_heap_label(state)
-    x64_lower_add_data_slot(state, heap_label)
-    let ready_label: LabelId = x64_lower_next_block(state)
+    let heap_label: LabelId = native_x64_gc_heap_label(state)
+    x64_gc_add_data_slot(state, heap_label)
+    let ready_label: LabelId = x64_gc_next_block(state)
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
     out.push(CmpRegImm32 { reg: Rcx, imm: 0 as u32 })
     out.push(Jne { label: ready_label })
-    out.push(CallLabel { label: x64_lower_gc_create_label(state) })
+    out.push(CallLabel { label: native_x64_gc_create_label(state) })
     out.push(MovRegReg { dst: Rcx, src: Rax })
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -90,41 +87,41 @@ micro x64_lower_gc_ensure_heap(state: X64LowerState, mut out: ArrayList<X64Instr
 
 # 读取堆句柄到目标寄存器：Node 环境通过显式上下文寄存器 R15 传递，
 # 其他目标使用模块 `.data` 槽懒创建的默认堆。
-micro x64_lower_gc_load_heap(state: X64LowerState, out: ArrayList<X64Instruction>, dst: Reg64) -> unit {
+micro native_x64_gc_load_heap(state: X64GcRuntimeState, out: ArrayList<X64Instruction>, dst: Reg64) -> unit {
     if state.gc_context_register {
         out.push(MovRegReg { dst: dst, src: R15 })
         return
     }
-    out.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_heap_label(state) })
+    out.push(LeaDataRelative { dst: Rax, label: native_x64_gc_heap_label(state) })
     out.push(MovRegMemReg { dst: dst, base: Rax, offset: 0 })
 }
 
 # 函数序言：进入根帧并预留 `slot_count` 个根槽（运行时将槽清零）。
-micro x64_lower_gc_enter_frame(state: X64LowerState, slot_count: usize, mut out: ArrayList<X64Instruction>) -> unit {
-    x64_lower_gc_ensure_heap(state, out)
-    let push_label: LabelId = x64_lower_gc_push_frame_label(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+micro native_x64_gc_enter_frame(state: X64GcRuntimeState, slot_count: usize, mut out: ArrayList<X64Instruction>) -> unit {
+    native_x64_gc_ensure_heap(state, out)
+    let push_label: LabelId = native_x64_gc_push_frame_label(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_count as u32 })
     out.push(CallLabel { label: push_label })
 }
 
 # 函数所有返回路径：退出根帧。调用会破坏易失寄存器，返回值应在调用后从栈槽恢复。
-micro x64_lower_gc_leave_frame(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    let pop_label: LabelId = x64_lower_gc_pop_frame_label(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+micro native_x64_gc_leave_frame(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    let pop_label: LabelId = native_x64_gc_pop_frame_label(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(CallLabel { label: pop_label })
 }
 
 # 发布/清除当前帧的根槽：`value_offset` 指向保存对象基址的栈槽，0 表示清槽。
 # 非堆地址（整数、静态 rdata 地址）会被运行时拒绝且不改变槽，调用方可忽略返回值。
-micro x64_lower_gc_publish_root(
-    state: X64LowerState,
+micro native_x64_gc_publish_root(
+    state: X64GcRuntimeState,
     slot_index: usize,
     value_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let set_label: LabelId = x64_lower_gc_set_root_label(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+    let set_label: LabelId = native_x64_gc_set_root_label(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: slot_index as u32 })
     out.push(MovRegRspOffset { dst: R8, offset: value_offset })
     out.push(CallLabel { label: set_label })
@@ -132,8 +129,8 @@ micro x64_lower_gc_publish_root(
 
 # 固定大小对象分配：描述符在栈上构造后调用托管堆。
 # `desc_offset` 需要 3 个连续 qword 临时槽。
-micro x64_lower_gc_allocate_fixed(
-    state: X64LowerState,
+micro native_x64_gc_allocate_fixed(
+    state: X64GcRuntimeState,
     alignment: u32,
     bytes: u32,
     reference_offsets_label: NativeOptionalLabel,
@@ -143,12 +140,12 @@ micro x64_lower_gc_allocate_fixed(
     mut out: ArrayList<X64Instruction>
 ) -> unit {
     native_gc_write_region(desc_offset, bytes, reference_offsets_label, reference_count, out)
-    x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
+    native_x64_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
 }
 
 # 动态大小对象分配：大小来自栈槽 `size_offset`。
-micro x64_lower_gc_allocate_dynamic(
-    state: X64LowerState,
+micro native_x64_gc_allocate_dynamic(
+    state: X64GcRuntimeState,
     alignment: u32,
     size_offset: i32,
     reference_offsets_label: NativeOptionalLabel,
@@ -158,13 +155,13 @@ micro x64_lower_gc_allocate_dynamic(
     mut out: ArrayList<X64Instruction>
 ) -> unit {
     native_gc_write_region_dynamic(desc_offset, size_offset, reference_offsets_label, reference_count, out)
-    x64_lower_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
+    native_x64_gc_allocate(state, alignment, desc_offset, -1, -1, out_offset, out)
 }
 
 # 重复元素区域分配：前缀（数组头）固定 `prefix_bytes`，元素区域每项 8 字节，
 # 个数来自栈槽 `count_offset`；`prefix_desc_offset`/`element_desc_offset` 各需 3 个连续槽。
-micro x64_lower_gc_allocate_repeated(
-    state: X64LowerState,
+micro native_x64_gc_allocate_repeated(
+    state: X64GcRuntimeState,
     alignment: u32,
     prefix_bytes: u32,
     prefix_refs_label: NativeOptionalLabel,
@@ -179,14 +176,14 @@ micro x64_lower_gc_allocate_repeated(
 ) -> unit {
     native_gc_write_region(prefix_desc_offset, prefix_bytes, prefix_refs_label, prefix_ref_count, out)
     native_gc_write_region(element_desc_offset, 8 as u32, element_refs_label, element_ref_count, out)
-    x64_lower_gc_allocate(state, alignment, prefix_desc_offset, element_desc_offset, count_offset, out_offset, out)
+    native_x64_gc_allocate(state, alignment, prefix_desc_offset, element_desc_offset, count_offset, out_offset, out)
 }
 
 # 统一分配入口：按 prefix 区域与可选重复 element 区域调用托管堆分配。
 # 参数均为栈槽偏移：`prefix_offset` 指向 RegionV0，`element_offset` 为 -1 表示固定对象，
 # `count_offset` 为 -1 表示 count=0，结果指针写入 `out_offset`。
-micro x64_lower_gc_allocate(
-    state: X64LowerState,
+micro native_x64_gc_allocate(
+    state: X64GcRuntimeState,
     alignment: u32,
     prefix_offset: i32,
     element_offset: i32,
@@ -194,8 +191,8 @@ micro x64_lower_gc_allocate(
     out_offset: i32,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let alloc_label: LabelId = x64_lower_gc_allocate_label(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+    let alloc_label: LabelId = native_x64_gc_allocate_label(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(MovRegImm32 { reg: Rdx, imm: alignment })
     out.push(LeaRspOffset { dst: R8, offset: prefix_offset })
     if element_offset >= 0 {
@@ -215,7 +212,7 @@ micro x64_lower_gc_allocate(
     out.push(MovRspOffsetReg32 { offset: 40, src: Rax })
     out.push(CallLabel { label: alloc_label })
     # 输出槽仅在成功时有效：非零状态先清空输出槽，再统一加载到 Rax。
-    let alloc_ok_label: LabelId = x64_lower_next_block(state)
+    let alloc_ok_label: LabelId = x64_gc_next_block(state)
     out.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
     out.push(Je { label: alloc_ok_label })
     out.push(MovRspOffsetImm32 { offset: out_offset, value: 0 as u32 })
@@ -224,55 +221,55 @@ micro x64_lower_gc_allocate(
 }
 
 # 显式安全点回收：所有存活对象必须已通过根帧发布；`swept_offset` 接收回收计数。
-micro x64_lower_gc_collect(state: X64LowerState, swept_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
-    let collect_label: LabelId = x64_lower_gc_collect_label(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+micro native_x64_gc_collect(state: X64GcRuntimeState, swept_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
+    let collect_label: LabelId = native_x64_gc_collect_label(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: swept_offset })
     out.push(CallLabel { label: collect_label })
 }
 
 # 查询分阶段统计：`stats_offset` 指向 5 个连续 qword 槽，依次写入
 # allocated、live、collected、bytes_live、bytes_allocated。
-micro x64_lower_gc_query_stats(state: X64LowerState, stats_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
-    let stats_label: LabelId = x64_lower_gc_stats_label_fn(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
+micro native_x64_gc_query_stats(state: X64GcRuntimeState, stats_offset: i32, mut out: ArrayList<X64Instruction>) -> unit {
+    let stats_label: LabelId = native_x64_gc_stats_label_fn(state)
+    native_x64_gc_load_heap(state, out, Rcx)
     out.push(LeaRspOffset { dst: Rdx, offset: stats_offset })
     out.push(CallLabel { label: stats_label })
 }
 
-micro x64_lower_gc_stats_label(state: X64LowerState) -> LabelId {
+micro native_x64_gc_stats_label(state: X64GcRuntimeState) -> LabelId {
     return state.gc_stats_label
 }
 
 # 确保 `.data` 中统计区（5 个 qword）存在。
-micro x64_lower_gc_ensure_stats(state: X64LowerState) -> unit {
-    x64_lower_add_data_bytes(state, x64_lower_gc_stats_label(state), 40 as u32)
+micro native_x64_gc_ensure_stats(state: X64GcRuntimeState) -> unit {
+    x64_gc_add_data_bytes(state, native_x64_gc_stats_label(state), 40 as u32)
 }
 
 # 直接写入 `.data` 统计区：供导出统计查询函数读取，无需调用方栈槽。
-micro x64_lower_gc_query_stats_direct(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    x64_lower_gc_ensure_stats(state)
-    let stats_label: LabelId = x64_lower_gc_stats_label_fn(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
-    out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label(state) })
+micro native_x64_gc_query_stats_direct(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    native_x64_gc_ensure_stats(state)
+    let stats_label: LabelId = native_x64_gc_stats_label_fn(state)
+    native_x64_gc_load_heap(state, out, Rcx)
+    out.push(LeaDataRelative { dst: Rdx, label: native_x64_gc_stats_label(state) })
     out.push(CallLabel { label: stats_label })
 }
 
 # 把当前上下文堆的统计镜像到 `.data` 统计区，供无环境参数的导出查询读取。
-micro x64_lower_gc_mirror_stats(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    x64_lower_gc_ensure_stats(state)
-    let stats_label: LabelId = x64_lower_gc_stats_label_fn(state)
-    x64_lower_gc_load_heap(state, out, Rcx)
-    out.push(LeaDataRelative { dst: Rdx, label: x64_lower_gc_stats_label(state) })
+micro native_x64_gc_mirror_stats(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    native_x64_gc_ensure_stats(state)
+    let stats_label: LabelId = native_x64_gc_stats_label_fn(state)
+    native_x64_gc_load_heap(state, out, Rcx)
+    out.push(LeaDataRelative { dst: Rdx, label: native_x64_gc_stats_label(state) })
     out.push(CallLabel { label: stats_label })
 }
 
 # 模块卸载路径：销毁堆句柄并清零 `.data` 槽。
-micro x64_lower_gc_destroy_heap(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    let heap_label: LabelId = x64_lower_gc_heap_label(state)
-    x64_lower_add_data_slot(state, heap_label)
-    let destroy_label: LabelId = x64_lower_gc_destroy_label(state)
-    let done_label: LabelId = x64_lower_next_block(state)
+micro native_x64_gc_destroy_heap(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    let heap_label: LabelId = native_x64_gc_heap_label(state)
+    x64_gc_add_data_slot(state, heap_label)
+    let destroy_label: LabelId = native_x64_gc_destroy_label(state)
+    let done_label: LabelId = x64_gc_next_block(state)
     out.push(LeaDataRelative { dst: Rax, label: heap_label })
     out.push(MovRegMemReg { dst: Rcx, base: Rax, offset: 0 })
     out.push(CmpRegImm32 { reg: Rcx, imm: 0 as u32 })
@@ -289,12 +286,12 @@ micro x64_lower_gc_destroy_heap(state: X64LowerState, mut out: ArrayList<X64Inst
 # 参数使用 Rcx/Rdx/R8/R9 与调用者栈参数，状态码 0 成功、非零失败。
 # ---------------------------------------------------------------------------
 
-micro x64_lower_gc_emit_create(state: X64LowerState, 
+micro native_x64_gc_emit_create(state: X64GcRuntimeState, 
     proc_heap_slot: usize,
     heap_alloc_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_create_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
+    let lbl_gc_create_done: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
     out.push(Label { id: state.gc_create_label })
     out.push(SubRsp { imm: 40 as u32 })
     out.push(CallImport { slot: proc_heap_slot })
@@ -312,16 +309,16 @@ micro x64_lower_gc_emit_create(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_destroy(state: X64LowerState, 
+micro native_x64_gc_emit_destroy(state: X64GcRuntimeState, 
     heap_free_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_destroy_ret: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_destroy_obj: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_destroy_obj_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_destroy_frame: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
-    let lbl_gc_destroy_frame_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(5 as u32))
-    let lbl_gc_destroy_mark_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(6 as u32))
+    let lbl_gc_destroy_ret: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_destroy_obj: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_destroy_obj_done: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_destroy_frame: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
+    let lbl_gc_destroy_frame_done: LabelId = x64_gc_block_label(state, state.current_function, 5 as u32)
+    let lbl_gc_destroy_mark_done: LabelId = x64_gc_block_label(state, state.current_function, 6 as u32)
     out.push(Label { id: state.gc_destroy_label })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Je { label: lbl_gc_destroy_ret })
@@ -383,14 +380,14 @@ micro x64_lower_gc_emit_destroy(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_push_frame(state: X64LowerState, 
+micro native_x64_gc_emit_push_frame(state: X64GcRuntimeState, 
     heap_alloc_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_push_frame_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_push_frame_size: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_push_frame_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_push_frame_alloc: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
+    let lbl_gc_push_frame_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_push_frame_size: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_push_frame_done: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_push_frame_alloc: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
     out.push(Label { id: state.gc_push_frame_label })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Jne { label: lbl_gc_push_frame_heap })
@@ -438,14 +435,14 @@ micro x64_lower_gc_emit_push_frame(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_set_root(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    let lbl_gc_set_root_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_set_root_frame: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_set_root_slot: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_set_root_object: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
-    let lbl_gc_set_root_find: LabelId = x64_lower_block_label(state, state.current_function, block_id(5 as u32))
-    let lbl_gc_set_root_check: LabelId = x64_lower_block_label(state, state.current_function, block_id(6 as u32))
-    let lbl_gc_set_root_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(7 as u32))
+micro native_x64_gc_emit_set_root(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    let lbl_gc_set_root_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_set_root_frame: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_set_root_slot: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_set_root_object: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
+    let lbl_gc_set_root_find: LabelId = x64_gc_block_label(state, state.current_function, 5 as u32)
+    let lbl_gc_set_root_check: LabelId = x64_gc_block_label(state, state.current_function, 6 as u32)
+    let lbl_gc_set_root_next: LabelId = x64_gc_block_label(state, state.current_function, 7 as u32)
     out.push(Label { id: state.gc_set_root_label })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Jne { label: lbl_gc_set_root_heap })
@@ -498,13 +495,13 @@ micro x64_lower_gc_emit_set_root(state: X64LowerState, mut out: ArrayList<X64Ins
     out.push(Jmp { label: lbl_gc_set_root_find })
 }
 
-micro x64_lower_gc_emit_pop_frame(state: X64LowerState, 
+micro native_x64_gc_emit_pop_frame(state: X64GcRuntimeState, 
     heap_free_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_pop_frame_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_pop_frame_frame: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_pop_frame_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
+    let lbl_gc_pop_frame_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_pop_frame_frame: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_pop_frame_done: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
     out.push(Label { id: state.gc_pop_frame_label })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Jne { label: lbl_gc_pop_frame_heap })
@@ -535,36 +532,36 @@ micro x64_lower_gc_emit_pop_frame(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_allocate(state: X64LowerState, 
+micro native_x64_gc_emit_allocate(state: X64GcRuntimeState, 
     heap_alloc_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_allocate_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_allocate_bad_arg: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_allocate_align: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_allocate_bad_layout: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
-    let lbl_gc_allocate_prefix: LabelId = x64_lower_block_label(state, state.current_function, block_id(5 as u32))
-    let lbl_gc_allocate_out: LabelId = x64_lower_block_label(state, state.current_function, block_id(6 as u32))
-    let lbl_gc_allocate_pref_loop: LabelId = x64_lower_block_label(state, state.current_function, block_id(7 as u32))
-    let lbl_gc_allocate_pref_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(8 as u32))
-    let lbl_gc_allocate_pref_aligned: LabelId = x64_lower_block_label(state, state.current_function, block_id(9 as u32))
-    let lbl_gc_allocate_pref_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(10 as u32))
-    let lbl_gc_allocate_elem_check: LabelId = x64_lower_block_label(state, state.current_function, block_id(11 as u32))
-    let lbl_gc_allocate_elem_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(12 as u32))
-    let lbl_gc_allocate_elem_present: LabelId = x64_lower_block_label(state, state.current_function, block_id(13 as u32))
-    let lbl_gc_allocate_elem_bytes: LabelId = x64_lower_block_label(state, state.current_function, block_id(14 as u32))
-    let lbl_gc_allocate_elem_size: LabelId = x64_lower_block_label(state, state.current_function, block_id(15 as u32))
-    let lbl_gc_allocate_elem_count: LabelId = x64_lower_block_label(state, state.current_function, block_id(16 as u32))
-    let lbl_gc_allocate_bad_resource: LabelId = x64_lower_block_label(state, state.current_function, block_id(17 as u32))
-    let lbl_gc_allocate_eref_loop: LabelId = x64_lower_block_label(state, state.current_function, block_id(18 as u32))
-    let lbl_gc_allocate_eref_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(19 as u32))
-    let lbl_gc_allocate_eref_aligned: LabelId = x64_lower_block_label(state, state.current_function, block_id(20 as u32))
-    let lbl_gc_allocate_eref_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(21 as u32))
-    let lbl_gc_allocate_size: LabelId = x64_lower_block_label(state, state.current_function, block_id(22 as u32))
-    let lbl_gc_allocate_alloc: LabelId = x64_lower_block_label(state, state.current_function, block_id(23 as u32))
-    let lbl_gc_allocate_hdr_elem: LabelId = x64_lower_block_label(state, state.current_function, block_id(24 as u32))
-    let lbl_gc_allocate_hdr_stats: LabelId = x64_lower_block_label(state, state.current_function, block_id(25 as u32))
-    let lbl_gc_allocate_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(26 as u32))
+    let lbl_gc_allocate_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_allocate_bad_arg: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_allocate_align: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_allocate_bad_layout: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
+    let lbl_gc_allocate_prefix: LabelId = x64_gc_block_label(state, state.current_function, 5 as u32)
+    let lbl_gc_allocate_out: LabelId = x64_gc_block_label(state, state.current_function, 6 as u32)
+    let lbl_gc_allocate_pref_loop: LabelId = x64_gc_block_label(state, state.current_function, 7 as u32)
+    let lbl_gc_allocate_pref_done: LabelId = x64_gc_block_label(state, state.current_function, 8 as u32)
+    let lbl_gc_allocate_pref_aligned: LabelId = x64_gc_block_label(state, state.current_function, 9 as u32)
+    let lbl_gc_allocate_pref_next: LabelId = x64_gc_block_label(state, state.current_function, 10 as u32)
+    let lbl_gc_allocate_elem_check: LabelId = x64_gc_block_label(state, state.current_function, 11 as u32)
+    let lbl_gc_allocate_elem_done: LabelId = x64_gc_block_label(state, state.current_function, 12 as u32)
+    let lbl_gc_allocate_elem_present: LabelId = x64_gc_block_label(state, state.current_function, 13 as u32)
+    let lbl_gc_allocate_elem_bytes: LabelId = x64_gc_block_label(state, state.current_function, 14 as u32)
+    let lbl_gc_allocate_elem_size: LabelId = x64_gc_block_label(state, state.current_function, 15 as u32)
+    let lbl_gc_allocate_elem_count: LabelId = x64_gc_block_label(state, state.current_function, 16 as u32)
+    let lbl_gc_allocate_bad_resource: LabelId = x64_gc_block_label(state, state.current_function, 17 as u32)
+    let lbl_gc_allocate_eref_loop: LabelId = x64_gc_block_label(state, state.current_function, 18 as u32)
+    let lbl_gc_allocate_eref_done: LabelId = x64_gc_block_label(state, state.current_function, 19 as u32)
+    let lbl_gc_allocate_eref_aligned: LabelId = x64_gc_block_label(state, state.current_function, 20 as u32)
+    let lbl_gc_allocate_eref_next: LabelId = x64_gc_block_label(state, state.current_function, 21 as u32)
+    let lbl_gc_allocate_size: LabelId = x64_gc_block_label(state, state.current_function, 22 as u32)
+    let lbl_gc_allocate_alloc: LabelId = x64_gc_block_label(state, state.current_function, 23 as u32)
+    let lbl_gc_allocate_hdr_elem: LabelId = x64_gc_block_label(state, state.current_function, 24 as u32)
+    let lbl_gc_allocate_hdr_stats: LabelId = x64_gc_block_label(state, state.current_function, 25 as u32)
+    let lbl_gc_allocate_done: LabelId = x64_gc_block_label(state, state.current_function, 26 as u32)
     out.push(Label { id: state.gc_allocate_label })
     out.push(SubRsp { imm: 104 as u32 })
     out.push(MovRspOffsetReg32 { offset: 32, src: Rbx })
@@ -780,23 +777,23 @@ micro x64_lower_gc_emit_allocate(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_mark_push(state: X64LowerState, 
+micro native_x64_gc_emit_mark_push(state: X64GcRuntimeState, 
     heap_alloc_slot: usize,
     heap_free_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_mark_push_obj: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_mark_push_mark: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_mark_push_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_mark_push_has_cap: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
-    let lbl_gc_mark_push_double: LabelId = x64_lower_block_label(state, state.current_function, block_id(5 as u32))
-    let lbl_gc_mark_push_cap_ready: LabelId = x64_lower_block_label(state, state.current_function, block_id(6 as u32))
-    let lbl_gc_mark_push_cap_ok: LabelId = x64_lower_block_label(state, state.current_function, block_id(7 as u32))
-    let lbl_gc_mark_push_alloc: LabelId = x64_lower_block_label(state, state.current_function, block_id(8 as u32))
-    let lbl_gc_mark_push_copy: LabelId = x64_lower_block_label(state, state.current_function, block_id(9 as u32))
-    let lbl_gc_mark_push_copy_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(10 as u32))
-    let lbl_gc_mark_push_no_free: LabelId = x64_lower_block_label(state, state.current_function, block_id(11 as u32))
-    let lbl_gc_mark_push_store: LabelId = x64_lower_block_label(state, state.current_function, block_id(12 as u32))
+    let lbl_gc_mark_push_obj: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_mark_push_mark: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_mark_push_done: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_mark_push_has_cap: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
+    let lbl_gc_mark_push_double: LabelId = x64_gc_block_label(state, state.current_function, 5 as u32)
+    let lbl_gc_mark_push_cap_ready: LabelId = x64_gc_block_label(state, state.current_function, 6 as u32)
+    let lbl_gc_mark_push_cap_ok: LabelId = x64_gc_block_label(state, state.current_function, 7 as u32)
+    let lbl_gc_mark_push_alloc: LabelId = x64_gc_block_label(state, state.current_function, 8 as u32)
+    let lbl_gc_mark_push_copy: LabelId = x64_gc_block_label(state, state.current_function, 9 as u32)
+    let lbl_gc_mark_push_copy_done: LabelId = x64_gc_block_label(state, state.current_function, 10 as u32)
+    let lbl_gc_mark_push_no_free: LabelId = x64_gc_block_label(state, state.current_function, 11 as u32)
+    let lbl_gc_mark_push_store: LabelId = x64_gc_block_label(state, state.current_function, 12 as u32)
     out.push(Label { id: state.gc_mark_push_label })
     out.push(TestRegReg { dst: Rdx, src: Rdx })
     out.push(Jne { label: lbl_gc_mark_push_obj })
@@ -909,34 +906,34 @@ micro x64_lower_gc_emit_mark_push(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_collect(state: X64LowerState, 
+micro native_x64_gc_emit_collect(state: X64GcRuntimeState, 
     heap_free_slot: usize,
     mut out: ArrayList<X64Instruction>
 ) -> unit {
-    let lbl_gc_collect_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_collect_clear: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
-    let lbl_gc_collect_clear_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(3 as u32))
-    let lbl_gc_collect_frame: LabelId = x64_lower_block_label(state, state.current_function, block_id(4 as u32))
-    let lbl_gc_collect_frame_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(5 as u32))
-    let lbl_gc_collect_slot: LabelId = x64_lower_block_label(state, state.current_function, block_id(6 as u32))
-    let lbl_gc_collect_slot_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(7 as u32))
-    let lbl_gc_collect_slot_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(8 as u32))
-    let lbl_gc_collect_drain: LabelId = x64_lower_block_label(state, state.current_function, block_id(9 as u32))
-    let lbl_gc_collect_drain_one: LabelId = x64_lower_block_label(state, state.current_function, block_id(10 as u32))
-    let lbl_gc_collect_drain_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(11 as u32))
-    let lbl_gc_collect_pref_loop: LabelId = x64_lower_block_label(state, state.current_function, block_id(12 as u32))
-    let lbl_gc_collect_pref_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(13 as u32))
-    let lbl_gc_collect_pref_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(14 as u32))
-    let lbl_gc_collect_elem_refs: LabelId = x64_lower_block_label(state, state.current_function, block_id(15 as u32))
-    let lbl_gc_collect_elem_start: LabelId = x64_lower_block_label(state, state.current_function, block_id(16 as u32))
-    let lbl_gc_collect_elem_outer: LabelId = x64_lower_block_label(state, state.current_function, block_id(17 as u32))
-    let lbl_gc_collect_elem_inner: LabelId = x64_lower_block_label(state, state.current_function, block_id(18 as u32))
-    let lbl_gc_collect_elem_inner_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(19 as u32))
-    let lbl_gc_collect_elem_next: LabelId = x64_lower_block_label(state, state.current_function, block_id(20 as u32))
-    let lbl_gc_collect_sweep: LabelId = x64_lower_block_label(state, state.current_function, block_id(21 as u32))
-    let lbl_gc_collect_sweep_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(22 as u32))
-    let lbl_gc_collect_sweep_live: LabelId = x64_lower_block_label(state, state.current_function, block_id(23 as u32))
-    let lbl_gc_collect_done: LabelId = x64_lower_block_label(state, state.current_function, block_id(24 as u32))
+    let lbl_gc_collect_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_collect_clear: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
+    let lbl_gc_collect_clear_done: LabelId = x64_gc_block_label(state, state.current_function, 3 as u32)
+    let lbl_gc_collect_frame: LabelId = x64_gc_block_label(state, state.current_function, 4 as u32)
+    let lbl_gc_collect_frame_done: LabelId = x64_gc_block_label(state, state.current_function, 5 as u32)
+    let lbl_gc_collect_slot: LabelId = x64_gc_block_label(state, state.current_function, 6 as u32)
+    let lbl_gc_collect_slot_done: LabelId = x64_gc_block_label(state, state.current_function, 7 as u32)
+    let lbl_gc_collect_slot_next: LabelId = x64_gc_block_label(state, state.current_function, 8 as u32)
+    let lbl_gc_collect_drain: LabelId = x64_gc_block_label(state, state.current_function, 9 as u32)
+    let lbl_gc_collect_drain_one: LabelId = x64_gc_block_label(state, state.current_function, 10 as u32)
+    let lbl_gc_collect_drain_done: LabelId = x64_gc_block_label(state, state.current_function, 11 as u32)
+    let lbl_gc_collect_pref_loop: LabelId = x64_gc_block_label(state, state.current_function, 12 as u32)
+    let lbl_gc_collect_pref_done: LabelId = x64_gc_block_label(state, state.current_function, 13 as u32)
+    let lbl_gc_collect_pref_next: LabelId = x64_gc_block_label(state, state.current_function, 14 as u32)
+    let lbl_gc_collect_elem_refs: LabelId = x64_gc_block_label(state, state.current_function, 15 as u32)
+    let lbl_gc_collect_elem_start: LabelId = x64_gc_block_label(state, state.current_function, 16 as u32)
+    let lbl_gc_collect_elem_outer: LabelId = x64_gc_block_label(state, state.current_function, 17 as u32)
+    let lbl_gc_collect_elem_inner: LabelId = x64_gc_block_label(state, state.current_function, 18 as u32)
+    let lbl_gc_collect_elem_inner_done: LabelId = x64_gc_block_label(state, state.current_function, 19 as u32)
+    let lbl_gc_collect_elem_next: LabelId = x64_gc_block_label(state, state.current_function, 20 as u32)
+    let lbl_gc_collect_sweep: LabelId = x64_gc_block_label(state, state.current_function, 21 as u32)
+    let lbl_gc_collect_sweep_done: LabelId = x64_gc_block_label(state, state.current_function, 22 as u32)
+    let lbl_gc_collect_sweep_live: LabelId = x64_gc_block_label(state, state.current_function, 23 as u32)
+    let lbl_gc_collect_done: LabelId = x64_gc_block_label(state, state.current_function, 24 as u32)
     out.push(Label { id: state.gc_collect_label })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Jne { label: lbl_gc_collect_heap })
@@ -1153,9 +1150,9 @@ micro x64_lower_gc_emit_collect(state: X64LowerState,
     out.push(Ret)
 }
 
-micro x64_lower_gc_emit_stats(state: X64LowerState, mut out: ArrayList<X64Instruction>) -> unit {
-    let lbl_gc_stats_heap: LabelId = x64_lower_block_label(state, state.current_function, block_id(1 as u32))
-    let lbl_gc_stats_out: LabelId = x64_lower_block_label(state, state.current_function, block_id(2 as u32))
+micro native_x64_gc_emit_stats(state: X64GcRuntimeState, mut out: ArrayList<X64Instruction>) -> unit {
+    let lbl_gc_stats_heap: LabelId = x64_gc_block_label(state, state.current_function, 1 as u32)
+    let lbl_gc_stats_out: LabelId = x64_gc_block_label(state, state.current_function, 2 as u32)
     out.push(Label { id: state.gc_stats_label_entry })
     out.push(TestRegReg { dst: Rcx, src: Rcx })
     out.push(Jne { label: lbl_gc_stats_heap })
@@ -1182,7 +1179,7 @@ micro x64_lower_gc_emit_stats(state: X64LowerState, mut out: ArrayList<X64Instru
 }
 
 # 在模块文本末尾一次性发射全部映像内 GC 服务。
-micro x64_lower_gc_emit_runtime(mut state: X64LowerState) -> unit {
+micro native_x64_gc_emit_runtime(mut state: X64GcRuntimeState) -> unit {
     if state.gc_runtime_emitted {
         return
     }
@@ -1192,23 +1189,23 @@ micro x64_lower_gc_emit_runtime(mut state: X64LowerState) -> unit {
     let heap_free_slot: usize = state.imports.ensure("@win32:HeapFree", "kernel32.dll", "HeapFree")
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     state.current_function = state.gc_create_function
-    x64_lower_gc_emit_create(state, proc_heap_slot, heap_alloc_slot, out)
+    native_x64_gc_emit_create(state, proc_heap_slot, heap_alloc_slot, out)
     state.current_function = state.gc_destroy_function
-    x64_lower_gc_emit_destroy(state, heap_free_slot, out)
+    native_x64_gc_emit_destroy(state, heap_free_slot, out)
     state.current_function = state.gc_push_frame_function
-    x64_lower_gc_emit_push_frame(state, heap_alloc_slot, out)
+    native_x64_gc_emit_push_frame(state, heap_alloc_slot, out)
     state.current_function = state.gc_set_root_function
-    x64_lower_gc_emit_set_root(state, out)
+    native_x64_gc_emit_set_root(state, out)
     state.current_function = state.gc_pop_frame_function
-    x64_lower_gc_emit_pop_frame(state, heap_free_slot, out)
+    native_x64_gc_emit_pop_frame(state, heap_free_slot, out)
     state.current_function = state.gc_allocate_function
-    x64_lower_gc_emit_allocate(state, heap_alloc_slot, out)
+    native_x64_gc_emit_allocate(state, heap_alloc_slot, out)
     state.current_function = state.gc_mark_push_function
-    x64_lower_gc_emit_mark_push(state, heap_alloc_slot, heap_free_slot, out)
+    native_x64_gc_emit_mark_push(state, heap_alloc_slot, heap_free_slot, out)
     state.current_function = state.gc_collect_function
-    x64_lower_gc_emit_collect(state, heap_free_slot, out)
+    native_x64_gc_emit_collect(state, heap_free_slot, out)
     state.current_function = state.gc_stats_function
-    x64_lower_gc_emit_stats(state, out)
+    native_x64_gc_emit_stats(state, out)
     let mut index: usize = 0
     while index < out.length() {
         state.encoder.push(out⁅index⁆)

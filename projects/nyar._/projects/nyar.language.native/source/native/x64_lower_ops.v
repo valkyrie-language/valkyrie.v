@@ -77,7 +77,7 @@ micro x64_lower_string_literal(
     let object_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
     # 字节数组对象：16 字节头加每字节一个标量槽，无引用。
-    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_fixed(state.gc, 8 as u32, total_bytes, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_array, src: Rax })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
     out.push(MovMemRegImm32 { base: Rax, offset: 8, value: total_bytes })
@@ -92,10 +92,10 @@ micro x64_lower_string_literal(
     }
     # 字节数组先发布到结果根槽：分配 Utf8Text 对象若触发回收仍保持存活。
     if result_root_slot >= 0 {
-        x64_lower_gc_publish_root(state, result_root_slot as usize, temp_array, out)
+        native_x64_gc_publish_root(state.gc, result_root_slot as usize, temp_array, out)
     }
     # Utf8Text 对象：offset 0 引用字节数组。
-    x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_fixed(state.gc, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
@@ -154,7 +154,7 @@ micro x64_lower_concat(
     out.push(AddRegReg { dst: Rax, src: Rcx })
     out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
     # 结果字节数组：16 字节头加标量字节槽，无引用。
-    x64_lower_gc_allocate_dynamic(state, 8 as u32, temp_size, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_dynamic(state.gc, 8 as u32, temp_size, native_optional_label_none(), 0 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out_array, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_total })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -162,10 +162,10 @@ micro x64_lower_concat(
     out.push(MovMemRegReg { base: Rax, offset: 8, src: Rcx })
     # 输出数组先发布到结果根槽：分配 Utf8Text 对象若触发回收仍保持存活。
     if result_root_slot >= 0 {
-        x64_lower_gc_publish_root(state, result_root_slot as usize, temp_out_array, out)
+        native_x64_gc_publish_root(state.gc, result_root_slot as usize, temp_out_array, out)
     }
     # 分配 Utf8Text 对象并挂接输出数组：offset 0 为引用字段。
-    x64_lower_gc_allocate_fixed(state, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_fixed(state.gc, 8 as u32, 8 as u32, object_refs_label, 1 as u32, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_out, src: Rax })
     out.push(MovRegRspOffset { dst: Rcx, offset: temp_out_array })
     out.push(MovMemRegReg { base: Rax, offset: 0, src: Rcx })
@@ -496,8 +496,7 @@ micro x64_lower_call(
             out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
             out.push(AddRegReg { dst: Rax, src: Rcx })
             out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-            x64_lower_gc_allocate_repeated(
-                state,
+            native_x64_gc_allocate_repeated(state.gc,
                 8 as u32,
                 16 as u32,
                 native_optional_label_none(),
@@ -590,8 +589,7 @@ micro x64_lower_call(
             out.push(MovRegImm32 { reg: Rcx, imm: 16 as u32 })
             out.push(AddRegReg { dst: Rax, src: Rcx })
             out.push(MovRspOffsetReg32 { offset: temp_size, src: Rax })
-            x64_lower_gc_allocate_repeated(
-                state,
+            native_x64_gc_allocate_repeated(state.gc,
                 8 as u32,
                 16 as u32,
                 native_optional_label_none(),
@@ -1053,7 +1051,7 @@ micro x64_lower_struct_new(
     let refs_label: NativeOptionalLabel = x64_lower_reference_table(state, decl.reference_offsets)
     let ref_count: u32 = decl.reference_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_allocate_fixed(state, 8 as u32, object_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_fixed(state.gc, 8 as u32, object_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
     let mut field_index: usize = 0
     while field_index < field_names.length() {
@@ -1106,7 +1104,7 @@ micro x64_lower_array_literal(
     let refs_label: NativeOptionalLabel = x64_lower_reference_table(state, ref_offsets)
     let ref_count: u32 = ref_offsets.length() as u32
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_allocate_fixed(state, 8 as u32, total_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
+    native_x64_gc_allocate_fixed(state.gc, 8 as u32, total_bytes, refs_label, ref_count, desc_offset, temp_heap, out)
     out.push(MovRspOffsetReg32 { offset: temp_object, src: Rax })
     out.push(MovRegRspOffset { dst: Rax, offset: temp_object })
     out.push(MovMemRegImm32 { base: Rax, offset: 0, value: count })
@@ -1212,8 +1210,7 @@ micro x64_lower_variant_construct(
         let payload_refs: [u32] = x64_lower_variant_reference_offsets(state, type_name, variant)
         let payload_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, payload_refs)
         let payload_ref_count: u32 = payload_refs.length() as u32
-        x64_lower_gc_allocate_fixed(
-            state,
+        native_x64_gc_allocate_fixed(state.gc,
             8 as u32,
             payload_bytes,
             payload_refs_label,
@@ -1240,8 +1237,7 @@ micro x64_lower_variant_construct(
         }
     }
     let carrier_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [8 as u32])
-    x64_lower_gc_allocate_fixed(
-        state,
+    native_x64_gc_allocate_fixed(state.gc,
         8 as u32,
         16 as u32,
         carrier_refs_label,

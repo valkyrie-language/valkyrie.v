@@ -43,8 +43,7 @@ micro valkyrie_node_heap_allocate(
     heap_offset: i32
 ) -> unit {
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_allocate_dynamic(
-        state,
+    native_x64_gc_allocate_dynamic(state.gc,
         8 as u32,
         size_offset,
         native_optional_label_none(),
@@ -68,8 +67,7 @@ micro valkyrie_node_heap_allocate_immediate(
 ) -> unit {
     let object_refs_label: NativeOptionalLabel = x64_lower_reference_table(state, [0 as u32])
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_allocate_fixed(
-        state,
+    native_x64_gc_allocate_fixed(state.gc,
         8 as u32,
         bytes,
         object_refs_label,
@@ -97,8 +95,7 @@ micro valkyrie_node_heap_allocate_count_plus(
     state.encoder.push(AddRegReg { dst: Rax, src: Rcx })
     state.encoder.push(MovRspOffsetReg32 { offset: heap_offset + 32, src: Rax })
     let mut out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_allocate_dynamic(
-        state,
+    native_x64_gc_allocate_dynamic(state.gc,
         8 as u32,
         heap_offset + 32,
         native_optional_label_none(),
@@ -169,7 +166,7 @@ micro valkyrie_node_emit_array_param(
     state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
     # 参数对象作为 wrapper 根帧槽 param_index 发布，函数执行期间保持存活。
     let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_publish_root(state, param_index as usize, value_offset, publish_out)
+    native_x64_gc_publish_root(state.gc, param_index as usize, value_offset, publish_out)
     let mut publish_index: usize = 0
     while publish_index < publish_out.length() {
         state.encoder.push(publish_out⁅publish_index⁆)
@@ -306,7 +303,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(Je { label: error_label })
     # 临时字节缓冲先发布到 wrapper 临时根槽，后续槽数组分配回收时仍存活。
     let mut buffer_publish: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_publish_root(state, scratch_root, scratch_element, buffer_publish)
+    native_x64_gc_publish_root(state.gc, scratch_root, scratch_element, buffer_publish)
     let mut buffer_publish_index: usize = 0
     while buffer_publish_index < buffer_publish.length() {
         state.encoder.push(buffer_publish⁅buffer_publish_index⁆)
@@ -366,7 +363,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(Label { id: done_label })
     # 连续字节已复制进槽数组；临时根槽切换到槽数组，再分配 Utf8Text 对象。
     let mut array_publish: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_publish_root(state, scratch_root, scratch_array, array_publish)
+    native_x64_gc_publish_root(state.gc, scratch_root, scratch_array, array_publish)
     let mut array_publish_index: usize = 0
     while array_publish_index < array_publish.length() {
         state.encoder.push(array_publish⁅array_publish_index⁆)
@@ -381,7 +378,7 @@ micro valkyrie_node_emit_string_param(
     state.encoder.push(MovRspOffsetReg32 { offset: value_offset, src: Rax })
     # 参数对象作为 wrapper 根帧槽 param_index 发布，函数执行期间保持存活。
     let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_publish_root(state, param_index as usize, value_offset, publish_out)
+    native_x64_gc_publish_root(state.gc, param_index as usize, value_offset, publish_out)
     let mut publish_index: usize = 0
     while publish_index < publish_out.length() {
         state.encoder.push(publish_out⁅publish_index⁆)
@@ -510,7 +507,7 @@ micro valkyrie_node_emit_export_wrapper(
     # 进入 wrapper 根帧：参数槽 0..param_count-1、返回值槽 param_count 与临时槽 param_count+1。
     let scratch_root: usize = param_count as usize + 1
     let mut enter_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_enter_frame(state, param_count as usize + 2, enter_out)
+    native_x64_gc_enter_frame(state.gc, param_count as usize + 2, enter_out)
     let mut enter_index: usize = 0
     while enter_index < enter_out.length() {
         state.encoder.push(enter_out⁅enter_index⁆)
@@ -589,7 +586,7 @@ micro valkyrie_node_emit_export_wrapper(
         }
         # 已转换的参数值立即发布到 wrapper 根槽：后续参数转换分配或调用重入时保持存活。
         let mut param_publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-        x64_lower_gc_publish_root(state, param_index as usize, value_offset, param_publish_out)
+        native_x64_gc_publish_root(state.gc, param_index as usize, value_offset, param_publish_out)
         let mut param_publish_index: usize = 0
         while param_publish_index < param_publish_out.length() {
             state.encoder.push(param_publish_out⁅param_publish_index⁆)
@@ -627,7 +624,7 @@ micro valkyrie_node_emit_export_wrapper(
     # 引用类型返回值发布到 wrapper 根槽 param_count，转换期间保持存活。
     if function.return_type == "[i64]" || function.return_type == "utf8" {
         let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-        x64_lower_gc_publish_root(state, param_count as usize, result_offset, publish_out)
+        native_x64_gc_publish_root(state.gc, param_count as usize, result_offset, publish_out)
         let mut publish_index: usize = 0
         while publish_index < publish_out.length() {
             state.encoder.push(publish_out⁅publish_index⁆)
@@ -678,21 +675,21 @@ micro valkyrie_node_emit_export_wrapper(
     # 保存 JS 返回值后退出根帧并回收本次调用产生的全部托管对象。
     state.encoder.push(MovRspOffsetReg32 { offset: out_offset, src: Rax })
     let mut leave_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_leave_frame(state, leave_out)
+    native_x64_gc_leave_frame(state.gc, leave_out)
     let mut leave_index: usize = 0
     while leave_index < leave_out.length() {
         state.encoder.push(leave_out⁅leave_index⁆)
         leave_index = leave_index + 1
     }
     let mut collect_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_collect(state, scratch_value, collect_out)
+    native_x64_gc_collect(state.gc, scratch_value, collect_out)
     let mut collect_index: usize = 0
     while collect_index < collect_out.length() {
         state.encoder.push(collect_out⁅collect_index⁆)
         collect_index = collect_index + 1
     }
     let mut stats_out: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_mirror_stats(state, stats_out)
+    native_x64_gc_mirror_stats(state.gc, stats_out)
     let mut stats_index: usize = 0
     while stats_index < stats_out.length() {
         state.encoder.push(stats_out⁅stats_index⁆)
@@ -705,7 +702,7 @@ micro valkyrie_node_emit_export_wrapper(
     # 参数个数或载体类型不符：退出根帧后抛 TypeError 并返回空回调结果。
     state.encoder.push(Label { id: error_label })
     let mut error_leave: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_leave_frame(state, error_leave)
+    native_x64_gc_leave_frame(state.gc, error_leave)
     let mut error_leave_index: usize = 0
     while error_leave_index < error_leave.length() {
         state.encoder.push(error_leave⁅error_leave_index⁆)
@@ -740,7 +737,7 @@ micro valkyrie_node_emit_finalizer(state: X64LowerState) -> unit {
     state.encoder.push(MovRegReg { dst: Rcx, src: Rdx })
     state.encoder.push(TestRegReg { dst: Rcx, src: Rcx })
     state.encoder.push(Je { label: done_label })
-    state.encoder.push(CallLabel { label: state.gc_destroy_label })
+    state.encoder.push(CallLabel { label: state.gc.gc_destroy_label })
     state.encoder.push(Label { id: done_label })
     state.encoder.push(AddRsp { imm: 40 as u32 })
     state.encoder.push(Ret)
@@ -767,7 +764,7 @@ micro valkyrie_node_emit_registration(
     state.encoder.push(MovRegRspOffset { dst: env_offset, src: Rcx })
     state.encoder.push(MovRegRspOffset { dst: exports_offset, src: Rdx })
     # 为本 Node 环境创建独立托管堆，并通过 instance data 绑定终结器。
-    state.encoder.push(CallLabel { label: state.gc_create_label })
+    state.encoder.push(CallLabel { label: state.gc.gc_create_label })
     state.encoder.push(MovRspOffsetReg32 { offset: heap_offset, src: Rax })
     state.encoder.push(TestRegReg { dst: Rax, src: Rax })
     state.encoder.push(Jne { label: heap_ready_label })
@@ -812,7 +809,7 @@ micro valkyrie_node_emit_registration(
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: heap_offset })
     state.encoder.push(TestRegReg { dst: Rcx, src: Rcx })
     state.encoder.push(Je { label: destroyed_label })
-    state.encoder.push(CallLabel { label: state.gc_destroy_label })
+    state.encoder.push(CallLabel { label: state.gc.gc_destroy_label })
     state.encoder.push(Label { id: destroyed_label })
     state.encoder.push(MovRegRspOffset { dst: Rcx, offset: env_offset })
     state.encoder.push(XorReg { dst: Rdx, src: Rdx })
@@ -835,7 +832,7 @@ micro valkyrie_emit_x64_node_addon(
     locale_bundle: [u8]
 ) -> Result<ValkyrieEmittedImage, utf8> {
     let state: X64LowerState = x64_lower_state()
-    state.gc_context_register = true
+    state.gc.gc_context_register = true
     match mir_lower_module_into(state, module, abi) {
         case Fine(_):
             ()
@@ -859,9 +856,9 @@ micro valkyrie_emit_x64_node_addon(
         state.encoder.push(Ret)
     }
     # 分阶段统计导出：返回由每次调用结束时镜像的 `.data` 统计区地址。
-    x64_lower_gc_ensure_stats(state)
-    state.encoder.push(Label { id: state.gc_stats_label_entry })
-    state.encoder.push(LeaDataRelative { dst: Rax, label: x64_lower_gc_stats_label(state) })
+    native_x64_gc_ensure_stats(state.gc)
+    state.encoder.push(Label { id: state.gc.gc_stats_label_entry })
+    state.encoder.push(LeaDataRelative { dst: Rax, label: native_x64_gc_stats_label(state.gc) })
     state.encoder.push(Ret)
     let mut exports: [ValkyrieNodeExport] = []
     let mut public_names: [utf8] = []
@@ -934,7 +931,7 @@ micro valkyrie_emit_x64_node_addon(
         native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_ptr", offset: ptr_offset as u32 })
         native_export_list.push(PeNativeExport { name: "nyar_locale_bundle_len", offset: len_offset as u32 })
     }
-    let stats_offset: i32 = x64_label_offset(lowered.encoded.labels, state.gc_stats_label_entry)
+    let stats_offset: i32 = x64_label_offset(lowered.encoded.labels, state.gc.gc_stats_label_entry)
     if stats_offset < 0 {
         return Fail("缺少统计查询函数标签")
     }

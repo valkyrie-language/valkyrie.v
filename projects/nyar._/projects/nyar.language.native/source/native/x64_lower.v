@@ -95,7 +95,7 @@ class X64LowerState {
     data: ArrayList<u8>
     data_labels: ArrayList<X64Label>
     string_count: usize
-    next_label_value: u32
+    label_alloc: X64LabelAllocator
     next_function_value: i32
     declared_functions: ArrayList<X64FunctionEntry>
     owner_functions: ArrayList<X64FunctionOwnerEntry>
@@ -103,31 +103,7 @@ class X64LowerState {
     block_labels: ArrayList<X64BlockLabel>
     block_cursors: ArrayList<X64BlockCursor>
     current_function: FunctionId
-    gc_heap_label: LabelId
-    gc_stats_label: LabelId
-    gc_create_function: FunctionId
-    gc_destroy_function: FunctionId
-    gc_push_frame_function: FunctionId
-    gc_set_root_function: FunctionId
-    gc_pop_frame_function: FunctionId
-    gc_allocate_function: FunctionId
-    gc_collect_function: FunctionId
-    gc_stats_function: FunctionId
-    gc_mark_push_function: FunctionId
-    locale_bundle_ptr_function: FunctionId
-    locale_bundle_len_function: FunctionId
-    stats_query_function: FunctionId
-    node_finalize_function: FunctionId
-    node_register_function: FunctionId
-    gc_create_label: LabelId
-    gc_destroy_label: LabelId
-    gc_push_frame_label: LabelId
-    gc_set_root_label: LabelId
-    gc_pop_frame_label: LabelId
-    gc_allocate_label: LabelId
-    gc_collect_label: LabelId
-    gc_stats_label_entry: LabelId
-    gc_mark_push_label: LabelId
+    gc: X64GcRuntimeState
     locale_bundle_ptr_label: LabelId
     locale_bundle_len_label: LabelId
     stats_query_label: LabelId
@@ -142,19 +118,22 @@ class X64LowerState {
     type_alt: [i32]
     type_alias: [utf8]
     type_capacity: usize
-    gc_runtime_emitted: bool
-    gc_context_register: bool
 }
 
 micro x64_lower_state() -> X64LowerState {
+    let alloc: X64LabelAllocator = x64_label_allocator()
+    let encoder: X64Encoder = x64_encoder()
+    let imports: EmitterImportBinder = emitter_import_binder()
+    let data: ArrayList<u8> = ArrayList::new(0)
+    let data_labels: ArrayList<X64Label> = ArrayList::new(0)
     let mut state: X64LowerState = X64LowerState {
-        encoder: x64_encoder(),
+        encoder: encoder,
         rdata: ArrayList::new(0),
         rdata_labels: ArrayList::new(0),
-        data: ArrayList::new(0),
-        data_labels: ArrayList::new(0),
+        data: data,
+        data_labels: data_labels,
         string_count: 0,
-        next_label_value: 0,
+        label_alloc: alloc,
         next_function_value: 0,
         declared_functions: ArrayList::new(0),
         owner_functions: ArrayList::new(0),
@@ -162,37 +141,13 @@ micro x64_lower_state() -> X64LowerState {
         block_labels: ArrayList::new(0),
         block_cursors: ArrayList::new(0),
         current_function: function_id(0),
-        gc_heap_label: label_id(0),
-        gc_stats_label: label_id(0),
-        gc_create_function: function_id(0),
-        gc_destroy_function: function_id(0),
-        gc_push_frame_function: function_id(0),
-        gc_set_root_function: function_id(0),
-        gc_pop_frame_function: function_id(0),
-        gc_allocate_function: function_id(0),
-        gc_collect_function: function_id(0),
-        gc_stats_function: function_id(0),
-        gc_mark_push_function: function_id(0),
-        locale_bundle_ptr_function: function_id(0),
-        locale_bundle_len_function: function_id(0),
-        stats_query_function: function_id(0),
-        node_finalize_function: function_id(0),
-        node_register_function: function_id(0),
-        gc_create_label: label_id(0),
-        gc_destroy_label: label_id(0),
-        gc_push_frame_label: label_id(0),
-        gc_set_root_label: label_id(0),
-        gc_pop_frame_label: label_id(0),
-        gc_allocate_label: label_id(0),
-        gc_collect_label: label_id(0),
-        gc_stats_label_entry: label_id(0),
-        gc_mark_push_label: label_id(0),
+        gc: x64_gc_runtime_state(alloc, encoder, imports, data, data_labels),
         locale_bundle_ptr_label: label_id(0),
         locale_bundle_len_label: label_id(0),
         stats_query_label: label_id(0),
         node_finalize_label: label_id(0),
         node_register_label: label_id(0),
-        imports: emitter_import_binder(),
+        imports: imports,
         text_ptr_fixups: ArrayList::new(0),
         functions: [],
         types: [],
@@ -200,14 +155,11 @@ micro x64_lower_state() -> X64LowerState {
         type_first: [],
         type_alt: [],
         type_alias: [],
-        type_capacity: 0,
-        gc_runtime_emitted: false,
-        gc_context_register: false
+        type_capacity: 0
     }
     x64_lower_init_target_identities(state)
     return state
 }
-
 micro x64_lower_new_label(mut state: X64LowerState) -> LabelId {
     let id: LabelId = label_id(state.next_label_value)
     state.next_label_value = state.next_label_value + 1
@@ -222,38 +174,41 @@ micro x64_lower_new_function(mut state: X64LowerState) -> FunctionId {
 }
 
 micro x64_lower_init_target_identities(mut state: X64LowerState) -> unit {
-    state.gc_heap_label = x64_lower_new_label(state)
-    state.gc_stats_label = x64_lower_new_label(state)
-    state.gc_create_function = x64_lower_new_function(state)
-    state.gc_destroy_function = x64_lower_new_function(state)
-    state.gc_push_frame_function = x64_lower_new_function(state)
-    state.gc_set_root_function = x64_lower_new_function(state)
-    state.gc_pop_frame_function = x64_lower_new_function(state)
-    state.gc_allocate_function = x64_lower_new_function(state)
-    state.gc_collect_function = x64_lower_new_function(state)
-    state.gc_stats_function = x64_lower_new_function(state)
-    state.gc_mark_push_function = x64_lower_new_function(state)
-    state.locale_bundle_ptr_function = x64_lower_new_function(state)
-    state.locale_bundle_len_function = x64_lower_new_function(state)
-    state.stats_query_function = x64_lower_new_function(state)
-    state.node_finalize_function = x64_lower_new_function(state)
-    state.node_register_function = x64_lower_new_function(state)
-    state.gc_create_label = x64_lower_function_label(state, state.gc_create_function)
-    state.gc_destroy_label = x64_lower_function_label(state, state.gc_destroy_function)
-    state.gc_push_frame_label = x64_lower_function_label(state, state.gc_push_frame_function)
-    state.gc_set_root_label = x64_lower_function_label(state, state.gc_set_root_function)
-    state.gc_pop_frame_label = x64_lower_function_label(state, state.gc_pop_frame_function)
-    state.gc_allocate_label = x64_lower_function_label(state, state.gc_allocate_function)
-    state.gc_collect_label = x64_lower_function_label(state, state.gc_collect_function)
-    state.gc_stats_label_entry = x64_lower_function_label(state, state.gc_stats_function)
-    state.gc_mark_push_label = x64_lower_function_label(state, state.gc_mark_push_function)
-    state.locale_bundle_ptr_label = x64_lower_function_label(state, state.locale_bundle_ptr_function)
-    state.locale_bundle_len_label = x64_lower_function_label(state, state.locale_bundle_len_function)
-    state.stats_query_label = x64_lower_function_label(state, state.stats_query_function)
-    state.node_finalize_label = x64_lower_function_label(state, state.node_finalize_function)
-    state.node_register_label = x64_lower_function_label(state, state.node_register_function)
+    state.gc.gc_heap_label = x64_lower_new_label(state)
+    state.gc.gc_stats_label = x64_lower_new_label(state)
+    let gc_create_fn: FunctionId = x64_lower_new_function(state)
+    let gc_destroy_fn: FunctionId = x64_lower_new_function(state)
+    let gc_push_frame_fn: FunctionId = x64_lower_new_function(state)
+    let gc_set_root_fn: FunctionId = x64_lower_new_function(state)
+    let gc_pop_frame_fn: FunctionId = x64_lower_new_function(state)
+    let gc_allocate_fn: FunctionId = x64_lower_new_function(state)
+    let gc_collect_fn: FunctionId = x64_lower_new_function(state)
+    let gc_stats_fn: FunctionId = x64_lower_new_function(state)
+    let gc_mark_push_fn: FunctionId = x64_lower_new_function(state)
+    state.gc.gc_create_function = gc_create_fn.value as u32
+    state.gc.gc_destroy_function = gc_destroy_fn.value as u32
+    state.gc.gc_push_frame_function = gc_push_frame_fn.value as u32
+    state.gc.gc_set_root_function = gc_set_root_fn.value as u32
+    state.gc.gc_pop_frame_function = gc_pop_frame_fn.value as u32
+    state.gc.gc_allocate_function = gc_allocate_fn.value as u32
+    state.gc.gc_collect_function = gc_collect_fn.value as u32
+    state.gc.gc_stats_function = gc_stats_fn.value as u32
+    state.gc.gc_mark_push_function = gc_mark_push_fn.value as u32
+    state.locale_bundle_ptr_label = x64_lower_new_label(state)
+    state.locale_bundle_len_label = x64_lower_new_label(state)
+    state.stats_query_label = x64_lower_new_label(state)
+    state.node_finalize_label = x64_lower_new_label(state)
+    state.node_register_label = x64_lower_new_label(state)
+    state.gc.gc_create_label = x64_lower_function_label(state, gc_create_fn)
+    state.gc.gc_destroy_label = x64_lower_function_label(state, gc_destroy_fn)
+    state.gc.gc_push_frame_label = x64_lower_function_label(state, gc_push_frame_fn)
+    state.gc.gc_set_root_label = x64_lower_function_label(state, gc_set_root_fn)
+    state.gc.gc_pop_frame_label = x64_lower_function_label(state, gc_pop_frame_fn)
+    state.gc.gc_allocate_label = x64_lower_function_label(state, gc_allocate_fn)
+    state.gc.gc_collect_label = x64_lower_function_label(state, gc_collect_fn)
+    state.gc.gc_stats_label_entry = x64_lower_function_label(state, gc_stats_fn)
+    state.gc.gc_mark_push_label = x64_lower_function_label(state, gc_mark_push_fn)
 }
-
 micro x64_lower_function_label(mut state: X64LowerState, function: FunctionId) -> LabelId {
     let mut index: usize = 0
     while index < state.function_labels.length() {

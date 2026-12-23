@@ -1,6 +1,7 @@
 namespace nyar.language.native.mir;
 
 using nyar.language.native.mir;
+using nyar.emitter.native.runtime;
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie;
@@ -451,7 +452,7 @@ micro x64_lower_terminator(
             let value_offset: i32 = x64_lower_value_offset(value, local_count, base)
             let mut return_out: ArrayList<X64Instruction> = ArrayList::new(0)
             # 先退出根帧（调用破坏易失寄存器），再从栈槽恢复返回值到 Rax。
-            x64_lower_gc_leave_frame(state, return_out)
+            native_x64_gc_leave_frame(state.gc, return_out)
             return_out.push(MovRegRspOffset { dst: Rax, offset: value_offset })
             x64_lower_push_normalize(return_out, valkyrie_integer_normalize_of(return_type))
             return_out.push(AddRsp { imm: frame_size })
@@ -459,7 +460,7 @@ micro x64_lower_terminator(
             return Fine(return_out.to_array())
         case ReturnVoid:
             let mut void_out: ArrayList<X64Instruction> = ArrayList::new(0)
-            x64_lower_gc_leave_frame(state, void_out)
+            native_x64_gc_leave_frame(state.gc, void_out)
             void_out.push(AddRsp { imm: frame_size })
             void_out.push(Ret)
             return Fine(void_out.to_array())
@@ -564,7 +565,7 @@ micro x64_lower_function(
 
     # 参数全部落入栈槽后进入根帧，避免调用破坏参数寄存器。
     let mut prologue: ArrayList<X64Instruction> = ArrayList::new(0)
-    x64_lower_gc_enter_frame(state, root_offsets.length(), prologue)
+    native_x64_gc_enter_frame(state.gc, root_offsets.length(), prologue)
     let mut prologue_index: usize = 0
     while prologue_index < prologue.length() {
         state.encoder.push(prologue⁅prologue_index⁆)
@@ -578,7 +579,7 @@ micro x64_lower_function(
             let slot: i32 = x64_lower_root_slot_index(root_offsets, offset)
             if slot >= 0 {
                 let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-                x64_lower_gc_publish_root(state, slot as usize, offset, publish_out)
+                native_x64_gc_publish_root(state.gc, slot as usize, offset, publish_out)
                 let mut publish_index: usize = 0
                 while publish_index < publish_out.length() {
                     state.encoder.push(publish_out⁅publish_index⁆)
@@ -632,7 +633,7 @@ micro x64_lower_function(
                 let slot: i32 = x64_lower_root_slot_index(root_offsets, result_offset)
                 if slot >= 0 {
                     let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-                    x64_lower_gc_publish_root(state, slot as usize, result_offset, publish_out)
+                    native_x64_gc_publish_root(state.gc, slot as usize, result_offset, publish_out)
                     let mut publish_index: usize = 0
                     while publish_index < publish_out.length() {
                         state.encoder.push(publish_out⁅publish_index⁆)
@@ -647,7 +648,7 @@ micro x64_lower_function(
                         let local_slot: i32 = x64_lower_root_slot_index(root_offsets, local_offset)
                         if local_slot >= 0 {
                             let mut publish_out: ArrayList<X64Instruction> = ArrayList::new(0)
-                            x64_lower_gc_publish_root(state, local_slot as usize, local_offset, publish_out)
+                            native_x64_gc_publish_root(state.gc, local_slot as usize, local_offset, publish_out)
                             let mut publish_index: usize = 0
                             while publish_index < publish_out.length() {
                                 state.encoder.push(publish_out⁅publish_index⁆)
@@ -740,7 +741,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
 }
 
 micro x64_lower_finish(mut state: X64LowerState) -> Result<ValkyrieX64LoweredModule, utf8> {
-    x64_lower_gc_emit_runtime(state)
+    native_x64_gc_emit_runtime(state.gc)
     let encoded: EncodedModule = match state.encoder.finish() {
         case Fine(module):
             module
