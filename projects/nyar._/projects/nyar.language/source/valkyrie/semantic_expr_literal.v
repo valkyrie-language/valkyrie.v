@@ -232,8 +232,9 @@ imply ValkyrieAnalyzer {
         let saved_array_hint: utf8 = self._expected_type_hint
         let array_hint: utf8 = valkyrie_trim_type_text(saved_array_hint)
         let mut element_hint: utf8 = ""
-        if valkyrie_type_is_array_sugar(array_hint) {
-            element_hint = valkyrie_trim_type_text(array_hint.slice(1, array_hint.length() - 2))
+        let array_hint_node: ValkyrieTypeNode = valkyrie_type_node(array_hint)
+        if array_hint_node.kind == 1 {
+            element_hint = array_hint_node.inner
         }
         if element_hint.length() > 0 {
             self._expected_type_hint = element_hint
@@ -429,8 +430,9 @@ imply ValkyrieAnalyzer {
             }
         }
         let ty: utf8 = valkyrie_trim_type_text(iterable_type)
-        if valkyrie_type_is_array_sugar(ty) {
-            return ty.slice(1, ty.length() - 2)
+        let ty_node: ValkyrieTypeNode = valkyrie_type_node(ty)
+        if ty_node.kind == 1 {
+            return ty_node.inner
         }
         if self.type_is_std_array_container(ty) {
             return valkyrie_type_generic_first_arg(ty)

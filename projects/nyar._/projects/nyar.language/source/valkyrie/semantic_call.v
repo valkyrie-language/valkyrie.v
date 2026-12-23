@@ -367,8 +367,9 @@ imply ValkyrieAnalyzer {
             self.set_expr_type(call_expr_id, "bool")
             return "bool"
         }
-        if valkyrie_type_is_array_sugar(resolved_receiver) {
-            let array_element_type: utf8 = valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2))
+        let array_receiver_node: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
+        if array_receiver_node.kind == 1 {
+            let array_element_type: utf8 = array_receiver_node.inner
             if method_name == "push" && argument_ids.length() == 1
                 && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
                 self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
@@ -425,9 +426,10 @@ imply ValkyrieAnalyzer {
             valkyrie_normalize_optional(valkyrie_unwrap_reference(receiver_type)))
         let mut receiver_base: utf8 = self.method_owner_key_resolved(resolved_receiver)
         let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
-        if valkyrie_type_is_array_sugar(resolved_receiver) {
+        let array_receiver_node2: ValkyrieTypeNode = valkyrie_type_node(resolved_receiver)
+        if array_receiver_node2.kind == 1 {
             receiver_base = "Array"
-            receiver_args = [valkyrie_trim_type_text(resolved_receiver.slice(1, resolved_receiver.length() - 2))]
+            receiver_args = [array_receiver_node2.inner]
         }
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
         let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)

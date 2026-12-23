@@ -896,7 +896,8 @@ imply ValkyrieAnalyzer {
 
     micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
-        if !ty.starts_with("(") || !ty.ends_with(")") || ty.length() < 3 {
+        let tuple_node: ValkyrieTypeNode = valkyrie_type_node(ty)
+        if tuple_node.kind != 4 || ty.length() < 3 {
             return ""
         }
         if field.length() == 0 {
@@ -913,8 +914,7 @@ imply ValkyrieAnalyzer {
             index = index * 10 + (byte as i32 - 48)
             cursor = cursor + 1
         }
-        let inner: utf8 = ty.slice(1, ty.length() - 2)
-        let parts: [utf8] = inner.split(",")
+        let parts: [utf8] = tuple_node.parameters
         if index as usize >= parts.length() {
             return ""
         }

@@ -244,8 +244,9 @@ imply ValkyrieAnalyzer {
         if candidate_indices.length() == 0 && call_prefix.length() == 0 && call_name == "push" && argument_ids.length() == 2 {
             let raw_receiver_type: utf8 = valkyrie_trim_type_text(argument_types⁅0⁆)
             let receiver_type: utf8 = self.resolve_transparent_alias(raw_receiver_type)
-            if valkyrie_type_is_array_sugar(receiver_type) {
-                let element_type: utf8 = valkyrie_trim_type_text(receiver_type.slice(1, receiver_type.length() - 2))
+            let receiver_node: ValkyrieTypeNode = valkyrie_type_node(receiver_type)
+            if receiver_node.kind == 1 {
+                let element_type: utf8 = receiver_node.inner
                 if self.types_compatible(element_type, argument_types⁅1⁆, argument_ids⁅1⁆) {
                     self._call_symbols⁅call_expr_id as usize⁆ = valkyrie_builtin_symbol("array_push")
                     self.set_expr_type(call_expr_id, raw_receiver_type)

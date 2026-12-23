@@ -643,8 +643,9 @@ imply ValkyrieAnalyzer {
 
     micro index_result_type(self, raw_type: utf8) -> utf8 {
         let ty: utf8 = self.resolve_transparent_alias(raw_type)
-        if ty.starts_with("[") && ty.ends_with("]") && ty.length() >= 3 {
-            return valkyrie_trim_type_text(ty.slice(1, ty.length() - 2))
+        let node: ValkyrieTypeNode = valkyrie_type_node(ty)
+        if node.kind == 1 {
+            return node.inner
         }
         return ""
     }
@@ -855,7 +856,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro is_builtin_length_receiver(self, ty: utf8) -> bool {
-        return ty.starts_with("[") && ty.ends_with("]")
+        return valkyrie_type_node(ty).kind == 1
     }
 
 }
