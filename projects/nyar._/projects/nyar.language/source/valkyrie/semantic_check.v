@@ -665,26 +665,26 @@ imply ValkyrieAnalyzer {
                 return true
             }
         }
-        if exp_norm.starts_with("&") {
+        if self.type_shape_kind(exp_norm) == 2 {
             let exp_inner: utf8 = valkyrie_unwrap_reference(exp_norm)
             if self.types_compatible(exp_inner, act_norm, expr_id) {
                 return true
             }
         }
-        if act_norm.starts_with("&") {
+        if self.type_shape_kind(act_norm) == 2 {
             let act_inner: utf8 = valkyrie_unwrap_reference(act_norm)
             if self.types_compatible(exp_norm, act_inner, expr_id) {
                 return true
             }
         }
-        let exp_is_fn: bool = exp_norm.starts_with("micro(") || exp_norm.starts_with("fn(")
-        let act_is_fn: bool = act_norm.starts_with("micro(") || act_norm.starts_with("fn(")
+        let exp_is_fn: bool = self.type_shape_kind(exp_norm) == 3
+        let act_is_fn: bool = self.type_shape_kind(act_norm) == 3
         if exp_is_fn && act_is_fn {
             let exp_arrow: i32 = valkyrie_type_arrow_index(exp_norm)
             let act_arrow: i32 = valkyrie_type_arrow_index(act_norm)
             if exp_arrow > 0 && act_arrow > 0 {
-                let exp_prefix: usize = if exp_norm.starts_with("micro(") { 6 as usize } else { 3 as usize }
-                let act_prefix: usize = if act_norm.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let exp_prefix: usize = self.type_shape_prefix(exp_norm)
+                let act_prefix: usize = self.type_shape_prefix(act_norm)
                 let exp_left: utf8 = exp_norm.slice(0, exp_arrow as usize).trim()
                 let act_left: utf8 = act_norm.slice(0, act_arrow as usize).trim()
                 if exp_left.length() >= exp_prefix + 1 && act_left.length() >= act_prefix + 1 {

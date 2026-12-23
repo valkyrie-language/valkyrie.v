@@ -301,12 +301,13 @@ imply ValkyrieAnalyzer {
         if valkyrie_is_builtin_type(ty) {
             return true
         }
-        if ty.starts_with("micro(") || ty.starts_with("fn(") {
+        let shape_kind: i32 = self.type_shape_kind(ty)
+        if shape_kind == 3 {
             let arrow: i32 = valkyrie_type_arrow_index(ty)
             if arrow < 0 {
                 return false
             }
-            let prefix_len: usize = if ty.starts_with("micro(") { 6 as usize } else { 3 as usize }
+            let prefix_len: usize = self.type_shape_prefix(ty)
             let left_text: utf8 = ty.slice(0, arrow as usize).trim()
             if left_text.length() < prefix_len + 1 {
                 return false
@@ -345,7 +346,7 @@ imply ValkyrieAnalyzer {
         if (first_char == "◇" || first_char == "◆") && ty.length() >= 2 {
             return self.type_is_known(ty.slice(1, ty.length() - 1))
         }
-        if ty.starts_with("&") {
+        if shape_kind == 2 {
             let rest: utf8 = ty.slice(1, ty.length() - 1)
             if rest.starts_with("mut") && rest.length() > 3 {
                 return self.type_is_known(rest.slice(3, rest.length() - 3).trim())
