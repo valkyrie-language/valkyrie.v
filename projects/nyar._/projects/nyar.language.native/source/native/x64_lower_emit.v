@@ -712,22 +712,44 @@ micro x64_lower_module_has_exports(module: MirModule) -> bool {
     return false
 }
 
-# 从所有导出函数出发收集可达符号：调用边与闭包引用均进入工作队列。
-micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
-    let mut reachable: [utf8] = []
+micro x64_lower_reachable_has(reachable: [i32], function_index: i32) -> bool {
+    let mut index: usize = 0
+    while index < reachable.length() {
+        if reachable⁅index⁆ == function_index {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+micro x64_lower_reachable_push(reachable: [i32], function_index: i32) -> [i32] {
+    let mut next: ArrayList<i32> = ArrayList::new(reachable.length() + 1)
+    let mut index: usize = 0
+    while index < reachable.length() {
+        next.push(reachable⁅index⁆)
+        index = index + 1
+    }
+    next.push(function_index)
+    return next.to_array()
+}
+
+# 从所有导出函数出发收集可达函数下标集合（module.functions 下标），
+# 去重与裁剪按下标比较，不再保存或按符号文本查找。
+micro x64_lower_module_reachable(module: MirModule) -> [i32] {
+    let mut reachable: [i32] = []
     let mut index: usize = 0
     while index < module.functions.length() {
         let function: MirFunction = module.functions⁅index⁆
-        if function.is_exported && x64_lower_local_index(reachable, function.symbol) < 0 {
-            reachable = x64_lower_push_text(reachable, function.symbol)
+        if function.is_exported && !x64_lower_reachable_has(reachable, index as i32) {
+            reachable = x64_lower_reachable_push(reachable, index as i32)
         }
         index = index + 1
     }
     let mut cursor: usize = 0
     while cursor < reachable.length() {
-        let symbol: utf8 = reachable⁅cursor⁆
-        let function_index: i32 = x64_lower_function_index_by_symbol(module, symbol)
-        if function_index >= 0 {
+        let function_index: i32 = reachable⁅cursor⁆
+        if function_index >= 0 && (function_index as usize) < module.functions.length() {
             let function: MirFunction = module.functions⁅function_index as usize⁆
             let mut block_index: usize = 0
             while block_index < function.blocks.length() {
@@ -740,18 +762,16 @@ micro x64_lower_module_reachable(module: MirModule) -> [utf8] {
                             match provider {
                                 case NoProvider:
                                     let callee_index: i32 = x64_lower_function_index_by_declaration(module.functions, declaration)
-                                    if callee_index >= 0 {
-                                        let callee_symbol: utf8 = module.functions⁅callee_index as usize⁆.symbol
-                                        if x64_lower_local_index(reachable, callee_symbol) < 0 {
-                                            reachable = x64_lower_push_text(reachable, callee_symbol)
-                                        }
+                                    if callee_index >= 0 && !x64_lower_reachable_has(reachable, callee_index) {
+                                        reachable = x64_lower_reachable_push(reachable, callee_index)
                                     }
                                 else:
                                     ()
                             }
                         case Closure { function_name }:
-                            if x64_lower_local_index(reachable, function_name) < 0 {
-                                reachable = x64_lower_push_text(reachable, function_name)
+                            let closure_index: i32 = x64_lower_function_index_by_symbol(module, function_name)
+                            if closure_index >= 0 && !x64_lower_reachable_has(reachable, closure_index) {
+                                reachable = x64_lower_reachable_push(reachable, closure_index)
                             }
                         else:
                             ()
@@ -774,7 +794,7 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     state.functions = module.functions
     x64_lower_index_types(state)
     let pruned: bool = x64_lower_module_has_exports(module)
-    let reachable: [utf8] = if pruned {
+    let reachable: [i32] = if pruned {
         x64_lower_module_reachable(module)
     }
     else {
@@ -784,29 +804,29 @@ micro mir_lower_module_into(state: X64LowerState, module: MirModule, abi: Native
     while extern_index < module.functions.length() {
         let candidate: MirFunction = module.functions⁅extern_index⁆
         if candidate.blocks.length() == 0 && mir_function_is_external(candidate) {
-            if !pruned || x64_lower_local_index(reachable, candidate.symbol) >= 0 {
+            if !pruned || x64_lower_reachable_has(reachable, extern_index as i32) {
                 x64_lower_register_external(state, candidate)
             }
         }
         extern_index = extern_index + 1
     }
     let mut function_index: usize = 0
-    let mut defined_symbols: ArrayList<utf8> = ArrayList::new(module.functions.length())
+    let mut defined_declarations: ArrayList<i32> = ArrayList::new(module.functions.length())
     while function_index < module.functions.length() {
         let function: MirFunction = module.functions⁅function_index⁆
         if function.blocks.length() == 0 {
             function_index = function_index + 1
             continue
         }
-        if pruned && x64_lower_local_index(reachable, function.symbol) < 0 {
+        if pruned && !x64_lower_reachable_has(reachable, function_index as i32) {
             function_index = function_index + 1
             continue
         }
         # 同一布局内重复定义必须结构化失败，禁止标签静默覆盖产生错误制品。
-        if defined_symbols.contains(function.symbol) {
+        if defined_declarations.contains(function.declaration) {
             return Fail("重复的函数定义标签：fn:" ++ function.symbol)
         }
-        defined_symbols.push(function.symbol)
+        defined_declarations.push(function.declaration)
         match x64_lower_function(state, function, abi) {
             case Fine(unit_value):
                 ()
