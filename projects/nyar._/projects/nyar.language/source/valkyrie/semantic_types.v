@@ -594,6 +594,7 @@ imply ValkyrieAnalyzer {
             case NoCandidate:
                 return false
         }
+    }
 
     # 声明是否走 host_contract 提供者解析：无函数体或提供者体为空。
     micro declaration_is_host_provider(self, module_index: usize, decl: ValkyrieFunction) -> bool {
