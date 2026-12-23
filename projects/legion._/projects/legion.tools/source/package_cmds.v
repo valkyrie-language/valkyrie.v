@@ -347,7 +347,7 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
         if std.io.file_exists(candidate) {
             match std.io.read_file(candidate) {
                 case Fine(bytes):
-                    let bundle_entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, language)
+                    let bundle_entries: [DiagnosticMessageEntry] = legion_locale_bundle_diagnostic_entries(bytes, language)
                     let mut bundle_index: usize = 0
                     while bundle_index < bundle_entries.length() {
                         entries.push(bundle_entries⁅bundle_index⁆)
@@ -367,7 +367,7 @@ micro valkyrie_diagnostic_entries_for_language(package_dirs: [utf8], language: u
                 if std.io.file_exists(candidate) {
                     match std.io.read_file(candidate) {
                         case Fine(bytes):
-                            let bundle_entries: [DiagnosticMessageEntry] = valkyrie_locale_bundle_entries(bytes, language)
+                            let bundle_entries: [DiagnosticMessageEntry] = legion_locale_bundle_diagnostic_entries(bytes, language)
                             let mut bundle_index: usize = 0
                             while bundle_index < bundle_entries.length() {
                                 entries.push(bundle_entries⁅bundle_index⁆)
@@ -442,10 +442,72 @@ micro legion_locale_resources_for_languages(package_dirs: [utf8], languages: [ut
     return resources.to_array()
 }
 
+# 把各语言包 locale 资源转换为通用格式条目并编码为确定性资源包。
+micro legion_locale_bundle_encode_resources(resources: [LocaleResource]) -> [u8] {
+    let mut entries: ArrayList<NyarLocaleEntry> = ArrayList::new(resources.length())
+    let mut index: usize = 0
+    while index < resources.length() {
+        let resource: LocaleResource = resources⁅index⁆
+        entries.push(NyarLocaleEntry {
+            package_name: resource.package_name,
+            language: resource.language,
+            key: resource.key,
+            template: resource.template
+        })
+        index = index + 1
+    }
+    return nyar_locale_bundle_encode(entries.to_array())
+}
+
+micro legion_locale_resources_from_bundle(bundle: [u8]) -> Result<[LocaleResource], utf8> {
+    match nyar_locale_bundle_decode(bundle) {
+        case Fine(entries):
+            let mut resources: ArrayList<LocaleResource> = ArrayList::new(entries.length())
+            let mut index: usize = 0
+            while index < entries.length() {
+                let entry: NyarLocaleEntry = entries⁅index⁆
+                resources.push(LocaleResource {
+                    package_name: entry.package_name,
+                    language: entry.language,
+                    key: entry.key,
+                    template: entry.template,
+                    path: "locale-bundle"
+                })
+                index = index + 1
+            }
+            return Fine(resources.to_array())
+        case Fail(detail):
+            return Fail(detail)
+    }
+}
+
+micro legion_locale_bundle_diagnostic_entries(bundle: [u8], language: utf8) -> [DiagnosticMessageEntry] {
+    match nyar_locale_bundle_decode(bundle) {
+        case Fine(entries):
+            let mut out: ArrayList<DiagnosticMessageEntry> = ArrayList::new(entries.length())
+            let mut index: usize = 0
+            while index < entries.length() {
+                let entry: NyarLocaleEntry = entries⁅index⁆
+                if entry.language == language {
+                    out.push(DiagnosticMessageEntry {
+                        owner: entry.package_name,
+                        code: entry.key,
+                        language: entry.language,
+                        template: entry.template
+                    })
+                }
+                index = index + 1
+            }
+            return out.to_array()
+        case Fail(_):
+            return []
+    }
+}
+
 # 原生单文件/安装包交付入口：把语言包 locale 资源编码为确定性资源包。
 micro legion_locale_bundle_for_languages(package_dirs: [utf8], languages: [utf8]) -> [u8] {
     let resources: [LocaleResource] = legion_locale_resources_for_languages(package_dirs, languages)
-    return valkyrie_locale_bundle_encode(resources)
+    return legion_locale_bundle_encode_resources(resources)
 }
 
 # 发现单个包目录实际提供的 locale 语言：以 locale/*.von 文件名去扩展名为准，
@@ -511,7 +573,7 @@ micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8
 
 # 从交付资源包读取指定语言诊断条目；无源码目录的安装环境使用。
 micro valkyrie_diagnostic_entries_from_bundle(bundle: [u8], language: utf8) -> [DiagnosticMessageEntry] {
-    return valkyrie_locale_bundle_entries(bundle, language)
+    return legion_locale_bundle_diagnostic_entries(bundle, language)
 }
 
 micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {

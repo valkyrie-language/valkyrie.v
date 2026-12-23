@@ -1421,7 +1421,7 @@ micro legion_valkyrie_build_check(mut reads: SessionReads, request: SessionReque
     }
     let result: ValkyrieCompileResult = if bundle_hex.length() > 0 {
         let bundle_bytes: [u8] = legion_hex_decode(bundle_hex)
-        match valkyrie_locale_bundle_decode(bundle_bytes) {
+        match legion_locale_resources_from_bundle(bundle_bytes) {
             case Fine(resources):
                 valkyrie_run_frontend_with_locale(units.to_array(), resources, language)
             case Fail(detail):
