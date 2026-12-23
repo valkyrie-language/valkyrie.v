@@ -87,12 +87,6 @@ micro valkyrie_node_export_supported(function: MirFunction) -> bool {
     return valkyrie_node_export_is_integer(function.return_type)
 }
 
-# Node-API 公开名由语言导出属性与宿主命名投影组合。
-micro valkyrie_node_export_public_name(function: MirFunction) -> utf8 {
-    let case_text: utf8 = valkyrie_export_case(function)
-    return node_host_public_name(function.name, case_text)
-}
-
 micro valkyrie_node_frame_slot(base: u32, index: u32) -> i32 {
     return native_abi_slot_offset(base, index as usize)
 }
@@ -963,7 +957,7 @@ micro valkyrie_emit_x64_node_addon(
             if !valkyrie_export_supported(function) {
                 return Fail("Node-API 导出暂不支持该函数签名：" ++ function.symbol)
             }
-            let public_name: utf8 = valkyrie_node_export_public_name(function)
+            let public_name: utf8 = node_host_public_name(function.name, valkyrie_export_case(function))
             let mut prior_index: usize = 0
             while prior_index < public_names.length() {
                 if public_names⁅prior_index⁆ == public_name {
