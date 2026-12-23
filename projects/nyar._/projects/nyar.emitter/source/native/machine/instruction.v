@@ -1,0 +1,61 @@
+namespace nyar.emitter.native.machine;
+
+enums NativeOverflowBehavior {
+    Wrap
+    Trap
+    Saturate
+}
+
+enums NativeIntegerBinaryOperation {
+    Add
+    Subtract
+    Multiply
+}
+
+enums NativeCompareOperation {
+    Equal
+    NotEqual
+    LessSigned
+    LessEqualSigned
+    GreaterSigned
+    GreaterEqualSigned
+    LessUnsigned
+    LessEqualUnsigned
+    GreaterUnsigned
+    GreaterEqualUnsigned
+}
+
+structure NativeSignature {
+    parameters: [NativeScalar]
+    returns: NativeScalar
+}
+
+unite NativeInstruction {
+    [constructor]
+    Parameter { index: u32, scalar: NativeScalar, result: NativeValueId }
+    [constructor]
+    IntegerConstant { value: i64, result: NativeValueId }
+    [constructor]
+    IntegerBinary {
+        operation: NativeIntegerBinaryOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId,
+        overflow: NativeOverflowBehavior,
+        result: NativeValueId
+    }
+    [constructor]
+    Compare {
+        operation: NativeCompareOperation,
+        scalar: NativeScalar,
+        lhs: NativeValueId,
+        rhs: NativeValueId,
+        result: NativeValueId
+    }
+    [constructor]
+    Call { callee: NativeFunctionId, arguments: [NativeValueId], result: NativeValueId }
+    [constructor]
+    Load { base: NativeValueId, offset: i32, scalar: NativeScalar, result: NativeValueId }
+    [constructor]
+    Store { base: NativeValueId, offset: i32, value: NativeValueId }
+}

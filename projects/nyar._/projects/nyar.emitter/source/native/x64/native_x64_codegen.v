@@ -1,7 +1,8 @@
 namespace nyar.emitter.native.x64;
 
 using nyar.emitter.native.x64;
-using nyar.emitter.native.lir;
+using nyar.emitter.native.machine;
+using nyar.emitter.native.builder;
 using nyar.emitter.native.abi;
 using nyar.emitter.native.link;
 using std.collection.{ArrayList};
@@ -16,8 +17,8 @@ using std.data.binary.x64.{
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
 
-# Native LIR → x86-64 指令选择与帧计划。
-# 本模块只认识 Native LIR、Native ABI 和 x64 编码器，不依赖任何语言前端类型。
+# Native 机器表示 → x86-64 指令选择与帧计划。
+# 本模块只认识 Native 机器表示、Native ABI 和 x64 编码器，不依赖任何语言前端类型。
 
 structure NativeX64FunctionLabel {
     function: NativeFunctionId

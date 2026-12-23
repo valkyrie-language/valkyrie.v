@@ -1,6 +1,6 @@
-namespace nyar.emitter.native.lir;
+namespace nyar.emitter.native.machine;
 
-using nyar.emitter.native.lir;
+using nyar.emitter.native.machine;
 using std.collection.{ArrayList};
 using std.types.{Result};
 

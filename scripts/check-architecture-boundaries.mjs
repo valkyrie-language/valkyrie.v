@@ -48,6 +48,14 @@ for (const obsoletePath of ['source/valkyrie', 'source/bash', 'source/bat', 'sou
         fail(`语言包遗留重复层级或空占位: ${obsoletePath}`);
     }
 }
+if (existsSync(join(nyarRoot, 'nyar.emitter', 'source', 'native', 'lir'))) {
+    fail('禁止恢复 native/lir 目录，目标表示按职责归入 machine/builder/x64 等模块');
+}
+for (const forbiddenPackage of ['nyar.lir', 'nyar.llir']) {
+    if (existsSync(join(nyarRoot, forbiddenPackage))) {
+        fail(`禁止建立 ${forbiddenPackage} 工程实体包`);
+    }
+}
 
 // Package manifest dependency checks.
 const languageManifest = join(nyarRoot, 'nyar.language.valkyrie', 'legion.von');
@@ -104,6 +112,23 @@ for (const file of languageFiles) {
 }
 
 const emitterFiles = walk(join(nyarRoot, 'nyar.emitter', 'source'), path => path.endsWith('.v'));
+const emitterForbiddenNaming = [
+    'nyar.emitter.native.lir',
+    'nyar.lir',
+    'nyar.llir',
+    'NativeLir',
+    'X64Lir',
+    'LIR',
+    'LLIR',
+];
+for (const file of emitterFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of emitterForbiddenNaming) {
+        if (text.includes(token)) {
+            fail(`发射器出现已撤销的 LIR/LLIR 工程命名 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
 const emitterForbidden = [
     'nyar.language.valkyrie',
     'ValkyrieFunctionSymbol',

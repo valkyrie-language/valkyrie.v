@@ -199,4 +199,4 @@ flowchart TD
 
 `valkyrie.v` 不是“一个统一大 backend 去尽量适配所有 target”，而是“每个 target family 明确边界、明确输入、明确失败点、明确交付物”。
 
-语言与目标适配器负责本语言 IR 或 residual 到目标私有计划和 LIR 的降低。普通函数与合成包装共用 LIR 编码。OVM 的 `.odin` 由 OdinVM 执行，其余目标直接进入各自产物链。LegendVM 提供语言解释器的专门化支撑，不能与 OdinVM 混为一层。native 宿主扩展还须满足各自 Node-API 或 CPython bridge 合同。
+语言侧操作投影与目标构造服务负责本语言 IR 或 residual 到目标私有计划和目标表示 的降低。普通函数与合成包装共用机器表示编码。OVM 的 `.odin` 由 OdinVM 执行，其余目标直接进入各自产物链。LegendVM 提供语言解释器的专门化支撑，不能与 OdinVM 混为一层。native 宿主扩展还须满足各自 Node-API 或 CPython bridge 合同。

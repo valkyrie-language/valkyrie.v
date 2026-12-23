@@ -96,7 +96,7 @@ invoke(runtime_name, method_name, req)
 
 ### 后续阶段
 
-进入 `MIR/LIR/backend` 时，只保留：
+进入 `MIR/目标表示/后端` 时，只保留：
 
 - 已解析的具体函数符号
 - 宿主 FFI 调用

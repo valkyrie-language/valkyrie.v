@@ -1,7 +1,8 @@
 namespace nyar.emitter.native.x64;
 
 using nyar.emitter.native.x64;
-using nyar.emitter.native.lir;
+using nyar.emitter.native.machine;
+using nyar.emitter.native.builder;
 using nyar.emitter.native.abi.{Win64};
 
 # 案例 A：完全没有 Valkyrie 参与的 Native 发射闭环。

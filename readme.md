@@ -367,4 +367,4 @@ legion test
 
 本仓提供 Valkyrie 语言源码与标准库。Rust 编译工具链位于 `nyar-vm.rs`，符合性夹具位于 `valkyrie.rs`。语言语义与 MIR 由 Valkyrie 自己拥有；Nyar 提供可复用变换、分析、优化和专门化工具。
 
-Wasm、CLR、JVM、OVM 和 native 各自拥有目标计划、包装及 LIR。LegendVM 提供语言自有解释器的专门化支撑；OdinVM 执行 OVM 的 `.odin`。其他目标直接进入各自产物链。合同与实现状态须分别判断，详见 [编译与运行架构](documentation/pages/zh-hans/developer/architecture.md)。
+Wasm、CLR、JVM、OVM 和 native 各自拥有目标计划、包装及目标表示。LegendVM 提供语言自有解释器的专门化支撑；OdinVM 执行 OVM 的 `.odin`。其他目标直接进入各自产物链。合同与实现状态须分别判断，详见 [编译与运行架构](documentation/pages/zh-hans/developer/architecture.md)。
