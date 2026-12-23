@@ -110,6 +110,24 @@ structure SpecializationInstanceKey {
     function_index: i32
     receiver_id: i32
     arg_ids: [i32]
+    evidence: [ValkyrieConstraintEvidence]
+}
+
+micro val_spec_evidence_eq(a: [ValkyrieConstraintEvidence], b: [ValkyrieConstraintEvidence]) -> bool {
+    if a.length() != b.length() {
+        return false
+    }
+    let mut index: usize = 0
+    while index < a.length() {
+        if a⁅index⁆.parameter_index != b⁅index⁆.parameter_index {
+            return false
+        }
+        if a⁅index⁆.trait_name != b⁅index⁆.trait_name {
+            return false
+        }
+        index = index + 1
+    }
+    return true
 }
 
 structure SpecializationInstanceEntry {
@@ -136,6 +154,9 @@ micro val_spec_key_eq(a: SpecializationInstanceKey, b: SpecializationInstanceKey
             return false
         }
         index = index + 1
+    }
+    if !val_spec_evidence_eq(a.evidence, b.evidence) {
+        return false
     }
     return true
 }
@@ -554,7 +575,8 @@ imply ValkyrieAnalyzer {
             module_index: chosen.module_index,
             function_index: chosen.function_index,
             receiver_id: self.type_id_of(receiver_type),
-            arg_ids: arg_ids_list.to_array()
+            arg_ids: arg_ids_list.to_array(),
+            evidence: constraint_evidence.to_array()
         }
         let mut existing_symbol_index: i64 = -1
         let mut entry_index: usize = 0
