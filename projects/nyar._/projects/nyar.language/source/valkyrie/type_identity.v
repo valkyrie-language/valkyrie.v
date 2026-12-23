@@ -320,7 +320,7 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
     }
     if valkyrie_node_is_reference(node) {
         if node.mutable {
-            return "&mut" ++ valkyrie_type_canonical(node.inner)
+            return "&mut " ++ valkyrie_type_canonical(node.inner)
         }
         return "&" ++ valkyrie_type_canonical(node.inner)
     }
