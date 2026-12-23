@@ -392,6 +392,7 @@ imply ValkyrieParser {
             type_parameters: type_params,
             fields: fields,
             is_class: is_class,
+            attributes: attrs,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
     }

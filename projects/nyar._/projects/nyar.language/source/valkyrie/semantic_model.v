@@ -102,6 +102,15 @@ structure ValkyrieTypeIndexEntry {
     decl_index: usize
 }
 
+# 自举 primitive 身份表项：规范身份来自声明上的 `[primitive("...")]`，
+# 声明身份由声明所在命名空间与实际名字构成，二者登记时逐一校验一致。
+structure ValkyriePrimitiveEntry {
+    identity: utf8
+    declaration_key: utf8
+    name: utf8
+    kind: i32
+}
+
 # 有效导入索引项：每个文件的 `using` 导入在收集阶段规范化一次，
 # 保留目标路径、别名/短名与选择集，候选可见性查询直接按索引命中，
 # 不再为每个候选重扫导入并重复替换、切分路径文本。

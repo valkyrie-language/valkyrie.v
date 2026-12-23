@@ -282,6 +282,61 @@ imply ValkyrieAnalyzer {
         }
     }
 
+    # 在自举身份表中按规范身份查找类型文本；键是身份，不是短名集合。
+    micro primitive_entry_for_type(self, type_name: utf8) -> i32 {
+        let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
+        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base: utf8 = valkyrie_type_last_segment(base_text)
+        if base.length() == 0 {
+            return -1
+        }
+        if base_text.length() > base.length() {
+            let direct: i64 = self._primitive_identity_index.lookup(base_text)
+            if direct >= 0 {
+                return direct as i32
+            }
+        }
+        let declared_key: utf8 = self.type_declaration_key(normalized)
+        if declared_key.length() > 0 {
+            let by_key: i64 = self._primitive_identity_index.lookup(
+                valkyrie_normalize_separators(declared_key))
+            if by_key >= 0 {
+                return by_key as i32
+            }
+        }
+        # 自举路径上 std 尚不可见时，按身份表自身的声明名条目定位。
+        let mut found: i32 = -1
+        let mut index: usize = 0
+        while index < self._primitive_entries.length() {
+            let entry: ValkyriePrimitiveEntry = self._primitive_entries⁅index⁆
+            if entry.name == base || valkyrie_type_last_segment(entry.identity) == base {
+                if found >= 0 && found != index as i32 {
+                    return -1
+                }
+                found = index as i32
+            }
+            index = index + 1
+        }
+        return found
+    }
+
+    micro type_is_primitive_kind(self, type_name: utf8, kind: i32) -> bool {
+        let slot: i32 = self.primitive_entry_for_type(type_name)
+        if slot < 0 {
+            return false
+        }
+        return self._primitive_entries⁅slot as usize⁆.kind == kind
+    }
+
+    # 自举类型判定：语言语法事实（bool/unit/void）与 `[primitive]` 身份表查询。
+    micro type_is_language_builtin(self, type_name: utf8) -> bool {
+        let normalized: utf8 = valkyrie_trim_type_text(type_name)
+        if valkyrie_type_is_bool(normalized) || valkyrie_type_is_unit(normalized) {
+            return true
+        }
+        return self.primitive_entry_for_type(normalized) >= 0
+    }
+
     micro type_is_known(mut self, raw_type: utf8) -> bool {
         self._prof_known_count = self._prof_known_count + 1
         return self.type_is_known_impl(raw_type)
@@ -298,7 +353,7 @@ imply ValkyrieAnalyzer {
         if ty.ends_with("?") && ty.length() >= 2 {
             return self.type_is_known(valkyrie_normalize_optional(ty))
         }
-        if valkyrie_is_builtin_type(ty) {
+        if self.type_is_language_builtin(ty) {
             return true
         }
         let shape_kind: i32 = self.type_shape_kind(ty)
@@ -365,7 +420,7 @@ imply ValkyrieAnalyzer {
             }
             generic_index = generic_index + 1
         }
-        if valkyrie_is_builtin_type(base) {
+        if self.type_is_language_builtin(base) {
             return true
         }
         return self.user_type_exists(base)

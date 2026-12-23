@@ -30,7 +30,7 @@ imply ValkyrieAnalyzer {
             # 内建标量比较之外，先收集自定义运算符声明：用户 `imply` 提供的 ==、< 等
             # 必须在比较内建回退之前进入同一候选、声明与实例链，否则比较表达式会
             # 直接按语法二元节点降成机器比较（01 §4.17）。
-            if !valkyrie_is_builtin_type(left_type) || !valkyrie_is_builtin_type(right_type) {
+            if !self.type_is_language_builtin(left_type) || !self.type_is_language_builtin(right_type) {
                 let custom_compare_type: utf8 = self.try_custom_binary_operator(expr_id, op, left_id, left_type, right_id, right_type)
                 if self._failed {
                     return ""

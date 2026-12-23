@@ -121,6 +121,7 @@ structure ValkyrieStructure {
     type_parameters: [utf8]
     fields: [ValkyrieField]
     is_class: bool
+    attributes: [ValkyrieAttribute]
     span: ValkyrieSpan
 }
 

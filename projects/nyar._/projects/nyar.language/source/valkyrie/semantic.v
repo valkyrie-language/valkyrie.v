@@ -78,6 +78,9 @@ class ValkyrieAnalyzer {
     _type_entries: [ValkyrieTypeIndexEntry]
     _type_index: ValkyrieNameTable
     _type_next: [i64]
+    # 自举身份表：键是 `[primitive]` 声明的规范身份，不是短名集合。
+    _primitive_entries: ArrayList<ValkyriePrimitiveEntry>
+    _primitive_identity_index: ValkyrieNameTable
     # 主机合同提供者索引：合同符号 → 提供者函数符号索引。
     _host_provider_index: ValkyrieNameTable
     # 变体索引：变体名 → 联合声明与变体位置链。
@@ -190,6 +193,8 @@ imply ValkyrieAnalyzer {
             _type_entries: [],
             _type_index: ValkyrieNameTable::new(0),
             _type_next: [],
+            _primitive_entries: ArrayList::new(0),
+            _primitive_identity_index: ValkyrieNameTable::new(0),
             _host_provider_index: ValkyrieNameTable::new(0),
             _variant_entries: [],
             _variant_index: ValkyrieNameTable::new(0),
@@ -598,6 +603,137 @@ imply ValkyrieAnalyzer {
         self._type_index = index_table
     }
 
+    # 自举 primitive 分类只读规范身份，不按短名拼写分派。
+    micro primitive_kind_for_identity(self, identity: utf8) -> i32 {
+        if identity == "std.primitive.i8" || identity == "std.primitive.i16"
+            || identity == "std.primitive.i32" || identity == "std.primitive.i64"
+            || identity == "std.primitive.i128" || identity == "std.primitive.u8"
+            || identity == "std.primitive.u16" || identity == "std.primitive.u32"
+            || identity == "std.primitive.u64" || identity == "std.primitive.u128" {
+            return 1
+        }
+        if identity == "std.primitive.f32" || identity == "std.primitive.f64"
+            || identity == "std.primitive.f128" {
+            return 2
+        }
+        if identity == "std.primitive.bool" { return 3 }
+        if identity == "std.text.char" { return 4 }
+        if identity == "std.text.text" || identity == "std.text.utf8" || identity == "std.text.utf16"
+            || identity == "std.text.Utf8Text" || identity == "std.text.Utf16Text" {
+            return 5
+        }
+        if identity == "std.primitive.unit" { return 6 }
+        if identity == "std.primitive.void" { return 7 }
+        if identity == "std.primitive.any" { return 8 }
+        if identity == "std.primitive.null" { return 10 }
+        return 0
+    }
+
+    # 声明索引阶段消费 `[primitive]` 注解：以注解的规范身份登记，
+    # 并校验身份与声明所在命名空间、实际名字一致，不一致即结构化失败。
+    micro collect_primitive_declarations(mut self) -> unit {
+        let mut entries: ArrayList<ValkyriePrimitiveEntry> = ArrayList::new(0)
+        let mut identity_table: ValkyrieNameTable = ValkyrieNameTable::new(0)
+        # §4.2 自举最小身份集合：std 尚不可见时也要按规范身份识别底层类型。
+        let bootstrap: [utf8] = [
+            "std.primitive.i8", "std.primitive.i16", "std.primitive.i32",
+            "std.primitive.i64", "std.primitive.i128", "std.primitive.u8",
+            "std.primitive.u16", "std.primitive.u32", "std.primitive.u64",
+            "std.primitive.u128", "std.primitive.f32", "std.primitive.f64",
+            "std.primitive.f128", "std.primitive.bool", "std.text.char",
+            "std.primitive.unit", "std.primitive.void", "std.primitive.any",
+            "std.primitive.null", "std.text.text", "std.text.utf8", "std.text.utf16"
+        ]
+        let mut bootstrap_index: usize = 0
+        while bootstrap_index < bootstrap.length() {
+            let bootstrap_identity: utf8 = bootstrap⁅bootstrap_index⁆
+            let bootstrap_slot: i64 = entries.length() as i64
+            entries.push(ValkyriePrimitiveEntry {
+                identity: bootstrap_identity,
+                declaration_key: bootstrap_identity,
+                name: valkyrie_type_last_segment(bootstrap_identity),
+                kind: self.primitive_kind_for_identity(bootstrap_identity)
+            })
+            identity_table = identity_table.insert(bootstrap_identity, bootstrap_slot)
+            bootstrap_index = bootstrap_index + 1
+        }
+        let mut module_index: usize = 0
+        while module_index < self._modules.length() && !self._failed {
+            let module: ValkyrieModule = self._modules⁅module_index⁆
+            let module_ns: utf8 = valkyrie_normalize_separators(self.module_namespace(module_index))
+            let mut structure_index: usize = 0
+            while structure_index < module.structures.length() && !self._failed {
+                let item: ValkyrieStructure = module.structures⁅structure_index⁆
+                let mut attr_index: usize = 0
+                while attr_index < item.attributes.length() && !self._failed {
+                    let attr: ValkyrieAttribute = item.attributes⁅attr_index⁆
+                    if attr.name == "primitive" {
+                        if attr.arguments.length() != 1 || attr.arguments⁅0⁆.length() == 0 {
+                            self.fail_at_with_arguments(
+                                Bind,
+                                "valkyrie.bind.primitive_identity_malformed",
+                                "",
+                                [DiagnosticArgument { name: "type", value: item.name.name }],
+                                module_index,
+                                item.span)
+                            break
+                        }
+                        let identity: utf8 = valkyrie_normalize_separators(
+                            valkyrie_trim_type_text(attr.arguments⁅0⁆))
+                        let declaration_key: utf8 = module_ns ++ "." ++ item.name.name
+                        # 文本声明的编码规范身份（§4.2/§5.4）与声明名不同，二者仍须落在同一命名空间。
+                        let identity_declaration: utf8 = module_ns ++ "." ++ valkyrie_type_last_segment(identity)
+                        let identity_matches: bool = identity == declaration_key
+                            || (declaration_key == "std.text.Utf8Text" && identity == "std.text.utf8")
+                            || (declaration_key == "std.text.Utf16Text" && identity == "std.text.utf16")
+                        if !identity_matches && (identity_declaration != declaration_key) {
+                            self.fail_at_with_arguments(
+                                Bind,
+                                "valkyrie.bind.primitive_identity_mismatch",
+                                "",
+                                [
+                                    DiagnosticArgument { name: "identity", value: identity },
+                                    DiagnosticArgument { name: "declaration", value: declaration_key }
+                                ],
+                                module_index,
+                                item.span)
+                            break
+                        }
+                        let kind: i32 = self.primitive_kind_for_identity(identity)
+                        if kind == 0 {
+                            self.fail_at_with_arguments(
+                                Bind,
+                                "valkyrie.bind.primitive_not_bootstrap",
+                                "",
+                                [DiagnosticArgument { name: "identity", value: identity }],
+                                module_index,
+                                item.span)
+                            break
+                        }
+                        if identity_table.lookup(identity) >= 0 {
+                            # 已有自举身份条目时不再重复登记。
+                            attr_index = attr_index + 1
+                            continue
+                        }
+                        let slot: i64 = entries.length() as i64
+                        entries.push(ValkyriePrimitiveEntry {
+                            identity: identity,
+                            declaration_key: declaration_key,
+                            name: item.name.name,
+                            kind: kind
+                        })
+                        identity_table = identity_table.insert(identity, slot)
+                    }
+                    attr_index = attr_index + 1
+                }
+                structure_index = structure_index + 1
+            }
+            module_index = module_index + 1
+        }
+        self._primitive_entries = entries
+        self._primitive_identity_index = identity_table
+    }
+
     micro collect_trait_impls(mut self) -> unit {
         let mut entries: ArrayList<ValkyrieTraitImplIndexEntry> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
@@ -723,6 +859,7 @@ imply ValkyrieAnalyzer {
         }
         self.collect_import_index()
         self.collect_type_declarations()
+        self.collect_primitive_declarations()
         self.collect_variant_declarations()
         self.collect_trait_impls()
         self.collect_constructor_variant_names()

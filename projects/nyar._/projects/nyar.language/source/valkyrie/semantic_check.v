@@ -841,38 +841,40 @@ imply ValkyrieAnalyzer {
         return resolved
     }
 
-    # 布尔身份的声明判定：透明别名沿声明链解析到 bool；同名用户类型不因拼写获得布尔待遇。
+    # 布尔身份的声明判定：透明别名沿声明链解析到 bool 身份；同名用户类型不因拼写获得布尔待遇。
     micro type_is_bool_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return resolved == "bool"
+        return valkyrie_type_is_bool(resolved) || self.type_is_primitive_kind(resolved, 3)
     }
 
-    # 字符身份的声明判定：透明别名沿声明链解析到 char；同名用户类型不因拼写获得字符待遇。
+    # 字符身份的声明判定：透明别名沿声明链解析到 char 身份；同名用户类型不因拼写获得字符待遇。
     micro type_is_char_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return resolved == "char"
+        return self.type_is_primitive_kind(resolved, 4)
     }
 
     # 数值身份的声明判定：透明别名沿声明链解析到最终数值类型；同名用户类型不因拼写获得数值待遇。
     micro type_is_integer_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return valkyrie_is_integer_type(resolved)
+        return self.type_is_primitive_kind(resolved, 1)
     }
 
     micro type_is_float_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return valkyrie_is_float_type(resolved)
+        return self.type_is_primitive_kind(resolved, 2)
     }
 
     micro type_is_numeric_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        return valkyrie_is_numeric_type(resolved)
+        return self.type_is_primitive_kind(resolved, 1) || self.type_is_primitive_kind(resolved, 2)
     }
 
-    # 单元身份的声明判定：透明别名沿声明链解析到 unit/void；同名用户类型不获得单元待遇。
+    # 单元身份的声明判定：透明别名沿声明链解析到 unit/void 身份；同名用户类型不获得单元待遇。
     micro type_is_unit_identity(self, type_name: utf8) -> bool {
         let resolved: utf8 = self.resolve_transparent_alias(type_name)
         return valkyrie_type_is_unit(resolved)
+            || self.type_is_primitive_kind(resolved, 6)
+            || self.type_is_primitive_kind(resolved, 7)
     }
 
     # 数组结构身份的声明判定：透明别名沿声明链解析到最终数组类型；用户类别名不因别名取得数组待遇。
