@@ -327,26 +327,6 @@ micro valkyrie_type_is_array_sugar(ty: utf8) -> bool {
     return trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3
 }
 
-micro valkyrie_is_integer_type(ty: utf8) -> bool {
-    return ty == "i8" || ty == "i16" || ty == "i32" || ty == "i64"
-        || ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64"
-        || ty == "isize" || ty == "usize"
-}
-
-micro valkyrie_is_float_type(ty: utf8) -> bool {
-    return ty == "f32" || ty == "f64"
-}
-
-micro valkyrie_is_numeric_type(ty: utf8) -> bool {
-    return valkyrie_is_integer_type(ty) || valkyrie_is_float_type(ty)
-}
-
-micro valkyrie_is_builtin_type(ty: utf8) -> bool {
-    return valkyrie_is_numeric_type(ty)
-        || ty == "bool" || ty == "char" || ty == "utf8" || ty == "string"
-        || ty == "unit" || ty == "void" || ty == "any" || ty == "object"
-}
-
 micro valkyrie_entity_name(name: utf8) -> utf8 {
     if name.length() == 0 {
         return ""

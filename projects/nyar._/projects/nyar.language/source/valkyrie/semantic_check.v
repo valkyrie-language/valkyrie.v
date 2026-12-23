@@ -537,8 +537,11 @@ imply ValkyrieAnalyzer {
     # 内建类型、类型参数、指针/函数/元组等形式保持原样。
     micro qualify_type_identity(self, type_text: utf8, module_index: usize, type_params: [utf8]) -> utf8 {
         let trimmed: utf8 = valkyrie_trim_type_text(type_text)
-        if trimmed.length() == 0 || valkyrie_type_arrow_index(trimmed) > 0 || trimmed.starts_with("(")
-            || trimmed.starts_with("◆") || trimmed.starts_with("◇") || trimmed.starts_with("&") {
+        if trimmed.length() == 0 {
+            return trimmed
+        }
+        let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
+        if node.kind == 2 || node.kind == 3 || node.kind == 4 || node.kind == 5 || node.kind == 6 {
             return trimmed
         }
         let raw_base: utf8 = valkyrie_type_base(trimmed)
@@ -636,7 +639,7 @@ imply ValkyrieAnalyzer {
         if self.type_is_unit_identity(exp_norm) && self.type_is_unit_identity(act_norm) {
             return true
         }
-        if valkyrie_type_is_null(act_norm) && self.type_is_std_option(exp_norm) {
+        if self.type_is_primitive_kind(act_norm, 10) && self.type_is_std_option(exp_norm) {
             return true
         }
         if self.type_is_std_option(exp_norm) && !self.type_is_std_option(act_norm) {
@@ -651,64 +654,47 @@ imply ValkyrieAnalyzer {
         if self.type_is_array_sugar_identity(exp_norm) && valkyrie_type_is_empty_array(act_norm) {
             return true
         }
-        if valkyrie_type_is_array_sugar(exp_norm) && self.type_is_std_array_container(act_norm) {
-            let exp_element: utf8 = exp_norm.slice(1, exp_norm.length() - 2)
+        let exp_node: ValkyrieTypeNode = valkyrie_type_node(exp_norm)
+        let act_node: ValkyrieTypeNode = valkyrie_type_node(act_norm)
+        if exp_node.kind == 1 && self.type_is_std_array_container(act_norm) {
             let act_element: utf8 = valkyrie_type_generic_first_arg(act_norm)
-            if self.types_compatible(exp_element, act_element, expr_id) {
+            if self.types_compatible(exp_node.inner, act_element, expr_id) {
                 return true
             }
         }
-        if valkyrie_type_is_array_sugar(act_norm) && self.type_is_std_array_container(exp_norm) {
-            let act_element: utf8 = act_norm.slice(1, act_norm.length() - 2)
+        if act_node.kind == 1 && self.type_is_std_array_container(exp_norm) {
             let exp_element: utf8 = valkyrie_type_generic_first_arg(exp_norm)
-            if self.types_compatible(exp_element, act_element, expr_id) {
+            if self.types_compatible(exp_element, act_node.inner, expr_id) {
                 return true
             }
         }
-        if self.type_shape_kind(exp_norm) == 2 {
-            let exp_inner: utf8 = valkyrie_unwrap_reference(exp_norm)
-            if self.types_compatible(exp_inner, act_norm, expr_id) {
+        if exp_node.kind == 2 {
+            if self.types_compatible(exp_node.inner, act_norm, expr_id) {
                 return true
             }
         }
-        if self.type_shape_kind(act_norm) == 2 {
-            let act_inner: utf8 = valkyrie_unwrap_reference(act_norm)
-            if self.types_compatible(exp_norm, act_inner, expr_id) {
+        if act_node.kind == 2 {
+            if self.types_compatible(exp_norm, act_node.inner, expr_id) {
                 return true
             }
         }
-        let exp_is_fn: bool = self.type_shape_kind(exp_norm) == 3
-        let act_is_fn: bool = self.type_shape_kind(act_norm) == 3
-        if exp_is_fn && act_is_fn {
-            let exp_arrow: i32 = valkyrie_type_arrow_index(exp_norm)
-            let act_arrow: i32 = valkyrie_type_arrow_index(act_norm)
-            if exp_arrow > 0 && act_arrow > 0 {
-                let exp_prefix: usize = self.type_shape_prefix(exp_norm)
-                let act_prefix: usize = self.type_shape_prefix(act_norm)
-                let exp_left: utf8 = exp_norm.slice(0, exp_arrow as usize).trim()
-                let act_left: utf8 = act_norm.slice(0, act_arrow as usize).trim()
-                if exp_left.length() >= exp_prefix + 1 && act_left.length() >= act_prefix + 1 {
-                    let exp_params: [utf8] = valkyrie_split_type_list(
-                        exp_left.slice(exp_prefix, exp_left.length() - exp_prefix - 1))
-                    let act_params: [utf8] = valkyrie_split_type_list(
-                        act_left.slice(act_prefix, act_left.length() - act_prefix - 1))
-                    let exp_ret: utf8 = exp_norm.slice(exp_arrow as usize + 2, exp_norm.length() - exp_arrow as usize - 2).trim()
-                    let act_ret: utf8 = act_norm.slice(act_arrow as usize + 2, act_norm.length() - act_arrow as usize - 2).trim()
-                    if exp_params.length() == act_params.length() && self.types_compatible(exp_ret, act_ret, expr_id) {
-                        let mut all_params_ok: bool = true
-                        let mut fn_param_index: usize = 0
-                        while fn_param_index < exp_params.length() {
-                            if !self.types_compatible(
-                                valkyrie_strip_mut_prefix(exp_params⁅fn_param_index⁆),
-                                valkyrie_strip_mut_prefix(act_params⁅fn_param_index⁆), -1) {
-                                all_params_ok = false
-                            }
-                            fn_param_index = fn_param_index + 1
-                        }
-                        if all_params_ok {
-                            return true
-                        }
+        if exp_node.kind == 3 && act_node.kind == 3 {
+            let exp_params: [utf8] = exp_node.parameters
+            let act_params: [utf8] = act_node.parameters
+            if exp_params.length() == act_params.length()
+                && self.types_compatible(exp_node.return_type, act_node.return_type, expr_id) {
+                let mut all_params_ok: bool = true
+                let mut fn_param_index: usize = 0
+                while fn_param_index < exp_params.length() {
+                    if !self.types_compatible(
+                        valkyrie_strip_mut_prefix(exp_params⁅fn_param_index⁆),
+                        valkyrie_strip_mut_prefix(act_params⁅fn_param_index⁆), -1) {
+                        all_params_ok = false
                     }
+                    fn_param_index = fn_param_index + 1
+                }
+                if all_params_ok {
+                    return true
                 }
             }
         }

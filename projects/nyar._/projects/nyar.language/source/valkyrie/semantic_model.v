@@ -111,6 +111,16 @@ structure ValkyriePrimitiveEntry {
     kind: i32
 }
 
+# 类型结构节点：数组/引用/函数/元组/原始指针/可选在语法边界一次性构造，
+# 调用方读取 kind、inner、parameters、return_type 与 prefix_len，不再自行切分类型文本。
+structure ValkyrieTypeNode {
+    kind: i32
+    inner: utf8
+    parameters: [utf8]
+    return_type: utf8
+    prefix_len: usize
+}
+
 # 有效导入索引项：每个文件的 `using` 导入在收集阶段规范化一次，
 # 保留目标路径、别名/短名与选择集，候选可见性查询直接按索引命中，
 # 不再为每个候选重扫导入并重复替换、切分路径文本。

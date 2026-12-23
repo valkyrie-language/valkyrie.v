@@ -350,25 +350,15 @@ imply ValkyrieAnalyzer {
         if valkyrie_type_is_self(ty) {
             return self._current_owner_type.length() > 0
         }
-        if ty.ends_with("?") && ty.length() >= 2 {
-            return self.type_is_known(valkyrie_normalize_optional(ty))
-        }
         if self.type_is_language_builtin(ty) {
             return true
         }
-        let shape_kind: i32 = self.type_shape_kind(ty)
-        if shape_kind == 3 {
-            let arrow: i32 = valkyrie_type_arrow_index(ty)
-            if arrow < 0 {
-                return false
-            }
-            let prefix_len: usize = self.type_shape_prefix(ty)
-            let left_text: utf8 = ty.slice(0, arrow as usize).trim()
-            if left_text.length() < prefix_len + 1 {
-                return false
-            }
-            let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
-            let params_list: [utf8] = valkyrie_split_type_list(params_inner)
+        let node: ValkyrieTypeNode = valkyrie_type_node(ty)
+        if node.kind == 6 {
+            return self.type_is_known(node.inner)
+        }
+        if node.kind == 3 {
+            let params_list: [utf8] = node.parameters
             let mut param_index: usize = 0
             while param_index < params_list.length() {
                 if !self.type_is_known(valkyrie_strip_mut_prefix(params_list⁅param_index⁆)) {
@@ -376,19 +366,13 @@ imply ValkyrieAnalyzer {
                 }
                 param_index = param_index + 1
             }
-            let return_text: utf8 = ty.slice(arrow as usize + 2, ty.length() - arrow as usize - 2).trim()
-            return self.type_is_known(return_text)
+            return self.type_is_known(node.return_type)
         }
-        let first_char: utf8 = ty.slice(0, 1)
-        if first_char == "[" && ty.ends_with("]") && ty.length() >= 3 {
-            return self.type_is_known(ty.slice(1, ty.length() - 2))
+        if node.kind == 1 || node.kind == 2 || node.kind == 5 {
+            return self.type_is_known(node.inner)
         }
-        if first_char == "(" && ty.ends_with(")") && ty.length() >= 2 {
-            let inner: utf8 = ty.slice(1, ty.length() - 2)
-            if inner.trim().length() == 0 {
-                return true
-            }
-            let parts: [utf8] = valkyrie_split_type_list(inner)
+        if node.kind == 4 {
+            let parts: [utf8] = node.parameters
             let mut part_index: usize = 0
             while part_index < parts.length() {
                 if !self.type_is_known(parts⁅part_index⁆.trim()) {
@@ -397,16 +381,6 @@ imply ValkyrieAnalyzer {
                 part_index = part_index + 1
             }
             return true
-        }
-        if (first_char == "◇" || first_char == "◆") && ty.length() >= 2 {
-            return self.type_is_known(ty.slice(1, ty.length() - 1))
-        }
-        if shape_kind == 2 {
-            let rest: utf8 = ty.slice(1, ty.length() - 1)
-            if rest.starts_with("mut") && rest.length() > 3 {
-                return self.type_is_known(rest.slice(3, rest.length() - 3).trim())
-            }
-            return self.type_is_known(rest.trim())
         }
         if valkan_string_list_contains(self._current_type_parameters, ty) {
             return true

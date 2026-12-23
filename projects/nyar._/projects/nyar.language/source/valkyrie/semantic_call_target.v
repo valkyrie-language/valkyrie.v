@@ -16,38 +16,11 @@ imply ValkyrieAnalyzer {
         argument_ids: [i32],
         argument_types: [utf8]
     ) -> utf8 {
-        let local_type: utf8 = valkyrie_trim_type_text(function_type)
-        if !local_type.starts_with("micro(") && !local_type.starts_with("fn(") {
+        let function_node: ValkyrieTypeNode = valkyrie_type_node(function_type)
+        if function_node.kind != 3 {
             return ""
         }
-        let mut arrow: i32 = -1
-        let mut scan_byte: usize = 0
-        let mut scan_scalar: usize = 0
-        let scan_bytes: usize = local_type.byte_length()
-        while scan_byte + 1 < scan_bytes {
-            if local_type.byte_at(scan_byte) == 45 as u8 && local_type.byte_at(scan_byte + 1) == 62 as u8 {
-                arrow = scan_scalar as i32
-                break
-            }
-            let width: usize = local_type.char_width_at(scan_byte)
-            if width == 0 {
-                scan_byte = scan_byte + 1
-            }
-            else {
-                scan_byte = scan_byte + width
-            }
-            scan_scalar = scan_scalar + 1
-        }
-        if arrow < 0 {
-            return ""
-        }
-        let prefix_len: usize = if local_type.starts_with("micro(") { 6 as usize } else { 3 as usize }
-        let left_text: utf8 = local_type.slice(0, arrow as usize).trim()
-        if left_text.length() < prefix_len + 1 {
-            return ""
-        }
-        let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
-        let params_list: [utf8] = valkyrie_split_type_list(params_inner)
+        let params_list: [utf8] = function_node.parameters
         if params_list.length() != argument_ids.length() {
             self.fail_at_with_arguments(
                 Typecheck,
@@ -78,7 +51,7 @@ imply ValkyrieAnalyzer {
             }
             param_index = param_index + 1
         }
-        let return_type: utf8 = valkyrie_trim_type_text(local_type.slice(arrow as usize + 2, local_type.length() - arrow as usize - 2))
+        let return_type: utf8 = valkyrie_trim_type_text(function_node.return_type)
         self._call_symbols⁅call_expr_id as usize⁆ = symbol_name
         # 闭包值调用使用合成符号，不指向函数声明。
         self._call_declarations⁅call_expr_id as usize⁆ = -1
@@ -728,24 +701,15 @@ imply ValkyrieAnalyzer {
     # 结构化类型形状码：把已解析到声明终点的类型文本一次性归类为数组/引用/函数/名义四种节点，
     # 调用方按节点种类分派，不再在绑定规则里反复比较前缀。0=名义，1=数组，2=引用，3=函数。
     micro type_shape_kind(self, ty: utf8) -> i32 {
-        let trimmed: utf8 = valkyrie_trim_type_text(ty)
-        if trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3 { return 1 }
-        if trimmed.starts_with("&") && trimmed.length() >= 2 { return 2 }
-        if (trimmed.starts_with("micro(") || trimmed.starts_with("fn(")) && valkyrie_type_arrow_index(trimmed) > 0 { return 3 }
-        return 0
+        return valkyrie_type_node(ty).kind
     }
 
     micro type_shape_inner(self, ty: utf8, kind: i32) -> utf8 {
-        let trimmed: utf8 = valkyrie_trim_type_text(ty)
-        if kind == 1 { return valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 2)) }
-        if kind == 2 { return valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 1)) }
-        return trimmed
+        return valkyrie_type_node(ty).inner
     }
 
     micro type_shape_prefix(self, ty: utf8) -> usize {
-        let trimmed: utf8 = valkyrie_trim_type_text(ty)
-        if trimmed.starts_with("micro(") { return 6 as usize }
-        return 3 as usize
+        return valkyrie_type_node(ty).prefix_len
     }
 
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
@@ -753,8 +717,10 @@ imply ValkyrieAnalyzer {
         # 别名只是声明侧的书签，不能决定这里的分派。
         let resolved_declared: utf8 = self.resolve_transparent_alias(declared)
         let resolved_actual: utf8 = self.resolve_transparent_alias(actual)
-        let declared_shape: i32 = self.type_shape_kind(resolved_declared)
-        let actual_shape: i32 = self.type_shape_kind(resolved_actual)
+        let declared_node: ValkyrieTypeNode = valkyrie_type_node(resolved_declared)
+        let actual_node: ValkyrieTypeNode = valkyrie_type_node(resolved_actual)
+        let declared_shape: i32 = declared_node.kind
+        let actual_shape: i32 = actual_node.kind
         if type_params.length() == 0 && declared_shape == 0 {
             if !self.types_compatible(declared, actual, argument_id) {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
@@ -773,9 +739,9 @@ imply ValkyrieAnalyzer {
             if resolved_actual == "[]" {
                 return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
-            inner_name = valkyrie_trim_type_text(resolved_declared.slice(1, resolved_declared.length() - 2))
-            if resolved_actual.starts_with("[") && resolved_actual.ends_with("]") && resolved_actual.length() >= 3 {
-                inner_actual = valkyrie_trim_type_text(resolved_actual.slice(1, resolved_actual.length() - 2))
+            inner_name = declared_node.inner
+            if actual_shape == 1 {
+                inner_actual = actual_node.inner
             }
             else if self.type_is_std_array_container(actual) {
                 # 容器强制转换候选：保留可用性，但标记为非精确匹配，供重载消歧优先。
@@ -787,52 +753,38 @@ imply ValkyrieAnalyzer {
             }
         }
         else if declared_shape == 2 {
-            inner_name = valkyrie_trim_type_text(resolved_declared.slice(1, resolved_declared.length() - 1))
+            inner_name = declared_node.inner
             inner_actual = valkyrie_unwrap_reference(actual)
         }
         else if declared_shape == 3 && actual_shape == 3 {
-            let declared_arrow: i32 = valkyrie_type_arrow_index(resolved_declared)
-            let actual_arrow: i32 = valkyrie_type_arrow_index(resolved_actual)
-            if declared_arrow > 0 && actual_arrow > 0 {
-                let declared_prefix: usize = self.type_shape_prefix(resolved_declared)
-                let actual_prefix: usize = self.type_shape_prefix(resolved_actual)
-                let declared_left: utf8 = resolved_declared.slice(0, declared_arrow as usize).trim()
-                let actual_left: utf8 = resolved_actual.slice(0, actual_arrow as usize).trim()
-                if declared_left.length() >= declared_prefix + 1 && actual_left.length() >= actual_prefix + 1 {
-                    let declared_params: [utf8] = valkyrie_split_type_list(
-                        declared_left.slice(declared_prefix, declared_left.length() - declared_prefix - 1))
-                    let actual_params: [utf8] = valkyrie_split_type_list(
-                        actual_left.slice(actual_prefix, actual_left.length() - actual_prefix - 1))
-                    if declared_params.length() == actual_params.length() {
-                        let mut fn_param_index: usize = 0
-                        while fn_param_index < declared_params.length() {
-                            let param_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
-                                valkyrie_strip_mut_prefix(declared_params⁅fn_param_index⁆),
-                                valkyrie_strip_mut_prefix(actual_params⁅fn_param_index⁆),
-                                argument_id, type_params, updated)
-                            if !param_bind.ok {
-                                return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
-                            }
-                            updated = param_bind.bindings
-                            if param_bind.coerced {
-                                used_coercion = true
-                            }
-                            fn_param_index = fn_param_index + 1
-                        }
-                        let declared_ret: utf8 = resolved_declared.slice(declared_arrow as usize + 2, resolved_declared.length() - declared_arrow as usize - 2).trim()
-                        let actual_ret: utf8 = resolved_actual.slice(actual_arrow as usize + 2, resolved_actual.length() - actual_arrow as usize - 2).trim()
-                        let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
-                            declared_ret, actual_ret, argument_id, type_params, updated)
-                        if !ret_bind.ok {
-                            return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
-                        }
-                        updated = ret_bind.bindings
-                        if ret_bind.coerced {
-                            used_coercion = true
-                        }
-                        return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
+            let declared_params: [utf8] = declared_node.parameters
+            let actual_params: [utf8] = actual_node.parameters
+            if declared_params.length() == actual_params.length() {
+                let mut fn_param_index: usize = 0
+                while fn_param_index < declared_params.length() {
+                    let param_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
+                        valkyrie_strip_mut_prefix(declared_params⁅fn_param_index⁆),
+                        valkyrie_strip_mut_prefix(actual_params⁅fn_param_index⁆),
+                        argument_id, type_params, updated)
+                    if !param_bind.ok {
+                        return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
                     }
+                    updated = param_bind.bindings
+                    if param_bind.coerced {
+                        used_coercion = true
+                    }
+                    fn_param_index = fn_param_index + 1
                 }
+                let ret_bind: ValkyrieBindOutcome = self.bind_generic_pattern(
+                    declared_node.return_type, actual_node.return_type, argument_id, type_params, updated)
+                if !ret_bind.ok {
+                    return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
+                }
+                updated = ret_bind.bindings
+                if ret_bind.coerced {
+                    used_coercion = true
+                }
+                return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: used_coercion }
             }
         }
         else {

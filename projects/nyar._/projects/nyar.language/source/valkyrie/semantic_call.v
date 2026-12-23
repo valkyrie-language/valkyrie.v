@@ -407,7 +407,8 @@ imply ValkyrieAnalyzer {
             return bits_type
         }
         let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
-        if field_function_type.starts_with("micro(") || field_function_type.starts_with("fn(") {
+        let field_function_node: ValkyrieTypeNode = valkyrie_type_node(field_function_type)
+        if field_function_node.kind == 3 {
             let field_called: utf8 = self.try_function_value_call(
                 call_expr_id, valkyrie_closure_symbol(method_name), field_function_type, argument_ids, argument_types.to_array())
             if self._failed {
