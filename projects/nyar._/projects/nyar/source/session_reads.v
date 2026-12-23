@@ -1,7 +1,5 @@
 namespace nyar;
 
-using nyar;
-
 using std.collection.{ArrayList};
 using std.types.{Option, Some, None};
 

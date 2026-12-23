@@ -1,7 +1,5 @@
 namespace nyar;
 
-using nyar;
-
 using std.types.{Option, Some, None};
 
 # Hosts may register separate services for fast and precise requests. The

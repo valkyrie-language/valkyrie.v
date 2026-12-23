@@ -1,7 +1,5 @@
 namespace nyar;
 
-using nyar;
-
 # A lint service uses the diagnostic query engine but owns its own providers
 # and memo table. It can run with no check service or target registered.
 class SessionLint {
