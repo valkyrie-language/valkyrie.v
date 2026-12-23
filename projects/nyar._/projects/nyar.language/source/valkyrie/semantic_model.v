@@ -179,6 +179,35 @@ structure ValkyrieTypeNode {
     mutable: bool
 }
 
+# 类型构造子：类型的结构身份。承载不同载荷的分类用 unite 表达
+# （引用/指针带可变性，名义带名称）；无载荷分类用封闭变体。
+# 取代“从显示文本 starts_with 前缀重新推断结构”的反解析。
+unite TypeConstructor {
+    [constructor]
+    Nominal { name: utf8 }
+    [constructor]
+    Reference { mutable: bool }
+    [constructor]
+    Pointer { mutable: bool }
+    Array
+    Tuple
+    Function
+    Optional
+}
+
+# 驻留类型记录：子类型按 TypeId（records 下标）引用，display 只用于显示与诊断，
+# 不参与身份相等、替换与缓存键。
+structure ValkyrieTypeRecord {
+    constructor: TypeConstructor
+    children: [i32]
+    display: utf8
+}
+
+# 类型驻留表：类型身份是记录下标 TypeId，显示文本不是身份。
+structure ValkyrieTypeStore {
+    records: ArrayList<ValkyrieTypeRecord>
+}
+
 # 有效导入索引项：每个文件的 `using` 导入在收集阶段规范化一次，
 # 保留目标路径、别名/短名与选择集，候选可见性查询直接按索引命中，
 # 不再为每个候选重扫导入并重复替换、切分路径文本。
@@ -377,8 +406,9 @@ micro valkyrie_normalize_optional(ty: utf8) -> utf8 {
 
 micro valkyrie_strip_mut_prefix(ty: utf8) -> utf8 {
     let text: utf8 = valkyrie_trim_type_text(ty)
-    if text.starts_with("mut") && text.length() > 3 {
-        let rest: utf8 = valkyrie_trim_type_text(text.slice(3, text.length() - 3))
+    let mut_prefix: usize = valkyrie_type_mut_keyword_length(text)
+    if mut_prefix > 0 {
+        let rest: utf8 = valkyrie_trim_type_text(text.slice(mut_prefix, text.length() - mut_prefix))
         if rest.length() > 0 {
             return rest
         }

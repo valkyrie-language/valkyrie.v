@@ -124,6 +124,8 @@ class ValkyrieAnalyzer {
     _prof_candidate_hits: i64
     # 阶段观测开关（账本 P0-3）：默认关闭，开启后输出阶段计时与工作量。
     _stage_log: bool
+    # 类型驻留表：类型身份为 TypeId（记录下标），显示文本不是身份。
+    _type_store: ValkyrieTypeStore
 }
 
 imply ValkyrieAnalyzer {
@@ -238,7 +240,8 @@ imply ValkyrieAnalyzer {
             _prof_variant_count: 0,
             _prof_candidate_visits: 0,
             _prof_candidate_hits: 0,
-            _stage_log: false
+            _stage_log: false,
+            _type_store: valkyrie_type_store_new()
         }
     }
 
