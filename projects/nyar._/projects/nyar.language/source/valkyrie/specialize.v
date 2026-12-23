@@ -18,14 +18,14 @@ structure ValkyrieSpecializedModule {
     map_slots: usize
 }
 
-# 特化目标：实例符号与声明身份一并返回，调用点不再经符号文本反查声明。
+# 特化目标：只携带实例的声明身份（符号表下标）。符号文本仍由符号表持有，
+# 调用点不再经符号文本反查声明，也不用符号文本判成败。
 structure ValkyrieSpecializedTarget {
-    symbol: utf8
     declaration: i32
 }
 
 micro valkyrie_no_specialized_target() -> ValkyrieSpecializedTarget {
-    return ValkyrieSpecializedTarget { symbol: "", declaration: -1 }
+    return ValkyrieSpecializedTarget { declaration: -1 }
 }
 
 # 稀疏节点映射：只按被特化函数实际触及的 AST 节点分配槽位，
@@ -573,7 +573,7 @@ imply ValkyrieAnalyzer {
         if existing_symbol_index >= 0 {
             self._specialization_reused = self._specialization_reused + 1
             let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
-            return ValkyrieSpecializedTarget { symbol: existing.symbol, declaration: existing.declaration_id }
+            return ValkyrieSpecializedTarget { declaration: existing.declaration_id }
         }
         let mut spec_symbol: utf8 = self.overload_symbol_sanitize(chosen.symbol) ++ "$sp" ++ suffix
         spec_symbol = spec_symbol.replace("(", "_")
@@ -723,7 +723,7 @@ imply ValkyrieAnalyzer {
         specialized_origin.push(new_symbol_index as i32)
         self._module_function_symbols.push(specialized_origin.to_array())
         self._specialization_index.push(SpecializationInstanceEntry { key: instance_key, symbol_index: new_symbol_index })
-        return ValkyrieSpecializedTarget { symbol: spec_symbol, declaration: new_symbol_index as i32 }
+        return ValkyrieSpecializedTarget { declaration: new_symbol_index as i32 }
     }
 
     micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> ValkyrieSpecializedTarget {
