@@ -296,14 +296,6 @@ imply ValkyrieAnalyzer {
                 return direct as i32
             }
         }
-        let declared_key: utf8 = self.type_declaration_key(normalized)
-        if declared_key.length() > 0 {
-            let by_key: i64 = self._primitive_identity_index.lookup(
-                valkyrie_normalize_separators(declared_key))
-            if by_key >= 0 {
-                return by_key as i32
-            }
-        }
         # 自举路径上 std 尚不可见时，按身份表自身的声明名条目定位。
         let mut found: i32 = -1
         let mut index: usize = 0

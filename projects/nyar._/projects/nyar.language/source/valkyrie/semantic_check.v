@@ -518,6 +518,10 @@ imply ValkyrieAnalyzer {
         if found_key.length() > 0 {
             return found_key
         }
+        let primitive_slot: i32 = self.primitive_entry_for_type(normalized)
+        if primitive_slot >= 0 {
+            return self._primitive_entries⁅primitive_slot as usize⁆.declaration_key
+        }
         return base
     }
 

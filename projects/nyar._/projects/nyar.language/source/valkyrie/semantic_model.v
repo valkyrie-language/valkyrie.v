@@ -1028,54 +1028,37 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
     if slot >= 0 && slot < args.length() as i32 {
         return args⁅slot as usize⁆
     }
-    if trimmed.starts_with("micro(") || trimmed.starts_with("fn(") {
-        let mut arrow: i32 = -1
-        let arrow_bytes: usize = trimmed.byte_length()
-        let mut arrow_byte: usize = 0
-        let mut arrow_scalar: usize = 0
-        while arrow_byte + 1 < arrow_bytes {
-            if trimmed.byte_at(arrow_byte) == 45 as u8 && trimmed.byte_at(arrow_byte + 1) == 62 as u8 {
-                arrow = arrow_scalar as i32
-                break
-            }
-            let width: usize = trimmed.char_width_at(arrow_byte)
-            if width == 0 {
-                arrow_byte = arrow_byte + 1
-            }
-            else {
-                arrow_byte = arrow_byte + width
-            }
-            arrow_scalar = arrow_scalar + 1
-        }
-        if arrow >= 0 {
-            let prefix_len: usize = if trimmed.starts_with("micro(") { 6 as usize } else { 3 as usize }
-            let left_text: utf8 = trimmed.slice(0, arrow as usize).trim()
-            if left_text.length() >= prefix_len + 1 {
-                let params_inner: utf8 = left_text.slice(prefix_len, left_text.length() - prefix_len - 1)
-                let param_parts: [utf8] = valkyrie_split_type_list(params_inner)
-                let mut result: utf8 = trimmed.slice(0, prefix_len)
-                let mut part_index: usize = 0
-                while part_index < param_parts.length() {
-                    if part_index > 0 {
-                        result = result ++ ","
-                    }
-                    result = result ++ valkyrie_substitute_type(valkyrie_strip_mut_prefix(param_parts⁅part_index⁆), params, args)
-                    part_index = part_index + 1
-                }
-                result = result ++ ")"
-                let return_text: utf8 = trimmed.slice(arrow as usize + 2, trimmed.length() - arrow as usize - 2).trim()
-                result = result ++ "->" ++ valkyrie_substitute_type(return_text, params, args)
-                return result
-            }
-        }
+    let structural: bool = trimmed.starts_with("[") || trimmed.starts_with("&") || trimmed.starts_with("(")
+        || trimmed.starts_with("◇") || trimmed.starts_with("◆") || trimmed.starts_with("micro(")
+        || trimmed.starts_with("fn(")
+    if !structural && !valkyrie_type_has_generic_args(trimmed) {
+        return trimmed
     }
-    if valkyrie_type_is_array_sugar(trimmed) {
-        let inner: utf8 = valkyrie_substitute_type(trimmed.slice(1, trimmed.length() - 2), params, args)
+    let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
+    if node.kind == 3 {
+        let mut result: utf8 = "fn("
+        if node.prefix_len == 6 as usize {
+            result = "micro("
+        }
+        let param_parts: [utf8] = node.parameters
+        let mut part_index: usize = 0
+        while part_index < param_parts.length() {
+            if part_index > 0 {
+                result = result ++ ","
+            }
+            result = result ++ valkyrie_substitute_type(valkyrie_strip_mut_prefix(param_parts⁅part_index⁆), params, args)
+            part_index = part_index + 1
+        }
+        result = result ++ ")"
+        result = result ++ "->" ++ valkyrie_substitute_type(node.return_type, params, args)
+        return result
+    }
+    if node.kind == 1 {
+        let inner: utf8 = valkyrie_substitute_type(node.inner, params, args)
         return "[" ++ inner ++ "]"
     }
-    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 3 {
-        let inner_text: utf8 = trimmed.slice(1, trimmed.length() - 2)
-        let parts: [utf8] = valkyrie_split_type_list(inner_text)
+    if node.kind == 4 && node.inner.length() > 0 {
+        let parts: [utf8] = node.parameters
         let mut result: utf8 = "("
         let mut index: usize = 0
         while index < parts.length() {
@@ -1085,7 +1068,7 @@ micro valkyrie_substitute_type(ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
             result = result ++ valkyrie_substitute_type(parts⁅index⁆, params, args)
             index = index + 1
         }
-        if parts.length() == 1 && valkyrie_type_has_top_level_comma(inner_text) {
+        if parts.length() == 1 && valkyrie_type_has_top_level_comma(node.inner) {
             result = result ++ ","
         }
         result = result ++ ")"

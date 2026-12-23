@@ -13,7 +13,10 @@ using std.data.text.valkyrie;
 # 0=名义，1=数组，2=引用，3=函数，4=元组/分组，5=原始指针，6=可选。
 micro valkyrie_type_node(ty: utf8) -> ValkyrieTypeNode {
     let trimmed: utf8 = valkyrie_trim_type_text(ty)
-    if trimmed.length() == 0 || valkyrie_type_is_canonical_text(trimmed) {
+    let structural: bool = trimmed.starts_with("[") || trimmed.starts_with("&") || trimmed.starts_with("(")
+        || trimmed.starts_with("◇") || trimmed.starts_with("◆") || trimmed.starts_with("micro(")
+        || trimmed.starts_with("fn(") || trimmed.ends_with("?")
+    if trimmed.length() == 0 || !structural {
         return ValkyrieTypeNode {
             kind: 0,
             inner: trimmed,
@@ -207,37 +210,39 @@ micro valkyrie_type_canonical(ty: utf8) -> utf8 {
     if trimmed.length() == 0 {
         return trimmed
     }
-    if trimmed.starts_with("micro(") || trimmed.starts_with("mezzo(")
-        || trimmed.starts_with("macro(") || trimmed.starts_with("fn(") {
+    let structural: bool = trimmed.starts_with("[") || trimmed.starts_with("&") || trimmed.starts_with("(")
+        || trimmed.starts_with("◇") || trimmed.starts_with("◆") || trimmed.starts_with("micro(")
+        || trimmed.starts_with("fn(") || trimmed.ends_with("?")
+    if !structural && !valkyrie_type_has_generic_args(trimmed) {
         return trimmed
     }
-    if trimmed == "()" {
-        return "unit"
+    let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
+    if node.kind == 3 || node.kind == 6 {
+        return trimmed
     }
-    if trimmed.starts_with("&") {
-        let rest: utf8 = trimmed.slice(1, trimmed.length() - 1).trim()
-        if rest.starts_with("mut") && rest.length() > 3 {
-            return "&mut" ++ valkyrie_type_canonical(rest.slice(3, rest.length() - 3).trim())
+    if node.kind == 1 {
+        return "[" ++ valkyrie_type_canonical(node.inner) ++ "]"
+    }
+    if node.kind == 2 {
+        if node.mutable {
+            return "&mut" ++ valkyrie_type_canonical(node.inner)
         }
-        return "&" ++ valkyrie_type_canonical(rest)
+        return "&" ++ valkyrie_type_canonical(node.inner)
     }
-    if trimmed.starts_with("◇") || trimmed.starts_with("◆") {
-        let prefix: utf8 = trimmed.slice(0, 1)
-        return prefix ++ valkyrie_type_canonical(trimmed.slice(1, trimmed.length() - 1))
+    if node.kind == 5 {
+        if node.mutable {
+            return "◆" ++ valkyrie_type_canonical(node.inner)
+        }
+        return "◇" ++ valkyrie_type_canonical(node.inner)
     }
-    if valkyrie_type_is_array_sugar(trimmed) {
-        let inner: utf8 = valkyrie_type_canonical(trimmed.slice(1, trimmed.length() - 2))
-        return "[" ++ inner ++ "]"
-    }
-    if trimmed.starts_with("(") && trimmed.ends_with(")") && trimmed.length() >= 2 {
-        let inner: utf8 = trimmed.slice(1, trimmed.length() - 2).trim()
-        if inner.length() == 0 {
+    if node.kind == 4 {
+        if node.inner.length() == 0 {
             return "unit"
         }
-        if !valkyrie_type_has_top_level_comma(inner) {
-            return valkyrie_type_canonical(inner)
+        if !valkyrie_type_has_top_level_comma(node.inner) {
+            return valkyrie_type_canonical(node.inner)
         }
-        let parts: [utf8] = valkyrie_split_type_list(inner)
+        let parts: [utf8] = node.parameters
         let mut result: utf8 = "("
         let mut index: usize = 0
         while index < parts.length() {

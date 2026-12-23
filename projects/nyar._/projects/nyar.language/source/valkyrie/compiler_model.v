@@ -294,7 +294,7 @@ micro valkyrie_text_encoding_for_key(key: utf8) -> utf8 {
 }
 
 micro valkyrie_type_is_char(ty: utf8) -> bool {
-    return ty == "char"
+    return ty == "std.text.char"
 }
 
 micro valkyrie_type_is_null(ty: utf8) -> bool {
