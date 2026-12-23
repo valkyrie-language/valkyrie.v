@@ -10,6 +10,10 @@ enums NativeIntegerBinaryOperation {
     Add
     Subtract
     Multiply
+    DivideSigned
+    RemainderSigned
+    DivideUnsigned
+    RemainderUnsigned
     BitAnd
     BitOr
     BitXor

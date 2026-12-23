@@ -179,6 +179,7 @@ unite X64Instruction {
     IdivReg { divisor: Reg64 }
     [constructor]
     DivReg { divisor: Reg64 }
+    Cqo
     [constructor]
     CmpRegReg { dst: Reg64, src: Reg64 }
     [constructor]
@@ -835,6 +836,8 @@ imply X64Encoder {
                     x64_emit_idiv_reg(out, divisor)
                 case DivReg { divisor }:
                     x64_emit_div_reg(out, divisor)
+                case Cqo:
+                    out.push_bytes([0x48, 0x99])
                 case CmpRegReg { dst, src }:
                     x64_emit_cmp_reg_reg(out, dst, src)
                 case SetccRax { cc }:

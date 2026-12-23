@@ -14,7 +14,7 @@ using std.data.binary.x64.{
     MovRegMemReg, MovMemRegReg,
     XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
-    NotReg, NegReg,
+    NotReg, NegReg, Cqo, IdivReg, DivReg,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
@@ -343,6 +343,20 @@ micro native_x64_emit_instruction(
                     builder.push(SubRegReg { dst: Rax, src: Rcx })
                 case Multiply:
                     builder.push(ImulRegReg { dst: Rax, src: Rcx })
+                case DivideSigned:
+                    builder.push(Cqo)
+                    builder.push(IdivReg { divisor: Rcx })
+                case RemainderSigned:
+                    builder.push(Cqo)
+                    builder.push(IdivReg { divisor: Rcx })
+                    builder.push(MovRegReg { dst: Rax, src: Rdx })
+                case DivideUnsigned:
+                    builder.push(XorReg64 { dst: Rdx, src: Rdx })
+                    builder.push(DivReg { divisor: Rcx })
+                case RemainderUnsigned:
+                    builder.push(XorReg64 { dst: Rdx, src: Rdx })
+                    builder.push(DivReg { divisor: Rcx })
+                    builder.push(MovRegReg { dst: Rax, src: Rdx })
                 case BitAnd:
                     builder.push(AndRegReg { dst: Rax, src: Rcx })
                 case BitOr:
