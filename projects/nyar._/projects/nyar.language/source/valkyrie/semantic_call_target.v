@@ -725,16 +725,37 @@ imply ValkyrieAnalyzer {
         return result_type
     }
 
+    # 结构化类型形状码：把已解析到声明终点的类型文本一次性归类为数组/引用/函数/名义四种节点，
+    # 调用方按节点种类分派，不再在绑定规则里反复比较前缀。0=名义，1=数组，2=引用，3=函数。
+    micro type_shape_kind(self, ty: utf8) -> i32 {
+        let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        if trimmed.starts_with("[") && trimmed.ends_with("]") && trimmed.length() >= 3 { return 1 }
+        if trimmed.starts_with("&") && trimmed.length() >= 2 { return 2 }
+        if (trimmed.starts_with("micro(") || trimmed.starts_with("fn(")) && valkyrie_type_arrow_index(trimmed) > 0 { return 3 }
+        return 0
+    }
+
+    micro type_shape_inner(self, ty: utf8, kind: i32) -> utf8 {
+        let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        if kind == 1 { return valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 2)) }
+        if kind == 2 { return valkyrie_trim_type_text(trimmed.slice(1, trimmed.length() - 1)) }
+        return trimmed
+    }
+
+    micro type_shape_prefix(self, ty: utf8) -> usize {
+        let trimmed: utf8 = valkyrie_trim_type_text(ty)
+        if trimmed.starts_with("micro(") { return 6 as usize }
+        return 3 as usize
+    }
+
     micro bind_generic_pattern(self, declared: utf8, actual: utf8, argument_id: i32, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
         # 形参和实参都先沿透明别名解析到结构类型，再按数组、引用、函数结构本身绑定泛型；
         # 别名只是声明侧的书签，不能决定这里的分派。
         let resolved_declared: utf8 = self.resolve_transparent_alias(declared)
         let resolved_actual: utf8 = self.resolve_transparent_alias(actual)
-        if type_params.length() == 0
-            && !resolved_declared.starts_with("[")
-            && !resolved_declared.starts_with("&")
-            && !resolved_declared.starts_with("micro(")
-            && !resolved_declared.starts_with("fn(") {
+        let declared_shape: i32 = self.type_shape_kind(resolved_declared)
+        let actual_shape: i32 = self.type_shape_kind(resolved_actual)
+        if type_params.length() == 0 && declared_shape == 0 {
             if !self.types_compatible(declared, actual, argument_id) {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
@@ -748,7 +769,7 @@ imply ValkyrieAnalyzer {
         if direct_slot >= 0 {
             inner_name = declared
         }
-        else if resolved_declared.starts_with("[") && resolved_declared.ends_with("]") && resolved_declared.length() >= 3 {
+        else if declared_shape == 1 {
             if resolved_actual == "[]" {
                 return ValkyrieBindOutcome { ok: true, bindings: updated, expected: declared, coerced: false }
             }
@@ -765,17 +786,16 @@ imply ValkyrieAnalyzer {
                 return ValkyrieBindOutcome { ok: false, bindings: bindings, expected: "", coerced: false }
             }
         }
-        else if resolved_declared.starts_with("&") {
+        else if declared_shape == 2 {
             inner_name = valkyrie_trim_type_text(resolved_declared.slice(1, resolved_declared.length() - 1))
             inner_actual = valkyrie_unwrap_reference(actual)
         }
-        else if (resolved_declared.starts_with("micro(") || resolved_declared.starts_with("fn("))
-            && (resolved_actual.starts_with("micro(") || resolved_actual.starts_with("fn(")) {
+        else if declared_shape == 3 && actual_shape == 3 {
             let declared_arrow: i32 = valkyrie_type_arrow_index(resolved_declared)
             let actual_arrow: i32 = valkyrie_type_arrow_index(resolved_actual)
             if declared_arrow > 0 && actual_arrow > 0 {
-                let declared_prefix: usize = if resolved_declared.starts_with("micro(") { 6 as usize } else { 3 as usize }
-                let actual_prefix: usize = if resolved_actual.starts_with("micro(") { 6 as usize } else { 3 as usize }
+                let declared_prefix: usize = self.type_shape_prefix(resolved_declared)
+                let actual_prefix: usize = self.type_shape_prefix(resolved_actual)
                 let declared_left: utf8 = resolved_declared.slice(0, declared_arrow as usize).trim()
                 let actual_left: utf8 = resolved_actual.slice(0, actual_arrow as usize).trim()
                 if declared_left.length() >= declared_prefix + 1 && actual_left.length() >= actual_prefix + 1 {
