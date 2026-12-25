@@ -1,0 +1,14 @@
+{
+    name: "nyar.vm",
+    version: "workspace",
+    description: "类型化的装载与执行协议",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}
