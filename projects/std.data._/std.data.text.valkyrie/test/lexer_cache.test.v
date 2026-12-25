@@ -20,6 +20,8 @@ micro test_valkyrie_lexer_cache_checks_multiline_comment_observations() -> unit 
     if !cache.lookup_lexer_fragment(0).is_some() {
         std::types::panic("the production scanner must record the comment checkpoint")
     }
+    let suffix_text: utf8 = "outside"
+    let suffix_anchor: usize = original.byte_length() - suffix_text.byte_length()
 
     # Submit a changed snapshot while old candidates are still in the cache.
     let edited: utf8 = "  \ninside\n#>\noutside"
@@ -35,7 +37,8 @@ micro test_valkyrie_lexer_cache_checks_multiline_comment_observations() -> unit 
                         let actual: ValkyrieToken = incremental⁅index⁆
                         let expected: ValkyrieToken = full⁅index⁆
                         if actual.text != expected.text || actual.span.start != expected.span.start || actual.span.stop != expected.span.stop
-                            || actual.line != expected.line || actual.column != expected.column {
+                            || actual.line != expected.line || actual.column != expected.column
+                            || valkyrie_token_is_identifier(actual) != valkyrie_token_is_identifier(expected) {
                             std::types::panic("cached tokens must have the same text and source positions as a full scan")
                         }
                         index = index + 1
@@ -45,5 +48,9 @@ micro test_valkyrie_lexer_cache_checks_multiline_comment_observations() -> unit 
             }
         case Fail(diagnostic):
             std::types::panic("the edited source must scan with a cache")
+    }
+    let suffix: Option<LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>> = cache.lookup_lexer_fragment(suffix_anchor)
+    if !suffix.is_some() || suffix.unwrap().entry_state.source != original {
+        std::types::panic("the unchanged suffix checkpoint must be reused without storing a new fragment")
     }
 }
