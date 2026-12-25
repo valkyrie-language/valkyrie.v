@@ -102,10 +102,21 @@ micro request_with_body(method: HttpMethod, host: utf8, target: utf8, body: [u8]
     return HttpRequest { method: method, host: host, target: target, version: Http11, headers: [], body: body }
 }
 
+private micro http_append_header(headers: [HttpHeader], name: utf8, value: utf8) -> [HttpHeader] {
+    let count: usize = headers.length()
+    let mut result: ArrayList<HttpHeader> = ArrayList::new(count + 1)
+    let mut index: usize = 0
+    while index < count {
+        result.push(headers⁅index⁆)
+        index = index + 1
+    }
+    result.push(HttpHeader { name: name, value: value })
+    return result.to_array()
+}
+
 # 函数式追加头部：返回新请求，不原地改动。
 micro request_add_header(request: HttpRequest, name: utf8, value: utf8) -> HttpRequest {
-    let mut headers: [HttpHeader] = request.headers
-    headers = headers.push(HttpHeader { name: name, value: value })
+    let headers: [HttpHeader] = http_append_header(request.headers, name, value)
     return HttpRequest {
         method: request.method,
         host: request.host,
@@ -125,8 +136,7 @@ micro response_with_body(status: u16, reason: utf8, body: [u8]) -> HttpResponse 
 }
 
 micro response_add_header(response: HttpResponse, name: utf8, value: utf8) -> HttpResponse {
-    let mut headers: [HttpHeader] = response.headers
-    headers = headers.push(HttpHeader { name: name, value: value })
+    let headers: [HttpHeader] = http_append_header(response.headers, name, value)
     return HttpResponse {
         version: response.version,
         status: response.status,
@@ -586,7 +596,7 @@ micro read_body_bytes<R>(mut reader: R, count: usize) -> Result<[u8], HttpError>
 micro read_headers<R>(mut reader: R) -> Result<[HttpHeader], HttpError>
     where R: Reader
 {
-    let mut headers: [HttpHeader] = []
+    let mut headers: ArrayList<HttpHeader> = ArrayList::new(0)
     let mut done: bool = false
     while !done {
         let line_result: Result<[u8], HttpError> = read_ascii_line(reader)
@@ -612,7 +622,7 @@ micro read_headers<R>(mut reader: R) -> Result<[HttpHeader], HttpError>
                                 case Fail(error):
                                     return Fail { error: error }
                             }
-                            headers = headers.push(HttpHeader { name: name, value: value })
+                            headers.push(HttpHeader { name: name, value: value })
                         case None:
                             return Fail { error: Malformed { detail: "头部行缺少冒号分隔" } }
                     }
@@ -621,7 +631,7 @@ micro read_headers<R>(mut reader: R) -> Result<[HttpHeader], HttpError>
                 return Fail { error: error }
         }
     }
-    return Fine { value: headers }
+    return Fine { value: headers.to_array() }
 }
 
 micro trim_leading_spaces(line: [u8]) -> [u8] {
