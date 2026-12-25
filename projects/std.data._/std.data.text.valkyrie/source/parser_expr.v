@@ -363,6 +363,73 @@ imply ValkyrieParser {
         return self.push_statement(Raise { value: payload }, span)
     }
 
+    # A bare argument list must close before the surrounding expression or statement
+    # and be followed by a postfix continuation. Failed lookahead consumes nothing.
+    micro has_bare_type_application(self) -> bool {
+        if !self.is_symbol("<") && !self.is_symbol("⟨") {
+            return false
+        }
+        let mut angle_depth: usize = 1
+        let mut parenthesis_depth: usize = 0
+        let mut bracket_depth: usize = 0
+        let mut offset: usize = 1
+        # Bound speculative scanning before choosing the postfix grammar.
+        let lookahead_limit: usize = 512
+        while offset < lookahead_limit {
+            let token: ValkyrieToken = self.peek_at(offset)
+            if valkyrie_token_is_eof(token) {
+                return false
+            }
+            if valkyrie_token_is_symbol(token) {
+                let spelling: utf8 = token.text
+                if spelling == "\{" || spelling == "\}" || (spelling == ";" && bracket_depth == 0) {
+                    return false
+                }
+                if spelling == "<" || spelling == "⟨" {
+                    angle_depth = angle_depth + 1
+                }
+                else if spelling == ">" || spelling == "⟩" {
+                    angle_depth = angle_depth - 1
+                    if angle_depth == 0 {
+                        if parenthesis_depth != 0 || bracket_depth != 0 || offset == 1 {
+                            return false
+                        }
+                        let continuation: ValkyrieToken = self.peek_at(offset + 1)
+                        if !valkyrie_token_is_symbol(continuation) {
+                            return false
+                        }
+                        return continuation.text == "(" || continuation.text == "::" || continuation.text == "⸬"
+                            || continuation.text == "." || continuation.text == "[" || continuation.text == "⁅"
+                    }
+                }
+                else if spelling == "(" {
+                    parenthesis_depth = parenthesis_depth + 1
+                }
+                else if spelling == ")" {
+                    if parenthesis_depth == 0 {
+                        return false
+                    }
+                    parenthesis_depth = parenthesis_depth - 1
+                }
+                else if spelling == "[" {
+                    bracket_depth = bracket_depth + 1
+                }
+                else if spelling == "]" {
+                    if bracket_depth == 0 {
+                        return false
+                    }
+                    bracket_depth = bracket_depth - 1
+                }
+                else if spelling != "," && spelling != ";" && spelling != "::" && spelling != "⸬" && spelling != "."
+                    && spelling != "?" && spelling != "◇" && spelling != "◆" && spelling != "|" && spelling != "->" && spelling != "!" {
+                    return false
+                }
+            }
+            offset = offset + 1
+        }
+        return false
+    }
+
     micro parse_primary_expression(mut self) -> i32 {
         let tok: ValkyrieToken = self.current()
         if valkyrie_token_is_integer(tok) {
@@ -435,15 +502,23 @@ imply ValkyrieParser {
                 }
                 path_running = false
             }
-            if self.is_symbol("::") && (self.is_symbol_at(1, "<") || self.is_symbol_at(1, "⟨")) {
-                self.advance()
-                let generic_args: utf8 = self.collect_generic_arguments()
-                path = path ++ generic_args
+            let explicit_type_arguments: bool = self.is_symbol("::") && (self.is_symbol_at(1, "<") || self.is_symbol_at(1, "⟨"))
+            if explicit_type_arguments || self.has_bare_type_application() {
+                if explicit_type_arguments {
+                    self.advance()
+                }
+                path = path ++ self.collect_generic_arguments()
+                while (self.is_symbol("::") || self.is_symbol("⸬")) && valkyrie_token_is_identifier(self.peek_at(1)) {
+                    self.advance()
+                    path = path ++ "::" ++ self.current().text
+                    self.advance()
+                }
             }
             if self.is_struct_literal_ahead() {
                 return self.parse_struct_literal(path, tok.span.start)
             }
-            return self.push_expression(Name { path: path }, tok.span)
+            let path_span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
+            return self.push_expression(Name { path: path }, path_span)
         }
         if valkyrie_token_is_symbol(tok) {
             if tok.text == "(" {
