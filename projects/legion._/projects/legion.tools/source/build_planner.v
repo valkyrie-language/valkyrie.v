@@ -1068,7 +1068,7 @@ micro backend_execution_result_snapshot_path(output_dir: utf8) -> utf8 {
 
 micro append_line(mut builder: Utf8Builder, line: utf8) -> unit {
     builder.append(line)
-    builder.append('\n')
+    builder.append('\n' as char)
 }
 
 micro append_prefixed_lines(mut builder: Utf8Builder, title: utf8, values: [utf8], session: LegionToolResourceSession) -> unit {
