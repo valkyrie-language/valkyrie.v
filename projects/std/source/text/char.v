@@ -3,11 +3,6 @@ namespace std.text;
 
 using std.text;
 
-[primitive(std::text::char)]
-structure char {
-
-}
-
 imply char {
     # 码位 → char 具名构造（与 `Utf8Text.character_at` 的解码规则同源）。
     # 运行载体是 32 位无符号码位，构造保留完整码位，不按 16 位截断。

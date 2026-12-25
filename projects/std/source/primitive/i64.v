@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 有符号 64 位整数
-⍝ 适合通用大范围整数运算
-[primitive(std::primitive::i64)]
-structure i64 { }
-
 imply i64 {
     infix `+`(self, rhs: Self): Self {
         __i64_add(self, rhs)
@@ -208,7 +203,6 @@ private micro __i64_shl(lhs: i64, rhs: i64): i64
 
 [host_contract]
 private micro __i64_shr(lhs: i64, rhs: i64): i64
-
 
 imply i64: Identical {
     infix `===`(self, rhs: Self): bool {
