@@ -682,7 +682,8 @@ imply ValkyrieParser {
                 }
             }
             else {
-                running = false
+                # A conditional without a final else is a statement in a block.
+                return false
             }
         }
         return pos < self._tokens.length() && valkyrie_token_is_symbol(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "\}"
