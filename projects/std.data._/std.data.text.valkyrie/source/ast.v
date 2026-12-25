@@ -155,7 +155,13 @@ class ValkyrieFlags {
     span: ValkyrieSpan
 }
 
+# An index into the functions of the same syntax module.
+structure ValkyrieFunctionSyntaxId {
+    index: usize
+}
+
 class ValkyrieTrait {
+    members: [ValkyrieFunctionSyntaxId]
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
@@ -164,6 +170,7 @@ class ValkyrieTrait {
 }
 
 class ValkyrieTraitImpl {
+    members: [ValkyrieFunctionSyntaxId]
     owner_type: utf8
     trait_name: utf8
     namespace_path: utf8

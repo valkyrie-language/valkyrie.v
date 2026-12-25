@@ -299,6 +299,7 @@ imply ValkyrieParser {
             }
             owner_text = owner_text ++ "<" ++ params_text ++ ">"
         }
+        let mut members: ArrayList<ValkyrieFunctionSyntaxId> = ArrayList::new(0)
         let mut assoc_names: [utf8] = []
         while !self._failed && !self.at_end() {
             if self.is_symbol("\}") {
@@ -338,10 +339,20 @@ imply ValkyrieParser {
             if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
                 || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
                 self.parse_function_declaration(member_attrs, member_private, owner_text, true)
+                if self._failed {
+                    return
+                }
+                # The named declaration is appended after any lambdas in its body.
+                members.push(ValkyrieFunctionSyntaxId { index: self._functions.length() - 1 })
                 continue
             }
             if valkyrie_token_is_identifier(self.current()) && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                 self.parse_function_declaration(member_attrs, member_private, owner_text, true)
+                if self._failed {
+                    return
+                }
+                # The named declaration is appended after any lambdas in its body.
+                members.push(ValkyrieFunctionSyntaxId { index: self._functions.length() - 1 })
                 continue
             }
             let bad: ValkyrieToken = self.current()
@@ -349,6 +360,7 @@ imply ValkyrieParser {
             return
         }
         self._traits.push(ValkyrieTrait {
+            members: members.to_array(),
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
@@ -474,6 +486,7 @@ imply ValkyrieParser {
                 trait_scalar = trait_scalar + 1
             }
         }
+        let mut members: ArrayList<ValkyrieFunctionSyntaxId> = ArrayList::new(0)
         let mut assoc_names: [utf8] = []
         let mut assoc_types: [utf8] = []
         if !self.expect_symbol("\{", "valkyrie.parse.imply_open") {
@@ -498,10 +511,20 @@ imply ValkyrieParser {
             if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
                 || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
                 self.parse_function_declaration(member_attrs, member_private, owner_type, val_attributes_allow_bodyless(member_attrs))
+                if self._failed {
+                    return
+                }
+                # The named declaration is appended after any lambdas in its body.
+                members.push(ValkyrieFunctionSyntaxId { index: self._functions.length() - 1 })
                 continue
             }
             if valkyrie_token_is_identifier(self.current()) && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                 self.parse_function_declaration(member_attrs, member_private, owner_type, false)
+                if self._failed {
+                    return
+                }
+                # The named declaration is appended after any lambdas in its body.
+                members.push(ValkyrieFunctionSyntaxId { index: self._functions.length() - 1 })
                 continue
             }
             if self.is_word("type") {
@@ -532,9 +555,11 @@ imply ValkyrieParser {
             self.fail_with_arguments(bad, "valkyrie.parse.imply_body", [])
             return
         }
+        let declared_members: [ValkyrieFunctionSyntaxId] = members.to_array()
         let mut trait_name_index: usize = 0
         while trait_name_index < trait_names.length() {
             self._trait_impls.push(ValkyrieTraitImpl {
+                members: declared_members,
                 owner_type: owner_type,
                 trait_name: trait_names⁅trait_name_index⁆,
                 namespace_path: self._namespace,
