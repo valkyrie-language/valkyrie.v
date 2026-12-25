@@ -150,3 +150,33 @@ micro probe() -> usize {
         panic("utf8.hash and user Hash impl must resolve: " ++ result.error.code)
     }
 }
+
+[test]
+micro `explicit generic arguments must resolve before inference`() -> unit {
+    let valid: ValkyrieCompileResult = valkyrie_run_frontend([
+        specialization_unit(r'''structure Record<T> { value: T }
+micro identity<T>(value: T) -> T { return value }
+micro check(value: i64) -> i64 {
+    let item: Record<i64> = Record { value: value }
+    let result: Record<i64> = identity<Record<i64>>(item)
+    return result.value
+}
+''')
+    ])
+    if !valid.success {
+        panic("declared explicit argument must bind: " ++ valid.error.code)
+    }
+    let invalid: ValkyrieCompileResult = valkyrie_run_frontend([
+        specialization_unit(r'''structure Record<T> { value: T }
+micro identity<T>(value: T) -> T { return value }
+micro check(value: i64) -> i64 {
+    let item: Record<i64> = Record { value: value }
+    let result: Record<i64> = identity<Missing<i64>>(item)
+    return result.value
+}
+''')
+    ])
+    if invalid.success || invalid.error.code != "valkyrie.typecheck.unknown_type" {
+        panic("inference must not replace an unresolved explicit argument")
+    }
+}

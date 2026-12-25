@@ -354,6 +354,24 @@ imply ValkyrieAnalyzer {
         }
 
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        # An explicit substitution is source input. Inference cannot make an
+        # unresolved type argument valid by replacing it with an inferred type.
+        let mut explicit_argument_index: usize = 0
+        while explicit_argument_index < explicit_type_args.length() {
+            let explicit_argument: utf8 = explicit_type_args⁅explicit_argument_index⁆
+            if !self.type_is_known(explicit_argument) {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "valkyrie.typecheck.unknown_type",
+                    "",
+                    [DiagnosticArgument { name: "type", value: explicit_argument }],
+                    self._current_module,
+                    self.span_of_expr(call_expr_id)
+                )
+                return ""
+            }
+            explicit_argument_index = explicit_argument_index + 1
+        }
         let mut free_declaration: i32 = chosen.declaration_id
         # 机器算子目标按声明属性结构化判定，不检查目标文本前缀。
         if !self.symbol_resolves_x64_operator(chosen) {
