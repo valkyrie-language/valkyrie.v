@@ -1,0 +1,15 @@
+{
+    name: "nyar.vm.odin_vm",
+    version: "workspace",
+    description: "Odin 模块的执行约束与宿主能力绑定",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "nyar.vm": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}
