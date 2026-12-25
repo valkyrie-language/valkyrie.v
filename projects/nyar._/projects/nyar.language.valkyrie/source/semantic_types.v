@@ -428,28 +428,34 @@ imply ValkyrieAnalyzer {
         if self.type_is_language_builtin(ty) {
             return true
         }
-        if self.type_shape_is_optional(ty) {
-            return self.type_is_known(self.type_inner_text(ty))
-        }
-        if self.type_shape_is_function(ty) {
-            let param_count: usize = self.type_parameter_count(ty)
-            let mut param_index: usize = 0
-            while param_index < param_count {
-                if !self.type_is_known(valkyrie_strip_mut_prefix(self.type_parameter_text(ty, param_index))) {
+        # Resolve the syntax shape once. Each branch reads children from that same record.
+        let identity: i32 = self.type_id_of(ty)
+        let constructor: TypeConstructor = valkyrie_type_store_constructor(self._type_store, identity)
+        if valkyrie_constructor_is_function(constructor) {
+            let count: usize = valkyrie_type_store_child_count(self._type_store, identity)
+            if count == 0 {
+                return self.type_is_known("")
+            }
+            let mut parameter_index: usize = 0
+            while parameter_index < count - 1 {
+                let parameter: utf8 = valkyrie_type_store_child_text(self._type_store, identity, parameter_index)
+                if !self.type_is_known(valkyrie_strip_mut_prefix(parameter)) {
                     return false
                 }
-                param_index = param_index + 1
+                parameter_index = parameter_index + 1
             }
-            return self.type_is_known(self.type_return_text(ty))
+            return self.type_is_known(valkyrie_type_store_child_text(self._type_store, identity, count - 1))
         }
-        if self.type_shape_is_array(ty) || self.type_shape_is_reference(ty) || self.type_shape_is_pointer(ty) {
-            return self.type_is_known(self.type_inner_text(ty))
+        if valkyrie_constructor_is_optional(constructor) || valkyrie_constructor_is_array(constructor)
+            || valkyrie_constructor_is_reference(constructor) || valkyrie_constructor_is_pointer(constructor) {
+            return self.type_is_known(valkyrie_type_store_child_text(self._type_store, identity, 0))
         }
-        if self.type_shape_is_tuple(ty) {
-            let part_count: usize = self.type_parameter_count(ty)
+        if valkyrie_constructor_is_tuple(constructor) {
+            let count: usize = valkyrie_type_store_child_count(self._type_store, identity)
             let mut part_index: usize = 0
-            while part_index < part_count {
-                if !self.type_is_known(self.type_parameter_text(ty, part_index).trim()) {
+            while part_index < count {
+                let part: utf8 = valkyrie_type_store_child_text(self._type_store, identity, part_index)
+                if !self.type_is_known(part.trim()) {
                     return false
                 }
                 part_index = part_index + 1
