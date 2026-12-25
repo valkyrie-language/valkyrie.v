@@ -1,0 +1,133 @@
+{
+    "packageName": "@wae/template-node",
+    "packageNameStatus": "provisional: 待发包门确认",
+    "hostAbi": "node-api",
+    "pairProtocol": "ABI 无 Result 通道；宿主必须先调 contract_status()，返回非 0 时 contract_namespace() 的返回值无意义，不得当成功结果",
+    "contractNamespace": {
+        "source": "template::template_contract_namespace() -> utf8",
+        "status": "wired: 绑定层不内嵌命名空间字面量"
+    },
+    "contractRevision": {
+        "source": "template::template_contract_revision()",
+        "status": "wired: 绑定层直接调用核心 identity.v，不内嵌版本号"
+    },
+    "serializationVersion": {
+        "source": "template::template_serialization_version()",
+        "status": "wired: 绑定层直接调用核心 identity.v，不内嵌版本号"
+    },
+    "exports": [
+        {
+            "name": "contract_namespace",
+            "abiSignature": "() -> utf8",
+            "semantic": "合同命名空间查询；核心命名空间由 template 核心拥有，绑定层不手写字面量",
+            "status": "wired: 成功前提为 contract_status()==0（ABI 无 Result，错误态经状态通道）；运行时未构建"
+        },
+        {
+            "name": "contract_status",
+            "abiSignature": "() -> i64",
+            "semantic": "合同身份探测：命名空间非空、revision 为正、serialization_version 为正；0 = Fine，非 0 = 结构化故障码（3011 命名空间为空 / 3012 修订号非正 / 3013 版本号非正）",
+            "status": "wired: 真实探测核心身份；不再恒报 0 或同一故障码"
+        },
+        {
+            "name": "contract_revision",
+            "abiSignature": "() -> i64",
+            "semantic": "合同修订号查询",
+            "status": "wired: 调用 template::template_contract_revision()"
+        },
+        {
+            "name": "serialization_version",
+            "abiSignature": "() -> i64",
+            "semantic": "序列化版本号查询",
+            "status": "wired: 调用 template::template_serialization_version()"
+        },
+        {
+            "name": "registry_has_filter",
+            "abiSignature": "(name: utf8) -> bool",
+            "semantic": "过滤器注册表成员查询；真实调用 template::template_is_known_filter",
+            "status": "blocked: 未构建/未装载；V 逻辑已接通核心注册表"
+        },
+        {
+            "name": "registry_has_function",
+            "abiSignature": "(name: utf8) -> bool",
+            "semantic": "函数注册表成员查询；真实调用 template::template_is_known_function",
+            "status": "blocked: 未构建/未装载；V 逻辑已接通核心注册表"
+        },
+        {
+            "name": "registry_has_test",
+            "abiSignature": "(name: utf8) -> bool",
+            "semantic": "测试注册表成员查询；真实调用 template::template_is_known_test",
+            "status": "blocked: 未构建/未装载；V 逻辑已接通核心注册表"
+        },
+        {
+            "name": "render_status",
+            "abiSignature": "() -> i64",
+            "semantic": "渲染入口状态；3004 = ExportMissing（AST/目录/上下文值无法经 ABI 标量解码）",
+            "status": "blocked: export_missing；待核心装配面与宿主资源通道落地"
+        },
+        {
+            "name": "assemble_status",
+            "abiSignature": "() -> i64",
+            "semantic": "装配入口状态；3004 = ExportMissing",
+            "status": "blocked: export_missing"
+        },
+        {
+            "name": "cancel_state_is_cancelled",
+            "abiSignature": "(state: i64) -> bool",
+            "semantic": "取消状态判定（Active=0/Cancelled=1 边界投影）；取消后操作须返回结构化 Cancelled 错误，不返回部分结果",
+            "status": "blocked: 宿主取消通道与核心取消钩子未接通"
+        }
+    ],
+    "typeDeclaration": {
+        "path": "index.d.ts",
+        "status": "blocked: 未构建/未装载；类型声明为骨架，不代表绑定已接通"
+    },
+    "nativeArtifact": {
+        "targetTriples": [
+            "x86_64-pc-windows-msvc",
+            "x86_64-unknown-linux-gnu"
+        ],
+        "byTarget": [
+            {
+                "targetTriple": "x86_64-pc-windows-msvc",
+                "pathPattern": "prebuilds/x86_64-pc-windows-msvc/template.node",
+                "sha256": "blocked"
+            },
+            {
+                "targetTriple": "x86_64-unknown-linux-gnu",
+                "pathPattern": "prebuilds/x86_64-unknown-linux-gnu/template.node",
+                "sha256": "blocked"
+            }
+        ]
+    },
+    "dependencyClosure": {
+        "entries": [
+            {
+                "package": "std",
+                "revision": "blocked: 上游 revision 由构建/provenance 记录"
+            },
+            {
+                "package": "template",
+                "revision": "blocked: 上游 revision 由构建/provenance 记录"
+            },
+            {
+                "package": "std.data.text",
+                "revision": "blocked: 上游 revision 由构建/provenance 记录"
+            }
+        ]
+    },
+    "targetTriples": [
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu"
+    ],
+    "provenance": {
+        "sourceRevision": "2776724057bd8e2df49799a779c7e767c1e1549b",
+        "contractFingerprint": "blocked: 规则见 02 §9.3，由构建/provenance 计算",
+        "inputHashes": "blocked",
+        "buildCommand": "blocked",
+        "artifactHashes": "blocked",
+        "testCommand": "blocked",
+        "host": "legion.node / node-api",
+        "storageTarget": "n/a（template 无存储目标；宿主文件系统访问被禁止，资源能力由核心 TemplateResourceCapabilities 声明）",
+        "executionMode": "单次同步调用（骨架）；include/macro/上下文求值未接通"
+    }
+}

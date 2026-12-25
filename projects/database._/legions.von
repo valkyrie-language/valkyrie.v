@@ -4,6 +4,7 @@
     members: [
         "projects/database",
         "projects/database.conformance",
+        "projects/database.node",
         "projects/yyds.kv"
     ],
     dependencies: {},

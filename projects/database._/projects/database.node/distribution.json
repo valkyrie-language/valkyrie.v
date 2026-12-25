@@ -1,0 +1,111 @@
+{
+    "packageName": "@wae/database-node",
+    "packageNameStatus": "provisional: 待发包门确认",
+    "hostAbi": "node-api",
+    "pairProtocol": "ABI 无 Result 通道；宿主必须先调 contract_status()，返回非 0 时 contract_namespace() 的返回值无意义，不得当成功结果",
+    "contractNamespace": {
+        "source": "database::database_contract_namespace() -> [u8]，经 std.text::Utf8Text::from_bytes 严格 UTF-8 校验",
+        "status": "wired: 绑定层不内嵌命名空间字面量；解码失败经 contract_status() 状态通道报结构化故障"
+    },
+    "contractRevision": {
+        "source": "database::database_contract_revision()",
+        "status": "wired: 绑定层直接调用核心 identity.v，不内嵌版本号"
+    },
+    "serializationVersion": {
+        "source": "database::database_serialization_version()",
+        "status": "wired: 绑定层直接调用核心 identity.v，不内嵌版本号"
+    },
+    "exports": [
+        {
+            "name": "contract_namespace",
+            "abiSignature": "() -> utf8",
+            "semantic": "合同命名空间查询；核心命名空间由 database 核心拥有，绑定层经 Utf8Text 严格解码",
+            "status": "wired: 成功前提为 contract_status()==0（ABI 无 Result，错误态经状态通道）；运行时未构建"
+        },
+        {
+            "name": "contract_status",
+            "abiSignature": "() -> i64",
+            "semantic": "合同身份探测：命名空间字节可解码、revision 为正、serialization_version 为正；0 = Fine，非 0 = 结构化故障码（3011 解码失败 / 3012 修订号非正 / 3013 版本号非正）",
+            "status": "wired: 真实探测核心身份；不再恒报 0 或同一故障码"
+        },
+        {
+            "name": "contract_revision",
+            "abiSignature": "() -> i64",
+            "semantic": "合同修订号查询",
+            "status": "wired: 调用 database::database_contract_revision()"
+        },
+        {
+            "name": "serialization_version",
+            "abiSignature": "() -> i64",
+            "semantic": "序列化版本号查询",
+            "status": "wired: 调用 database::database_serialization_version()"
+        },
+        {
+            "name": "probe_memory_session",
+            "abiSignature": "() -> i64",
+            "semantic": "内存会话开/关探测；storage target = Memory，execution mode = 单次同步调用；0 = Fine，非 0 = 故障码投影",
+            "status": "blocked: 未构建/未装载；V 逻辑已接通 database::database_memory_open"
+        },
+        {
+            "name": "probe_memory_capabilities",
+            "abiSignature": "() -> i64",
+            "semantic": "核心八槽位能力面探测（transactions/snapshots/reverse_cursor/batch_atomic/wal/durable/ordered_index/hash_index），能力事实来自 database::database_engine_capabilities",
+            "status": "blocked: 未构建；ABI 双值（flags + fault）通道待 N-API 错误通道落地"
+        },
+        {
+            "name": "cancel_state_is_cancelled",
+            "abiSignature": "(state: i64) -> bool",
+            "semantic": "取消状态判定（Active=0/Cancelled=1 边界投影）；取消后操作须返回结构化 Cancelled 错误，不返回部分结果",
+            "status": "blocked: 宿主取消通道与核心取消钩子未接通"
+        }
+    ],
+    "typeDeclaration": {
+        "path": "index.d.ts",
+        "status": "blocked: 未构建/未装载；类型声明为骨架，不代表绑定已接通"
+    },
+    "nativeArtifact": {
+        "targetTriples": [
+            "x86_64-pc-windows-msvc",
+            "x86_64-unknown-linux-gnu"
+        ],
+        "byTarget": [
+            {
+                "targetTriple": "x86_64-pc-windows-msvc",
+                "pathPattern": "prebuilds/x86_64-pc-windows-msvc/database.node",
+                "sha256": "blocked"
+            },
+            {
+                "targetTriple": "x86_64-unknown-linux-gnu",
+                "pathPattern": "prebuilds/x86_64-unknown-linux-gnu/database.node",
+                "sha256": "blocked"
+            }
+        ]
+    },
+    "dependencyClosure": {
+        "entries": [
+            {
+                "package": "std",
+                "revision": "blocked: 上游 revision 由构建/provenance 记录"
+            },
+            {
+                "package": "database",
+                "revision": "blocked: 上游 revision 由构建/provenance 记录"
+            }
+        ]
+    },
+    "targetTriples": [
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu"
+    ],
+    "provenance": {
+        "sourceRevision": "2776724057bd8e2df49799a779c7e767c1e1549b",
+        "contractFingerprint": "blocked: 规则见 02 §9.3，由构建/provenance 计算",
+        "inputHashes": "blocked",
+        "buildCommand": "blocked",
+        "artifactHashes": "blocked",
+        "testCommand": "blocked",
+        "host": "legion.node / node-api",
+        "storageTarget": "Memory（核心参考实现）；Sqlite 待 sqlite.v 适配器登记",
+        "executionMode": "单次同步调用（骨架）；事务/快照/恢复重放/取消未接通"
+    }
+}
