@@ -1,0 +1,16 @@
+{
+    name: "std.data.text.template",
+    version: "workspace",
+    description: "Shared template document and expression model",
+    type: "library",
+    dependencies: { "std": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}

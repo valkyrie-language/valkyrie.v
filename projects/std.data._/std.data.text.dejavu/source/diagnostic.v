@@ -9,7 +9,7 @@ unite DejavuDiagnostic {
     LexUnclosedString
     LexSinglePipe
     LexIllegalCodePoint
-    LexBinarySource
+
     BuildMissingExpressionInterpolation
     BuildMissingExpressionExtends
     BuildMissingExpressionInclude
@@ -24,7 +24,7 @@ unite DejavuDiagnostic {
     BuildMissingOperator
     BuildMissingFilter
     BuildDuplicateKey
-    BuildBinarySource
+
     ParseBlockRequiresNameContent
     ParseBlockRequiresNameExactly
     ParseCallRequiresMacro
@@ -100,7 +100,7 @@ micro dejavu_diagnostic_code(kind: DejavuDiagnostic) -> utf8 {
         case LexUnclosedString: "template.lex.unclosed_string"
         case LexSinglePipe: "template.lex.single_pipe"
         case LexIllegalCodePoint: "template.lex.illegal_code_point"
-        case LexBinarySource: "template.lex.binary_source"
+
         case BuildMissingExpressionInterpolation: "template.build.missing_expression"
         case BuildMissingExpressionExtends: "template.build.missing_expression"
         case BuildMissingExpressionInclude: "template.build.missing_expression"
@@ -115,7 +115,7 @@ micro dejavu_diagnostic_code(kind: DejavuDiagnostic) -> utf8 {
         case BuildMissingOperator: "template.build.missing_operator"
         case BuildMissingFilter: "template.build.missing_filter"
         case BuildDuplicateKey: "template.build.duplicate_key"
-        case BuildBinarySource: "template.build.binary_source"
+
         case ParseBlockRequiresNameContent: "template.parse.block_requires_name"
         case ParseBlockRequiresNameExactly: "template.parse.block_requires_name"
         case ParseCallRequiresMacro: "template.parse.call_requires_macro"
@@ -191,7 +191,7 @@ micro dejavu_diagnostic_severity(kind: DejavuDiagnostic) -> Severity {
         case LexUnclosedString: Warning
         case LexSinglePipe: Warning
         case LexIllegalCodePoint: Warning
-        case LexBinarySource: Error
+
         case BuildMissingExpressionInterpolation: Error
         case BuildMissingExpressionExtends: Error
         case BuildMissingExpressionInclude: Error
@@ -206,7 +206,7 @@ micro dejavu_diagnostic_severity(kind: DejavuDiagnostic) -> Severity {
         case BuildMissingOperator: Error
         case BuildMissingFilter: Error
         case BuildDuplicateKey: Error
-        case BuildBinarySource: Error
+
         case ParseBlockRequiresNameContent: Error
         case ParseBlockRequiresNameExactly: Error
         case ParseCallRequiresMacro: Error
@@ -282,7 +282,7 @@ micro dejavu_diagnostic_message(kind: DejavuDiagnostic) -> utf8 {
         case LexUnclosedString: "字符串字面量未闭合"
         case LexSinglePipe: "单独的 `|` 不是管道，管道写作 `|>`"
         case LexIllegalCodePoint: "代码区内无法识别的码位"
-        case LexBinarySource: "模板是文本格式，不接受字节源"
+
         case BuildMissingExpressionInterpolation: "插值缺少表达式子树"
         case BuildMissingExpressionExtends: "extends 缺少父模板表达式"
         case BuildMissingExpressionInclude: "include 缺少路径表达式"
@@ -297,7 +297,7 @@ micro dejavu_diagnostic_message(kind: DejavuDiagnostic) -> utf8 {
         case BuildMissingOperator: "二元表达式缺少运算符"
         case BuildMissingFilter: "管道缺少过滤器名"
         case BuildDuplicateKey: "对象字面量键重复"
-        case BuildBinarySource: "模板是文本格式，不接受字节源"
+
         case ParseBlockRequiresNameContent: "block 名称后不接受其他内容"
         case ParseBlockRequiresNameExactly: "block 需要恰好一个名称标识符"
         case ParseCallRequiresMacro: "call 需要 `name(args)` 形的宏调用"

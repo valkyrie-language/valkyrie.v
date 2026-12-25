@@ -1,11 +1,13 @@
 {
     name: "std.data.text",
     version: "workspace",
-    description: "std.data 文本格式公共模型 - 模板 AST 等跨格式共享的文本语义结构",
+    description: "Shared text snapshots, lexing, parsing, and tree construction",
     type: "library",
     dependencies: { "std": { version: "workspace" }
     },
     build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
         { target: "ovm" },
         { target: "clr" },
         { target: "jvm" },

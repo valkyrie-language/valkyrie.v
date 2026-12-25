@@ -2,7 +2,7 @@ namespace template;
 
 using std.diagnostic::{Diagnostic, diagnostic_code};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.data.text::{BlockNode, Call, ExtendsNode, Identifier, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, MacroNode, ObjectLiteral, PartialNode, SuperNode, TemplateDocument, TemplateExpression, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TextNode};
+using std.data.text.template::{BlockNode, Call, ExtendsNode, Identifier, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, MacroNode, ObjectLiteral, PartialNode, SuperNode, TemplateDocument, TemplateExpression, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TextNode};
 
 # 全链路样例：多文件模板（extends + block + super + include + partial + macro +
 # import）渲染为 HTML。装配期把五个文档的表达式 arena 按条目偏移合并成

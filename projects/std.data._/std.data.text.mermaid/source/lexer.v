@@ -1,6 +1,7 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataOutcome, DataSource, DataSettings, DataToken, data_outcome_failed, data_outcome_partial, new_data_token};
+using std.data::{DataOutcome, data_outcome_failed, data_outcome_partial};
+using std.data.text::{TextSource, DataSettings, DataToken, new_data_token};
 using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
@@ -8,13 +9,8 @@ using std.text::{Utf8ByteIndicator, byte_indicates};
 # `-` 系：`-->` 为 `Arrow`，`->>` 为 `SeqArrow`；其余 `-`/`>` 形态产 `Illegal`
 # 并登记 `mermaid.lex.malformed_arrow`（Warning）后继续。
 
-micro mermaid_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
-    match source {
-        case Text(payload):
-            return mermaid_scan(payload.text)
-        case Bytes(payload):
-            return data_outcome_failed([mermaid_diagnostic(LexBinarySource, new_span(0, 0))])
-    }
+micro mermaid_lex(source: TextSource, settings: DataSettings) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
+    return mermaid_scan(source.text)
 }
 
 micro mermaid_lex_text(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {

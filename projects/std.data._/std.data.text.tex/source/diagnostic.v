@@ -4,9 +4,9 @@ using std.diagnostic::{Diagnostic, Severity, Span, Error, Warning, new_span};
 
 # tex 包唯一诊断码表：变体决定稳定 code、严重度与展示文案。
 enums TexDiagnostic {
-    LexBinarySource
+
     LexIllegalCodePoint
-    BuildBinarySource
+
     BuildUnknownCommand
     BuildUnknownEnvironment
     ParseUnclosedDelimiter
@@ -21,9 +21,9 @@ enums TexDiagnostic {
 
 micro tex_diagnostic_code(kind: TexDiagnostic) -> utf8 {
     match kind {
-        case LexBinarySource: "tex.lex.binary_source"
+
         case LexIllegalCodePoint: "tex.lex.illegal_code_point"
-        case BuildBinarySource: "tex.build.binary_source"
+
         case BuildUnknownCommand: "tex.build.unknown_command"
         case BuildUnknownEnvironment: "tex.build.unknown_environment"
         case ParseUnclosedDelimiter: "tex.parse.unclosed_delimiter"
@@ -39,9 +39,9 @@ micro tex_diagnostic_code(kind: TexDiagnostic) -> utf8 {
 
 micro tex_diagnostic_severity(kind: TexDiagnostic) -> Severity {
     match kind {
-        case LexBinarySource: Error
+
         case LexIllegalCodePoint: Warning
-        case BuildBinarySource: Error
+
         case BuildUnknownCommand: Warning
         case BuildUnknownEnvironment: Warning
         case ParseUnclosedDelimiter: Error
@@ -57,9 +57,9 @@ micro tex_diagnostic_severity(kind: TexDiagnostic) -> Severity {
 
 micro tex_diagnostic_message(kind: TexDiagnostic) -> utf8 {
     match kind {
-        case LexBinarySource: "binary source is not TeX math input"
+
         case LexIllegalCodePoint: "code point outside the TeX math subset"
-        case BuildBinarySource: "binary source is not TeX math input"
+
         case BuildUnknownCommand: "command outside the supported subset, kept as plain symbol"
         case BuildUnknownEnvironment: "environment outside the supported subset, kept as a matrix grid"
         case ParseUnclosedDelimiter: "delimited group misses its right delimiter"

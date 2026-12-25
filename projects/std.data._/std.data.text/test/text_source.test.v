@@ -1,4 +1,6 @@
-namespace std.data;
+namespace std.data.text;
+
+using std.data;
 
 [test]
 micro test_data_text_digest_is_stable_and_sensitive() -> unit {
@@ -29,19 +31,12 @@ micro test_data_bytes_digest_is_stable_and_sensitive() -> unit {
 
 [test]
 micro test_data_source_carries_digest_and_length() -> unit {
-    let text_source: DataSource = data_source_from_text("hello")
+    let text_source: TextSource = data_source_from_text("hello")
     if data_source_digest(text_source) != data_text_digest("hello") {
         panic("text source digest mismatch")
     }
     if data_source_length(text_source) != 5 {
         panic("text source length should count characters")
-    }
-    let byte_source: DataSource = data_source_from_bytes([1, 2, 3])
-    if data_source_digest(byte_source) != data_bytes_digest([1, 2, 3]) {
-        panic("byte source digest mismatch")
-    }
-    if data_source_length(byte_source) != 3 {
-        panic("byte source length should count bytes")
     }
     let identity: DataSourceIdentity = data_source_identity(text_source, "example.md")
     if identity.content_digest != data_source_digest(text_source) {

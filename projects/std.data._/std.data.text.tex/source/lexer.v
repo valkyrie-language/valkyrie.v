@@ -1,7 +1,8 @@
 namespace std.data.text.tex;
 
 using std.collection::{HashMap};
-using std.data::{DataOutcome, DataSource, DataSettings, DataToken, data_outcome_failed, data_outcome_partial, new_data_token};
+using std.data::{DataOutcome, data_outcome_failed, data_outcome_partial};
+using std.data.text::{TextSource, DataSettings, DataToken, new_data_token};
 using std.diagnostic::{Diagnostic, new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates};
 
@@ -10,8 +11,6 @@ using std.text::{Utf8ByteIndicator, byte_indicates};
 # token span 单位是码点偏移（迭代器字节偏移不进 span）。
 #
 # 错误容许：非子集字符产 `Illegal` token 并登记
-# `tex.lex.illegal_code_point`（Warning）后继续；二进制源登记
-# `tex.lex.binary_source`（Error）并产空流。
 #
 # 单一游标所有者：`TexScanCursor` 持有全部扫描状态——`pending` 是唯一前看槽
 # （持有下一个未消费码点，peek 只读不动游标），`position` 是码点 span 坐标，
@@ -50,13 +49,8 @@ micro tex_is_operator(ch: char) -> bool {
         || ch == '.' || ch == '\u0027'
 }
 
-micro tex_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[DataToken<TexTokenKind>]> {
-    match source {
-        case Text(payload):
-            return tex_scan(payload.text)
-        case Bytes(payload):
-            return data_outcome_failed([tex_diagnostic(LexBinarySource, new_span(0, 0))])
-    }
+micro tex_lex(source: TextSource, settings: DataSettings) -> DataOutcome<[DataToken<TexTokenKind>]> {
+    return tex_scan(source.text)
 }
 
 micro tex_lex_text(text: utf8) -> DataOutcome<[DataToken<TexTokenKind>]> {

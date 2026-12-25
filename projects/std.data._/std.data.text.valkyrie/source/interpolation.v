@@ -1,10 +1,11 @@
 namespace std.data.text.valkyrie;
 
+using std.types::{Option};
+
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
 using std.text::{Utf8Builder};
-using std.data.parser::{ParseToken};
 
 # 字符串插值脱糖：把 `"前缀{表达式}后缀"` 改写为文本段与
 # `表达式.display()` 调用经 `++` 左结合连接，匹配 Rust 种子的语言合同。
@@ -13,14 +14,14 @@ using std.data.parser::{ParseToken};
 # 插值边界由共享词法规则处理注释、内层引号捕获与嵌套花括号；空表达式、缺结束
 # 括号、裸结束括号与残余 token 一律结构化报错。
 
-micro val_shift_tokens(tokens: [ValToken], offset: usize, base_line: usize, base_column: usize) -> [ValToken] {
-    let mut result: ArrayList<ValToken> = ArrayList::new(tokens.length())
+micro val_shift_tokens(tokens: [ValkyrieToken], offset: usize, base_line: usize, base_column: usize) -> [ValkyrieToken] {
+    let mut result: ArrayList<ValkyrieToken> = ArrayList::new(tokens.length())
     let mut index: usize = 0
     while index < tokens.length() {
-        let token: ValToken = tokens⁅index⁆
+        let token: ValkyrieToken = tokens⁅index⁆
         let line: usize = if token.line <= 1 as usize { base_line } else { base_line + token.line - 1 as usize }
         let column: usize = if token.line <= 1 as usize { base_column + token.column - 1 as usize } else { token.column }
-        result.push(ValToken {
+        result.push(ValkyrieToken {
             kind: token.kind,
             text: token.text,
             span: ValkyrieSpan {
@@ -97,8 +98,8 @@ imply ValkyrieParser {
 
     micro parse_interpolation_expression(mut self, expr_text: utf8, start_pos: usize, stop_pos: usize, fallback_span: ValkyrieSpan) -> i32 {
         let substring: utf8 = expr_text
-        let lex_result: ValkyrieParseResult<[ValToken]> = lex_valkyrie(substring)
-        let sub_tokens: [ValToken] = match lex_result {
+        let lex_result: ValkyrieParseResult<[ValkyrieToken]> = lex_valkyrie(substring)
+        let sub_tokens: [ValkyrieToken] = match lex_result {
             case Fine(tokens):
                 tokens
             case Fail(diagnostic):
@@ -121,25 +122,21 @@ imply ValkyrieParser {
                 return -1
         }
         let base_position: TextPosition = self.position_at(start_pos)
-        let shifted: [ValToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
+        let shifted: [ValkyrieToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
         if shifted.length() <= 1 as usize {
             self.fail_offset("valkyrie.parse.interpolation_empty", "interpolation expression is empty", start_pos, stop_pos)
             return -1
         }
-        let saved_tokens: [ValToken] = self._tokens
+        let saved_tokens: [ValkyrieToken] = self._tokens
         let saved_cursor: usize = self._cursor
-        let saved_parse_tokens: [ParseToken] = self._parse_tokens
-        let saved_parse_tokens_ready: bool = self._parse_tokens_ready
         self._tokens = shifted
         self._cursor = 0
-        self._parse_tokens = []
-        self._parse_tokens_ready = false
         let expr: i32 = self.parse_expression(1)
         let failed: bool = self._failed
         if !failed {
             let leftover: bool = !self.at_end()
             if leftover {
-                let current_token: ValToken = self.current()
+                let current_token: ValkyrieToken = self.current()
                 self.fail_with_arguments(current_token, "valkyrie.parse.interpolation_leftover", [])
                 self._diagnostic.message = "unexpected tokens after interpolation expression"
             }
@@ -147,8 +144,6 @@ imply ValkyrieParser {
         let failed_after: bool = self._failed
         self._tokens = saved_tokens
         self._cursor = saved_cursor
-        self._parse_tokens = saved_parse_tokens
-        self._parse_tokens_ready = saved_parse_tokens_ready
         if failed || failed_after {
             return -1
         }
@@ -167,7 +162,7 @@ imply ValkyrieParser {
         }
     }
 
-    micro parse_text_expression(mut self, tok: ValToken) -> i32 {
+    micro parse_text_expression(mut self, tok: ValkyrieToken) -> i32 {
         let raw: utf8 = tok.text
         let base: usize = tok.span.start
         let capture_match: Option<ValQuoteCapture> = val_parse_quote_capture(raw, base)

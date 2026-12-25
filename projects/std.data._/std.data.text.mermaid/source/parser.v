@@ -1,6 +1,7 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataToken, data_cst_node, data_cst_poison, data_cst_span, data_cst_token, data_outcome_partial};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{DataCstNode, DataSettings, DataToken, data_cst_node, data_cst_poison, data_cst_span, data_cst_token};
 using std.diagnostic::{Diagnostic, Span, new_span};
 
 # 语法段：token 流 -> 语句级 CST。`Newline` 为语句分隔；首条非注释语句为

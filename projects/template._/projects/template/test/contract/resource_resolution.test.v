@@ -1,6 +1,6 @@
 namespace template;
 
-using std.data.text::{Call, CallNode, ExtendsNode, IncludeNode, TemplateExpression, TemplateNode};
+using std.data.text.template::{Call, CallNode, ExtendsNode, IncludeNode, TemplateExpression, TemplateNode};
 
 # T06 macro / include / inheritance 的资源解析与缺失资源诊断（§9.4 TemplateSymbolId /
 # TemplateResourceId / TemplateOperationId；§9.6.1 名字只作查找输入）。

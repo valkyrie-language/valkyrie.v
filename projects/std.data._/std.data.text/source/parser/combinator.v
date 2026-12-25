@@ -1,29 +1,31 @@
-namespace std.data.parser;
+namespace std.data.text;
 
-using std.data.parser;
+using std.data.text;
 
 using std.collection::{ArrayList};
-using std.types::{Option};
+using std.types::{Option, Some, None};
 
-# 中性 token：只含类别、文本与码点区间，不携带任何具体语言的语义。
-structure ParseToken {
-    kind: utf8
-    text: utf8
-    start: usize
-    stop: usize
+# A borrowed lexical stream. Classification and spelling are read on demand;
+# no parser token array is materialized.
+structure ParserTokenView<Token> {
+    tokens: [Token]
+    spelling: micro(Token) -> utf8
+    text_length: micro(Token) -> usize
+    is_keyword: micro(Token) -> bool
+    is_symbol: micro(Token) -> bool
+    is_end: micro(Token) -> bool
 }
 
-micro parse_token(kind: utf8, text: utf8, start: usize, stop: usize) -> ParseToken {
-    return ParseToken {
-        kind: kind,
-        text: text,
-        start: start,
-        stop: stop
-    }
+micro parser_token_view<Token>(tokens: [Token], spelling: micro(Token) -> utf8, text_length: micro(Token) -> usize, is_keyword: micro(Token) -> bool, is_symbol: micro(Token) -> bool, is_end: micro(Token) -> bool) -> ParserTokenView<Token> {
+    return ParserTokenView { tokens: tokens, spelling: spelling, text_length: text_length, is_keyword: is_keyword, is_symbol: is_symbol, is_end: is_end }
 }
 
-# 组合子节点：自身封闭的组合子指令以带载荷的联合类型表达，
-# 未知指令无法伪装为普通不匹配；用户 token 类别与规则名由调用方以文本参数化。
+structure ParserRuleIdentity {
+    index: usize
+}
+
+# Compact instructions. The grammar owns rule and syntax identities; tokens
+# stay in the format's lexical stream.
 unite ParserNode {
     [constructor]
     Literal { text: utf8 }
@@ -32,7 +34,7 @@ unite ParserNode {
     [constructor]
     Symbol { text: utf8 }
     [constructor]
-    TokenKind { kind: utf8 }
+    TokenKind { kind: usize }
     EndOfFile
     [constructor]
     Sequence { items: [i32] }
@@ -53,7 +55,7 @@ unite ParserNode {
     [constructor]
     NotFollowedBy { inner: i32 }
     [constructor]
-    Named { kind: utf8, inner: i32 }
+    Named { kind: ParserSyntaxKind, inner: i32 }
     [constructor]
     Commit { inner: i32 }
     [constructor]
@@ -61,82 +63,82 @@ unite ParserNode {
     [constructor]
     Expected { inner: i32, message: utf8 }
     [constructor]
-    Reference { name: utf8 }
+    Reference { rule: ParserRuleIdentity }
 }
 
-micro pn_literal(text: utf8) -> ParserNode {
+micro parser_instruction_literal(text: utf8) -> ParserNode {
     return Literal { text: text }
 }
 
-micro pn_keyword(text: utf8) -> ParserNode {
+micro parser_instruction_keyword(text: utf8) -> ParserNode {
     return Keyword { text: text }
 }
 
-micro pn_symbol(text: utf8) -> ParserNode {
+micro parser_instruction_symbol(text: utf8) -> ParserNode {
     return Symbol { text: text }
 }
 
-micro pn_token_kind(kind: utf8) -> ParserNode {
+micro parser_instruction_token_kind(kind: usize) -> ParserNode {
     return TokenKind { kind: kind }
 }
 
-micro pn_sequence(items: [i32]) -> ParserNode {
+micro parser_instruction_sequence(items: [i32]) -> ParserNode {
     return Sequence { items: items }
 }
 
-micro pn_choice(alternatives: [i32]) -> ParserNode {
+micro parser_instruction_choice(alternatives: [i32]) -> ParserNode {
     return Choice { alternatives: alternatives }
 }
 
-micro pn_optional(inner: i32) -> ParserNode {
+micro parser_instruction_optional(inner: i32) -> ParserNode {
     return Optional { inner: inner }
 }
 
-micro pn_many(inner: i32) -> ParserNode {
+micro parser_instruction_many(inner: i32) -> ParserNode {
     return Many { inner: inner }
 }
 
-micro pn_some(inner: i32) -> ParserNode {
+micro parser_instruction_some(inner: i32) -> ParserNode {
     return Some { inner: inner }
 }
 
-micro pn_separated_by(inner: i32, separator: i32, allow_trailing: bool) -> ParserNode {
+micro parser_instruction_separated_by(inner: i32, separator: i32, allow_trailing: bool) -> ParserNode {
     return SeparatedBy { inner: inner, separator: separator, allow_trailing: allow_trailing }
 }
 
-micro pn_delimited_by(inner: i32, open: i32, close: i32) -> ParserNode {
+micro parser_instruction_delimited_by(inner: i32, open: i32, close: i32) -> ParserNode {
     return DelimitedBy { inner: inner, open: open, close: close }
 }
 
-micro pn_lookahead(inner: i32) -> ParserNode {
+micro parser_instruction_lookahead(inner: i32) -> ParserNode {
     return Lookahead { inner: inner }
 }
 
-micro pn_not_followed_by(inner: i32) -> ParserNode {
+micro parser_instruction_not_followed_by(inner: i32) -> ParserNode {
     return NotFollowedBy { inner: inner }
 }
 
-micro pn_reference(name: utf8) -> ParserNode {
-    return Reference { name: name }
+micro parser_instruction_reference(rule: ParserRuleIdentity) -> ParserNode {
+    return Reference { rule: rule }
 }
 
-micro pn_node(kind: utf8, inner: i32) -> ParserNode {
+micro parser_instruction_node(kind: ParserSyntaxKind, inner: i32) -> ParserNode {
     return Named { kind: kind, inner: inner }
 }
 
-micro pn_commit(inner: i32) -> ParserNode {
+micro parser_instruction_commit(inner: i32) -> ParserNode {
     return Commit { inner: inner }
 }
 
-micro pn_attempt(inner: i32) -> ParserNode {
+micro parser_instruction_attempt(inner: i32) -> ParserNode {
     return Attempt { inner: inner }
 }
 
-micro pn_expected(inner: i32, message: utf8) -> ParserNode {
+micro parser_instruction_expected(inner: i32, message: utf8) -> ParserNode {
     return Expected { inner: inner, message: message }
 }
 
-micro pn_eof() -> ParserNode {
+micro parser_instruction_eof() -> ParserNode {
     return EndOfFile
 }
 
@@ -145,47 +147,26 @@ structure ParserRule {
     node: i32
 }
 
-# 调用方定义 token 类别名：组合子不预设任何具体语言的词法分类。
-structure ParseVocabulary {
-    eof_kind: utf8
-    keyword_kind: utf8
-    symbol_kind: utf8
-}
-
-# 已冻结的语法：节点表 + 具名规则表 + 调用方词法词汇。
 class Grammar {
     nodes: [ParserNode]
     rules: [ParserRule]
-    vocabulary: ParseVocabulary
 }
 
-imply Grammar {
-    micro rule_node(self, name: utf8) -> i32 {
-        let mut index: usize = 0
-        while index < self.rules.length() {
-            let rule: ParserRule = self.rules⁅index⁆
-            if rule.name == name {
-                return rule.node
-            }
-            index = index + 1
-        }
-        return -1
-    }
+micro empty_parser_grammar() -> Grammar {
+    return Grammar { nodes: [], rules: [] }
 }
 
 # 组合子构造器：语法作者只描述规则结构，不手动管理缓存或失效。
 class GrammarBuilder {
     _nodes: ArrayList<ParserNode>
     _rules: ArrayList<ParserRule>
-    _vocabulary: ParseVocabulary
 }
 
 imply GrammarBuilder {
-    micro new(vocabulary: ParseVocabulary) -> Self {
+    micro new() -> Self {
         return GrammarBuilder {
             _nodes: ArrayList::new(64),
-            _rules: ArrayList::new(16),
-            _vocabulary: vocabulary
+            _rules: ArrayList::new(16)
         }
     }
 
@@ -196,97 +177,96 @@ imply GrammarBuilder {
     }
 
     micro literal(mut self, text: utf8) -> i32 {
-        return self.push(pn_literal(text))
+        return self.push(parser_instruction_literal(text))
     }
 
     micro keyword(mut self, text: utf8) -> i32 {
-        return self.push(pn_keyword(text))
+        return self.push(parser_instruction_keyword(text))
     }
 
     micro symbol(mut self, text: utf8) -> i32 {
-        return self.push(pn_symbol(text))
+        return self.push(parser_instruction_symbol(text))
     }
 
-    micro token_kind(mut self, kind: utf8) -> i32 {
-        return self.push(pn_token_kind(kind))
+    micro token_kind(mut self, kind: usize) -> i32 {
+        return self.push(parser_instruction_token_kind(kind))
     }
 
     micro sequence(mut self, items: [i32]) -> i32 {
-        return self.push(pn_sequence(items))
+        return self.push(parser_instruction_sequence(items))
     }
 
     micro choose(mut self, alternatives: [i32]) -> i32 {
-        return self.push(pn_choice(alternatives))
+        return self.push(parser_instruction_choice(alternatives))
     }
 
     micro optional(mut self, inner: i32) -> i32 {
-        return self.push(pn_optional(inner))
+        return self.push(parser_instruction_optional(inner))
     }
 
     micro many(mut self, inner: i32) -> i32 {
-        return self.push(pn_many(inner))
+        return self.push(parser_instruction_many(inner))
     }
 
     micro some(mut self, inner: i32) -> i32 {
-        return self.push(pn_some(inner))
+        return self.push(parser_instruction_some(inner))
     }
 
     micro separated_by(mut self, inner: i32, separator: i32, allow_trailing: bool) -> i32 {
-        return self.push(pn_separated_by(inner, separator, allow_trailing))
+        return self.push(parser_instruction_separated_by(inner, separator, allow_trailing))
     }
 
     micro delimited_by(mut self, inner: i32, open: i32, close: i32) -> i32 {
-        return self.push(pn_delimited_by(inner, open, close))
+        return self.push(parser_instruction_delimited_by(inner, open, close))
     }
 
     micro lookahead(mut self, inner: i32) -> i32 {
-        return self.push(pn_lookahead(inner))
+        return self.push(parser_instruction_lookahead(inner))
     }
 
     micro not_followed_by(mut self, inner: i32) -> i32 {
-        return self.push(pn_not_followed_by(inner))
+        return self.push(parser_instruction_not_followed_by(inner))
     }
 
-    micro reference(mut self, name: utf8) -> i32 {
-        return self.push(pn_reference(name))
+    micro reference(mut self, rule: ParserRuleIdentity) -> i32 {
+        return self.push(parser_instruction_reference(rule))
     }
 
-    micro named(mut self, kind: utf8, inner: i32) -> i32 {
-        return self.push(pn_node(kind, inner))
+    micro named(mut self, kind: ParserSyntaxKind, inner: i32) -> i32 {
+        return self.push(parser_instruction_node(kind, inner))
     }
 
     micro commit(mut self, inner: i32) -> i32 {
-        return self.push(pn_commit(inner))
+        return self.push(parser_instruction_commit(inner))
     }
 
     micro attempt(mut self, inner: i32) -> i32 {
-        return self.push(pn_attempt(inner))
+        return self.push(parser_instruction_attempt(inner))
     }
 
     micro expected(mut self, inner: i32, message: utf8) -> i32 {
-        return self.push(pn_expected(inner, message))
+        return self.push(parser_instruction_expected(inner, message))
     }
 
     micro eof(mut self) -> i32 {
-        return self.push(pn_eof())
+        return self.push(parser_instruction_eof())
     }
 
     # 注册具名规则：规则体统一包一层同名 Green 节点，保证缓存条目有唯一根。
     # 返回可复用的引用节点；规则体内部可以前向引用尚未注册的规则名。
-    micro rule(mut self, name: utf8, inner: i32) -> i32 {
-        let named_index: i32 = self.push(pn_node(name, inner))
+    micro rule(mut self, name: utf8, inner: i32) -> ParserRuleIdentity {
+        let identity: ParserRuleIdentity = ParserRuleIdentity { index: self._rules.length() }
         self._rules.push(ParserRule {
             name: name,
-            node: named_index
+            node: inner
         })
-        return self.push(pn_reference(name))
+        return identity
     }
 
     micro build(self) -> Grammar {
         return Grammar {
             nodes: self._nodes.to_array(),
-            rules: self._rules.to_array(),
-            vocabulary: self._vocabulary
+            rules: self._rules.to_array()
         }
     }
 }
@@ -299,58 +279,46 @@ structure ParseDiagnostic {
 
 structure ParseRunResult {
     ok: bool
-    root: i32
+    root: Option<GreenNode>
     tree: GreenTree
     next: usize
     examined_end: usize
     diagnostics: [ParseDiagnostic]
 }
 
-class ParserRuntime {
+class ParserRuntime<Token, Cache> {
     _grammar: Grammar
-    _tokens: [ParseToken]
+    _input: ParserTokenView<Token>
+    _classify: micro(Token) -> usize
     _pos: usize
     _furthest: usize
     _committed: bool
     _builder: GreenBuilder
-    _memo: MemoTable
-    _memo_enabled: bool
+    _rule_cache: Option<Cache>
     _diagnostics: ArrayList<ParseDiagnostic>
 }
 
-imply ParserRuntime {
-    micro new(grammar: Grammar, tokens: [ParseToken], memo: MemoTable, memo_enabled: bool, start: usize) -> Self {
+imply ParserRuntime<Token, Cache> {
+    micro new(grammar: Grammar, input: ParserTokenView<Token>, classify: micro(Token) -> usize, rule_cache: Option<Cache>, start: usize) -> Self {
         return ParserRuntime {
             _grammar: grammar,
-            _tokens: tokens,
+            _input: input,
+            _classify: classify,
             _pos: start,
             _furthest: start,
             _committed: false,
             _builder: GreenBuilder::new(),
-            _memo: memo,
-            _memo_enabled: memo_enabled,
+            _rule_cache: rule_cache,
             _diagnostics: ArrayList::new(8)
         }
     }
 
-    micro last_stop(self) -> usize {
-        if self._tokens.length() == 0 {
-            return 0
+    micro current_token(mut self) -> Option<Token> {
+        self.mark_examined()
+        if self._pos >= self._input.tokens.length() {
+            return None
         }
-        return self._tokens⁅self._tokens.length() - 1⁆.stop
-    }
-
-    micro current_token(self) -> ParseToken {
-        if self._pos >= self._tokens.length() {
-            let stop: usize = self.last_stop()
-            return ParseToken {
-                kind: self._grammar.vocabulary.eof_kind,
-                text: "",
-                start: stop,
-                stop: stop
-            }
-        }
-        return self._tokens⁅self._pos⁆
+        return Some(self._input.tokens⁅self._pos⁆)
     }
 
     micro mark_examined(mut self) -> unit {
@@ -372,12 +340,14 @@ imply ParserRuntime {
         })
     }
 
-    micro consume_matched(mut self, token: ParseToken) -> unit {
-        self._builder.leaf(token.kind, token.text.length(), self._pos as i32)
+    micro consume_matched(mut self, token: Token) -> unit {
+        self._builder.leaf(self._input.text_length(token))
         self._pos = self._pos + 1
     }
 
-    micro run_node(mut self, index: i32) -> bool {
+    micro run_node(mut self, index: i32) -> bool
+        where Cache: ParserCache
+    {
         if index < 0 || index as usize >= self._grammar.nodes.length() {
             self.record_diagnostic("PARSE_INVALID_NODE", "组合子节点索引越界")
             return false
@@ -385,41 +355,52 @@ imply ParserRuntime {
         let node: ParserNode = self._grammar.nodes⁅index as usize⁆
         match node {
             case Literal { text }:
-                let token: ParseToken = self.current_token()
-                self.mark_examined()
-                if token.kind == self._grammar.vocabulary.eof_kind || token.text != text {
+                let observed: Option<Token> = self.current_token()
+                if observed.is_none() {
+                    return false
+                }
+                let token: Token = observed.unwrap()
+                if self._input.is_end(token) || self._input.spelling(token) != text {
                     return false
                 }
                 self.consume_matched(token)
                 return true
             case Keyword { text }:
-                let token: ParseToken = self.current_token()
-                self.mark_examined()
-                if token.kind != self._grammar.vocabulary.keyword_kind || token.text != text {
+                let observed: Option<Token> = self.current_token()
+                if observed.is_none() {
+                    return false
+                }
+                let token: Token = observed.unwrap()
+                if !self._input.is_keyword(token) || self._input.spelling(token) != text {
                     return false
                 }
                 self.consume_matched(token)
                 return true
             case Symbol { text }:
-                let token: ParseToken = self.current_token()
-                self.mark_examined()
-                if token.kind != self._grammar.vocabulary.symbol_kind || token.text != text {
+                let observed: Option<Token> = self.current_token()
+                if observed.is_none() {
+                    return false
+                }
+                let token: Token = observed.unwrap()
+                if !self._input.is_symbol(token) || self._input.spelling(token) != text {
                     return false
                 }
                 self.consume_matched(token)
                 return true
             case TokenKind { kind }:
-                let token: ParseToken = self.current_token()
-                self.mark_examined()
-                if token.kind != kind {
+                let observed: Option<Token> = self.current_token()
+                if observed.is_none() {
+                    return false
+                }
+                let token: Token = observed.unwrap()
+                if self._classify(token) != kind || self._input.is_end(token) {
                     return false
                 }
                 self.consume_matched(token)
                 return true
             case EndOfFile:
-                let token: ParseToken = self.current_token()
-                self.mark_examined()
-                return token.kind == self._grammar.vocabulary.eof_kind
+                let observed: Option<Token> = self.current_token()
+                return observed.is_none() || self._input.is_end(observed.unwrap())
             case Sequence { items }:
                 let cp: BuilderCheckpoint = self._builder.checkpoint()
                 let saved_pos: usize = self._pos
@@ -616,85 +597,66 @@ imply ParserRuntime {
                 self._pos = saved_pos
                 self.record_diagnostic("PARSE_EXPECTED", message)
                 return false
-            case Reference { name }:
-                return self.run_reference(name)
+            case Reference { rule }:
+                return self.run_reference(rule)
         }
     }
 
-    micro run_reference(mut self, name: utf8) -> bool {
-        let rule_index: i32 = self._grammar.rule_node(name)
-        if rule_index < 0 {
-            self.record_diagnostic("PARSE_RULE", "引用了未定义的规则 `" ++ name ++ "`")
+    micro run_reference(mut self, rule: ParserRuleIdentity) -> bool
+        where Cache: ParserCache
+    {
+        let rule_index: usize = rule.index
+        if rule_index >= self._grammar.rules.length() {
+            self.record_diagnostic("PARSE_RULE", "Undefined grammar rule")
             return false
         }
-        if self._memo_enabled {
-            let hit: Option<MemoEntry> = self._memo.lookup(name, self._pos)
-            if hit.is_some() {
-                let entry: MemoEntry = hit.unwrap()
-                if entry.examined_end > self._furthest {
-                    self._furthest = entry.examined_end
-                }
-                if entry.ok {
-                    self._builder.append_subtree(entry.sub_nodes, entry.root_offset)
-                    self._pos = self._pos + entry.consumed
+        let definition: ParserRule = self._grammar.rules⁅rule_index⁆
+        let start: usize = self._pos
+        if self._rule_cache.is_some() {
+            match self._rule_cache.unwrap().lookup_parser_rule(rule, start) {
+                case Some(entry):
+                    if entry.examined_end > self._furthest {
+                        self._furthest = entry.examined_end
+                    }
+                    self._builder.attach(entry.subtree)
+                    self._pos = start + entry.consumed
                     return true
-                }
-                if entry.message.length() > 0 {
-                    self.record_diagnostic("PARSE_EXPECTED", entry.message)
-                }
-                return false
+                case None:
+                    ()
             }
         }
-        let cp: BuilderCheckpoint = self._builder.checkpoint()
-        let saved_pos: usize = self._pos
+        let checkpoint: BuilderCheckpoint = self._builder.checkpoint()
+        let outer_examined: usize = self._furthest
         let diagnostics_before: usize = self._diagnostics.length()
-        let ok: bool = self.run_node(rule_index)
-        if !ok && self._diagnostics.length() == diagnostics_before {
-            self.record_diagnostic("PARSE_UNEXPECTED", "规则 `" ++ name ++ "` 无法在当前位置匹配")
+        let committed_before: bool = self._committed
+        self._furthest = start
+        self._builder.begin_rule(rule)
+        let matched: bool = self.run_node(definition.node)
+        let examined: usize = self._furthest
+        if !matched {
+            self._builder.rollback(checkpoint)
+            self._pos = start
+            if self._diagnostics.length() == diagnostics_before {
+                self.record_diagnostic("PARSE_UNEXPECTED", "Rule did not match: " ++ definition.name)
+            }
         }
-        if self._memo_enabled {
-            let mut examined: usize = saved_pos
-            if self._furthest > examined {
-                examined = self._furthest
-            }
-            if ok {
-                let base: usize = cp.nodes
-                let total: usize = self._builder.node_count()
-                let sub: [GreenNode] = self._builder.nodes_between(base, total)
-                let root_rel: i32 = total as i32 - base as i32 - 1
-                self._memo.store(MemoEntry {
-                    rule: name,
-                    start: saved_pos,
-                    consumed: self._pos - saved_pos,
+        else {
+            let subtree: GreenNode = self._builder.finish_node()
+            if self._rule_cache.is_some() && !committed_before && !self._committed && self._diagnostics.length() == diagnostics_before {
+                let mut cache: Cache = self._rule_cache.unwrap()
+                cache.store_parser_rule(ParserCachedRule {
+                    rule: rule,
+                    start: start,
+                    consumed: self._pos - start,
                     examined_end: examined,
-                    ok: true,
-                    root_offset: root_rel,
-                    sub_nodes: sub,
-                    message: ""
-                })
-            }
-            else {
-                self._memo.store(MemoEntry {
-                    rule: name,
-                    start: saved_pos,
-                    consumed: 0,
-                    examined_end: examined,
-                    ok: false,
-                    root_offset: -1,
-                    sub_nodes: [],
-                    message: self.last_message()
+                    subtree: subtree
                 })
             }
         }
-        return ok
-    }
-
-    micro last_message(self) -> utf8 {
-        let diagnostics: [ParseDiagnostic] = self._diagnostics.to_array()
-        if diagnostics.length() == 0 {
-            return ""
+        if outer_examined > self._furthest {
+            self._furthest = outer_examined
         }
-        return diagnostics⁅diagnostics.length() - 1⁆.message
+        return matched
     }
 
     micro position(self) -> usize {
@@ -714,47 +676,34 @@ imply ParserRuntime {
     }
 }
 
-# 全量解析入口：每次新建空缓存。
-micro run_parser(grammar: Grammar, tokens: [ParseToken], rule: utf8) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, MemoTable::new(), false, 0)
+micro run_parser_from<Token>(grammar: Grammar, input: ParserTokenView<Token>, classify: micro(Token) -> usize, rule: ParserRuleIdentity, start: usize) -> ParseRunResult {
+    let cache: Option<DisabledParserCache> = None
+    return run_parser_with(grammar, input, classify, rule, cache, start)
 }
 
-# 从指定 token 下标开始的全量解析入口（供语言层在既有 token 流中调用局部规则）。
-micro run_parser_from(grammar: Grammar, tokens: [ParseToken], rule: utf8, start: usize) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, MemoTable::new(), false, start)
+micro run_parser_incremental_from<Token, Cache>(grammar: Grammar, input: ParserTokenView<Token>, classify: micro(Token) -> usize, rule: ParserRuleIdentity, rule_cache: Cache, start: usize) -> ParseRunResult
+    where Cache: ParserCache
+{
+    let cache: Option<Cache> = Some(rule_cache)
+    return run_parser_with(grammar, input, classify, rule, cache, start)
 }
 
-# 增量解析入口：与全量共用同一执行器，仅复用调用方持有的缓存表。
-# 调用方在文本编辑后必须先对缓存表执行 `invalidate_memo`。
-micro run_parser_incremental(grammar: Grammar, tokens: [ParseToken], rule: utf8, memo: MemoTable) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, memo, true, 0)
-}
-
-# 从指定 token 下标开始的增量解析入口。
-micro run_parser_incremental_from(
+private micro run_parser_with<Token, Cache>(
     grammar: Grammar,
-    tokens: [ParseToken],
-    rule: utf8,
-    memo: MemoTable,
+    input: ParserTokenView<Token>,
+    classify: micro(Token) -> usize,
+    rule: ParserRuleIdentity,
+    rule_cache: Option<Cache>,
     start: usize
-) -> ParseRunResult {
-    return run_parser_with(grammar, tokens, rule, memo, true, start)
-}
-
-micro run_parser_with(
-    grammar: Grammar,
-    tokens: [ParseToken],
-    rule: utf8,
-    memo: MemoTable,
-    memo_enabled: bool,
-    start: usize
-) -> ParseRunResult {
-    let runtime: ParserRuntime = ParserRuntime::new(grammar, tokens, memo, memo_enabled, start)
+) -> ParseRunResult
+    where Cache: ParserCache
+{
+    let runtime: ParserRuntime<Token, Cache> = ParserRuntime::new(grammar, input, classify, rule_cache, start)
     let ok: bool = runtime.run_reference(rule)
     let tree: GreenTree = runtime.tree()
-    let mut root: i32 = -1
-    if tree.roots.length() > 0 {
-        root = tree.roots⁅tree.roots.length() - 1⁆
+    let mut root: Option<GreenNode> = None
+    if tree.roots.is_some() {
+        root = Some(tree.roots.unwrap().node)
     }
     return ParseRunResult {
         ok: ok,
@@ -764,8 +713,4 @@ micro run_parser_with(
         examined_end: runtime.examined_end(),
         diagnostics: runtime.diagnostics()
     }
-}
-
-micro invalidate_memo(memo: MemoTable, edit_start: usize, old_length: usize, new_length: usize) -> unit {
-    memo.invalidate(edit_start, old_length, new_length)
 }

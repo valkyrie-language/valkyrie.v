@@ -2,10 +2,9 @@ namespace std.data.text.valkyrie;
 
 using std.data.text.valkyrie;
 
-# Valkyrie `.v` 词法标记。关键字保留为 Identifier，由语法层按上下文识别，
-# 避免把可作字段/路径名的词锁死在词法层。
+# Reserved keywords are distinct from backtick identifiers.
 
-enums ValTokenKind {
+enums ValkyrieTokenKind {
     Identifier
     Integer
     Float
@@ -14,38 +13,26 @@ enums ValTokenKind {
     Byte
     Symbol
     EndOfFile
+    RAISE_KEYWORD
 }
 
-structure ValToken {
-    kind: ValTokenKind
+structure ValkyrieToken {
+    kind: ValkyrieTokenKind
     text: utf8
     span: ValkyrieSpan
     line: usize
     column: usize
 }
 
-micro val_token_kind_text(kind: ValTokenKind) -> utf8 {
-    match kind {
-        case Identifier: return "identifier"
-        case Integer: return "integer"
-        case Float: return "float"
-        case Text: return "text"
-        case Character: return "character"
-        case Byte: return "byte"
-        case Symbol: return "symbol"
-        case EndOfFile: return "eof"
-    }
-}
-
-micro new_val_token(
-    kind: ValTokenKind,
+micro new_valkyrie_token(
+    kind: ValkyrieTokenKind,
     text: utf8,
     start: usize,
     stop: usize,
     line: usize,
     column: usize
-) -> ValToken {
-    return ValToken {
+) -> ValkyrieToken {
+    return ValkyrieToken {
         kind: kind,
         text: text,
         span: ValkyrieSpan { start: start, stop: stop },
@@ -54,8 +41,8 @@ micro new_val_token(
     }
 }
 
-micro eof_val_token(position: usize, line: usize, column: usize) -> ValToken {
-    return ValToken {
+micro eof_valkyrie_token(position: usize, line: usize, column: usize) -> ValkyrieToken {
+    return ValkyrieToken {
         kind: EndOfFile,
         text: "",
         span: ValkyrieSpan { start: position, stop: position },
@@ -64,32 +51,16 @@ micro eof_val_token(position: usize, line: usize, column: usize) -> ValToken {
     }
 }
 
-micro val_token_kind_rank(kind: ValTokenKind) -> i32 {
-    match kind {
-        case Identifier:
-            return 0
-        case Integer:
-            return 1
-        case Float:
-            return 2
-        case Text:
-            return 3
-        case Character:
-            return 4
-        case Byte:
-            return 5
-        case Symbol:
-            return 6
-        case EndOfFile:
-            return 7
+micro valkyrie_token_is_raise_keyword(token: ValkyrieToken) -> bool {
+    match token.kind {
+        case RAISE_KEYWORD:
+            return true
+        else:
+            return false
     }
 }
 
-micro val_token_is(token: ValToken, kind: ValTokenKind) -> bool {
-    return val_token_kind_rank(token.kind) == val_token_kind_rank(kind)
-}
-
-micro val_token_is_identifier(token: ValToken) -> bool {
+micro valkyrie_token_is_identifier(token: ValkyrieToken) -> bool {
     match token.kind {
         case Identifier:
             return true
@@ -98,7 +69,7 @@ micro val_token_is_identifier(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_integer(token: ValToken) -> bool {
+micro valkyrie_token_is_integer(token: ValkyrieToken) -> bool {
     match token.kind {
         case Integer:
             return true
@@ -107,7 +78,7 @@ micro val_token_is_integer(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_float(token: ValToken) -> bool {
+micro valkyrie_token_is_float(token: ValkyrieToken) -> bool {
     match token.kind {
         case Float:
             return true
@@ -116,7 +87,7 @@ micro val_token_is_float(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_text(token: ValToken) -> bool {
+micro valkyrie_token_is_text(token: ValkyrieToken) -> bool {
     match token.kind {
         case Text:
             return true
@@ -125,7 +96,7 @@ micro val_token_is_text(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_character(token: ValToken) -> bool {
+micro valkyrie_token_is_character(token: ValkyrieToken) -> bool {
     match token.kind {
         case Character:
             return true
@@ -134,7 +105,7 @@ micro val_token_is_character(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_byte(token: ValToken) -> bool {
+micro valkyrie_token_is_byte(token: ValkyrieToken) -> bool {
     match token.kind {
         case Byte:
             return true
@@ -143,7 +114,7 @@ micro val_token_is_byte(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_symbol(token: ValToken) -> bool {
+micro valkyrie_token_is_symbol(token: ValkyrieToken) -> bool {
     match token.kind {
         case Symbol:
             return true
@@ -152,15 +123,11 @@ micro val_token_is_symbol(token: ValToken) -> bool {
     }
 }
 
-micro val_token_is_eof(token: ValToken) -> bool {
+micro valkyrie_token_is_eof(token: ValkyrieToken) -> bool {
     match token.kind {
         case EndOfFile:
             return true
         else:
             return false
     }
-}
-
-micro val_token_text_is(token: ValToken, kind: ValTokenKind, text: utf8) -> bool {
-    return val_token_is(token, kind) && token.text == text
 }

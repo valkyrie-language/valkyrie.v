@@ -1,6 +1,7 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, data_cst_node, data_cst_span, data_cst_token, data_outcome_partial, new_data_token};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{DataCstNode, DataSettings, data_cst_node, data_cst_span, data_cst_token, new_data_token};
 using std.diagnostic::{Span, new_span};
 
 # 语法段：词法 token 流 -> 块级无损 CST（`DataCstNode<MarkdownTokenKind>`）。

@@ -1,7 +1,8 @@
 namespace std.data.text.dejavu;
 
 using std.diagnostic::{Diagnostic, new_span};
-using std.data::{DataOutcome, DataSource, DataToken, data_outcome_partial, new_data_token};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{TextSource, DataToken, new_data_token};
 
 # 词法段：模板源文本 -> token 流。
 #
@@ -10,7 +11,6 @@ using std.data::{DataOutcome, DataSource, DataToken, data_outcome_partial, new_d
 # 注释未闭合产到源末尾的 `Comment` token 并登记 `template.lex.unclosed_comment`（Error）；
 # 字符串未闭合产到区间末尾的 `String` token 并登记 `template.lex.unclosed_string`（Warning）；
 # 代码标签未闭合不在词法段报告（结构恢复归 parser 的 Missing 占位）。
-# 二进制源不是模板输入形态，登记 `template.lex.binary_source`（Error）并产空流。
 #
 # 字符比较一律用字符字面量；仅 Unicode 码点表（无字面量拼写的非 ASCII 段）保留数值范围。
 
@@ -667,17 +667,8 @@ micro template_keyword_kind(text: utf8, start: usize, stop: usize) -> TemplateTo
     return Identifier
 }
 
-# 三段合同入口：词法段。二进制源不是模板输入形态，结构化诊断并产空流。
-micro template_lex(source: DataSource, settings: DataSettings) -> DataOutcome<[DataToken<TemplateTokenKind>]> {
-    match source {
-        case Text(payload):
-            return template_lex_text(payload.text)
-        case Bytes(payload):
-            let mut diagnostics: [Diagnostic] = []
-            diagnostics = push(diagnostics, dejavu_diagnostic(LexBinarySource, new_span(0, 0)))
-            let empty: [DataToken<TemplateTokenKind>] = []
-            return data_outcome_partial(empty, diagnostics)
-    }
+micro template_lex(source: TextSource, settings: DataSettings) -> DataOutcome<[DataToken<TemplateTokenKind>]> {
+    return template_lex_text(source.text)
 }
 
 # 文本词法入口（段内实现；`settings` 当前无词法字段消费，保留合同形状）。

@@ -1,215 +1,152 @@
 namespace std.data.text.valkyrie;
 
+using std.collection::{ArrayList};
+using std.data.text::{Grammar, GrammarBuilder, GreenNode, GreenLeaf, GreenSyntax, GreenRule, ParserRuleIdentity, ParserSyntaxKind, ParserTokenView, ParseRunResult, empty_parser_grammar, parser_token_view, run_parser_from};
 using std.data.text.valkyrie;
 
-using std.collection::{ArrayList};
-using std.data.parser::{
-    Grammar, GrammarBuilder, GreenNode, GreenTree, ParseToken, ParseVocabulary, parse_token
-};
+enums ValkyriePatternSyntaxKind {
+    LITERAL
+    VARIANT_NAME
+    VARIANT_POSITIONAL
+    VARIANT_RECORD
+    BINDING
+    RENAMED_BINDING
+}
 
-# Valkyrie match 模式语法：使用 std.data.parser 组合子框架描述，
-# 是 P0-A 增量解析框架的首个真实语言消费者。
-#
-# 模式形态：
-# - 字面量：integer / float / text / character
-# - 变体名：`Pending`
-# - 位置载荷：`Fine(module)`、`Some(value)`
-# - 记录载荷：`Call { symbol, arguments, return_type }`
+class ValkyriePatternGrammar {
+    grammar: Grammar
+    pattern: ParserRuleIdentity
+}
 
-micro valkyrie_parse_vocabulary() -> ParseVocabulary {
-    return ParseVocabulary {
-        eof_kind: val_token_kind_text(EndOfFile),
-        keyword_kind: val_token_kind_text(Identifier),
-        symbol_kind: val_token_kind_text(Symbol)
+micro empty_valkyrie_pattern_grammar() -> ValkyriePatternGrammar {
+    return ValkyriePatternGrammar { grammar: empty_parser_grammar(), pattern: ParserRuleIdentity { index: 0 } }
+}
+
+micro valkyrie_pattern_syntax(kind: ValkyriePatternSyntaxKind) -> ParserSyntaxKind {
+    match kind {
+        case LITERAL: return ParserSyntaxKind { index: 0 }
+        case VARIANT_NAME: return ParserSyntaxKind { index: 1 }
+        case VARIANT_POSITIONAL: return ParserSyntaxKind { index: 2 }
+        case VARIANT_RECORD: return ParserSyntaxKind { index: 3 }
+        case BINDING: return ParserSyntaxKind { index: 4 }
+        case RENAMED_BINDING: return ParserSyntaxKind { index: 5 }
     }
 }
 
-# 惰性模式语法占位：只有真正解析 match 模式时才构建完整语法。
-micro empty_valkyrie_pattern_grammar() -> Grammar {
-    return Grammar {
-        nodes: [],
-        rules: [],
-        vocabulary: ParseVocabulary { eof_kind: "", keyword_kind: "", symbol_kind: "" }
+micro build_valkyrie_pattern_grammar() -> ValkyriePatternGrammar {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let identifier: i32 = builder.token_kind(valkyrie_pattern_token_kind(Identifier))
+    let comma: i32 = builder.symbol(",")
+    let colon: i32 = builder.symbol(":")
+    let open_parenthesis: i32 = builder.symbol("(")
+    let close_parenthesis: i32 = builder.symbol(")")
+    let open_brace: i32 = builder.symbol("\{")
+    let close_brace: i32 = builder.symbol("\}")
+    let renamed_binding: i32 = builder.named(valkyrie_pattern_syntax(RENAMED_BINDING), builder.sequence([identifier, colon, identifier]))
+    let plain_binding: i32 = builder.named(valkyrie_pattern_syntax(BINDING), identifier)
+    let binding: i32 = builder.choose([renamed_binding, plain_binding])
+    let positional_bindings: i32 = builder.delimited_by(builder.separated_by(binding, comma, false), open_parenthesis, close_parenthesis)
+    let record_bindings: i32 = builder.delimited_by(builder.separated_by(binding, comma, true), open_brace, close_brace)
+    let positional: i32 = builder.named(valkyrie_pattern_syntax(VARIANT_POSITIONAL), builder.sequence([identifier, positional_bindings]))
+    let record: i32 = builder.named(valkyrie_pattern_syntax(VARIANT_RECORD), builder.sequence([identifier, record_bindings]))
+    let name: i32 = builder.named(valkyrie_pattern_syntax(VARIANT_NAME), identifier)
+    let integer: i32 = builder.token_kind(valkyrie_pattern_token_kind(Integer))
+    let floating_point: i32 = builder.token_kind(valkyrie_pattern_token_kind(Float))
+    let text: i32 = builder.token_kind(valkyrie_pattern_token_kind(Text))
+    let character: i32 = builder.token_kind(valkyrie_pattern_token_kind(Character))
+    let literal: i32 = builder.named(valkyrie_pattern_syntax(LITERAL), builder.choose([integer, floating_point, text, character]))
+    let pattern: ParserRuleIdentity = builder.rule("pattern", builder.choose([literal, positional, record, name]))
+    return ValkyriePatternGrammar { grammar: builder.build(), pattern: pattern }
+}
+
+micro valkyrie_pattern_token_kind(kind: ValkyrieTokenKind) -> usize {
+    match kind {
+        case Identifier: return 0
+        case Integer: return 1
+        case Float: return 2
+        case Text: return 3
+        case Character: return 4
+        case Byte: return 5
+        case Symbol: return 6
+        case EndOfFile: return 7
+        case RAISE_KEYWORD: return 8
     }
 }
 
-micro build_valkyrie_pattern_grammar() -> Grammar {
-    let mut g: GrammarBuilder = GrammarBuilder::new(valkyrie_parse_vocabulary())
-    let ident: i32 = g.token_kind("identifier")
-    let comma: i32 = g.symbol(",")
-    let lparen: i32 = g.symbol("(")
-    let rparen: i32 = g.symbol(")")
-    let lbrace: i32 = g.symbol("\{")
-    let rbrace: i32 = g.symbol("\}")
-    let colon: i32 = g.symbol(":")
-    let binding_plain: i32 = g.named("binding_plain", ident)
-    let binding_rename: i32 = g.named("binding_rename", g.sequence([ident, colon, ident]))
-    let binding: i32 = g.named("binding", g.choose([binding_rename, binding_plain]))
-    let positional_bindings: i32 = g.delimited_by(g.separated_by(binding, comma, false), lparen, rparen)
-    let record_bindings: i32 = g.delimited_by(g.separated_by(binding, comma, true), lbrace, rbrace)
-    let name_node: i32 = g.named("name", ident)
-    let positional: i32 = g.named("variant_positional", g.sequence([name_node, positional_bindings]))
-    let record: i32 = g.named("variant_record", g.sequence([name_node, record_bindings]))
-    let bare: i32 = g.named("variant_name", name_node)
-    let literal_int: i32 = g.named("literal", g.token_kind("integer"))
-    let literal_float: i32 = g.named("literal", g.token_kind("float"))
-    let literal_text: i32 = g.named("literal", g.token_kind("text"))
-    let literal_char: i32 = g.named("literal", g.token_kind("character"))
-    let body: i32 = g.choose([literal_int, literal_float, literal_text, literal_char, positional, record, bare])
-    g.rule("pattern", body)
-    return g.build()
+micro valkyrie_pattern_token_category(token: ValkyrieToken) -> usize {
+    return valkyrie_pattern_token_kind(token.kind)
 }
 
-micro val_parse_tokens(tokens: [ValToken]) -> [ParseToken] {
-    let mut out: ArrayList<ParseToken> = ArrayList::new(tokens.length())
+micro valkyrie_pattern_token_spelling(token: ValkyrieToken) -> utf8 {
+    return token.text
+}
+
+micro valkyrie_pattern_token_length(token: ValkyrieToken) -> usize {
+    return token.span.stop - token.span.start
+}
+
+micro parse_valkyrie_pattern(grammar: ValkyriePatternGrammar, tokens: [ValkyrieToken], start: usize) -> ParseRunResult {
+    let input: ParserTokenView<ValkyrieToken> = parser_token_view::<ValkyrieToken>(
+        tokens, valkyrie_pattern_token_spelling, valkyrie_pattern_token_length,
+        valkyrie_token_is_identifier, valkyrie_token_is_symbol, valkyrie_token_is_eof)
+    return run_parser_from(grammar.grammar, input, valkyrie_pattern_token_category, grammar.pattern, start)
+}
+
+micro valkyrie_pattern_bindings(node: GreenNode, tokens: [ValkyrieToken], start: usize, names: ArrayList<utf8>, fields: ArrayList<utf8>) -> usize {
+    match node.kind {
+        case GreenLeaf:
+            return start + 1
+        case GreenSyntax(syntax):
+            if syntax.index == valkyrie_pattern_syntax(BINDING).index {
+                fields.push(tokens⁅start⁆.text)
+                names.push(tokens⁅start⁆.text)
+                return start + 1
+            }
+            if syntax.index == valkyrie_pattern_syntax(RENAMED_BINDING).index {
+                fields.push(tokens⁅start⁆.text)
+                names.push(tokens⁅start + 2⁆.text)
+                return start + 3
+            }
+        case GreenRule(rule):
+            ()
+    }
     let mut index: usize = 0
-    while index < tokens.length() {
-        let token: ValToken = tokens⁅index⁆
-        out.push(parse_token(val_token_kind_text(token.kind), token.text, token.span.start, token.span.stop))
-        index = index + 1
-    }
-    return out.to_array()
-}
-
-micro val_tree_first_leaf(tree: GreenTree, node_index: i32, tokens: [ParseToken]) -> utf8 {
-    if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
-        return ""
-    }
-    let node: GreenNode = tree.nodes⁅node_index as usize⁆
-    if node.token_index >= 0 {
-        if (node.token_index as usize) < tokens.length() {
-            return tokens⁅node.token_index as usize⁆.text
-        }
-        return ""
-    }
-    let mut index: usize = 0
+    let mut position: usize = start
     while index < node.children.length() {
-        let text: utf8 = val_tree_first_leaf(tree, node.children⁅index⁆, tokens)
-        if text.length() > 0 {
-            return text
-        }
+        position = valkyrie_pattern_bindings(node.children⁅index⁆, tokens, position, names, fields)
         index = index + 1
     }
-    return ""
+    return position
 }
 
-micro val_tree_find_kind(tree: GreenTree, node_index: i32, kind: utf8) -> i32 {
-    if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
-        return -1
+micro extract_valkyrie_pattern(node: GreenNode, tokens: [ValkyrieToken], start: usize, stop: usize) -> ValkyriePattern {
+    let first: ValkyrieToken = tokens⁅start⁆
+    let mut pattern_kind: ValkyriePatternKind = VariantName
+    match node.kind {
+        case GreenSyntax(syntax):
+            if syntax.index == valkyrie_pattern_syntax(LITERAL).index {
+                pattern_kind = Literal
+            }
+            else if syntax.index == valkyrie_pattern_syntax(VARIANT_POSITIONAL).index {
+                pattern_kind = VariantPositional
+            }
+            else if syntax.index == valkyrie_pattern_syntax(VARIANT_RECORD).index {
+                pattern_kind = VariantRecord
+            }
+            else if first.text == "_" {
+                pattern_kind = Wildcard
+            }
+        else:
+            ()
     }
-    let node: GreenNode = tree.nodes⁅node_index as usize⁆
-    if node.kind == kind {
-        return node_index
-    }
-    if node.token_index >= 0 {
-        return -1
-    }
-    let mut index: usize = 0
-    while index < node.children.length() {
-        let found: i32 = val_tree_find_kind(tree, node.children⁅index⁆, kind)
-        if found >= 0 {
-            return found
-        }
-        index = index + 1
-    }
-    return -1
-}
-
-micro val_tree_last_leaf(tree: GreenTree, node_index: i32, tokens: [ParseToken]) -> utf8 {
-    if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
-        return ""
-    }
-    let node: GreenNode = tree.nodes⁅node_index as usize⁆
-    if node.token_index >= 0 {
-        if (node.token_index as usize) < tokens.length() {
-            return tokens⁅node.token_index as usize⁆.text
-        }
-        return ""
-    }
-    let mut index: i32 = node.children.length() as i32 - 1
-    while index >= 0 {
-        let text: utf8 = val_tree_last_leaf(tree, node.children⁅index as usize⁆, tokens)
-        if text.length() > 0 {
-            return text
-        }
-        index = index - 1
-    }
-    return ""
-}
-
-micro val_tree_collect_bindings(tree: GreenTree, node_index: i32, tokens: [ParseToken], names: ArrayList<utf8>, fields: ArrayList<utf8>) -> unit {
-    if node_index < 0 || (node_index as usize) >= tree.nodes.length() {
-        return
-    }
-    let node: GreenNode = tree.nodes⁅node_index as usize⁆
-    if node.kind == "binding" {
-        let field_text: utf8 = val_tree_first_leaf(tree, node_index, tokens)
-        fields.push(field_text)
-        let rename_index: i32 = val_tree_find_kind(tree, node_index, "binding_rename")
-        if rename_index >= 0 {
-            names.push(val_tree_last_leaf(tree, rename_index, tokens))
-        }
-        else {
-            names.push(field_text)
-        }
-        return
-    }
-    if node.token_index >= 0 {
-        return
-    }
-    let mut index: usize = 0
-    while index < node.children.length() {
-        val_tree_collect_bindings(tree, node.children⁅index⁆, tokens, names, fields)
-        index = index + 1
-    }
-}
-
-micro val_pattern_from_tree(
-    tree: GreenTree,
-    root: i32,
-    tokens: [ParseToken],
-    start: usize,
-    stop: usize
-) -> ValkyriePattern {
-    let mut bindings: ArrayList<utf8> = ArrayList::new(4)
-    let mut binding_fields: ArrayList<utf8> = ArrayList::new(4)
-    val_tree_collect_bindings(tree, root, tokens, bindings, binding_fields)
-    let span: ValkyrieSpan = ValkyrieSpan { start: start, stop: stop }
-    let literal_index: i32 = val_tree_find_kind(tree, root, "literal")
-    if literal_index >= 0 {
-        return ValkyriePattern {
-            kind: Literal,
-            text: val_tree_first_leaf(tree, literal_index, tokens),
-            bindings: bindings.to_array(),
-            binding_fields: binding_fields.to_array(),
-            span: span
-        }
-    }
-    let name_index: i32 = val_tree_find_kind(tree, root, "name")
-    let variant_text: utf8 = val_tree_first_leaf(tree, name_index, tokens)
-    if val_tree_find_kind(tree, root, "variant_positional") >= 0 {
-        return ValkyriePattern {
-            kind: VariantPositional,
-            text: variant_text,
-            bindings: bindings.to_array(),
-            binding_fields: binding_fields.to_array(),
-            span: span
-        }
-    }
-    if val_tree_find_kind(tree, root, "variant_record") >= 0 {
-        return ValkyriePattern {
-            kind: VariantRecord,
-            text: variant_text,
-            bindings: bindings.to_array(),
-            binding_fields: binding_fields.to_array(),
-            span: span
-        }
-    }
+    let names: ArrayList<utf8> = ArrayList::new(0)
+    let fields: ArrayList<utf8> = ArrayList::new(0)
+    valkyrie_pattern_bindings(node, tokens, start, names, fields)
     return ValkyriePattern {
-        kind: VariantName,
-        text: variant_text,
-        bindings: bindings.to_array(),
-        binding_fields: binding_fields.to_array(),
-        span: span
+        kind: pattern_kind,
+        text: first.text,
+        bindings: names.to_array(),
+        binding_fields: fields.to_array(),
+        span: ValkyrieSpan { start: first.span.start, stop: tokens⁅stop - 1⁆.span.stop }
     }
 }

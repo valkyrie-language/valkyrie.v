@@ -1,6 +1,7 @@
 namespace std.data.text.dejavu;
 
-using std.data::{DataCstNode, Diagnostic, DataOutcome, DataToken, data_diagnostic_code, data_outcome_diagnostics, data_outcome_value, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_diagnostic_code, data_outcome_diagnostics, data_outcome_value_or};
+using std.data.text::{DataCstNode, DataToken, data_source_from_text, new_data_settings};
 
 # 语法段测试：正例覆盖 if/loop/插值/表达式优先级 CST 形状；反例覆盖
 # 越界控制流、未闭合语句、未支持表面、悬空 closer、空标签与 trim 违规。

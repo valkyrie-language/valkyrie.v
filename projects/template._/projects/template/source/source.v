@@ -1,6 +1,6 @@
 namespace template;
 
-using std.data.text::{TemplateDocument};
+using std.data.text.template::{TemplateDocument};
 
 # 模板源窄接口（待 虚拟文件系统层（待定案） 落地后整体替换）。
 #

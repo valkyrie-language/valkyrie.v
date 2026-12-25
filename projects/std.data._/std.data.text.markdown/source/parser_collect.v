@@ -1,6 +1,6 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataCstNode, data_cst_node, data_cst_span};
+using std.data.text::{DataCstNode, data_cst_node, data_cst_span};
 using std.diagnostic::{Span, new_span};
 
 # 块收集器：段落 / fence / 表格 / 列表的连续行归并。

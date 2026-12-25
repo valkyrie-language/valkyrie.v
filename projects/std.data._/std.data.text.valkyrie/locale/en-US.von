@@ -87,6 +87,7 @@
     "valkyrie.parse.cast_target": "as cast is missing its target type.",
     "valkyrie.parse.struct_literal_colon": "Struct literal field name is missing a colon.",
     "valkyrie.parse.struct_literal_close": "Struct literal is missing the closing brace.",
+    "valkyrie.parse.raise_tuple": "Expected a parenthesized tuple after raise.",
     "valkyrie.parse.tuple_close": "Tuple expression is missing the closing parenthesis.",
     "valkyrie.parse.paren_close": "Parenthesized expression is missing the closing parenthesis.",
     "valkyrie.parse.array_close": "Array literal is missing the closing bracket.",

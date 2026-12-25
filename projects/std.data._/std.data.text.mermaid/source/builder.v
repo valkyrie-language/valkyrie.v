@@ -1,6 +1,7 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_cst_missing, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or};
+using std.data.text::{DataCstNode, DataSettings, TextSource, DataToken, data_cst_missing, data_source_from_text, new_data_settings};
 using std.diagnostic::{Diagnostic, Span};
 using document.plot::{PlotDecl, PlotEdge, plot_decl, plot_edge};
 

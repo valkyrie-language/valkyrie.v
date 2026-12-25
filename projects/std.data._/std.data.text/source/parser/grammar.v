@@ -1,6 +1,6 @@
-namespace std.data.parser;
+namespace std.data.text;
 
-using std.data.parser;
+using std.data.text;
 
 # 语言无关的增量解析组合子框架（P0-A 最小核心）。
 #

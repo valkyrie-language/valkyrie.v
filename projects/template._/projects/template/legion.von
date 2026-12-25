@@ -5,7 +5,7 @@
     type: "library",
     dependencies: {
         "std": { version: "workspace" },
-        "std.data.text": { version: "workspace" }
+        "std.data.text.template": { version: "workspace" }
     },
     build: [
         { target: "ovm" },

@@ -48,8 +48,8 @@ imply ValkyrieParser {
                 # 顶层换行后不再续接类型 token；由调用方决定后续分隔符是否合法。
                 break
             }
-            let tok: ValToken = self.current()
-            if val_token_is_symbol(tok) && tok.text == "?" {
+            let tok: ValkyrieToken = self.current()
+            if valkyrie_token_is_symbol(tok) && tok.text == "?" {
                 self.advance()
                 current = self.push_type_syntax(TyOptional { inner: current }, start, tok.span.stop)
                 continue
@@ -64,8 +64,8 @@ imply ValkyrieParser {
         if self.at_end() {
             return -1
         }
-        let tok: ValToken = self.current()
-        if val_token_is_symbol(tok) && (tok.text == "◇" || tok.text == "◆") {
+        let tok: ValkyrieToken = self.current()
+        if valkyrie_token_is_symbol(tok) && (tok.text == "◇" || tok.text == "◆") {
             self.advance()
             let pointee: i32 = self.parse_type_primary(false)
             if pointee < 0 {
@@ -79,7 +79,7 @@ imply ValkyrieParser {
                 tok.span.start,
                 self.previous_stop())
         }
-        if val_token_is_symbol(tok) && tok.text == "&" {
+        if valkyrie_token_is_symbol(tok) && tok.text == "&" {
             self.advance()
             let mut is_mut: bool = false
             if self.is_word("mut") {
@@ -98,10 +98,10 @@ imply ValkyrieParser {
                 tok.span.start,
                 self.previous_stop())
         }
-        if val_token_is_symbol(tok) && tok.text == "(" {
+        if valkyrie_token_is_symbol(tok) && tok.text == "(" {
             return self.parse_tuple_or_unit_type()
         }
-        if val_token_is_symbol(tok) && tok.text == "[" {
+        if valkyrie_token_is_symbol(tok) && tok.text == "[" {
             self.advance()
             let element: i32 = self.parse_type_syntax(false, false)
             if element < 0 {
@@ -115,11 +115,11 @@ imply ValkyrieParser {
             }
             return self.push_type_syntax(TyArray { element: element }, tok.span.start, self.previous_stop())
         }
-        if val_token_is_identifier(tok)
+        if valkyrie_token_is_identifier(tok)
             && (tok.text == "micro" || tok.text == "mezzo" || tok.text == "macro" || tok.text == "fn") {
             return self.parse_function_type()
         }
-        if val_token_is_identifier(tok) {
+        if valkyrie_token_is_identifier(tok) {
             return self.parse_named_type()
         }
         return -1
@@ -127,12 +127,12 @@ imply ValkyrieParser {
 
     # 点分/双冒号路径名；紧邻的 `<` 视为泛型实参列表。
     micro parse_named_type(mut self) -> i32 {
-        let start_tok: ValToken = self.current()
+        let start_tok: ValkyrieToken = self.current()
         let mut path: utf8 = start_tok.text
         self.advance()
         while !self._failed && !self.at_end() {
-            let tok: ValToken = self.current()
-            if !val_token_is_symbol(tok) {
+            let tok: ValkyrieToken = self.current()
+            if !valkyrie_token_is_symbol(tok) {
                 break
             }
             if tok.text != "." && tok.text != "::" {
@@ -141,8 +141,8 @@ imply ValkyrieParser {
             if tok.line > self.previous_line() {
                 break
             }
-            let next: ValToken = self.peek_at(1)
-            if !val_token_is_identifier(next) {
+            let next: ValkyrieToken = self.peek_at(1)
+            if !valkyrie_token_is_identifier(next) {
                 break
             }
             self.advance()
@@ -151,8 +151,8 @@ imply ValkyrieParser {
         }
         let mut previous_stop: usize = self.previous_stop()
         if !self.at_end() {
-            let open: ValToken = self.current()
-            if val_token_is_symbol(open) && (open.text == "<" || open.text == "⟨") && open.span.start == previous_stop {
+            let open: ValkyrieToken = self.current()
+            if valkyrie_token_is_symbol(open) && (open.text == "<" || open.text == "⟨") && open.span.start == previous_stop {
                 let close_text: utf8 = if open.text == "<" { ">" } else { "⟩" }
                 self.advance()
                 let mut arguments: ArrayList<i32> = ArrayList::new(2)
@@ -188,7 +188,7 @@ imply ValkyrieParser {
 
     # `()` 为单位类型；`(T)` 与 `(T,)` 为单元素元组；`(A, B)` 为多元元组。
     micro parse_tuple_or_unit_type(mut self) -> i32 {
-        let open: ValToken = self.current()
+        let open: ValkyrieToken = self.current()
         self.advance()
         let mut elements: ArrayList<i32> = ArrayList::new(2)
         if self.consume_symbol(")") {
@@ -229,7 +229,7 @@ imply ValkyrieParser {
 
     # `micro(A, B)->R`：参数列表 + 可选返回；返回类型右结合，嵌套签名天然由节点表示。
     micro parse_function_type(mut self) -> i32 {
-        let kw: ValToken = self.current()
+        let kw: ValkyrieToken = self.current()
         self.advance()
         if !self.expect_symbol("(", "valkyrie.parse.function_param_open") {
             return -1

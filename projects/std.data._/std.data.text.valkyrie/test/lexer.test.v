@@ -11,21 +11,21 @@ micro lexer_preserves_unicode_lexemes_and_scalar_spans() -> unit {
     match lex_valkyrie(source) {
         case Fine(tokens):
             if tokens.length() != 5 { std::types::panic("expected four tokens and EOF") }
-            let name: ValToken = tokens⁅0⁆
-            let quoted: ValToken = tokens⁅1⁆
-            let op: ValToken = tokens⁅2⁆
-            let number: ValToken = tokens⁅3⁆
-            let eof: ValToken = tokens⁅4⁆
+            let name: ValkyrieToken = tokens⁅0⁆
+            let quoted: ValkyrieToken = tokens⁅1⁆
+            let op: ValkyrieToken = tokens⁅2⁆
+            let number: ValkyrieToken = tokens⁅3⁆
+            let eof: ValkyrieToken = tokens⁅4⁆
             if name.text != "β😀" || name.span.start != 4 || name.span.stop != 8 || name.line != 2 || name.column != 1 {
                 std::types::panic("backtick identifier must retain UTF-8 text and scalar coordinates")
             }
             if quoted.text != quoted_text || quoted.span.start != 9 || quoted.span.stop != 13 || quoted.column != 6 {
                 std::types::panic("prefixed quote must retain its original lexeme")
             }
-            if op.text != "===" || number.text != "1.5e-2" || !val_token_is(number, Float) {
+            if op.text != "===" || number.text != "1.5e-2" || !valkyrie_token_is_float(number) {
                 std::types::panic("lookahead must preserve compound punctuation and float syntax")
             }
-            if !val_token_is(eof, EndOfFile) || eof.span.start != 24 || eof.span.stop != 24 {
+            if !valkyrie_token_is_eof(eof) || eof.span.start != 24 || eof.span.stop != 24 {
                 std::types::panic("EOF must report the final scalar position")
             }
         case Fail(error):

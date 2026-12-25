@@ -87,6 +87,7 @@
     "valkyrie.parse.cast_target": "as 変換に対象型がありません。",
     "valkyrie.parse.struct_literal_colon": "構造体リテラルのフィールド名の後にコロンがありません。",
     "valkyrie.parse.struct_literal_close": "構造体リテラルに右波括弧がありません。",
+    "valkyrie.parse.raise_tuple": "raise の後には丸括弧で囲まれたタプルが必要です。",
     "valkyrie.parse.tuple_close": "タプル式に右括弧がありません。",
     "valkyrie.parse.paren_close": "括弧式に右括弧がありません。",
     "valkyrie.parse.array_close": "配列リテラルに右角括弧がありません。",

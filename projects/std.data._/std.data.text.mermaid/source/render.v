@@ -1,6 +1,7 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataCstNode, DataOutcome, DataSource, DataToken, data_cst_missing, data_outcome_diagnostics, data_outcome_value_or, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
+using std.data.text::{DataCstNode, TextSource, DataToken, data_cst_missing, data_source_from_text, new_data_settings};
 using std.diagnostic::{Diagnostic, new_span};
 using document.plot::{plot_emit_svg, plot_flowchart, plot_sequence_full, plot_sequence_spec};
 
@@ -8,7 +9,7 @@ using document.plot::{plot_emit_svg, plot_flowchart, plot_sequence_full, plot_se
 
 micro mermaid_render_svg(text: utf8) -> DataOutcome<utf8> {
     let settings: DataSettings = new_data_settings(64, 0)
-    let source: DataSource = data_source_from_text(text)
+    let source: TextSource = data_source_from_text(text)
     let lexed: DataOutcome<[DataToken<MermaidTokenKind>]> = mermaid_lex(source, settings)
     let mut diagnostics: [Diagnostic] = data_outcome_diagnostics(lexed)
     let tokens: [DataToken<MermaidTokenKind>] = data_outcome_value_or(lexed, [])

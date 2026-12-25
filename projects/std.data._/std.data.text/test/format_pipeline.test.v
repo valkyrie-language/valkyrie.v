@@ -1,4 +1,6 @@
-namespace std.data;
+namespace std.data.text;
+
+using std.data;
 
 using std.diagnostic::{Diagnostic, Error, new_span};
 
@@ -11,7 +13,7 @@ trait ProbeLexer {
     type Settings;
     type Cache;
 
-    micro lex(self, source: DataSource, settings: Settings, cache: Cache) -> DataOutcome<[DataToken<TokenKind>]>
+    micro lex(self, source: TextSource, settings: Settings, cache: Cache) -> DataOutcome<[DataToken<TokenKind>]>
 }
 
 trait ProbeParser {
@@ -54,7 +56,7 @@ imply ProbeFormatA: ProbeLexer {
     type Settings = ProbeSettingsA;
     type Cache = DataCache<[DataToken<ProbeTokenKind>]>;
 
-    micro lex(self, source: DataSource, settings: ProbeSettingsA, cache: DataCache<[DataToken<ProbeTokenKind>]>) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
+    micro lex(self, source: TextSource, settings: ProbeSettingsA, cache: DataCache<[DataToken<ProbeTokenKind>]>) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
         let digest: usize = data_source_digest(source)
         let fingerprint: usize = data_settings_fingerprint(settings.base)
         if data_cache_matches(cache, digest, fingerprint) {
@@ -138,7 +140,7 @@ imply ProbeLexerB: ProbeLexer {
     type Settings = ProbeLexSettingsB;
     type Cache = ProbeCacheB;
 
-    micro lex(self, source: DataSource, settings: ProbeLexSettingsB, cache: ProbeCacheB) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
+    micro lex(self, source: TextSource, settings: ProbeLexSettingsB, cache: ProbeCacheB) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
         let tokens: [DataToken<ProbeTokenKind>] = [
             new_data_token::<ProbeTokenKind>(Word, 0, 1),
             new_data_token::<ProbeTokenKind>(Mark, 1, 2)
@@ -179,7 +181,7 @@ imply ProbeBuilderB: ProbeBuilder {
 
 # ---- 带 trait bound 的泛型调用面 ----
 
-micro probe_lex_run<L>(lexer: L, source: DataSource, settings: L::Settings, cache: L::Cache) -> DataOutcome<[DataToken<L::TokenKind>]>
+micro probe_lex_run<L>(lexer: L, source: TextSource, settings: L::Settings, cache: L::Cache) -> DataOutcome<[DataToken<L::TokenKind>]>
     where L: ProbeLexer
 {
     return lexer.lex(source, settings, cache)
@@ -201,7 +203,7 @@ micro probe_build_run<B>(builder: B, node: DataCstNode<B::TokenKind>, settings: 
 micro test_probe_shared_settings_binding() -> unit {
     let format: ProbeFormatA = ProbeFormatA {}
     let settings: ProbeSettingsA = ProbeSettingsA { base: new_data_settings(64, 7) }
-    let source: DataSource = data_source_from_text("ab")
+    let source: TextSource = data_source_from_text("ab")
     let cache: DataCache<[DataToken<ProbeTokenKind>]> = data_cache_empty::<[DataToken<ProbeTokenKind>]>()
 
     let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(format, source, settings, cache)
@@ -219,7 +221,7 @@ micro test_probe_shared_settings_binding() -> unit {
 micro test_probe_cache_hit_reuses_tokens() -> unit {
     let format: ProbeFormatA = ProbeFormatA {}
     let settings: ProbeSettingsA = ProbeSettingsA { base: new_data_settings(64, 7) }
-    let source: DataSource = data_source_from_text("ab")
+    let source: TextSource = data_source_from_text("ab")
     let digest: usize = data_source_digest(source)
     let fingerprint: usize = data_settings_fingerprint(settings.base)
 

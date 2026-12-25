@@ -1,4 +1,6 @@
-namespace std.data;
+namespace std.data.text;
+
+using std.data;
 
 using std.diagnostic::{Diagnostic, Span, new_span};
 

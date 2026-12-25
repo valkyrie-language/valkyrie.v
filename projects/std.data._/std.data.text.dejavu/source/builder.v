@@ -1,9 +1,10 @@
 namespace std.data.text.dejavu;
 
-using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, OpAdd, OpAnd, OpDivide, OpEqual, OpGreater, OpGreaterEqual, OpIdentity, OpIn, OpLess, OpLessEqual, OpMultiply, OpNegate, OpNot, OpNotEqual, OpOr, OpRemainder, OpSubtract, PartialNode, Pipe, PoisonNode, SuperNode, Test, TemplateBinaryOperator, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TemplateUnaryOperator, TextNode, Unary};
+using std.data.text.template::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, OpAdd, OpAnd, OpDivide, OpEqual, OpGreater, OpGreaterEqual, OpIdentity, OpIn, OpLess, OpLessEqual, OpMultiply, OpNegate, OpNot, OpNotEqual, OpOr, OpRemainder, OpSubtract, PartialNode, Pipe, PoisonNode, SuperNode, Test, TemplateBinaryOperator, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TemplateUnaryOperator, TextNode, Unary};
 
 using std.diagnostic::{Diagnostic, Span, new_span};
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, data_cst_span, data_outcome_partial};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{DataCstNode, DataSettings, TextSource, data_cst_span};
 
 # 语义段：CST -> AST。唯一做语法到语义结构映射的一层。
 #
@@ -1263,16 +1264,8 @@ micro template_binary_operator_of(kind: TemplateTokenKind) -> TemplateBinaryOper
 }
 
 # 三段合同入口：语义段（签名扩展：显式携带源文本）。
-micro template_build(node: DataCstNode<TemplateTokenKind>, source: DataSource, settings: DataSettings) -> DataOutcome<TemplateDocument> {
-    match source {
-        case Text(payload):
-            let mut builder: TemplateBuilder = TemplateBuilder::new(payload.text, settings.max_depth)
-            let document: TemplateDocument = builder.build_document(node)
-            return data_outcome_partial(document, builder.diagnostics())
-        case Bytes(payload):
-            let mut diagnostics: [Diagnostic] = []
-            diagnostics = push(diagnostics, dejavu_diagnostic(BuildBinarySource, new_span(0, 0)))
-            let empty: TemplateDocument = TemplateDocument { body: [], expressions: [] }
-            return data_outcome_partial(empty, diagnostics)
-    }
+micro template_build(node: DataCstNode<TemplateTokenKind>, source: TextSource, settings: DataSettings) -> DataOutcome<TemplateDocument> {
+    let mut builder: TemplateBuilder = TemplateBuilder::new(source.text, settings.max_depth)
+    let document: TemplateDocument = builder.build_document(node)
+    return data_outcome_partial(document, builder.diagnostics())
 }

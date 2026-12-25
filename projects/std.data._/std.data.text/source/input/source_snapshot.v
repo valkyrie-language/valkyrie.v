@@ -1,6 +1,6 @@
-namespace std.data.parser;
+namespace std.data.text;
 
-using std.data.parser;
+using std.data.text;
 
 # 不可变源码快照与编辑描述。
 # 快照只承载文本本身；绝对位置由语法树视图按当前快照重新计算。
@@ -40,7 +40,7 @@ micro apply_source_edit(snapshot: SourceSnapshot, edit: SourceEdit) -> SourceSna
     }
     let head: utf8 = text.slice(0, begin)
     let mut removed: usize = edit.old_length
-    if begin + removed > total {
+    if removed > total - begin {
         removed = total - begin
     }
     let tail_start: usize = begin + removed

@@ -3,7 +3,6 @@ namespace std.data.text.valkyrie;
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
-using std.data.parser::{Grammar, MemoTable, ParseRunResult, ParseToken, run_parser_from};
 
 # Valkyrie 递归下降解析器。
 # 语法树使用模块级索引数组（表达式/语句/块）；解析失败立即停止并携带位置，
@@ -68,7 +67,7 @@ class ValkyrieParser {
     # 行首码点索引：首次位置查询时建立，后续按二分定位。
     _line_starts: [usize]
     _line_starts_ready: bool
-    _tokens: [ValToken]
+    _tokens: [ValkyrieToken]
     _cursor: usize
     _failed: bool
     _diagnostic: ValkyrieDiagnostic
@@ -92,16 +91,14 @@ class ValkyrieParser {
     _patterns: ArrayList<ValkyriePattern>
     _match_arms: ArrayList<ValkyrieMatchArm>
     _type_syntaxes: ArrayList<ValkyrieTypeSyntax>
-    _parse_tokens: [ParseToken]
-    _parse_tokens_ready: bool
-    _pattern_grammar: Grammar
-    _pattern_ready: bool
+    _pattern_grammar: ValkyriePatternGrammar
+    _pattern_grammar_ready: bool
     _lambda_owner_type: utf8
     _lambda_type_parameters: [utf8]
 }
 
 imply ValkyrieParser {
-    micro new(path: utf8, source: utf8, tokens: [ValToken]) -> Self {
+    micro new(path: utf8, source: utf8, tokens: [ValkyrieToken]) -> Self {
         return ValkyrieParser {
             _path: path,
             _source: source,
@@ -132,10 +129,8 @@ imply ValkyrieParser {
             _patterns: ArrayList::new(0),
             _match_arms: ArrayList::new(0),
             _type_syntaxes: ArrayList::new(0),
-            _parse_tokens: [],
-            _parse_tokens_ready: false,
             _pattern_grammar: empty_valkyrie_pattern_grammar(),
-            _pattern_ready: false,
+            _pattern_grammar_ready: false,
             _lambda_owner_type: "",
             _lambda_type_parameters: []
         }
@@ -145,36 +140,31 @@ imply ValkyrieParser {
         return self._failed
     }
 
+    micro pattern_grammar(mut self) -> ValkyriePatternGrammar {
+        if !self._pattern_grammar_ready {
+            self._pattern_grammar = build_valkyrie_pattern_grammar()
+            self._pattern_grammar_ready = true
+        }
+        return self._pattern_grammar
+    }
+
     micro diagnostic(self) -> ValkyrieDiagnostic {
         return self._diagnostic
     }
 
-    micro current(self) -> ValToken {
+    micro current(self) -> ValkyrieToken {
         if self._cursor >= self._tokens.length() {
-            return eof_val_token(self._source_length, 1, 1)
+            return eof_valkyrie_token(self._source_length, 1, 1)
         }
         return self._tokens⁅self._cursor⁆
     }
 
-    micro peek_at(self, offset: usize) -> ValToken {
+    micro peek_at(self, offset: usize) -> ValkyrieToken {
         let index: usize = self._cursor + offset
         if index >= self._tokens.length() {
-            return eof_val_token(self._source_length, 1, 1)
+            return eof_valkyrie_token(self._source_length, 1, 1)
         }
         return self._tokens⁅index⁆
-    }
-
-    # 惰性建立模式解析所需的 ParseToken 视图与组合子语法：
-    # 只有真正解析 match 模式的文件才付出该成本。
-    micro ensure_pattern_parser(mut self) -> unit {
-        if !self._parse_tokens_ready {
-            self._parse_tokens = val_parse_tokens(self._tokens)
-            self._parse_tokens_ready = true
-        }
-        if !self._pattern_ready {
-            self._pattern_grammar = build_valkyrie_pattern_grammar()
-            self._pattern_ready = true
-        }
     }
 
     # 源位置查询：复用行首索引，避免每次位置计算都重扫整源前缀。
@@ -188,7 +178,7 @@ imply ValkyrieParser {
     }
 
     micro at_end(self) -> bool {
-        return val_token_is_eof(self.current())
+        return valkyrie_token_is_eof(self.current())
     }
 
     micro advance(mut self) -> unit {
@@ -211,7 +201,7 @@ imply ValkyrieParser {
         return self._tokens⁅self._cursor - 1⁆.line
     }
 
-    micro fail_with_arguments(mut self, token: ValToken, code: utf8, arguments: [DiagnosticArgument]) -> unit {
+    micro fail_with_arguments(mut self, token: ValkyrieToken, code: utf8, arguments: [DiagnosticArgument]) -> unit {
         if self._failed {
             return
         }
@@ -221,8 +211,8 @@ imply ValkyrieParser {
     }
 
     micro is_symbol(self, text: utf8) -> bool {
-        let tok: ValToken = self.current()
-        return val_token_is_symbol(tok) && tok.text == text
+        let tok: ValkyrieToken = self.current()
+        return valkyrie_token_is_symbol(tok) && tok.text == text
     }
 
     # 命名空间路径与选择导入共用同一分隔符规则：`.` 与 `::` 等价。
@@ -231,21 +221,21 @@ imply ValkyrieParser {
     }
 
     micro is_word(self, text: utf8) -> bool {
-        let tok: ValToken = self.current()
-        return val_token_is_identifier(tok) && tok.text == text
+        let tok: ValkyrieToken = self.current()
+        return valkyrie_token_is_identifier(tok) && tok.text == text
     }
 
     micro peek_is_block_or_if(self) -> bool {
-        let next: ValToken = self.peek_at(1)
-        if val_token_is_symbol(next) && next.text == "\{" {
+        let next: ValkyrieToken = self.peek_at(1)
+        if valkyrie_token_is_symbol(next) && next.text == "\{" {
             return true
         }
-        return val_token_is_identifier(next) && next.text == "if"
+        return valkyrie_token_is_identifier(next) && next.text == "if"
     }
 
     micro is_symbol_at(self, offset: usize, text: utf8) -> bool {
-        let tok: ValToken = self.peek_at(offset)
-        return val_token_is_symbol(tok) && tok.text == text
+        let tok: ValkyrieToken = self.peek_at(offset)
+        return valkyrie_token_is_symbol(tok) && tok.text == text
     }
 
     micro consume_symbol(mut self, text: utf8) -> bool {
@@ -333,8 +323,8 @@ imply ValkyrieParser {
                 break
             }
 
-            let tok: ValToken = self.current()
-            if !val_token_is_identifier(tok) {
+            let tok: ValkyrieToken = self.current()
+            if !valkyrie_token_is_identifier(tok) {
                 self.fail_with_arguments(tok, "valkyrie.parse.decl_keyword", [])
                 break
             }
@@ -390,8 +380,8 @@ imply ValkyrieParser {
             }
             if word == "attribute" {
                 self.advance()
-                let attr_name: ValToken = self.current()
-                if !val_token_is_identifier(attr_name) {
+                let attr_name: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(attr_name) {
                     self.fail_with_arguments(attr_name, "valkyrie.parse.attribute_decl", [])
                     break
                 }
@@ -435,7 +425,7 @@ imply ValkyrieParser {
     micro parse_attributes(mut self) -> [ValkyrieAttribute] {
         let mut attrs: [ValkyrieAttribute] = []
         while !self._failed && self.is_symbol("[") {
-            let open_tok: ValToken = self.current()
+            let open_tok: ValkyrieToken = self.current()
             self.advance()
             let mut running: bool = true
             while running && !self._failed {
@@ -444,8 +434,8 @@ imply ValkyrieParser {
                     running = false
                     continue
                 }
-                let name_tok: ValToken = self.current()
-                if !val_token_is_identifier(name_tok) {
+                let name_tok: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(name_tok) {
                     self.fail_with_arguments(name_tok, "valkyrie.parse.attribute_name", [])
                     return attrs
                 }
@@ -459,28 +449,28 @@ imply ValkyrieParser {
                             close_found = true
                             continue
                         }
-                        let arg_tok: ValToken = self.current()
-                        if val_token_is_identifier(arg_tok) {
+                        let arg_tok: ValkyrieToken = self.current()
+                        if valkyrie_token_is_identifier(arg_tok) {
                             let path_arg: utf8 = self.parse_path_text()
                             if self._failed {
                                 return attrs
                             }
                             if self.consume_symbol(":") {
-                                let value_tok: ValToken = self.current()
-                                if val_token_is_identifier(value_tok) {
+                                let value_tok: ValkyrieToken = self.current()
+                                if valkyrie_token_is_identifier(value_tok) {
                                     let value_text: utf8 = self.parse_path_text()
                                     if self._failed {
                                         return attrs
                                     }
                                     args = val_push(args, value_text)
                                 }
-                                else if val_token_is_symbol(value_tok) && value_tok.text != "-" {
+                                else if valkyrie_token_is_symbol(value_tok) && value_tok.text != "-" {
                                     self.fail_with_arguments(value_tok, "valkyrie.parse.attribute_arg", [])
                                     return attrs
                                 }
                                 else {
                                     let mut value_text: utf8 = value_tok.text
-                                    if val_token_is_text(value_tok) {
+                                    if valkyrie_token_is_text(value_tok) {
                                         match val_decode_quoted_token(value_tok.text, value_tok.span.start) {
                                             case Fine(decoded):
                                                 value_text = decoded
@@ -497,13 +487,13 @@ imply ValkyrieParser {
                                 args = val_push(args, path_arg)
                             }
                         }
-                        else if val_token_is_symbol(arg_tok) && arg_tok.text != "-" {
+                        else if valkyrie_token_is_symbol(arg_tok) && arg_tok.text != "-" {
                             self.fail_with_arguments(arg_tok, "valkyrie.parse.attribute_arg", [])
                             return attrs
                         }
                         else {
                             let mut arg_text: utf8 = arg_tok.text
-                            if val_token_is_text(arg_tok) {
+                            if valkyrie_token_is_text(arg_tok) {
                                 match val_decode_quoted_token(arg_tok.text, arg_tok.span.start) {
                                     case Fine(decoded):
                                         arg_text = decoded
@@ -554,16 +544,16 @@ imply ValkyrieParser {
     }
 
     micro parse_path_text(mut self) -> utf8 {
-        let first: ValToken = self.current()
-        if !val_token_is_identifier(first) {
+        let first: ValkyrieToken = self.current()
+        if !valkyrie_token_is_identifier(first) {
             self.fail_with_arguments(first, "valkyrie.parse.path", [])
             return ""
         }
         self.advance()
         let mut text: utf8 = first.text
-        while !self._failed && self.is_path_separator() && val_token_is_identifier(self.peek_at(1)) {
+        while !self._failed && self.is_path_separator() && valkyrie_token_is_identifier(self.peek_at(1)) {
             self.advance()
-            let seg: ValToken = self.current()
+            let seg: ValkyrieToken = self.current()
             self.advance()
             text = text ++ "." ++ seg.text
         }
@@ -571,7 +561,7 @@ imply ValkyrieParser {
     }
 
     micro parse_namespace_declaration(mut self) -> unit {
-        let kw: ValToken = self.current()
+        let kw: ValkyrieToken = self.current()
         self.advance()
         let primary: bool = self.consume_symbol("!")
         if primary {
@@ -611,8 +601,8 @@ imply ValkyrieParser {
                 self.advance()
             }
             else {
-                let tok: ValToken = self.current()
-                if !val_token_is_identifier(tok) {
+                let tok: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(tok) {
                     self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                     return
                 }
@@ -632,7 +622,7 @@ imply ValkyrieParser {
     }
 
     micro parse_using_declaration(mut self) -> unit {
-        let kw: ValToken = self.current()
+        let kw: ValkyrieToken = self.current()
         self.advance()
         let primary: bool = self.consume_symbol("!")
         let path: utf8 = self.parse_path_text()
@@ -658,8 +648,8 @@ imply ValkyrieParser {
                     self.advance()
                 }
                 else {
-                    let tok: ValToken = self.current()
-                    if !val_token_is_identifier(tok) {
+                    let tok: ValkyrieToken = self.current()
+                    if !valkyrie_token_is_identifier(tok) {
                         self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
@@ -696,8 +686,8 @@ imply ValkyrieParser {
                     self.advance()
                 }
                 else {
-                    let tok: ValToken = self.current()
-                    if !val_token_is_identifier(tok) {
+                    let tok: ValkyrieToken = self.current()
+                    if !valkyrie_token_is_identifier(tok) {
                         self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
@@ -720,8 +710,8 @@ imply ValkyrieParser {
         let mut alias: utf8 = ""
         if self.is_word("as") {
             self.advance()
-            let alias_tok: ValToken = self.current()
-            if !val_token_is_identifier(alias_tok) {
+            let alias_tok: ValkyrieToken = self.current()
+            if !valkyrie_token_is_identifier(alias_tok) {
                 self.fail_with_arguments(alias_tok, "valkyrie.parse.using_alias", [])
                 return
             }

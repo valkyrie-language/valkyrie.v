@@ -1,4 +1,6 @@
-namespace std.data;
+namespace std.data.text;
+
+using std.data;
 
 [test]
 micro test_settings_fingerprint_changes_with_fields() -> unit {
@@ -18,7 +20,7 @@ micro test_settings_fingerprint_changes_with_fields() -> unit {
 micro test_cache_hit_and_miss_semantics() -> unit {
     let settings: DataSettings = new_data_settings(64, 7)
     let fingerprint: usize = data_settings_fingerprint(settings)
-    let source: DataSource = data_source_from_text("# Title")
+    let source: TextSource = data_source_from_text("# Title")
     let digest: usize = data_source_digest(source)
 
     let empty: DataCache<usize> = data_cache_empty::<usize>()
@@ -39,7 +41,7 @@ micro test_cache_hit_and_miss_semantics() -> unit {
             panic("hit must fill the slot")
     }
 
-    let other_source: DataSource = data_source_from_text("# Other")
+    let other_source: TextSource = data_source_from_text("# Other")
     if data_cache_matches(stored, data_source_digest(other_source), fingerprint) {
         panic("changed source digest must miss")
     }

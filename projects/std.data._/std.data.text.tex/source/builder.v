@@ -1,7 +1,8 @@
 namespace std.data.text.tex;
 
 using std.collection::{HashMap};
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_cst_missing, data_cst_span, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or};
+using std.data.text::{DataCstNode, DataSettings, TextSource, DataToken, data_cst_missing, data_cst_span, data_source_from_text, new_data_settings};
 using std.diagnostic::{Diagnostic, Span, new_span};
 using vutex::{MathNode, math_aligned, math_big_op, math_delimited, math_frac, math_matrix, math_row, math_scripts, math_sqrt, math_symbol};
 
@@ -369,27 +370,22 @@ micro tex_build_environment(children: [DataCstNode<TexTokenKind>], state: TexBui
     return tex_map_some(diagnosed, math_matrix(rows))
 }
 
-micro tex_build(node: DataCstNode<TexTokenKind>, source: DataSource, settings: DataSettings) -> DataOutcome<MathNode> {
-    match source {
-        case Text(payload):
-            let state: TexBuildState = TexBuildState {
-                text: payload.text,
-                diagnostics: []
-            }
-            let mapped: TexMapOut = tex_build_node(node, state)
-            if mapped.has_value {
-                return data_outcome_partial(mapped.node.unwrap(), mapped.state.diagnostics)
-            }
-            return data_outcome_partial(math_row([]), mapped.state.diagnostics)
-        case Bytes(payload):
-            return data_outcome_failed([tex_diagnostic(BuildBinarySource, new_span(0, 0))])
+micro tex_build(node: DataCstNode<TexTokenKind>, source: TextSource, settings: DataSettings) -> DataOutcome<MathNode> {
+    let state: TexBuildState = TexBuildState {
+        text: source.text,
+        diagnostics: []
     }
+    let mapped: TexMapOut = tex_build_node(node, state)
+    if mapped.has_value {
+        return data_outcome_partial(mapped.node.unwrap(), mapped.state.diagnostics)
+    }
+    return data_outcome_partial(math_row([]), mapped.state.diagnostics)
 }
 
 # 便捷管线：文本 -> 数学 AST（三段全链；诊断跨段聚合）。
 micro tex_parse_text(text: utf8) -> DataOutcome<MathNode> {
     let settings: DataSettings = new_data_settings(64, 0)
-    let source: DataSource = data_source_from_text(text)
+    let source: TextSource = data_source_from_text(text)
     let lexed: DataOutcome<[DataToken<TexTokenKind>]> = tex_lex(source, settings)
     let mut diagnostics: [Diagnostic] = data_outcome_diagnostics(lexed)
     let tokens: [DataToken<TexTokenKind>] = data_outcome_value_or(lexed, [])

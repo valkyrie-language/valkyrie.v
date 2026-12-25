@@ -2,7 +2,7 @@ namespace template;
 
 using std.diagnostic::{Diagnostic, diagnostic_code};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.data.text::{Identifier, InterpolationNode, TemplateDocument, TemplateExpression, TemplateNode};
+using std.data.text.template::{Identifier, InterpolationNode, TemplateDocument, TemplateExpression, TemplateNode};
 
 # 三态分离独立断言：缺失（present=false）、显式 null（present=true, NullValue）、
 # 空串（present=true, TextValue("")）互不混淆；strict_undefined 只在缺失时报

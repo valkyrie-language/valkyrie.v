@@ -1,4 +1,4 @@
-namespace std.data.text;
+namespace std.data.text.template;
 
 # 公共模板 AST 模型：各方言 builder 段的统一产物，渲染段的输入。
 #

@@ -4,7 +4,6 @@
     members: [
         "std.crypto",
         "std.data.digest",
-        "std.data.parser",
         "std.data.binary",
         "std.data.binary.clr",
         "std.data.binary.class",
@@ -13,6 +12,7 @@
         "std.data.binary.pe",
         "std.data.binary.x64",
         "std.data.text",
+        "std.data.text.template",
         "std.data.text.dejavu",
         "std.data.text.markdown",
         "std.data.text.mermaid",

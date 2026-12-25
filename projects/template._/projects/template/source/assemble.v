@@ -2,7 +2,7 @@ namespace template;
 
 using std.diagnostic::{Diagnostic, new_span};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_has_errors, data_outcome_of, data_outcome_partial, data_outcome_value_or};
-using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, PartialNode, Pipe, PoisonNode, SuperNode, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, Test, TextNode, Unary};
+using std.data.text.template::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExpressionMissing, ExpressionPoison, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, Index, InterpolationNode, LiteralFalse, LiteralNull, LiteralNumber, LiteralString, LiteralTrue, LoopNode, MacroNode, Member, MissingNode, ObjectLiteral, PartialNode, Pipe, PoisonNode, SuperNode, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, Test, TextNode, Unary};
 
 # 装配段：目录 + 入口 -> 单文档（继承链展开）+ 渲染运行时。
 #

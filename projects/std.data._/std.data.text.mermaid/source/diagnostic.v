@@ -5,7 +5,7 @@ using std.diagnostic::{Diagnostic, Severity, Span, Error, Warning, new_span};
 # mermaid 包唯一诊断码表：变体决定稳定 code、严重度与展示文案。
 # 同一 code 的不同文案拆为独立变体。
 enums MermaidDiagnostic {
-    LexBinarySource
+
     LexMalformedArrowMissingHead
     LexMalformedArrowMissingBody
     LexLoneAngleBracket
@@ -13,7 +13,7 @@ enums MermaidDiagnostic {
     LexMalformedArrowSequenceWithoutSecondHead
     LexLoneDashOutsideArrow
     LexLoneArrowHead
-    BuildBinarySource
+
     BuildEmptyDiagram
     BuildUnsupportedHeaderEmpty
     BuildUnsupportedHeaderSubset
@@ -27,7 +27,7 @@ enums MermaidDiagnostic {
 
 micro mermaid_diagnostic_code(kind: MermaidDiagnostic) -> utf8 {
     match kind {
-        case LexBinarySource: "mermaid.lex.binary_source"
+
         case LexMalformedArrowMissingHead: "mermaid.lex.malformed_arrow"
         case LexMalformedArrowMissingBody: "mermaid.lex.malformed_arrow"
         case LexLoneAngleBracket: "mermaid.lex.malformed_arrow"
@@ -35,7 +35,7 @@ micro mermaid_diagnostic_code(kind: MermaidDiagnostic) -> utf8 {
         case LexMalformedArrowSequenceWithoutSecondHead: "mermaid.lex.malformed_arrow"
         case LexLoneDashOutsideArrow: "mermaid.lex.malformed_arrow"
         case LexLoneArrowHead: "mermaid.lex.malformed_arrow"
-        case BuildBinarySource: "mermaid.build.binary_source"
+
         case BuildEmptyDiagram: "mermaid.build.empty_diagram"
         case BuildUnsupportedHeaderEmpty: "mermaid.build.unsupported_header"
         case BuildUnsupportedHeaderSubset: "mermaid.build.unsupported_header"
@@ -50,7 +50,7 @@ micro mermaid_diagnostic_code(kind: MermaidDiagnostic) -> utf8 {
 
 micro mermaid_diagnostic_severity(kind: MermaidDiagnostic) -> Severity {
     match kind {
-        case LexBinarySource: Error
+
         case LexMalformedArrowMissingHead: Warning
         case LexMalformedArrowMissingBody: Warning
         case LexLoneAngleBracket: Warning
@@ -58,7 +58,7 @@ micro mermaid_diagnostic_severity(kind: MermaidDiagnostic) -> Severity {
         case LexMalformedArrowSequenceWithoutSecondHead: Warning
         case LexLoneDashOutsideArrow: Warning
         case LexLoneArrowHead: Warning
-        case BuildBinarySource: Error
+
         case BuildEmptyDiagram: Error
         case BuildUnsupportedHeaderEmpty: Error
         case BuildUnsupportedHeaderSubset: Error
@@ -73,7 +73,7 @@ micro mermaid_diagnostic_severity(kind: MermaidDiagnostic) -> Severity {
 
 micro mermaid_diagnostic_message(kind: MermaidDiagnostic) -> utf8 {
     match kind {
-        case LexBinarySource: "binary source is not mermaid input"
+
         case LexMalformedArrowMissingHead: "bidirectional arrow misses its head"
         case LexMalformedArrowMissingBody: "bidirectional arrow misses its body"
         case LexLoneAngleBracket: "lone angle bracket"
@@ -81,7 +81,7 @@ micro mermaid_diagnostic_message(kind: MermaidDiagnostic) -> utf8 {
         case LexMalformedArrowSequenceWithoutSecondHead: "sequence arrow misses its second head"
         case LexLoneDashOutsideArrow: "lone dash outside an arrow"
         case LexLoneArrowHead: "lone arrow head"
-        case BuildBinarySource: "binary source is not mermaid input"
+
         case BuildEmptyDiagram: "no diagram header found"
         case BuildUnsupportedHeaderEmpty: "diagram header is empty"
         case BuildUnsupportedHeaderSubset: "diagram header outside the supported subset"

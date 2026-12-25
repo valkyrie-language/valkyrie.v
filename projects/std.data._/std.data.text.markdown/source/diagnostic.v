@@ -6,7 +6,7 @@ using std.diagnostic::{Diagnostic, Severity, Span, Error, Warning, new_span};
 # 同一 code 的不同文案拆为独立变体；运行期投影的文案以 `detail` 载荷承载。
 unite MarkdownDiagnostic {
     LexIllegalCodePoint
-    BuildBinarySource
+
     WeaveMathMalformed
     WeaveMermaidUnsupported
     [constructor]
@@ -16,7 +16,7 @@ unite MarkdownDiagnostic {
 micro markdown_diagnostic_code(kind: MarkdownDiagnostic) -> utf8 {
     match kind {
         case LexIllegalCodePoint: "markdown.lex.illegal_code_point"
-        case BuildBinarySource: "markdown.build.binary_source"
+
         case WeaveMathMalformed: "markdown.weave.math_malformed"
         case WeaveMermaidUnsupported: "markdown.weave.mermaid_unsupported"
         case WeaveDocumentError(payload): payload.code
@@ -26,7 +26,7 @@ micro markdown_diagnostic_code(kind: MarkdownDiagnostic) -> utf8 {
 micro markdown_diagnostic_severity(kind: MarkdownDiagnostic) -> Severity {
     match kind {
         case LexIllegalCodePoint: Warning
-        case BuildBinarySource: Error
+
         case WeaveMathMalformed: Error
         case WeaveMermaidUnsupported: Error
         case WeaveDocumentError(_): Error
@@ -36,7 +36,7 @@ micro markdown_diagnostic_severity(kind: MarkdownDiagnostic) -> Severity {
 micro markdown_diagnostic_message(kind: MarkdownDiagnostic) -> utf8 {
     match kind {
         case LexIllegalCodePoint: "不可见控制字符"
-        case BuildBinarySource: "binary source is not markdown input"
+
         case WeaveMathMalformed: "math source failed to typeset"
         case WeaveMermaidUnsupported: "mermaid source is outside the supported subset"
         case WeaveDocumentError(payload): payload.detail

@@ -1,15 +1,16 @@
 namespace std.data.text.dejavu;
 
-using std.data.text::{BlockNode, Call, CallNode, ExpressionMissing, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, LoopNode, MacroNode, PartialNode, SuperNode, TemplateDocument, TemplateExpression, TemplateNode, TextNode};
+using std.data.text.template::{BlockNode, Call, CallNode, ExpressionMissing, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, LoopNode, MacroNode, PartialNode, SuperNode, TemplateDocument, TemplateExpression, TemplateNode, TextNode};
 
-using std.data::{DataCstNode, Diagnostic, DataOutcome, DataSettings, DataSource, DataToken, data_diagnostic_code, data_outcome_diagnostics, data_outcome_value, data_source_from_bytes, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_diagnostic_code, data_outcome_diagnostics, data_outcome_value_or};
+using std.data.text::{DataCstNode, DataSettings, TextSource, DataToken, data_source_from_text, new_data_settings};
 
 # 语义段测试：正例覆盖文本/插值/控制流映射与字面量求值准备；反例覆盖
 # 重复对象键、缺席映射与二进制源。
 # 注：match 分支以 `{ }` 包裹，避免分支末尾的裸 if 把 `else:` 抢绑到内层 if。
 
 micro build_source(source: utf8) -> DataOutcome<TemplateDocument> {
-    let data_source: DataSource = data_source_from_text(source)
+    let data_source: TextSource = data_source_from_text(source)
     let settings: DataSettings = new_data_settings(64, 0)
     let tokens: [DataToken<TemplateTokenKind>] = data_outcome_value_or(template_lex(data_source, settings), [])
     let parsed: DataOutcome<DataCstNode<TemplateTokenKind>> = template_parse(tokens, settings)
@@ -155,17 +156,6 @@ micro test_build_missing_maps_faithfully() -> unit {
             }
         else:
             panic("interpolation expected")
-    }
-}
-
-[test]
-micro test_build_binary_source_rejected() -> unit {
-    let settings: DataSettings = new_data_settings(64, 0)
-    let tokens: [DataToken<TemplateTokenKind>] = []
-    let parsed: DataOutcome<DataCstNode<TemplateTokenKind>> = template_parse(tokens, settings)
-    let outcome: DataOutcome<TemplateDocument> = template_build(data_outcome_value_or(parsed, data_cst_missing(new_span(0, 0), "test fallback")), data_source_from_bytes([60, 37]), settings)
-    if diagnostic_code(data_outcome_diagnostics(outcome)⁅0⁆.unwrap()) != "template.build.binary_source" {
-        panic("diagnostic code mismatch")
     }
 }
 

@@ -307,12 +307,14 @@ unite ValkyrieExprKind {
     Missing
 }
 
-structure ValkyrieExpression {
+class ValkyrieExpression {
     kind: ValkyrieExprKind
     span: ValkyrieSpan
 }
 
 unite ValkyrieStmtKind {
+    [constructor]
+    Raise { value: i32 }
     [constructor]
     Let {
         is_mutable: bool
@@ -340,12 +342,12 @@ unite ValkyrieStmtKind {
     NestedFunction { function_index: i32 }
 }
 
-structure ValkyrieStatement {
+class ValkyrieStatement {
     kind: ValkyrieStmtKind
     span: ValkyrieSpan
 }
 
-structure ValkyrieBlock {
+class ValkyrieBlock {
     statements: [i32]
     has_tail: bool
     tail: i32
@@ -354,17 +356,27 @@ structure ValkyrieBlock {
 
 enums ValkyriePatternKind {
     Literal
+    Wildcard
     VariantName
     VariantPositional
     VariantRecord
 }
 
-structure ValkyriePattern {
+class ValkyriePattern {
     kind: ValkyriePatternKind
     text: utf8
     bindings: [utf8]
     binding_fields: [utf8]
     span: ValkyrieSpan
+}
+
+micro val_pattern_is_wildcard(pattern: ValkyriePattern) -> bool {
+    match pattern.kind {
+        case Wildcard:
+            return true
+        else:
+            return false
+    }
 }
 
 micro val_pattern_is_literal(pattern: ValkyriePattern) -> bool {
@@ -403,7 +415,7 @@ micro val_pattern_is_variant_record(pattern: ValkyriePattern) -> bool {
     }
 }
 
-structure ValkyrieMatchArm {
+class ValkyrieMatchArm {
     pattern: i32
     guard: i32
     body: i32

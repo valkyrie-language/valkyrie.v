@@ -1,6 +1,7 @@
 namespace std.data.text.tex;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_poison, data_cst_span, data_cst_token, data_outcome_partial};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{DataCstNode, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_poison, data_cst_span, data_cst_token};
 using std.diagnostic::{Diagnostic, Span, new_span};
 
 # 语法段：token 流 -> 无损 CST。`Space`/`Illegal` 原样挂入（trivia 不丢）。

@@ -1,8 +1,9 @@
-namespace std.data;
+namespace std.data.text;
 
-using std.data.{CstMalformedSpanNode, CstMalformedSpanToken, CstSpanEscape, std_data_diagnostic, std_data_diagnostic_related};
+using std.data.text.{CstMalformedSpanNode, CstMalformedSpanToken, CstSpanEscape, std_data_diagnostic, std_data_diagnostic_related};
 
-using std.diagnostic.{span_is_well_formed, span_contains};
+using std.diagnostic.{Diagnostic, Span, span_is_well_formed, span_contains};
+using std.data.text.{DataToken};
 using std.collection.{ArrayList};
 
 # 无损具体语法树（CST）节点。

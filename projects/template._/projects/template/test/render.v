@@ -2,7 +2,7 @@ namespace template;
 
 using std.diagnostic::{Diagnostic, diagnostic_code};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.data.text::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, LoopNode, MacroNode, Member, ObjectLiteral, OpEqual, PartialNode, Pipe, SuperNode, Test, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TextNode};
+using std.data.text.template::{Binary, BlockNode, BreakNode, Call, CallNode, CommentNode, ContinueNode, ExtendsNode, Identifier, IfNode, ImportNode, IncludeNode, InterpolationNode, LiteralNumber, LiteralString, LoopNode, MacroNode, Member, ObjectLiteral, OpEqual, PartialNode, Pipe, SuperNode, Test, TemplateDocument, TemplateExpression, TemplateIfBranch, TemplateImportName, TemplateNode, TemplateObjectEntry, TemplateParameter, TextNode};
 
 # 渲染段测试：正例覆盖插值/转义/if/loop/forloop/break/continue/过滤器/函数/测试；
 # 反例覆盖未知过滤器、非法迭代、strict 未定义与非整数边界。

@@ -1,6 +1,6 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataCstNode, data_cst_span};
+using std.data.text::{DataCstNode, data_cst_span};
 using document::{Block, Inline, ListItem, TableCell, TableRow, block_code, block_list, block_paragraph, block_table, block_thematic_break, list_item, table_cell, table_row};
 
 # fence / 表格 / 列表的装配。

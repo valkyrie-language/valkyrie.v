@@ -3,7 +3,6 @@ namespace std.data.text.valkyrie;
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
-using std.data.parser::{Grammar, MemoTable, ParseRunResult, ParseToken, run_parser_from};
 
 # Valkyrie 递归下降解析器。
 # 语法树使用模块级索引数组（表达式/语句/块）；解析失败立即停止并携带位置，
@@ -26,8 +25,8 @@ imply ValkyrieParser {
                 self.advance()
                 return params
             }
-            let tok: ValToken = self.current()
-            if !val_token_is_identifier(tok) {
+            let tok: ValkyrieToken = self.current()
+            if !valkyrie_token_is_identifier(tok) {
                 self.fail_with_arguments(tok, "valkyrie.parse.generic_param", [])
                 return params
             }
@@ -59,8 +58,8 @@ imply ValkyrieParser {
         let mut depth: i32 = 0
         let mut collected: utf8 = ""
         while !self._failed && !self.at_end() {
-            let tok: ValToken = self.current()
-            if val_token_is_symbol(tok) {
+            let tok: ValkyrieToken = self.current()
+            if valkyrie_token_is_symbol(tok) {
                 if tok.text == "<" || tok.text == "⟨" {
                     depth = depth + 1
                 }
@@ -79,10 +78,10 @@ imply ValkyrieParser {
 
 
     micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8, allow_bodyless: bool) -> unit {
-        let kw: ValToken = self.current()
+        let kw: ValkyrieToken = self.current()
         let mut keyword: utf8 = kw.text
-        let mut name_tok: ValToken = kw
-        let bare_method: bool = val_token_is_identifier(kw) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "("
+        let mut name_tok: ValkyrieToken = kw
+        let bare_method: bool = valkyrie_token_is_identifier(kw) && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "("
         if bare_method {
             keyword = "micro"
         }
@@ -90,7 +89,7 @@ imply ValkyrieParser {
             self.advance()
             name_tok = self.current()
         }
-        if !val_token_is_identifier(name_tok) {
+        if !valkyrie_token_is_identifier(name_tok) {
             self.fail_with_arguments(name_tok, "valkyrie.parse.function_name", [])
             return
         }
@@ -115,8 +114,8 @@ imply ValkyrieParser {
                     is_mut = true
                     self.advance()
                 }
-                let p_name: ValToken = self.current()
-                if !val_token_is_identifier(p_name) {
+                let p_name: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(p_name) {
                     self.fail_with_arguments(p_name, "valkyrie.parse.function_param", [])
                     return
                 }
@@ -191,8 +190,8 @@ imply ValkyrieParser {
         if self.is_word("where") {
             self.advance()
             while !self._failed && !self.at_end() && !self.is_symbol("\{") {
-                let param_tok: ValToken = self.current()
-                if !val_token_is_identifier(param_tok) {
+                let param_tok: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(param_tok) {
                     break
                 }
                 self.advance()
@@ -205,8 +204,8 @@ imply ValkyrieParser {
                     if bound_depth == 0 && self.is_symbol(",") {
                         break
                     }
-                    let tok: ValToken = self.current()
-                    if val_token_is_symbol(tok) {
+                    let tok: ValkyrieToken = self.current()
+                    if valkyrie_token_is_symbol(tok) {
                         if tok.text == "<" || tok.text == "⟨" {
                             bound_depth = bound_depth + 1
                         }
@@ -271,10 +270,10 @@ imply ValkyrieParser {
     }
 
     micro parse_structure_declaration(mut self, attrs: [ValkyrieAttribute], is_class: bool) -> unit {
-        let kw: ValToken = self.current()
+        let kw: ValkyrieToken = self.current()
         self.advance()
-        let name_tok: ValToken = self.current()
-        if !val_token_is_identifier(name_tok) {
+        let name_tok: ValkyrieToken = self.current()
+        if !valkyrie_token_is_identifier(name_tok) {
             self.fail_with_arguments(name_tok, "valkyrie.parse.structure_name", [])
             return
         }
@@ -345,12 +344,12 @@ imply ValkyrieParser {
                     self.parse_function_declaration(member_attrs, false, owner_text, val_attributes_allow_bodyless(member_attrs))
                     continue
                 }
-                if val_token_is_identifier(self.current()) && val_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
+                if valkyrie_token_is_identifier(self.current()) && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
                     self.parse_function_declaration(member_attrs, false, owner_text, false)
                     continue
                 }
-                let f_name: ValToken = self.current()
-                if !val_token_is_identifier(f_name) {
+                let f_name: ValkyrieToken = self.current()
+                if !valkyrie_token_is_identifier(f_name) {
                     self.fail_with_arguments(f_name, "valkyrie.parse.structure_member", [])
                     return
                 }

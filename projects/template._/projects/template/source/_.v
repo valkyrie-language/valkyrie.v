@@ -4,7 +4,7 @@ using std.types::{Option};
 
 # template — Valkyrie 模板渲染核心包（只做渲染与装配，不含解析）。
 #
-# 输入是 `std.data.text` 的公共模板 AST（由 `std.data.text.<dialect>` 方言包的
+# 输入是 `std.data.text.template` 的公共模板 AST（由 `std.data.text.<dialect>` 方言包的
 # 三段管线产出），输出为纯内存求值文本：
 #
 #   template_render(document, context, settings) -> DataOutcome<utf8>

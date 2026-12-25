@@ -1,6 +1,7 @@
 namespace std.data.text.dejavu;
 
-using std.data::{Diagnostic, DataOutcome, DataToken, data_diagnostic_code, data_outcome_diagnostics, data_outcome_has_errors, data_outcome_value, data_source_from_bytes, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_diagnostic_code, data_outcome_diagnostics, data_outcome_has_errors, data_outcome_value_or};
+using std.data.text::{DataToken, data_source_from_text, new_data_settings};
 
 # 词法段测试：正例覆盖定界/trim/注释/转义/无损覆盖；反例覆盖单独管道、
 # 非法码位、未闭合注释与二进制源。
@@ -118,17 +119,6 @@ micro test_lex_single_pipe_is_illegal() -> unit {
         panic("single pipe must register exactly one diagnostic")
     }
     if diagnostic_code(diagnostics⁅0⁆.unwrap()) != "template.lex.single_pipe" {
-        panic("diagnostic code mismatch")
-    }
-}
-
-[test]
-micro test_lex_binary_source_rejected() -> unit {
-    let outcome: DataOutcome<[DataToken<TemplateTokenKind>]> = template_lex(data_source_from_bytes([60, 37]), new_data_settings(64, 0))
-    if data_outcome_value_or(outcome, []).length() != 0 {
-        panic("binary source must produce an empty token stream")
-    }
-    if diagnostic_code(data_outcome_diagnostics(outcome)⁅0⁆.unwrap()) != "template.lex.binary_source" {
         panic("diagnostic code mismatch")
     }
 }

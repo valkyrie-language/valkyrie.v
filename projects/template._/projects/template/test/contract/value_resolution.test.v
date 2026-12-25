@@ -2,7 +2,7 @@ namespace template;
 
 using std.diagnostic::{Diagnostic, diagnostic_code};
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.data.text::{TemplateDocument, TemplateExpression, TemplateNode};
+using std.data.text.template::{TemplateDocument, TemplateExpression, TemplateNode};
 
 # T01 变量三态分离：缺失 / 显式 null / 空串（§9.4 TemplateResolved；§9.6.1 伪字符串符号）。
 #

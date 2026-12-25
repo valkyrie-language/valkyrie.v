@@ -1,7 +1,7 @@
 namespace template;
 
 using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_value_or};
-using std.data.text::{TemplateDocument, TemplateExpression, TemplateNode};
+using std.data.text.template::{TemplateDocument, TemplateExpression, TemplateNode};
 
 # T02 转义上下文：HtmlText / HtmlAttribute / UrlComponent / PlainText 与 safe text
 # （§9.4 TemplateEscapeContext / template_escape_with；§9.6.1）。

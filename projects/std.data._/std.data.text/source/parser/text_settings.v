@@ -1,4 +1,4 @@
-namespace std.data;
+namespace std.data.text;
 
 # 解析设置：只承载所有格式都成立的公共字段。
 #

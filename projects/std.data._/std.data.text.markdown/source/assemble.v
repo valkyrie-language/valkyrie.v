@@ -1,6 +1,7 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, data_cst_span, data_outcome_partial};
+using std.data::{DataOutcome, data_outcome_partial};
+using std.data.text::{DataCstNode, DataSettings, TextSource, data_cst_span};
 using std.diagnostic::{Span};
 using document::{Block, Document, FootnoteDefinition, Inline, ListItem, TableCell, TableRow, block_code, block_heading, block_list, block_paragraph, block_table, block_thematic_break, empty_document_metadata, footnote_definition, inline_break, list_item, new_document, table_cell, table_row};
 

@@ -13,4 +13,4 @@ using std.types::{Option};
 #
 # 词素不复制进 token，按 span 从源切回（无损）；三段各自错误容许，
 # 产出永远携带部分结果与诊断集合（DataOutcome 无 Fail 形态）。
-# builder 产物是 `std.data.text` 的公共模板 AST；渲染不在本包。
+# builder 产物是 `std.data.text.template` 的公共模板 AST；渲染不在本包。

@@ -179,8 +179,8 @@ imply ValLexCursor {
     }
 }
 
-micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
-    let mut tokens: ArrayList<ValToken> = ArrayList::new(64)
+micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
+    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(64)
     let mut cursor: ValLexCursor = val_lex_cursor_new(source)
 
     while !cursor.at_end() {
@@ -255,7 +255,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
         if ch == '"' || ch == '\u0027' {
             match cursor.lex_quote(start, start_byte, start_line, start_col) {
                 case Fine(text):
-                    tokens.push(new_val_token(Text, text, start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Text, text, start, cursor.position, start_line, start_col))
                     continue
                 case Fail(diagnostic):
                     return Fail(diagnostic)
@@ -273,7 +273,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                         cursor.advance()
                     }
                     let text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
-                    tokens.push(new_val_token(Integer, text, start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Integer, text, start, cursor.position, start_line, start_col))
                     continue
                 }
             }
@@ -316,10 +316,10 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             }
             let number_text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
             if is_float {
-                tokens.push(new_val_token(Float, number_text, start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Float, number_text, start, cursor.position, start_line, start_col))
             }
             else {
-                tokens.push(new_val_token(Integer, number_text, start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Integer, number_text, start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -335,7 +335,7 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             }
             let text: utf8 = val_lexeme(source, content_start, cursor.byte_offset)
             cursor.advance()
-            tokens.push(new_val_token(Identifier, text, start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Identifier, text, start, cursor.position, start_line, start_col))
             continue
         }
 
@@ -349,14 +349,18 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.peek_is('"') || cursor.peek_is('\u0027') {
                 match cursor.lex_quote(start, start_byte, start_line, start_col) {
                     case Fine(text):
-                        tokens.push(new_val_token(Text, text, start, cursor.position, start_line, start_col))
+                        tokens.push(new_valkyrie_token(Text, text, start, cursor.position, start_line, start_col))
                         continue
                     case Fail(diagnostic):
                         return Fail(diagnostic)
                 }
             }
             let text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
-            tokens.push(new_val_token(Identifier, text, start, cursor.position, start_line, start_col))
+            if text == "raise" {
+                tokens.push(new_valkyrie_token(RAISE_KEYWORD, text, start, cursor.position, start_line, start_col))
+                continue
+            }
+            tokens.push(new_valkyrie_token(Identifier, text, start, cursor.position, start_line, start_col))
             continue
         }
 
@@ -365,16 +369,16 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '>') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "->", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "->", start, cursor.position, start_line, start_col))
             }
             else if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "-=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "-=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "-", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "-", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -385,12 +389,12 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                     cursor.advance()
                     cursor.advance()
                     cursor.advance()
-                    tokens.push(new_val_token(Symbol, "===", start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Symbol, "===", start, cursor.position, start_line, start_col))
                 }
                 else {
                     cursor.advance()
                     cursor.advance()
-                    tokens.push(new_val_token(Symbol, "==", start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Symbol, "==", start, cursor.position, start_line, start_col))
                 }
             }
             else if cursor.next_ascii_is(1, '!')
@@ -398,16 +402,16 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                 cursor.advance()
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "=!=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "=!=", start, cursor.position, start_line, start_col))
             }
             else if cursor.next_ascii_is(1, '>') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "=>", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "=>", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "=", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -418,17 +422,17 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
                     cursor.advance()
                     cursor.advance()
                     cursor.advance()
-                    tokens.push(new_val_token(Symbol, "!==", start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Symbol, "!==", start, cursor.position, start_line, start_col))
                 }
                 else {
                     cursor.advance()
                     cursor.advance()
-                    tokens.push(new_val_token(Symbol, "!=", start, cursor.position, start_line, start_col))
+                    tokens.push(new_valkyrie_token(Symbol, "!=", start, cursor.position, start_line, start_col))
                 }
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "!", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "!", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -437,11 +441,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "<=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "<=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "<", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "<", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -450,11 +454,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, ">=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, ">=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, ">", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, ">", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -463,11 +467,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '&') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "&&", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "&&", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "&", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "&", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -476,11 +480,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '|') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "||", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "||", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "|", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "|", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -489,16 +493,16 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '+') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "++", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "++", start, cursor.position, start_line, start_col))
             }
             else if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "+=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "+=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "+", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "+", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -507,11 +511,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "*=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "*=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "*", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "*", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -520,11 +524,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "/=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "/=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "/", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "/", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -533,11 +537,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '=') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "%=", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "%=", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "%", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "%", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -546,11 +550,11 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, '.') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "..", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "..", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, ".", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, ".", start, cursor.position, start_line, start_col))
             }
             continue
         }
@@ -559,36 +563,36 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             if cursor.next_ascii_is(1, ':') {
                 cursor.advance()
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, "::", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, "::", start, cursor.position, start_line, start_col))
             }
             else {
                 cursor.advance()
-                tokens.push(new_val_token(Symbol, ":", start, cursor.position, start_line, start_col))
+                tokens.push(new_valkyrie_token(Symbol, ":", start, cursor.position, start_line, start_col))
             }
             continue
         }
 
         if ch == '⸬' {
             cursor.advance()
-            tokens.push(new_val_token(Symbol, "::", start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Symbol, "::", start, cursor.position, start_line, start_col))
             continue
         }
 
         if ch == '×' {
             cursor.advance()
-            tokens.push(new_val_token(Symbol, "*", start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Symbol, "*", start, cursor.position, start_line, start_col))
             continue
         }
 
         if ch == '∧' {
             cursor.advance()
-            tokens.push(new_val_token(Symbol, "&&", start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Symbol, "&&", start, cursor.position, start_line, start_col))
             continue
         }
 
         if ch == '∨' {
             cursor.advance()
-            tokens.push(new_val_token(Symbol, "||", start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Symbol, "||", start, cursor.position, start_line, start_col))
             continue
         }
 
@@ -598,13 +602,13 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValToken]> {
             || ch == '◇' || ch == '◆' || ch == '′' || ch == '§' {
             cursor.advance()
             let symbol_text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
-            tokens.push(new_val_token(Symbol, symbol_text, start, cursor.position, start_line, start_col))
+            tokens.push(new_valkyrie_token(Symbol, symbol_text, start, cursor.position, start_line, start_col))
             continue
         }
 
         return Fail(val_lex_error("valkyrie.parse.lex_unknown", start, start + 1, start_line, start_col))
     }
 
-    tokens.push(eof_val_token(cursor.position, cursor.line, cursor.column))
+    tokens.push(eof_valkyrie_token(cursor.position, cursor.line, cursor.column))
     return Fine(tokens.to_array())
 }

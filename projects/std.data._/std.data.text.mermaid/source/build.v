@@ -1,6 +1,7 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataCstNode, DataOutcome, DataSettings, DataSource, DataToken, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or, data_source_from_text, new_data_settings};
+using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, data_outcome_partial, data_outcome_value_or};
+using std.data.text::{DataCstNode, DataSettings, TextSource, DataToken, data_source_from_text, new_data_settings};
 using std.diagnostic::{new_span};
 using document.plot::{PlotDecl, PlotEdge, PlotSeqEvent, SeqActivate, SeqDeactivate, SeqFrameBegin, SeqFrameElse, SeqFrameEnd, SeqMessage, SeqNote, plot_decl, plot_decl_clustered, plot_edge, plot_edge_full, plot_emit_svg, plot_flowchart, plot_sequence_full, plot_sequence_spec};
 
@@ -18,21 +19,16 @@ micro mermaid_header_words(node: DataCstNode<MermaidTokenKind>, state: MermaidBu
     return mermaid_text_words(mermaid_statement_tokens(node), state)
 }
 
-micro mermaid_build(node: DataCstNode<MermaidTokenKind>, source: DataSource, settings: DataSettings) -> DataOutcome<MermaidDiagram> {
-    match source {
-        case Text(payload):
-            let state: MermaidBuildState = MermaidBuildState {
-                text: payload.text,
-                diagnostics: []
-            }
-            let out: MermaidDiagramOut = mermaid_build_diagram(node, state)
-            if out.has_value {
-                return data_outcome_partial(out.diagram.unwrap(), out.state.diagnostics)
-            }
-            return data_outcome_failed(out.state.diagnostics)
-        case Bytes(payload):
-            return data_outcome_failed([mermaid_diagnostic(BuildBinarySource, new_span(0, 0))])
+micro mermaid_build(node: DataCstNode<MermaidTokenKind>, source: TextSource, settings: DataSettings) -> DataOutcome<MermaidDiagram> {
+    let state: MermaidBuildState = MermaidBuildState {
+        text: source.text,
+        diagnostics: []
     }
+    let out: MermaidDiagramOut = mermaid_build_diagram(node, state)
+    if out.has_value {
+        return data_outcome_partial(out.diagram.unwrap(), out.state.diagnostics)
+    }
+    return data_outcome_failed(out.state.diagnostics)
 }
 
 micro mermaid_build_diagram(node: DataCstNode<MermaidTokenKind>, state: MermaidBuildState) -> MermaidDiagramOut {

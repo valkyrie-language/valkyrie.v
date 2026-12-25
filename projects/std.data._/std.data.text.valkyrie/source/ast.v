@@ -17,13 +17,13 @@ micro new_identifier_node(name: utf8, start: usize, stop: usize) -> IdentifierNo
     }
 }
 
-structure ValkyrieAttribute {
+class ValkyrieAttribute {
     name: utf8
     arguments: [utf8]
     span: ValkyrieSpan
 }
 
-structure ValkyrieImport {
+class ValkyrieImport {
     path: utf8
     bindings: [utf8]
     glob: bool
@@ -56,18 +56,18 @@ unite ValkyrieTypeSyntaxKind {
     TySyntaxError
 }
 
-structure ValkyrieTypeSyntax {
+class ValkyrieTypeSyntax {
     kind: ValkyrieTypeSyntaxKind
     span: ValkyrieSpan
 }
 
 # 一次类型标注的解析结果：结构化节点下标与由节点渲染的规范显示文本。
-structure ValkyrieTypeAnnotation {
+class ValkyrieTypeAnnotation {
     text: utf8
     syntax: i32
 }
 
-structure ValkyrieParameter {
+class ValkyrieParameter {
     name: IdentifierNode
     ty: utf8
     ty_syntax: i32
@@ -77,7 +77,7 @@ structure ValkyrieParameter {
     span: ValkyrieSpan
 }
 
-structure ValkyrieField {
+class ValkyrieField {
     name: utf8
     ty: utf8
     ty_syntax: i32
@@ -85,7 +85,7 @@ structure ValkyrieField {
     span: ValkyrieSpan
 }
 
-structure ValkyrieVariant {
+class ValkyrieVariant {
     name: utf8
     attributes: [ValkyrieAttribute]
     fields: [ValkyrieField]
@@ -98,7 +98,7 @@ structure ValkyrieTypeBound {
     trait_name: utf8
 }
 
-structure ValkyrieFunction {
+class ValkyrieFunction {
     name: IdentifierNode
     keyword: utf8
     owner_type: utf8
@@ -117,7 +117,7 @@ structure ValkyrieFunction {
     span: ValkyrieSpan
 }
 
-structure ValkyrieStructure {
+class ValkyrieStructure {
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
@@ -127,7 +127,7 @@ structure ValkyrieStructure {
     span: ValkyrieSpan
 }
 
-structure ValkyrieUnite {
+class ValkyrieUnite {
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
@@ -135,27 +135,27 @@ structure ValkyrieUnite {
     span: ValkyrieSpan
 }
 
-structure ValkyrieEnum {
+class ValkyrieEnum {
     name: IdentifierNode
     namespace_path: utf8
     variants: [utf8]
     span: ValkyrieSpan
 }
 
-structure ValkyrieFlagMember {
+class ValkyrieFlagMember {
     name: utf8
     value_expr: i32
     span: ValkyrieSpan
 }
 
-structure ValkyrieFlags {
+class ValkyrieFlags {
     name: IdentifierNode
     namespace_path: utf8
     members: [ValkyrieFlagMember]
     span: ValkyrieSpan
 }
 
-structure ValkyrieTrait {
+class ValkyrieTrait {
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
@@ -163,7 +163,7 @@ structure ValkyrieTrait {
     span: ValkyrieSpan
 }
 
-structure ValkyrieTraitImpl {
+class ValkyrieTraitImpl {
     owner_type: utf8
     trait_name: utf8
     namespace_path: utf8
@@ -172,7 +172,7 @@ structure ValkyrieTraitImpl {
 }
 
 # 保留旧名作为模块别名，避免外部仅做导入时立即失效。
-structure ValkyrieConstant {
+class ValkyrieConstant {
     name: IdentifierNode
     namespace_path: utf8
     ty: utf8
@@ -187,7 +187,7 @@ structure ValkyrieRoot {
     statements: [i32]
 }
 
-structure ValkyrieModule {
+class ValkyrieModule {
     path: utf8
     namespace_path: utf8
     is_primary_namespace: bool

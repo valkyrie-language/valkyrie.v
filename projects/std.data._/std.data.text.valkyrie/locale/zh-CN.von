@@ -87,6 +87,7 @@
     "valkyrie.parse.cast_target": "as 转换缺少目标类型",
     "valkyrie.parse.struct_literal_colon": "结构字面量字段名后缺少冒号",
     "valkyrie.parse.struct_literal_close": "结构字面量缺少右大括号",
+    "valkyrie.parse.raise_tuple": "raise 后必须是圆括号包围的元组。",
     "valkyrie.parse.tuple_close": "元组表达式缺少右括号",
     "valkyrie.parse.paren_close": "括号表达式缺少右括号",
     "valkyrie.parse.array_close": "数组字面量缺少右方括号",

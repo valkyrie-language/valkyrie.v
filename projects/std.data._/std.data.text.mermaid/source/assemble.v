@@ -1,6 +1,6 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataCstNode, DataToken};
+using std.data.text::{DataCstNode, DataToken};
 using std.diagnostic::{Span};
 using document.plot::{PlotDecl, PlotEdge, plot_decl, plot_edge};
 

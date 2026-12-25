@@ -1,6 +1,6 @@
 namespace std.data.text.tex;
 
-using std.data::{DataCstNode, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_span, data_cst_token};
+using std.data.text::{DataCstNode, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_span, data_cst_token};
 using std.diagnostic::{Span, new_span};
 
 # 环境与伸缩括号的语法段（`tex_parse_atom` 的下挂实现）。
