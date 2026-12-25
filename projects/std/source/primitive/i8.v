@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 有符号 8 位整数。
-⍝ 适合紧凑存储和字节级算术。
-[primitive(std::primitive::i8)]
-structure i8 { }
-
 imply i8 {
     # `i8` 与无符号窄整数同族：后端只承认 Integer32/Integer64/Character 载体，
     # 不提供 Integer8。算术与比较一律在 i32 载体上计算，结果窄化回 i8；

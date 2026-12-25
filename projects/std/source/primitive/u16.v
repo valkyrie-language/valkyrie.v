@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 无符号 16 位整数。
-⍝ 适合中小范围无符号计数与索引。
-[primitive(std::primitive::u16)]
-structure u16 { }
-
 imply u16 {
     # `u16` 与 `u8` 同族：后端只承认 Integer32/Integer64/Character 载体，
     # 不提供 Integer16。算术与比较一律在 u32 载体上计算，结果窄化回 u16；
@@ -181,4 +176,3 @@ imply u16: Identical {
         return self != rhs
     }
 }
-

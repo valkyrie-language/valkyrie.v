@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 有符号 16 位整数。
-⍝ 适合中小范围的整数运算。
-[primitive(std::primitive::i16)]
-structure i16 { }
-
 imply i16 {
     # `i16` 与无符号窄整数同族：后端只承认 Integer32/Integer64/Character 载体，
     # 不提供 Integer16。算术与比较一律在 i32 载体上计算，结果窄化回 i16；
@@ -182,4 +177,3 @@ imply i16: Identical {
         return self != rhs
     }
 }
-

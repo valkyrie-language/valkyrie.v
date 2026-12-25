@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 无符号 8 位整数。
-⍝ 适合原始字节和小范围无符号算术。
-[primitive(std::primitive::u8)]
-structure u8 { }
-
 imply u8 {
     # `u8` 在 lane 侧的物理载体是 i32：后端只承认 Integer32/Integer64/Character，
     # 不提供 Integer8。加宽到 u32 再窄化回 u8；窄化按位截断（实测
@@ -184,4 +179,3 @@ imply u8: Identical {
         return self != rhs
     }
 }
-

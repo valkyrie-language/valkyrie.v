@@ -2,11 +2,6 @@ namespace std.primitive;
 
 using std.primitive;
 
-⍝ 有符号 32 位
-⍝ 原始类型
-[primitive(std::primitive::i32)]
-structure i32 { }
-
 imply i32 {
     infix `+`(self, rhs: Self): Self {
         __i32_add(self, rhs)
@@ -240,4 +235,3 @@ imply i32: Identical {
         return self != rhs
     }
 }
-

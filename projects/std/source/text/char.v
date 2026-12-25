@@ -1,12 +1,6 @@
-
 namespace std.text;
 
 using std.text;
-
-[primitive(std::text::char)]
-structure char {
-
-}
 
 imply char {
     # 码位 → char 具名构造（与 `Utf8Text.character_at` 的解码规则同源）。
