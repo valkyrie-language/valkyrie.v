@@ -42,7 +42,10 @@ micro time_ms(): i64 {
     let slot: ◆i64 = __i64_slot()
     win_get_system_time_as_file_time(slot)
     # FILETIME 为 100ns 间隔、自 1601-01-01；减去到 epoch 的偏移后换算毫秒。
-    return (slot.◇ - 116444736000000000) / 10000
+    let ticks: i64 = slot.◇
+    let windows_epoch_offset_in_ticks: i64 = 116444736000000000
+    let ticks_per_millisecond: i64 = 10000
+    return (ticks - windows_epoch_offset_in_ticks) / ticks_per_millisecond
 }
 
 [host_provider(std::io::monotonic)]
