@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.primitive.{usize};
+
 using std.text.{utf8};
 
 using std.diagnostic.{Error, severity_is_error};

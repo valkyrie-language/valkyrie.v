@@ -6,7 +6,7 @@ using std.terminal;
 
 using std.types::{Option, Some, None};
 using std.collection.{ArrayList};
-using std.primitive.{usize};
+using std.primitive.{isize, usize};
 
 # ────────── 终端会话 ──────────
 # 状态槽存储：引用类型，每次 `TuiSession::new` 分配独立对象。

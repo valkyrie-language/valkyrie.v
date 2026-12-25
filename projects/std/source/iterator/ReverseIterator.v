@@ -1,5 +1,7 @@
 namespace std.iterator;
 
+using std.primitive.{isize};
+
 using std.iterator;
 
 # 逆序迭代器：缓冲源迭代器的全部产出，再按尾到头逐项交出。

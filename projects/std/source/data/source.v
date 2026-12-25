@@ -1,5 +1,7 @@
 namespace std.data;
 
+using std.primitive.{usize};
+
 using std.text.{utf8};
 
 # 输入源身份：`label` 仅用于诊断展示，不参与缓存键；

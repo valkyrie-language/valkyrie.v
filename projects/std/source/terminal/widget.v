@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.primitive.{usize};
+
 using std.text.{utf8};
 
 using std.terminal;
