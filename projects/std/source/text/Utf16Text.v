@@ -3,11 +3,6 @@ namespace std.text;
 using std.text;
 
 ⍝ UTF-16 编码的字符串
-[primitive(std::text::utf16)]
-class Utf16Text {
-    _repr: [u16]
-}
-
 imply Utf16Text {
     # 由码元数组直接落成文本：码元是 UTF-16 的原始表示，标量配对是否良构
     # 不是类型不变量；落单代理项由码位视图（`chars` → `decode_utf16_at`）
