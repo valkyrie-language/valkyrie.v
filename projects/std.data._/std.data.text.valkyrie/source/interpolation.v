@@ -201,7 +201,7 @@ imply ValkyrieParser {
                     return -1
             }
         }
-        let chars: [char] = val_lex_cursor_new(content).chars
+        let chars: [char] = val_source_chars(content)
         let content_length: usize = chars.length()
         let inner_start: usize = tok.span.start + capture.content_start
         let inner_stop: usize = tok.span.start + capture.content_stop

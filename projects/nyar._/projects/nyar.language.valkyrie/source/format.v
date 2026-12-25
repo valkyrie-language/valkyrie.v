@@ -110,7 +110,7 @@ imply ValkyrieFormatter {
 }
 
 micro valkyrie_format_source(source: utf8) -> utf8 {
-    let chars: [char] = val_lex_cursor_new(source).chars
+    let chars: [char] = val_source_chars(source)
     let length: usize = chars.length()
     let mut formatter: ValkyrieFormatter = ValkyrieFormatter::new(length + 1 as usize)
     let mut index: usize = 0

@@ -90,7 +90,7 @@ micro val_skip_block_comment(chars: [char], index: usize, stop: usize) -> usize 
 }
 
 micro val_parse_quote_capture(raw: utf8, base: usize) -> Option<ValQuoteCapture> {
-    let chars: [char] = val_lex_cursor_new(raw).chars
+    let chars: [char] = val_source_chars(raw)
     let length: usize = chars.length()
     let mut quote_index: usize = 0
     let mut found: bool = false
@@ -260,13 +260,13 @@ micro val_decode_cooked_chars(chars: [char], start: usize, stop: usize, base: us
 }
 
 micro val_decode_cooked_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> {
-    let chars: [char] = val_lex_cursor_new(raw).chars
+    let chars: [char] = val_source_chars(raw)
     return val_decode_cooked_chars(chars, 0, chars.length(), base)
 }
 
 # 字节字面量解码：`\n \t \r \0 \\ \' \" \xNN`，必须恰好一个字节。
 micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> {
-    let chars: [char] = val_lex_cursor_new(raw).chars
+    let chars: [char] = val_source_chars(raw)
     let stop: usize = chars.length()
     let mut builder: Utf8Builder = Utf8Builder::new(4)
     let mut count: usize = 0
@@ -348,7 +348,7 @@ micro val_decode_byte_text(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> 
 micro val_decode_quoted_token(raw: utf8, base: usize) -> ValkyrieParseResult<utf8> {
     match val_parse_quote_capture(raw, base) {
         case Some(capture):
-            let chars: [char] = val_lex_cursor_new(raw).chars
+            let chars: [char] = val_source_chars(raw)
             let content: utf8 = val_chars_text(chars, capture.content_start, capture.content_stop)
             if capture.quote_prefix == "r" {
                 return Fine(content)
