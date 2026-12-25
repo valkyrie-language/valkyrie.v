@@ -3,6 +3,12 @@
     name: "nyar-super-workspace",
     members: [
         "projects/nyar",
+        "projects/nyar.vm",
+        "projects/nyar.vm.odin_vm",
+        "projects/nyar.vm.jvm",
+        "projects/nyar.vm.clr",
+        "projects/nyar.vm.wasm",
+        "projects/nyar.vm.legend_vm",
         "projects/nyar.analyzer",
         "projects/nyar.optimizer",
         "projects/nyar.emitter",
