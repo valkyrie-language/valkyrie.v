@@ -8,7 +8,8 @@
 
 ```text
 source/
-├── fault.v       DatabaseFault 硬失败通道与稳定码
+├── identity.v    合同身份、结构化 ID、能力声明、失败分级与 Fault 构造器
+├── fault.v       Fault 码注册表与 outcome 检查器
 ├── key.v         有序键编码（memcomparable）与无符号字节比较
 ├── value.v       值编码（类型码 + 载荷）与类型描述
 ├── record.v      DatabaseRecord（表空间/键/值/revision，第一级字段）
@@ -47,6 +48,10 @@ source/
   未定位时 `key`/`value`/`cursor_revision` 一律 `cursor_invalid`。
 - **失败模型**：硬失败走 `Result<T, DatabaseFault>`，不产出部分结果；
   不套数据解析容许模型（DataOutcome/Validation）。分级见下节。
+- **身份与能力**：存储/表/操作/类型/符号身份为 newtype（`identity.v`），表名等 `[u8]`
+  只是查找输入；能力声明统一走 `DatabaseCapabilities`（`database_engine_capabilities` 从引擎
+  字段读取，不回调宿主）；`DatabaseFault` 扁平携带 code/cause/identity/span，一律经
+  `database_fault*` 构造器产生，不以 `-1`/`0` 当“无”哨兵。
 - **索引**：`DatabaseOrderedIndex`（范围/顺序）与 `DatabaseHashIndex`（仅点查）两个
   trait 面；引擎以 `cap_ordered_index` / `cap_hash_index` 声明能力，缺能力一律
   `capability_missing`，不以另一种索引冒充。`MemoryOrderedIndex` 为内存见证实现。
@@ -54,9 +59,10 @@ source/
 
 ## 错误模型（硬失败 vs 可恢复）
 
-- **硬失败**（2001–2014）：操作未生效，调用方须修正请求或放弃，原地重试无意义。
-- **可恢复失败**（2101–）：操作未生效，但调用方可原样重试（背压/快照过期等瞬时态）。
-  `database_fault_is_recoverable` 是唯一判定入口；码表外新码默认硬失败。
+- **硬失败**（2001–2099）：操作未生效，调用方须修正请求或放弃，原地重试无意义。
+- **可恢复失败**（2101–2199）：操作未生效，但调用方可原样重试（背压/快照过期等瞬时态）。
+  分级唯一由 `database_fault_class` 判定，`database_fault_is_recoverable` 是其投影；
+  码表外新码默认硬失败。
 - 合同误用（如对已关闭引擎操作）属于硬失败，不是 panic；panic 只保留给
   harness/套件在已判定 `is_fine` 后的断言式取值。
 

@@ -1,13 +1,11 @@
 namespace database;
 
-# DatabaseFault — 结构化硬失败通道。
+# Fault 码注册表（owner）：稳定数值码定义于此。
 #
-# 数据库失败是硬失败：操作要么完整生效，要么整体不生效并携带稳定数值码返回。
-# `code` 为稳定数值码（注册表见包 readme「Fault 码注册表」）；
+# DatabaseFault 结构、失败分级（DatabaseFaultClass）、原因来源（DatabaseCauseSource）
+# 与构造器见 identity.v；本文件只持有码表常量与 outcome 检查器。
+# 数据库失败是硬失败：操作要么完整生效，要么整体不生效并携带稳定数值码返回；
 # 人类可读诊断经投影函数提供（待 utf8 返回身份修复），不进聚合字段。
-structure DatabaseFault {
-    code: i64
-}
 
 # 引擎已关闭（对已关闭引擎的任何操作）。
 micro database_fault_engine_closed() -> i64 {
@@ -79,8 +77,9 @@ micro database_fault_invalid_argument() -> i64 {
     return 2014
 }
 
-# 可恢复失败带（2100 起）：操作未生效，但调用方可原样重试。
-# 硬失败带（2001–2014）：操作未生效，调用方须修正请求或放弃，重试无意义。
+# 分级带：硬失败 2001–2099，可恢复 2101–2199；未登记码一律硬失败。
+# 硬失败：操作未生效，调用方须修正请求或放弃，重试无意义；
+# 可恢复：操作未生效，但调用方可原样重试（瞬时态）。
 
 # 引擎暂时繁忙（未来并发/文件引擎的背压信号；内存引擎不产生）。
 micro database_fault_engine_busy() -> i64 {
@@ -90,11 +89,6 @@ micro database_fault_engine_busy() -> i64 {
 # 快照已过期（未来带回收的引擎；内存引擎的快照不失效）。
 micro database_fault_snapshot_expired() -> i64 {
     return 2102
-}
-
-# 失败分级：可恢复即操作未生效但可原样重试；其余均为硬失败。
-micro database_fault_is_recoverable(code: i64) -> bool {
-    return code == database_fault_engine_busy() || code == database_fault_snapshot_expired()
 }
 
 # 无 panic 检查器：成功通道判定。

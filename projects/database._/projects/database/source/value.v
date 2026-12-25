@@ -49,11 +49,11 @@ micro database_value_encode_f64(value: f64) -> Result<[u8], DatabaseFault> {
 micro database_value_decode_bool(encoded: [u8]) -> Result<bool, DatabaseFault> {
     let size: i64 = encoded.length() as i64
     if size != 2 {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let tag: i64 = std::collection::array::get(encoded, 0) as i64
     if tag != database_kind_bool() {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let flag: i64 = std::collection::array::get(encoded, 1) as i64
     if flag == 0 {
@@ -62,7 +62,7 @@ micro database_value_decode_bool(encoded: [u8]) -> Result<bool, DatabaseFault> {
     if flag == 1 {
         return Fine(true)
     }
-    return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+    return Fail(database_fault(database_fault_corrupt_encoding()))
 }
 
 # 值全序：先类型码、后同类型内载荷序（i64 载荷为 memcomparable 字节，
@@ -72,7 +72,7 @@ micro database_compare_values(a: [u8], b: [u8]) -> Result<i64, DatabaseFault> {
     let kind_a: Result<i64, DatabaseFault> = database_value_kind(a)
     let kind_b: Result<i64, DatabaseFault> = database_value_kind(b)
     if !database_outcome_is_fine(kind_a) || !database_outcome_is_fine(kind_b) {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let tag_a: i64 = database_outcome_value_or(kind_a, -1)
     let tag_b: i64 = database_outcome_value_or(kind_b, -1)
@@ -86,7 +86,7 @@ micro database_compare_values(a: [u8], b: [u8]) -> Result<i64, DatabaseFault> {
         return Fine(0)
     }
     if !database_value_well_formed(a, tag_a) || !database_value_well_formed(b, tag_b) {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let payload_a: [u8] = database_outcome_must(database_value_payload(a))
     let payload_b: [u8] = database_outcome_must(database_value_payload(b))
@@ -119,7 +119,7 @@ micro database_value_well_formed(encoded: [u8], kind: i64) -> bool {
 micro database_value_kind(encoded: [u8]) -> Result<i64, DatabaseFault> {
     let size: i64 = encoded.length() as i64
     if size == 0 {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let tag: i64 = std::collection::array::get(encoded, 0) as i64
     if tag == database_kind_null() {
@@ -137,14 +137,14 @@ micro database_value_kind(encoded: [u8]) -> Result<i64, DatabaseFault> {
     if tag == database_kind_bool() {
         return Fine(tag)
     }
-    return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+    return Fail(database_fault(database_fault_corrupt_encoding()))
 }
 
 # 取值的载荷字节（剥掉类型码）；未知类型码返回 `corrupt_encoding`。
 micro database_value_payload(encoded: [u8]) -> Result<[u8], DatabaseFault> {
     let kind: Result<i64, DatabaseFault> = database_value_kind(encoded)
     if !database_outcome_is_fine(kind) {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let size: i64 = encoded.length() as i64
     return Fine(database_slice_bytes(encoded, 1, size - 1))
@@ -155,11 +155,11 @@ micro database_value_decode_i64(encoded: [u8]) -> Result<i64, DatabaseFault> {
     let kind: Result<i64, DatabaseFault> = database_value_kind(encoded)
     let expected: i64 = database_kind_i64()
     if database_outcome_fault_code(kind) != 0 {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let actual: i64 = database_outcome_value_or(kind, 0)
     if actual != expected {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     return database_decode_i64(encoded)
 }

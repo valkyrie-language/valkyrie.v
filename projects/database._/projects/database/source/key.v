@@ -45,7 +45,7 @@ micro database_encode_bool(value: bool) -> [u8] {
 # 都建立在原始位之上）。位访问原语就位前一律 `capability_missing`（fail-closed），
 # 不以截断、文本化或近似伪造顺序。
 micro database_encode_f64(value: f64) -> Result<[u8], DatabaseFault> {
-    return Fail(DatabaseFault { code: database_fault_capability_missing() })
+    return Fail(database_fault(database_fault_capability_missing()))
 }
 
 # 无符号字节字典序比较：a 小返回负值，相等返回 0，a 大返回正值（i64 口径）。
@@ -157,11 +157,11 @@ micro database_encode_i64(value: i64) -> [u8] {
 micro database_decode_i64(encoded: [u8]) -> Result<i64, DatabaseFault> {
     let size: i64 = encoded.length() as i64
     if size != 9 {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let tag: i64 = std::collection::array::get(encoded, 0) as i64
     if tag != database_kind_i64() {
-        return Fail(DatabaseFault { code: database_fault_corrupt_encoding() })
+        return Fail(database_fault(database_fault_corrupt_encoding()))
     }
     let head: i64 = std::collection::array::get(encoded, 1) as i64
     let mut magnitude: i64 = 0

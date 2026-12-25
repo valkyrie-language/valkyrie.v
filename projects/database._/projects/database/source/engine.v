@@ -1,22 +1,17 @@
 namespace database;
 
-# 后端身份词汇。
-micro database_backend_memory() -> i64 {
-    return 1
-}
-
 # 打开参数（平直标量）。
 # 内存引擎总是新实例：`create_if_missing` / `error_if_exists` 被接受但不生效
 # （内存无持久身份，不伪造"已存在"语义）。外部后端的连接参数由适配器自身面提供。
 structure DatabaseOpenOptions {
-    backend: i64
+    storage: DatabaseStorageId
     create_if_missing: bool
     error_if_exists: bool
 }
 
-micro database_open_options(backend: i64) -> DatabaseOpenOptions {
+micro database_open_options(storage: DatabaseStorageId) -> DatabaseOpenOptions {
     return DatabaseOpenOptions {
-        backend: backend,
+        storage: storage,
         create_if_missing: true,
         error_if_exists: false
     }
@@ -24,7 +19,7 @@ micro database_open_options(backend: i64) -> DatabaseOpenOptions {
 
 # 内存参考引擎的零参工厂：conformance 套件与早期集成的标准入口。
 micro database_memory_open() -> Result<DatabaseEngine, DatabaseFault> {
-    return DatabaseEngine::open(database_open_options(database_backend_memory()))
+    return DatabaseEngine::open(database_open_options(database_storage_memory()))
 }
 
 # DatabaseEngine — 引擎句柄与全部可变状态。
@@ -33,7 +28,7 @@ micro database_memory_open() -> Result<DatabaseEngine, DatabaseFault> {
 # 内存参考引擎把全部状态放在 V 值内：快照/崩溃/恢复因此可用纯值语义表达。
 # 能力面在打开时按后端写入，查询是纯字段读取，不回调宿主。
 class DatabaseEngine {
-    _backend: i64
+    _storage: DatabaseStorageId
     _open: bool
     _needs_recovery: bool
     _cap_transactions: bool
@@ -48,7 +43,7 @@ class DatabaseEngine {
     _catalog_revision: i64
     _rows: [DatabaseRecord]
     _next_revision: i64
-    _journal_ops: [i64]
+    _journal_ops: [DatabaseJournalOp]
     _journal_tables: [[u8]]
     _journal_keys: [[u8]]
     _journal_values: [[u8]]
@@ -64,11 +59,11 @@ class DatabaseEngine {
 imply DatabaseEngine {
     # 打开引擎。后端未注册即 `backend_unavailable`，不伪造可用引擎。
     micro open(options: DatabaseOpenOptions) -> Result<DatabaseEngine, DatabaseFault> {
-        if options.backend != database_backend_memory() {
-            return Fail(DatabaseFault { code: database_fault_backend_unavailable() })
+        if !database_storage_id_equal(options.storage, database_storage_memory()) {
+            return Fail(database_fault(database_fault_backend_unavailable()))
         }
         return Fine(DatabaseEngine {
-            _backend: options.backend,
+            _storage: options.storage,
             _open: true,
             _needs_recovery: false,
             _cap_transactions: true,
@@ -106,8 +101,8 @@ imply DatabaseEngine {
         return self._open && !self._needs_recovery
     }
 
-    micro backend(self) -> i64 {
-        return self._backend
+    micro storage(self) -> DatabaseStorageId {
+        return self._storage
     }
 
     micro cap_transactions(self) -> bool {
@@ -153,10 +148,10 @@ imply DatabaseEngine {
     # 点查：表未注册即 `table_missing`；键缺席不是失败，走 `None`。
     micro get(self, table: [u8], key: [u8]) -> Result<Option<[u8]>, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let slot: DatabaseSlot = database_engine_slot(self._rows, table, key)
         if database_slot_is_absent(slot) {
@@ -170,10 +165,10 @@ imply DatabaseEngine {
     # 写入：先记日志（WAL 语义），再发布状态；返回新 revision。
     micro put(mut self, table: [u8], key: [u8], value: [u8]) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let revision: i64 = self._next_revision + 1
         database_engine_journal(self, database_journal_op_put(), table, key, value, revision)
@@ -185,10 +180,10 @@ imply DatabaseEngine {
     # 删除：键缺席是 `Fine(false)` 空操作，不记日志、不消耗 revision。
     micro delete(mut self, table: [u8], key: [u8]) -> Result<bool, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let slot: DatabaseSlot = database_engine_slot(self._rows, table, key)
         if database_slot_is_absent(slot) {

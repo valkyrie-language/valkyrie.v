@@ -22,13 +22,13 @@ micro database_isolation_serializable() -> i64 {
 }
 
 class Transaction {
-    _backend: i64
+    _storage: DatabaseStorageId
     _closed: bool
     _isolation: i64
     _base_revision: i64
     _base_rows: [DatabaseRecord]
     _base_tables: [[u8]]
-    _write_ops: [i64]
+    _write_ops: [DatabaseWriteOp]
     _write_tables: [[u8]]
     _write_keys: [[u8]]
     _write_values: [[u8]]
@@ -38,16 +38,16 @@ class Transaction {
 # 开启事务；引擎未声明事务能力即 `capability_missing`，级别未登记即 `invalid_argument`。
 micro database_tx_begin(engine: DatabaseEngine, isolation: i64) -> Result<Transaction, DatabaseFault> {
     if !engine.is_open() {
-        return Fail(DatabaseFault { code: database_fault_engine_closed() })
+        return Fail(database_fault(database_fault_engine_closed()))
     }
     if !engine._cap_transactions {
-        return Fail(DatabaseFault { code: database_fault_capability_missing() })
+        return Fail(database_fault(database_fault_capability_missing()))
     }
     if isolation < database_isolation_read_committed() || isolation > database_isolation_serializable() {
-        return Fail(DatabaseFault { code: database_fault_invalid_argument() })
+        return Fail(database_fault(database_fault_invalid_argument()))
     }
     return Fine(Transaction {
-        _backend: engine._backend,
+        _storage: engine._storage,
         _closed: false,
         _isolation: isolation,
         _base_revision: engine._next_revision,
@@ -99,15 +99,15 @@ imply Transaction {
     # 读：写集最新值优先，其次基线快照；表未注册（基线口径）即 `table_missing`。
     micro get(self, table: [u8], key: [u8]) -> Result<Option<[u8]>, DatabaseFault> {
         if self._closed {
-            return Fail(DatabaseFault { code: database_fault_transaction_closed() })
+            return Fail(database_fault(database_fault_transaction_closed()))
         }
         if !database_catalog_tables_have(self._base_tables, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let staged: i64 = database_tx_write_index(self, table, key)
         if staged >= 0 {
-            let op: i64 = std::collection::array::get(self._write_ops, staged as usize)
-            if op == database_journal_op_delete() {
+            let op: DatabaseWriteOp = std::collection::array::get(self._write_ops, staged as usize)
+            if database_write_op_is_delete(op) {
                 let missing: Option<[u8]> = None
                 return Fine(missing)
             }
@@ -125,24 +125,24 @@ imply Transaction {
     # 暂存写入；首次触碰时记录基线 revision（0 表示基线缺席）。
     micro put(mut self, table: [u8], key: [u8], value: [u8]) -> Result<bool, DatabaseFault> {
         if self._closed {
-            return Fail(DatabaseFault { code: database_fault_transaction_closed() })
+            return Fail(database_fault(database_fault_transaction_closed()))
         }
         if !database_catalog_tables_have(self._base_tables, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
-        database_tx_stage(self, database_journal_op_put(), table, key, value)
+        database_tx_stage(self, database_write_op_put(), table, key, value)
         return Fine(true)
     }
 
     # 暂存删除；缺席键也照常暂存（提交时按序生效）。
     micro delete(mut self, table: [u8], key: [u8]) -> Result<bool, DatabaseFault> {
         if self._closed {
-            return Fail(DatabaseFault { code: database_fault_transaction_closed() })
+            return Fail(database_fault(database_fault_transaction_closed()))
         }
         if !database_catalog_tables_have(self._base_tables, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
-        database_tx_stage(self, database_journal_op_delete(), table, key, [])
+        database_tx_stage(self, database_write_op_delete(), table, key, [])
         return Fine(true)
     }
 
@@ -152,7 +152,7 @@ imply Transaction {
     }
 }
 
-micro database_tx_stage(mut tx: Transaction, op: i64, table: [u8], key: [u8], value: [u8]) -> unit {
+micro database_tx_stage(mut tx: Transaction, op: DatabaseWriteOp, table: [u8], key: [u8], value: [u8]) -> unit {
     let slot: DatabaseSlot = database_engine_slot(tx._base_rows, table, key)
     if database_slot_is_absent(slot) {
         tx._write_base = push(tx._write_base, 0)
@@ -171,10 +171,10 @@ micro database_tx_stage(mut tx: Transaction, op: i64, table: [u8], key: [u8], va
 # 验证失败即 `transaction_conflict`，引擎分毫不动；成功返回最后写入的 revision。
 micro database_tx_commit(mut engine: DatabaseEngine, mut tx: Transaction) -> Result<i64, DatabaseFault> {
     if tx._closed {
-        return Fail(DatabaseFault { code: database_fault_transaction_closed() })
+        return Fail(database_fault(database_fault_transaction_closed()))
     }
     if !engine.is_open() {
-        return Fail(DatabaseFault { code: database_fault_engine_closed() })
+        return Fail(database_fault(database_fault_engine_closed()))
     }
     let count: i64 = tx._write_ops.length() as i64
     let mut cursor: i64 = 0
@@ -190,7 +190,7 @@ micro database_tx_commit(mut engine: DatabaseEngine, mut tx: Transaction) -> Res
                 current = std::collection::array::get(engine._rows, database_slot_index(slot) as usize).revision
             }
             if current != expected {
-                return Fail(DatabaseFault { code: database_fault_transaction_conflict() })
+                return Fail(database_fault(database_fault_transaction_conflict()))
             }
         }
         cursor = cursor + 1
@@ -198,13 +198,13 @@ micro database_tx_commit(mut engine: DatabaseEngine, mut tx: Transaction) -> Res
     let mut applied_revision: i64 = engine._next_revision
     cursor = 0
     while cursor < count {
-        let op: i64 = std::collection::array::get(tx._write_ops, cursor as usize)
+        let op: DatabaseWriteOp = std::collection::array::get(tx._write_ops, cursor as usize)
         let table: [u8] = std::collection::array::get(tx._write_tables, cursor as usize)
         let key: [u8] = std::collection::array::get(tx._write_keys, cursor as usize)
         let value: [u8] = std::collection::array::get(tx._write_values, cursor as usize)
         applied_revision = applied_revision + 1
-        database_engine_journal(engine, op, table, key, value, applied_revision)
-        if op == database_journal_op_put() {
+        database_engine_journal(engine, database_journal_op_from_write(op), table, key, value, applied_revision)
+        if database_write_op_is_put(op) {
             engine._rows = database_engine_rows_put(engine._rows, database_record(table, key, value, applied_revision))
         }
         else {

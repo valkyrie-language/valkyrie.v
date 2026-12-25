@@ -15,7 +15,7 @@ class DatabaseCursor {
 # 游标构造共享入口：表未注册即 `table_missing`。
 micro database_cursor_build(rows: [DatabaseRecord], tables: [[u8]], table: [u8], prefix: [u8], use_prefix: bool, reverse: bool) -> Result<DatabaseCursor, DatabaseFault> {
     if !database_catalog_tables_have(tables, table) {
-        return Fail(DatabaseFault { code: database_fault_table_missing() })
+        return Fail(database_fault(database_fault_table_missing()))
     }
     let mut filtered: [DatabaseRecord] = []
     let size: i64 = rows.length() as i64
@@ -52,7 +52,7 @@ imply DatabaseEngine {
     # 全表正向游标。
     micro cursor(self, table: [u8]) -> Result<DatabaseCursor, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         return database_cursor_build(self._rows, self._tables, table, [], false, false)
     }
@@ -60,7 +60,7 @@ imply DatabaseEngine {
     # 前缀正向游标：只迭代键带指定前缀的记录。
     micro cursor_prefix(self, table: [u8], prefix: [u8]) -> Result<DatabaseCursor, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         return database_cursor_build(self._rows, self._tables, table, prefix, true, false)
     }
@@ -68,10 +68,10 @@ imply DatabaseEngine {
     # 全表反向游标；引擎未声明反向能力即 `capability_missing`。
     micro cursor_reverse(self, table: [u8]) -> Result<DatabaseCursor, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !self._cap_reverse_cursor {
-            return Fail(DatabaseFault { code: database_fault_capability_missing() })
+            return Fail(database_fault(database_fault_capability_missing()))
         }
         return database_cursor_build(self._rows, self._tables, table, [], false, true)
     }
@@ -179,7 +179,7 @@ imply DatabaseCursor {
     # 无效位置取用即 `cursor_invalid`（硬失败，调用方先验 `valid`）。
     micro key(self) -> Result<[u8], DatabaseFault> {
         if self._index < 0 {
-            return Fail(DatabaseFault { code: database_fault_cursor_invalid() })
+            return Fail(database_fault(database_fault_cursor_invalid()))
         }
         let row: DatabaseRecord = std::collection::array::get(self._rows, self._index as usize)
         return Fine(row.key)
@@ -187,7 +187,7 @@ imply DatabaseCursor {
 
     micro value(self) -> Result<[u8], DatabaseFault> {
         if self._index < 0 {
-            return Fail(DatabaseFault { code: database_fault_cursor_invalid() })
+            return Fail(database_fault(database_fault_cursor_invalid()))
         }
         let row: DatabaseRecord = std::collection::array::get(self._rows, self._index as usize)
         return Fine(row.value)
@@ -195,7 +195,7 @@ imply DatabaseCursor {
 
     micro cursor_revision(self) -> Result<i64, DatabaseFault> {
         if self._index < 0 {
-            return Fail(DatabaseFault { code: database_fault_cursor_invalid() })
+            return Fail(database_fault(database_fault_cursor_invalid()))
         }
         let row: DatabaseRecord = std::collection::array::get(self._rows, self._index as usize)
         return Fine(row.revision)

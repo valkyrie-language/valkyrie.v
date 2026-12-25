@@ -9,24 +9,114 @@ namespace database;
 # `recover` 依序重放幸存日志恢复主状态。
 # 全部语义在内存引擎内真实成立，不伪造持久性。
 
-micro database_journal_op_put() -> i64 {
-    return 1
+# 事务/批量写集操作分类（owner 枚举：仅 Put/Delete）。
+enums DatabaseWriteOp {
+    Put
+    Delete
 }
 
-micro database_journal_op_delete() -> i64 {
-    return 2
+# WAL 日志操作分类（owner 枚举；含 DDL）。
+enums DatabaseJournalOp {
+    Put
+    Delete
+    CreateTable
+    DropTable
 }
 
-micro database_journal_op_create_table() -> i64 {
-    return 3
+micro database_write_op_put() -> DatabaseWriteOp {
+    return Put
 }
 
-micro database_journal_op_drop_table() -> i64 {
-    return 4
+micro database_write_op_delete() -> DatabaseWriteOp {
+    return Delete
+}
+
+micro database_write_op_is_put(op: DatabaseWriteOp) -> bool {
+    return match op {
+        case Put: true
+        case Delete: false
+    }
+}
+
+micro database_write_op_is_delete(op: DatabaseWriteOp) -> bool {
+    return match op {
+        case Put: false
+        case Delete: true
+    }
+}
+
+micro database_journal_op_put() -> DatabaseJournalOp {
+    return Put
+}
+
+micro database_journal_op_delete() -> DatabaseJournalOp {
+    return Delete
+}
+
+micro database_journal_op_create_table() -> DatabaseJournalOp {
+    return CreateTable
+}
+
+micro database_journal_op_drop_table() -> DatabaseJournalOp {
+    return DropTable
+}
+
+micro database_journal_op_is_put(op: DatabaseJournalOp) -> bool {
+    return match op {
+        case Put: true
+        case Delete: false
+        case CreateTable: false
+        case DropTable: false
+    }
+}
+
+micro database_journal_op_is_delete(op: DatabaseJournalOp) -> bool {
+    return match op {
+        case Put: false
+        case Delete: true
+        case CreateTable: false
+        case DropTable: false
+    }
+}
+
+micro database_journal_op_is_create_table(op: DatabaseJournalOp) -> bool {
+    return match op {
+        case Put: false
+        case Delete: false
+        case CreateTable: true
+        case DropTable: false
+    }
+}
+
+micro database_journal_op_is_drop_table(op: DatabaseJournalOp) -> bool {
+    return match op {
+        case Put: false
+        case Delete: false
+        case CreateTable: false
+        case DropTable: true
+    }
+}
+
+# 写集操作映射到日志操作。
+micro database_journal_op_from_write(op: DatabaseWriteOp) -> DatabaseJournalOp {
+    return match op {
+        case Put: Put
+        case Delete: Delete
+    }
+}
+
+# 序列化序号：由 owner 的 match 产生；消费端不得写裸数字或比较数字。
+micro database_journal_op_serial(op: DatabaseJournalOp) -> i64 {
+    return match op {
+        case Put: 1
+        case Delete: 2
+        case CreateTable: 3
+        case DropTable: 4
+    }
 }
 
 # 追加一条日志（WAL：先于状态发布调用）。
-micro database_engine_journal(mut engine: DatabaseEngine, op: i64, table: [u8], key: [u8], value: [u8], revision: i64) -> unit {
+micro database_engine_journal(mut engine: DatabaseEngine, op: DatabaseJournalOp, table: [u8], key: [u8], value: [u8], revision: i64) -> unit {
     engine._journal_ops = push(engine._journal_ops, op)
     engine._journal_tables = push(engine._journal_tables, table)
     engine._journal_keys = push(engine._journal_keys, key)
@@ -49,10 +139,10 @@ imply DatabaseEngine {
     # `require_durable` 而引擎无持久能力时 `durability_unsupported`，边界不动。
     micro flush(mut self, require_durable: bool) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if require_durable && !self._cap_durable {
-            return Fail(DatabaseFault { code: database_fault_durability_unsupported() })
+            return Fail(database_fault(database_fault_durability_unsupported()))
         }
         self._flushed_count = self.journal_length()
         self._flush_calls = self._flush_calls + 1
@@ -62,7 +152,7 @@ imply DatabaseEngine {
     # checkpoint：冻结当前状态为恢复点、折叠全部日志，返回检查点 revision。
     micro checkpoint(mut self) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         self._checkpoint_rows = self._rows
         self._checkpoint_tables = self._tables
@@ -86,7 +176,7 @@ imply DatabaseEngine {
     # 显式逐字段构造新实例（class 为引用语义，不能用别名拷贝）。
     micro simulate_crash(self) -> DatabaseEngine {
         return DatabaseEngine {
-            _backend: self._backend,
+            _storage: self._storage,
             _open: false,
             _needs_recovery: true,
             _cap_transactions: self._cap_transactions,
@@ -101,7 +191,7 @@ imply DatabaseEngine {
             _catalog_revision: self._checkpoint_catalog_revision,
             _rows: self._checkpoint_rows,
             _next_revision: self._checkpoint_revision,
-            _journal_ops: database_engine_i64_prefix(self._journal_ops, self._flushed_count),
+            _journal_ops: database_engine_journal_op_prefix(self._journal_ops, self._flushed_count),
             _journal_tables: database_engine_bytes_prefix(self._journal_tables, self._flushed_count),
             _journal_keys: database_engine_bytes_prefix(self._journal_keys, self._flushed_count),
             _journal_values: database_engine_bytes_prefix(self._journal_values, self._flushed_count),
@@ -124,7 +214,7 @@ imply DatabaseEngine {
         let pending: i64 = self._journal_ops.length() as i64
         let mut cursor: i64 = 0
         while cursor < pending {
-            let op: i64 = std::collection::array::get(self._journal_ops, cursor as usize)
+            let op: DatabaseJournalOp = std::collection::array::get(self._journal_ops, cursor as usize)
             let table: [u8] = std::collection::array::get(self._journal_tables, cursor as usize)
             let key: [u8] = std::collection::array::get(self._journal_keys, cursor as usize)
             let value: [u8] = std::collection::array::get(self._journal_values, cursor as usize)
@@ -142,31 +232,42 @@ imply DatabaseEngine {
 }
 
 # 重放单条日志（恢复内部步骤；条目携带的 revision 原样落回）。
-micro database_engine_replay(mut engine: DatabaseEngine, op: i64, table: [u8], key: [u8], value: [u8], revision: i64) -> unit {
-    if op == database_journal_op_put() {
+micro database_engine_replay(mut engine: DatabaseEngine, op: DatabaseJournalOp, table: [u8], key: [u8], value: [u8], revision: i64) -> unit {
+    if database_journal_op_is_put(op) {
         engine._rows = database_engine_rows_put(engine._rows, database_record(table, key, value, revision))
         return
     }
-    if op == database_journal_op_delete() {
+    if database_journal_op_is_delete(op) {
         let slot: DatabaseSlot = database_engine_slot(engine._rows, table, key)
         if !database_slot_is_absent(slot) {
             engine._rows = database_engine_rows_remove(engine._rows, database_slot_index(slot))
         }
         return
     }
-    if op == database_journal_op_create_table() {
+    if database_journal_op_is_create_table(op) {
         if !database_engine_table_exists(engine, table) {
             engine._tables = push(engine._tables, table)
         }
         engine._catalog_revision = engine._catalog_revision + 1
         return
     }
-    if op == database_journal_op_drop_table() {
+    if database_journal_op_is_drop_table(op) {
         engine._tables = database_engine_tables_remove(engine._tables, table)
         engine._rows = database_engine_rows_drop_table(engine._rows, table)
         engine._catalog_revision = engine._catalog_revision + 1
-        return
     }
+}
+
+# 注：枚举变体收敛于本文件；新增变体须在 replay 补显式分支。
+
+micro database_engine_journal_op_prefix(data: [DatabaseJournalOp], count: i64) -> [DatabaseJournalOp] {
+    let mut out: [DatabaseJournalOp] = []
+    let mut index: i64 = 0
+    while index < count {
+        out = push(out, std::collection::array::get(data, index as usize))
+        index = index + 1
+    }
+    return out
 }
 
 micro database_engine_i64_prefix(data: [i64], count: i64) -> [i64] {

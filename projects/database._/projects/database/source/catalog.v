@@ -22,14 +22,14 @@ imply DatabaseEngine {
     # 建表：空名即 `table_invalid`，重名即 `table_exists`；成功返回新 catalog revision。
     micro create_table(mut self, table: [u8]) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         let name_size: i64 = table.length() as i64
         if name_size == 0 {
-            return Fail(DatabaseFault { code: database_fault_table_invalid() })
+            return Fail(database_fault(database_fault_table_invalid()))
         }
         if database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_exists() })
+            return Fail(database_fault(database_fault_table_exists()))
         }
         let revision: i64 = self._next_revision + 1
         database_engine_journal(self, database_journal_op_create_table(), table, [], [], revision)
@@ -42,10 +42,10 @@ imply DatabaseEngine {
     # 删表：表未注册即 `table_missing`；连表带行整体移除，不可部分生效。
     micro drop_table(mut self, table: [u8]) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let revision: i64 = self._next_revision + 1
         database_engine_journal(self, database_journal_op_drop_table(), table, [], [], revision)

@@ -32,10 +32,10 @@ imply DatabaseEngine {
     # 单表记录数；表未注册即 `table_missing`。
     micro table_records(self, table: [u8]) -> Result<i64, DatabaseFault> {
         if !self.is_open() {
-            return Fail(DatabaseFault { code: database_fault_engine_closed() })
+            return Fail(database_fault(database_fault_engine_closed()))
         }
         if !database_engine_table_exists(self, table) {
-            return Fail(DatabaseFault { code: database_fault_table_missing() })
+            return Fail(database_fault(database_fault_table_missing()))
         }
         let mut total: i64 = 0
         let size: i64 = self._rows.length() as i64
