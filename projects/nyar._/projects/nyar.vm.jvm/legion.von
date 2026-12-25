@@ -1,0 +1,15 @@
+{
+    name: "nyar.vm.jvm",
+    version: "workspace",
+    description: "JVM 类身份与运行时链接",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "nyar.vm": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}

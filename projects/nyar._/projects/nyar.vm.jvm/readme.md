@@ -1,37 +1,22 @@
 # nyar.vm.jvm
 
-`nyar.vm.jvm` 是 `nyar` 体系中的 `JVM` 经典运行时家族文档入口。
+`nyar.vm.jvm` 拥有类文件解码后的定义、验证、链接、初始化与方法执行。JVM 运行时只消费语言前端和目标适配器提交的 class/JAR 制品，不定义源语言语义，也不导入语言前端。
 
-## 定位
+## 装载到调用
 
-- 面向 `JVM` 宿主环境
-- 基于 `nyar` 公共基础设施实现 `JVM` 运行时家族
-- 负责 `JVM` 家族特有的入口、类加载边界、运行模型与产物组织
+成功路径为：
 
-## 关注点
+```text
+decode → verify → prepare → loader.define
+       → resolve → initialize_if_required → invoke
+```
 
-- `JVM` 目标的运行时行为
-- 类文件、`jar` 与 launcher 约定
-- 调试资产与运行契约
-- 与其他经典运行时家族共享的公共基础设施边界
+类身份由定义加载器与二进制名共同确定；发起加载器不等于定义加载器。同名类由不同定义加载器分别定义时，各自拥有独立静态字段和初始化状态。首次主动使用按平台规则初始化：同一线程递归进入不会重复执行，其他线程等待；初始化失败后该类记录错误态，不能当作从未初始化再重试。
 
-## 不负责什么
+解析常量池引用前核对访问、签名与初始化要求；`resolve` 只建立本次调用所需的已检查引用，`invoke` 再按类与方法身份执行。无效类文件、验证失败、解析失败、初始化失败与 guest 抛出分别报告。
 
-- 不定义具体语言的前端类型系统与语义规则
-- 不承担公共编译前端职责
-- 不把 `JVM` 的宿主细节反向污染到其他 family
+## 依赖与边界
 
-## 与其他项目的关系
+本包按需依赖 `nyar.vm` 与 `std.data.binary.class`，不依赖 `nyar.language.valkyrie` 或其他语言前端，也不依赖 `nyar.vm.legend_vm`、`nyar.vm.odin_vm`、`nyar.vm.clr`、`nyar.vm.wasm`。JVM 产物不由 `.odin` 中转。
 
-- `projects/nyar._/projects/nyar`：提供公共 target 与契约基础设施
-- 与 `nyar.vm.clr`、`nyar.vm.wasm` 一起组成基于 `nyar` 基础设施的经典运行时家族
-- **依赖方向**：只消费 语言编译器与目标适配器 产出的正式 JVM artifact，**不得**依赖 `nyar.language.valkyrie`；V 侧 Compiler 未接入前明确拒绝源码构建
-
-## 说明
-
-当前目录主要作为 `nyar.vm.jvm` 的项目说明入口，后续可以补充：
-
-- 入口规则
-- 类路径与运行器约定
-- 调试与交付规范
-- 宿主依赖与兼容性范围
+`nyar.vm.legend_vm` 的 JVM 残余直接交给 JVM 目标链处理；本包不拥有 LegendVM 的 guest 状态、解释器或守卫恢复策略。当前为职责与接口合同，不表示完整 JVM 运行时已经实现。
