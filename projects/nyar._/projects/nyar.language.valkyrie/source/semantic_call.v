@@ -174,12 +174,13 @@ imply ValkyrieAnalyzer {
         if self._failed {
             return ""
         }
-        let hint_receiver_base: utf8 = self.method_owner_key_resolved(
-            self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type)))
+        let receiver_without_reference: utf8 = self.valkyrie_unwrap_reference(receiver_type)
+        let unwrapped_receiver: utf8 = self.valkyrie_normalize_optional(receiver_without_reference)
+        let raw_receiver_base: utf8 = self.method_owner_key_resolved(unwrapped_receiver)
         let mut hint_candidate_index: i32 = -1
         let mut hint_candidate_count: i32 = 0
         # 期望类型提示按接收者所有者键命中方法候选索引，不再按短名扫描同名方法逐个计算 owner。
-        let mut hint_symbol_cursor: i64 = self.method_candidates_head(hint_receiver_base, method_name)
+        let mut hint_symbol_cursor: i64 = self.method_candidates_head(raw_receiver_base, method_name)
         while hint_symbol_cursor >= 0 {
             let hint_symbol_index: usize = self._method_entries⁅hint_symbol_cursor as usize⁆ as usize
             self._prof_candidate_visits = self._prof_candidate_visits + 1
@@ -202,7 +203,7 @@ imply ValkyrieAnalyzer {
                 let hint_owner_params: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
                 if hint_owner_params.length() > 0 {
                     # 泛型所有者：用接收者实参替换所有者形参，让字面量参数拿到具体期望类型。
-                    let receiver_args: [utf8] = valkyrie_type_arguments(self.valkyrie_unwrap_reference(receiver_type))
+                    let receiver_args: [utf8] = valkyrie_type_arguments(receiver_without_reference)
                     if receiver_args.length() == hint_owner_params.length() {
                         expected_hint = self.valkyrie_substitute_type(expected_hint, hint_owner_params, receiver_args)
                     }
@@ -231,7 +232,6 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
-        let unwrapped_receiver: utf8 = self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type))
         let resolved_receiver: utf8 = self.resolve_transparent_alias(unwrapped_receiver)
         let flags_receiver: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed_receiver))
         if self.flags_type_exists(flags_receiver) {
@@ -417,13 +417,20 @@ imply ValkyrieAnalyzer {
                 return field_called
             }
         }
-        let raw_receiver_base: utf8 = self.method_owner_key_resolved(
-            self.valkyrie_normalize_optional(self.valkyrie_unwrap_reference(receiver_type)))
-        let mut receiver_base: utf8 = self.method_owner_key_resolved(resolved_receiver)
-        let mut receiver_args: [utf8] = valkyrie_type_arguments(unwrapped_receiver)
-        if self.type_shape_is_array(resolved_receiver) {
-            receiver_base = "Array"
-            receiver_args = [self.type_inner_text(resolved_receiver)]
+        let receiver_base: utf8 = if self.type_shape_is_array(resolved_receiver) {
+            "Array"
+        }
+        else if resolved_receiver == unwrapped_receiver {
+            raw_receiver_base
+        }
+        else {
+            self.method_owner_key_resolved(resolved_receiver)
+        }
+        let receiver_args: [utf8] = if self.type_shape_is_array(resolved_receiver) {
+            [self.type_inner_text(resolved_receiver)]
+        }
+        else {
+            valkyrie_type_arguments(unwrapped_receiver)
         }
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
         let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
