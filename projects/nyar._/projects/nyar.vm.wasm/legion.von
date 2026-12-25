@@ -1,0 +1,15 @@
+{
+    name: "nyar.vm.wasm",
+    version: "workspace",
+    description: "Wasm 实例化与导入匹配",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "nyar.vm": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}

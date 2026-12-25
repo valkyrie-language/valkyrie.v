@@ -1,38 +1,19 @@
 # nyar.vm.wasm
 
-`nyar.vm.wasm` 是 `nyar` 体系中的 `WASM` 经典运行时家族文档入口。
+`nyar.vm.wasm` 拥有 Wasm 模块验证、导入匹配、实例化、`start`、陷阱与内存边界。它消费 Wasm/WASI 制品和语言运行时合同，不定义源语言语义，也不导入语言前端。
 
-## 定位
+## 装载到调用
 
-- 面向 `WASM` family 的运行时与宿主约束
-- 基于 `nyar` 公共基础设施实现 `WASM` 运行时家族
-- 负责区分 `browser`、`node`、`wasi` 等运行模型差异
-- 承接 `WASM` 目标的入口、桥接、打包与运行契约
+成功路径为：
 
-## 关注点
+```text
+validate → match_imports → instantiate → run_start → publish instance → invoke
+```
 
-- `WASM` 模块运行时行为
-- 宿主导入导出与桥接规则
-- 浏览器、`Node`、`WASI` 之间的边界
-- 调试资产、胶水代码与运行契约
+验证按 store 的实际特性检查模块；导入匹配分别核对类型、地址宽度、共享性、最小与最大限制以及宿主能力。`Some(0)` 与 `None` 是不同声明，提供方的最小值不能更小，声明的最大值不能更大；WASI 还须核对组件与宿主能力。
 
-## 不负责什么
+缺导入时必须在运行 `start` 之前失败。`start` 失败不得发布半初始化实例，也不得自动重试；只有 `start` 成功后才发布可调用实例。越界访问产生 trap，不当作正常返回。线性内存中的偏移和裸地址不是 GC 根；增长内存或调整表后必须重新取得视图。无符号范围检查先比较再减法，避免回绕。
 
-- 不定义语言级语义主线
-- 不把浏览器或 `WASI` 细节抬升成所有 target 的公共前提
-- 不把 `WASM` 家族重新伪装成统一大 backend
+## 依赖与边界
 
-## 与其他项目的关系
-
-- `projects/nyar._/projects/nyar`：提供公共 target 与契约基础设施
-- 与 `nyar.vm.clr`、`nyar.vm.jvm` 一起组成基于 `nyar` 基础设施的经典运行时家族
-- **依赖方向**：只消费 语言编译器与目标适配器 产出的正式 WASM/WASI artifact，**不得**依赖 `nyar.language.valkyrie`；V 侧 Compiler 未接入前明确拒绝源码构建
-
-## 说明
-
-当前目录主要作为 `nyar.vm.wasm` 的项目说明入口，后续可以补充：
-
-- `browser / node / wasi` 子路线
-- 导入导出约束
-- 胶水与打包策略
-- 调试与交付规范
+本包按需依赖 `nyar.vm` 与 `std.data.binary.wasm`，不依赖语言前端、其他 VM 包或 `nyar.vm.legend_vm`。Wasm/WASI 残余直接走 Wasm 目标链，不经 `.odin`。本包不拥有 LegendVM guest 解释器、状态点或根交接协议；当前为职责与调用合同，不表示完整 Wasm 运行时已经实现。
