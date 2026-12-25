@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readBootstrapSemanticEvidence } from './bootstrap-semantic-evidence.mjs';
 
@@ -28,7 +28,7 @@ assert.ok(!existsSync(output), 'Bootstrap output must be a new directory');
 mkdirSync(output, { recursive: true });
 const reportPath = join(output, 'g0-g3-report.json');
 const snapshot = join(output, 'input');
-const project = join(snapshot, 'projects', 'legion._', 'projects', 'legion.node');
+const projectIn = input => join(input, 'projects', 'legion._', 'projects', 'legion.node');
 const gates = Object.fromEntries([
     'artifact_generation', 'provenance', 'loadability', 'execution', 'semantic_stability',
 ].map(key => [key, false]));
@@ -45,18 +45,30 @@ function save(phase) {
     console.log(phase);
 }
 
-function snapshotManifest() {
+function snapshotManifest(input) {
     const files = [];
     function walk(dir) {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isDirectory() && entry.name === '.cache') continue;
             const path = join(dir, entry.name);
             if (entry.isDirectory()) walk(path);
-            else if (entry.isFile()) files.push(relative(snapshot, path).split(sep).join('/'));
+            else if (entry.isFile()) files.push(relative(input, path).split(sep).join('/'));
             else throw new Error('Unsupported source entry: ' + path);
         }
     }
-    walk(snapshot);
-    return files.sort().map(file => [file, hash(join(snapshot, file))]);
+    walk(input);
+    return files.sort().map(file => [file, hash(join(input, file))]);
+}
+
+function verifyInput(input) {
+    assert.equal(digest(JSON.stringify(snapshotManifest(input))), report.inputDigest, 'Frozen source inputs changed');
+}
+
+function inputFor(generation) {
+    const input = join(output, generation + '-input');
+    cpSync(snapshot, input, { recursive: true });
+    verifyInput(input);
+    return input;
 }
 
 function run(args, phase, native) {
@@ -85,14 +97,14 @@ function field(text, name) {
     return values[0].slice(prefix.length);
 }
 
-function packageGraph(request) {
+function packageGraph(request, input) {
     const packages = new Map();
     let item;
     for (const line of request.split(/\r?\n/)) {
         if (line.startsWith('package_id: ')) {
             const id = line.slice('package_id: '.length);
             const [dir, name, ...extra] = id.split('|');
-            const path = relative(snapshot, resolve(dir)).split(sep).join('/');
+            const path = relative(input, resolve(dir)).split(sep).join('/');
             assert.ok(name && extra.length === 0 && path && !isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Invalid package identity');
             assert.ok(!packages.has(id), 'Duplicate package identity');
             item = { identity: [path, name], edges: [], sources: [] };
@@ -141,9 +153,11 @@ const buildProgram = [
 
 function buildWith(previous, generation) {
     const out = join(output, generation);
+    const input = inputFor(generation);
     mkdirSync(out);
     assert.equal(hash(previous.file), previous.artifactDigest);
-    run(['-e', buildProgram, previous.file, project, out], generation + ': build compiler');
+    run(['-e', buildProgram, previous.file, projectIn(input), out], generation + ': build compiler');
+    verifyInput(input);
     assert.equal(hash(previous.file), previous.artifactDigest);
     const delivery = readVDelivery(out);
     assert.notEqual(delivery.artifactDigest, report.generations[0].artifactDigest, 'Seed artifact substituted');
@@ -151,7 +165,7 @@ function buildWith(previous, generation) {
         generation, artifact: delivery.rel, artifactDigest: delivery.artifactDigest,
         compilerDigest: previous.artifactDigest, inputDigest: report.inputDigest,
     });
-    return { ...delivery, out };
+    return { ...delivery, out, input };
 }
 
 try {
@@ -159,9 +173,11 @@ try {
     cpSync(join(root, 'legions.von'), join(snapshot, 'legions.von'));
     for (const tree of ['projects', 'examples']) {
         const from = join(root, tree);
-        if (existsSync(from)) cpSync(from, join(snapshot, tree), { recursive: true });
+        if (existsSync(from)) cpSync(from, join(snapshot, tree), {
+            recursive: true, filter: source => basename(source) !== '.cache',
+        });
     }
-    const manifest = snapshotManifest();
+    const manifest = snapshotManifest(snapshot);
     report.inputDigest = digest(JSON.stringify(manifest));
     report.inputManifest = 'frozen-input.json';
     writeFileSync(join(output, report.inputManifest), JSON.stringify({
@@ -175,7 +191,9 @@ try {
     const g0Digest = hash(native);
     report.generations.push({ generation: 'G0', artifact: native, artifactDigest: g0Digest, identity });
     const g1Out = join(output, 'G1');
-    run([seed, 'build', project, '--target', 'node', '--output', g1Out], 'G1: build compiler', native);
+    const g1Input = inputFor('G1');
+    run([seed, 'build', projectIn(g1Input), '--target', 'node', '--output', g1Out], 'G1: build compiler', native);
+    verifyInput(g1Input);
     assert.equal(hash(native), g0Digest);
     const contract = api.readExecutionManifest(g1Out);
     assert.equal(contract?.compiler_build_identity, identity);
@@ -202,7 +220,7 @@ try {
     const g2 = buildWith({ file, artifactDigest }, 'G2');
     const g3 = buildWith(g2, 'G3');
     gates.artifact_generation = true;
-    assert.equal(digest(JSON.stringify(snapshotManifest())), report.inputDigest, 'Frozen source tree changed');
+    verifyInput(snapshot);
     gates.provenance = true;
     const fixture = join(output, 'fixture');
     for (const name of ['app', 'lib']) mkdirSync(join(fixture, name, 'source'), { recursive: true });
@@ -226,7 +244,7 @@ try {
         const loadedNames = evidence.exports.map(([name]) => name);
         run(['-e', 'const a=require(process.argv[1]); const names=JSON.parse(process.argv[2]); if(JSON.stringify(Object.keys(a).sort())!==JSON.stringify(names)||names.some(n=>typeof a[n]!=="function")) process.exitCode=1;', item.file, JSON.stringify(loadedNames.sort())], 'G' + index + ': verify loaded export surface');
         report.generations[index].semanticDigest = digest(JSON.stringify([
-            packageGraph(item.request), evidence.exports, evidence.bindings, evidence.functions,
+            packageGraph(item.request, item.input), evidence.exports, evidence.bindings, evidence.functions,
         ]));
     }
     gates.loadability = true;
