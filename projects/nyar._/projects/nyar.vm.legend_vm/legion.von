@@ -1,0 +1,16 @@
+{
+    name: "nyar.vm.legend_vm",
+    version: "workspace",
+    description: "基于部分求值和二村映射的实验性动态 VM",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "nyar.vm": { version: "workspace" },
+        "nyar.vm.odin_vm": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" }
+    ]
+}
