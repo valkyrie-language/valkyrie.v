@@ -54,3 +54,25 @@ micro test_valkyrie_lexer_cache_checks_multiline_comment_observations() -> unit 
         std::types::panic("the unchanged suffix checkpoint must be reused without storing a new fragment")
     }
 }
+
+[test]
+micro test_valkyrie_lexer_cache_invalidates_end_of_input_lookahead() -> unit {
+    let cache: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = TextIncrementalCache::new(1, 24)
+    let enabled: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>> = Some(cache)
+    match lex_valkyrie_with_cache("=", enabled) {
+        case Fine(tokens):
+            if tokens.length() != 2 || tokens⁅0⁆.text != "=" {
+                std::types::panic("expected a single equals token")
+            }
+        case Fail(diagnostic):
+            std::types::panic("a single equals sign must scan")
+    }
+    match lex_valkyrie_with_cache("===", enabled) {
+        case Fine(tokens):
+            if tokens.length() != 2 || tokens⁅0⁆.text != "===" || tokens⁅0⁆.span.stop != 3 {
+                std::types::panic("the observed end of input must invalidate the single equals token")
+            }
+        case Fail(diagnostic):
+            std::types::panic("a triple equals sign must scan")
+    }
+}

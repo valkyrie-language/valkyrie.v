@@ -69,6 +69,8 @@ structure ValLexCursor {
     source: utf8
     byte_offset: usize
     byte_length: usize
+    examined_end: usize
+    observed_end_of_input: bool
     width: usize
     current: char
     position: usize
@@ -82,6 +84,8 @@ private micro val_lex_cursor_new(source: utf8) -> ValLexCursor {
         source: source,
         byte_offset: 0,
         byte_length: length,
+        examined_end: 0,
+        observed_end_of_input: false,
         width: source.char_width_at(0),
         current: if length > 0 { source.character_at_byte(0) } else { '\u0000' },
         position: 0,
@@ -95,11 +99,10 @@ private micro val_lexeme(source: utf8, start: usize, stop: usize) -> utf8 {
     if start == stop {
         return ""
     }
-    let bytes: [u8] = source.bytes()
     let mut copy: ArrayStorage<u8> = ArrayStorage::with_capacity(stop - start)
     let mut offset: usize = start
     while offset < stop {
-        copy.initialize(bytes⁅offset⁆)
+        copy.initialize(source.byte_at(offset))
         offset = offset + 1
     }
     return Utf8Text::from_bytes_unchecked(copy.finalize())
@@ -114,18 +117,33 @@ imply ValLexCursor {
         return !self.at_end() && self.current == ch
     }
 
-    micro peek_after(self) -> Option<char> {
+    private micro observe_bytes(mut self, end: usize) -> unit {
+        if end > self.examined_end {
+            self.examined_end = end
+        }
+    }
+
+    micro peek_after(mut self) -> Option<char> {
         let offset: usize = self.byte_offset + self.width
         if offset >= self.byte_length {
+            self.observed_end_of_input = true
+            self.observe_bytes(self.byte_length)
             return None
         }
+        self.observe_bytes(offset + self.source.char_width_at(offset))
         return Some(self.source.character_at_byte(offset))
     }
 
     # Only called for compound ASCII punctuation.
-    micro next_ascii_is(self, distance: usize, value: char) -> bool {
+    micro next_ascii_is(mut self, distance: usize, value: char) -> bool {
         let offset: usize = self.byte_offset + distance
-        return offset < self.byte_length && self.source.byte_at(offset) == value as u8
+        if offset >= self.byte_length {
+            self.observed_end_of_input = true
+            self.observe_bytes(self.byte_length)
+            return false
+        }
+        self.observe_bytes(offset + 1)
+        return self.source.byte_at(offset) == value as u8
     }
 
     micro advance(mut self) -> char {
@@ -135,9 +153,11 @@ imply ValLexCursor {
         if !self.at_end() {
             self.current = self.source.character_at_byte(self.byte_offset)
             self.width = self.source.char_width_at(self.byte_offset)
+            self.observe_bytes(self.byte_offset + self.width)
         }
         else {
             self.width = 0
+            self.observed_end_of_input = true
         }
         if ch == '\n' {
             self.line = self.line + 1
@@ -633,8 +653,6 @@ imply ValLexCursor {
     }
 }
 
-private micro valkyrie_lexer_lookahead_bytes() -> usize { return 8 }
-
 micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
     let cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>> = None
     return lex_valkyrie_with_cache(source, cache)
@@ -646,6 +664,8 @@ micro lex_valkyrie_with_cache(
     let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(64)
     let mut cursor: ValLexCursor = val_lex_cursor_new(source)
     while !cursor.at_end() {
+        cursor.examined_end = cursor.byte_offset + cursor.width
+        cursor.observed_end_of_input = false
         let entry: ValkyrieLexerCheckpoint = valkyrie_lexer_checkpoint(cursor)
         if cache.is_some() {
             let active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = cache.unwrap()
@@ -672,17 +692,12 @@ micro lex_valkyrie_with_cache(
                     }
                 }
                 if cache.is_some() {
-                    # Lookahead can inspect the full scalar after the first
-                    # unconsumed scalar, or up to two ASCII punctuation bytes.
-                    let maximum_lookahead_bytes: usize = valkyrie_lexer_lookahead_bytes()
-                    let remaining: usize = cursor.byte_length - cursor.byte_offset
-                    let lookahead: usize = if remaining < maximum_lookahead_bytes { remaining } else { maximum_lookahead_bytes }
                     let mut active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = cache.unwrap()
                     let saved: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = LexerCacheFragment {
                         entry_state: entry, exit_state: valkyrie_lexer_checkpoint(cursor), tokens: fragment_tokens,
                         consumed: new_span(entry.byte_offset, cursor.byte_offset),
-                        examined: new_span(entry.byte_offset, cursor.byte_offset + lookahead),
-                        observed_end_of_input: remaining <= maximum_lookahead_bytes
+                        examined: new_span(entry.byte_offset, cursor.examined_end),
+                        observed_end_of_input: cursor.observed_end_of_input
                     }
                     active.store_lexer_fragment(entry.byte_offset, saved)
                 }
