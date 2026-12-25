@@ -213,11 +213,7 @@ imply ArrayList<T> {
     # 这是显式的最终化拷贝（一次性），与逐 push 复制整表无关。
     micro to_array(self): [T] {
         let mut carrier: ArrayStorage<T> = ArrayStorage::with_capacity(self._length)
-        let mut index: usize = 0
-        while index < self._length {
-            carrier.place(index, self._storage.get(index).unwrap())
-            index = index + 1
-        }
+        self._storage.copy_initialized_prefix(self._length, carrier)
 
         return carrier.finalize()
     }
@@ -240,11 +236,7 @@ imply ArrayList<T> {
     # 逻辑区之外的旧槽位不搬迁——新载体上它们保持未初始化，读取被前沿挡住。
     micro grow_to(mut self, next: usize): unit {
         let mut grown: ArrayStorage<T> = ArrayStorage::with_capacity(next)
-        let mut index: usize = 0
-        while index < self._length {
-            grown.place(index, self._storage.get(index).unwrap())
-            index = index + 1
-        }
+        self._storage.copy_initialized_prefix(self._length, grown)
 
         self._storage = grown
     }

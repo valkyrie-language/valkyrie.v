@@ -85,6 +85,20 @@ imply ArrayStorage<T> {
         self.set(offset, value)
     }
 
+    # Copy a checked prefix into fresh storage and publish the copied frontier.
+    # The destination may have spare capacity; no uninitialized slot is exposed.
+    micro copy_initialized_prefix(self, count: usize, mut destination: Self) -> unit {
+        if count > self._initialized || count > destination._slots.length || destination._initialized != 0 {
+            std::types::panic("ArrayStorage copy：源范围或目标初始化前沿无效")
+        }
+        let mut index: usize = 0
+        while index < count {
+            destination._slots⁅index⁆ = self._slots⁅index⁆
+            index = index + 1
+        }
+        destination._initialized = count
+    }
+
     # 终局化：只有全部容量槽位都已初始化，载体才整体作为可读 `[T]` 交出。
     micro finalize(self): [T] {
         if self._initialized < self._slots.length {
