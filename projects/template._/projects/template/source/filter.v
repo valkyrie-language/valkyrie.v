@@ -41,6 +41,110 @@ micro template_function_failure(kind: TemplateDiagnostic) -> TemplateFilterResul
     return template_filter_failure(kind)
 }
 
+# ── 注册表条目身份（合同 §9.4）──
+# symbol 由注册表分配；name 只是查找输入，不按名字决定条目身份。
+#
+# blocked：装配 / 渲染 / 测试构造点当前仍以 name utf8 携带注册项；条目身份端到端
+# 改走 TemplateSymbolId 待 oracle 回路可用后收口。
+
+enums TemplateRegistryGroup {
+    Filter
+    Function
+    Test
+}
+
+structure TemplateRegistrySymbol {
+    symbol: TemplateSymbolId
+    group: TemplateRegistryGroup
+    name: utf8
+}
+
+micro template_filter_symbol_id(index: usize) -> TemplateSymbolId {
+    return TemplateSymbolId { value: (index as i64) + 1 }
+}
+
+micro template_function_symbol_id(index: usize) -> TemplateSymbolId {
+    return TemplateSymbolId { value: (index as i64) + 1 }
+}
+
+micro template_test_symbol_id(index: usize) -> TemplateSymbolId {
+    return TemplateSymbolId { value: (index as i64) + 1 }
+}
+
+# 注册表拥有的符号表：过滤器 / 函数 / 测试内建条目与其查找名。
+micro template_registry_symbol_table() -> [TemplateRegistrySymbol] {
+    return [
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(0), group: Filter, name: "uppercase" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(1), group: Filter, name: "upper" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(2), group: Filter, name: "lowercase" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(3), group: Filter, name: "lower" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(4), group: Filter, name: "trim" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(5), group: Filter, name: "default" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(6), group: Filter, name: "length" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(7), group: Filter, name: "join" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(8), group: Filter, name: "replace" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(9), group: Filter, name: "escape" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(10), group: Filter, name: "e" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(11), group: Filter, name: "safe" },
+        TemplateRegistrySymbol { symbol: template_filter_symbol_id(12), group: Filter, name: "raw" },
+        TemplateRegistrySymbol { symbol: template_function_symbol_id(0), group: Function, name: "range" },
+        TemplateRegistrySymbol { symbol: template_function_symbol_id(1), group: Function, name: "min" },
+        TemplateRegistrySymbol { symbol: template_function_symbol_id(2), group: Function, name: "max" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(0), group: Test, name: "null" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(1), group: Test, name: "none" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(2), group: Test, name: "truthy" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(3), group: Test, name: "empty" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(4), group: Test, name: "array" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(5), group: Test, name: "object" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(6), group: Test, name: "string" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(7), group: Test, name: "number" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(8), group: Test, name: "boolean" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(9), group: Test, name: "even" },
+        TemplateRegistrySymbol { symbol: template_test_symbol_id(10), group: Test, name: "odd" }
+    ]
+}
+
+# 符号 -> 查找名；未登记符号返回 null（注册表外条目不产生身份）。
+micro template_registry_symbol_name(symbol: TemplateSymbolId) -> utf8? {
+    let table: [TemplateRegistrySymbol] = template_registry_symbol_table()
+    let mut index: usize = 0
+    while index < table.length() {
+        let entry: TemplateRegistrySymbol = table⁅index⁆.unwrap()
+        if entry.symbol.value == symbol.value {
+            return entry.name
+        }
+        index = index + 1
+    }
+    return null
+}
+
+# 符号条目入口：解析符号 -> 查找名后委派既有内建实现。
+micro template_apply_filter_symbol(symbol: TemplateSymbolId, value: TemplateValue, arguments: [TemplateValue]) -> TemplateFilterResult {
+    let name: utf8? = template_registry_symbol_name(symbol)
+    if name.is_none() {
+        return template_filter_failure(FilterUnknown)
+    }
+    return template_apply_filter(name.unwrap(), value, arguments)
+}
+
+micro template_call_function_symbol(symbol: TemplateSymbolId, arguments: [TemplateValue]) -> TemplateFilterResult {
+    let name: utf8? = template_registry_symbol_name(symbol)
+    if name.is_none() {
+        return template_function_failure(FilterUnknownFunction)
+    }
+    return template_call_function(name.unwrap(), arguments)
+}
+
+micro template_call_test_symbol(symbol: TemplateSymbolId, value: TemplateValue, arguments: [TemplateValue]) -> TemplateTestResult {
+    let name: utf8? = template_registry_symbol_name(symbol)
+    if name.is_none() {
+        let mut diagnostics: [Diagnostic] = []
+        diagnostics = push(diagnostics, template_diagnostic(FilterUnknownTest, new_span(0, 0)))
+        return TemplateTestResult { passed: false, diagnostics: diagnostics }
+    }
+    return template_call_test(name.unwrap(), value, arguments)
+}
+
 # ── 数字辅助 ──
 
 micro template_number_is_integral(value: f64) -> bool {

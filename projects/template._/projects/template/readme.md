@@ -35,12 +35,14 @@ Valkyrie 模板渲染核心包。**只做渲染与装配，不含解析**：输�
 
 | 文件 | 职责 |
 |---|---|
-| `source/value.v` | 值模型（JSON 同构 + `SafeTextValue`）、truthiness、结构相等、字符串化、数字解析/格式化 |
-| `source/escape.v` | HTML 转义 |
-| `source/filter.v` | 内置过滤器/函数/测试注册表与实现 |
-| `source/source.v` | 模板源窄接口 + 当前内存目录实现（待 `std.vfs` 落地后整体替换） |
-| `source/loader.v` | path-v1 引用策略（分类、规格化、扩展探测序、优先级排序） |
+| `source/value.v` | 值模型（JSON 同构 + `SafeTextValue`）、truthiness、结构相等、字符串化、数字解析/格式化；`TemplateResolved` 三态分离 |
+| `source/identity.v` | 合同身份（`/v0/template`）与资源/符号/操作实体 newtype 身份 |
+| `source/escape.v` | 转义上下文（HtmlText/HtmlAttribute/UrlComponent/PlainText）与唯一转义入口 |
+| `source/filter.v` | 内置过滤器/函数/测试注册表与实现；注册表条目符号身份 |
+| `source/source.v` | 模板源窄接口 + 资源能力面；当前内存目录实现（待 `std.vfs` 落地后整体替换） |
+| `source/loader.v` | path-v1 引用策略（分类、规格化、扩展探测序、优先级排序）、资源身份分配 |
 | `source/assemble.v` | 合并 arena、继承链展开、宏表登记 |
+| `source/writer.v` | writer 边界：内存 chunk 载体、失败归因结构与 host writer 合同槽 |
 | `source/render.v` | 渲染管线：帧栈、控制信号、插值出口、include/partial/宏渲染、`template_render` / `template_render_catalog` 入口 |
 
 ## 边界

@@ -74,3 +74,48 @@ micro template_source_entries(catalog: TemplateCatalog) -> [TemplateCatalogEntry
 micro template_source_entry(catalog: TemplateCatalog, index: usize) -> TemplateCatalogEntry {
     return catalog.entries⁅index⁆.unwrap()
 }
+
+# ── 模板源资源能力面（合同 §9.4）──
+# 模板源访问只经本能力面声明/检查；能力由 provider 绑定产生，文件存在不是能力。
+# 缺读能力保持既有 LoaderHostCapability 诊断；核心不读宿主文件系统。
+
+structure TemplateResourceCapabilities {
+    can_read: bool
+    can_list: bool
+    can_stat: bool
+}
+
+micro template_resource_capabilities(can_read: bool, can_list: bool, can_stat: bool) -> TemplateResourceCapabilities {
+    return TemplateResourceCapabilities { can_read: can_read, can_list: can_list, can_stat: can_stat }
+}
+
+micro template_resource_capabilities_full() -> TemplateResourceCapabilities {
+    return TemplateResourceCapabilities { can_read: true, can_list: true, can_stat: true }
+}
+
+# 无 provider 绑定时的保守缺省：无任何能力，fail-closed。
+micro template_resource_capabilities_none() -> TemplateResourceCapabilities {
+    return TemplateResourceCapabilities { can_read: false, can_list: false, can_stat: false }
+}
+
+micro template_resource_can_read(capabilities: TemplateResourceCapabilities) -> bool {
+    return capabilities.can_read
+}
+
+micro template_resource_can_list(capabilities: TemplateResourceCapabilities) -> bool {
+    return capabilities.can_list
+}
+
+micro template_resource_can_stat(capabilities: TemplateResourceCapabilities) -> bool {
+    return capabilities.can_stat
+}
+
+# root 形态 -> 声明能力：内存 root 全能力；宿主形态 root 未绑定 provider 时无能力。
+micro template_root_capabilities(root: TemplateRoot) -> TemplateResourceCapabilities {
+    match root.kind {
+        case Memory:
+            return template_resource_capabilities_full()
+        case Host:
+            return template_resource_capabilities_none()
+    }
+}

@@ -61,23 +61,59 @@ micro template_object(fields: [TemplateField]) -> TemplateValue {
     return ObjectValue { fields: fields }
 }
 
-# 缺失与 null 在值层面等价；但 strict 模式需要区分"缺失"与"显式 null"，
-# 故查找返回 `TemplateValue?`：null 为缺失，Some(NullValue) 为显式 null。
-micro template_object_get(value: TemplateValue, name: utf8) -> TemplateValue? {
+# 变量/成员解析结果三态分离（合同 §9.4）：
+# - 缺失：`present = false`，`value` 占位 NullValue；
+# - 显式 null：`present = true`，`value = NullValue`；
+# - 空串：`present = true`，`value = TextValue("")`。
+# 不得再以 NullValue 兼作缺失。
+structure TemplateResolved {
+    present: bool
+    value: TemplateValue
+}
+
+micro template_resolved_missing() -> TemplateResolved {
+    return TemplateResolved { present: false, value: NullValue }
+}
+
+micro template_resolved_present(value: TemplateValue) -> TemplateResolved {
+    return TemplateResolved { present: true, value: value }
+}
+
+micro template_resolved_is_present(resolved: TemplateResolved) -> bool {
+    return resolved.present
+}
+
+micro template_resolved_is_missing(resolved: TemplateResolved) -> bool {
+    return !resolved.present
+}
+
+# 新查询（三态分离）：对象按键取值；缺席或非对象返回缺失。
+micro template_object_get_resolved(value: TemplateValue, name: utf8) -> TemplateResolved {
     match value {
         case ObjectValue(payload):
             let mut index: usize = 0
             while index < payload.length() {
                 let field: TemplateField = payload⁅index⁆.unwrap()
                 if field.name == name {
-                    return field.value
+                    return template_resolved_present(field.value)
                 }
                 index = index + 1
             }
-            return null
+            return template_resolved_missing()
         else:
-            return null
+            return template_resolved_missing()
     }
+}
+
+# 过渡（blocked）：旧 Option 载体查询保留既有签名，内部由 TemplateResolved 承载；
+# 缺失返回 null，显式 null 返回 Some(NullValue)。待查找全链改走 TemplateResolved
+# 后删除本过渡入口。
+micro template_object_get(value: TemplateValue, name: utf8) -> TemplateValue? {
+    let resolved: TemplateResolved = template_object_get_resolved(value, name)
+    if !resolved.present {
+        return null
+    }
+    return resolved.value
 }
 
 # ── truthiness（合同表，不做宿主类型强制转换）──

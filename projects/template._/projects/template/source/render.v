@@ -166,9 +166,8 @@ micro template_evaluation_failed(kind: TemplateDiagnostic) -> TemplateEvaluation
     return TemplateEvaluation { value: NullValue, diagnostics: diagnostics }
 }
 
-# ── 标识符查找：内层帧优先，最后落到根上下文 ──
-
-micro template_lookup(name: utf8, frames: [TemplateFrame], context: TemplateValue) -> TemplateValue? {
+# ── 标识符查找：内层帧优先，最后落到根上下文；三态经 TemplateResolved 承载 ──
+micro template_lookup_resolved(name: utf8, frames: [TemplateFrame], context: TemplateValue) -> TemplateResolved {
     let mut index: usize = frames.length()
     while index > 0 {
         index = index - 1
@@ -177,12 +176,21 @@ micro template_lookup(name: utf8, frames: [TemplateFrame], context: TemplateValu
         while field_index < frame.fields.length() {
             let field: TemplateField = frame.fields⁅field_index⁆.unwrap()
             if field.name == name {
-                return field.value
+                return template_resolved_present(field.value)
             }
             field_index = field_index + 1
         }
     }
-    return template_object_get(context, name)
+    return template_object_get_resolved(context, name)
+}
+
+# 过渡（blocked）：旧 Option 载体查找保留签名，内部由 TemplateResolved 承载。
+micro template_lookup(name: utf8, frames: [TemplateFrame], context: TemplateValue) -> TemplateValue? {
+    let resolved: TemplateResolved = template_lookup_resolved(name, frames, context)
+    if !resolved.present {
+        return null
+    }
+    return resolved.value
 }
 
 micro template_merge_diagnostics(into: [Diagnostic], from: [Diagnostic]) -> [Diagnostic] {
@@ -457,7 +465,7 @@ micro template_render_include(path: usize, with_expression: usize?, only: bool, 
         diagnostics = template_merge_diagnostics(diagnostics, data_outcome_diagnostics(resolved))
         return TemplateChunk { text: "", signal: SignalNone, diagnostics: diagnostics }
     }
-    let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
+    let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0, resource: template_resource_id_fallback() }
     let target: TemplateResolution = data_outcome_value_or(resolved, fallback_resolution)
     if template_include_stack_contains(runtime.include_stack, target.canonical) {
         diagnostics = push(diagnostics, template_diagnostic(RenderIncludeCycle, new_span(0, 0)))
@@ -758,14 +766,16 @@ micro template_evaluate(index: usize, runtime: TemplateRuntime, frames: [Templat
         case LiteralString(payload):
             return template_evaluation(TextValue { value: payload })
         case Identifier(payload):
-            let found: TemplateValue? = template_lookup(payload, frames, context)
-            if found.is_none() {
+            let found: TemplateResolved = template_lookup_resolved(payload, frames, context)
+            if !found.present {
+                # strict_undefined 只在变量缺失时报 undefined_variable；
+                # 显式 null 与空串都是 present，不得被当作缺失。
                 if settings.strict_undefined {
                     return template_evaluation_failed(RenderUndefinedVariable)
                 }
                 return template_evaluation(NullValue)
             }
-            return template_evaluation(found.unwrap())
+            return template_evaluation(found.value)
         case ObjectLiteral(payload):
             let mut fields: [TemplateField] = []
             let mut diagnostics: [Diagnostic] = []

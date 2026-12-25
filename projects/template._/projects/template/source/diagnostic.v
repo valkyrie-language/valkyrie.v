@@ -245,3 +245,27 @@ micro template_diagnostic_related(kind: TemplateDiagnostic, span: Span, related:
         related: related
     }
 }
+
+# ── 诊断记录（合同 §9.4）──
+# 外层资源身份 + std.diagnostic.Diagnostic（code / severity / message / span）。
+# TemplateDiagnostic unite 继续是诊断码唯一 owner；新增码先进本表。
+# span 保持字节偏移语义（std.diagnostic.Span 半开区间），本层不解释单位。
+structure TemplateDiagnosticRecord {
+    resource: TemplateResourceId
+    diagnostic: Diagnostic
+}
+
+micro template_diagnostic_record(resource: TemplateResourceId, diagnostic: Diagnostic) -> TemplateDiagnosticRecord {
+    return TemplateDiagnosticRecord { resource: resource, diagnostic: diagnostic }
+}
+
+# 诊断记录列表载体：渲染 / 装配报告可携带资源身份归因后的诊断记录。
+# 旧 `template_render` / `template_render_catalog` 返回形状保持不变；本报告 API
+# 为过渡载体（blocked）：资源身份归因端到端接入求值栈待 provider 回路可用后收口。
+structure TemplateDiagnosticReport {
+    records: [TemplateDiagnosticRecord]
+}
+
+micro template_diagnostic_report(records: [TemplateDiagnosticRecord]) -> TemplateDiagnosticReport {
+    return TemplateDiagnosticReport { records: records }
+}

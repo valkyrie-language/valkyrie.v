@@ -16,10 +16,21 @@ using std.data::{DataOutcome, data_outcome_diagnostics, data_outcome_failed, dat
 # root 目前只支持 `memory` 形态；其他形态（文件/网络等宿主能力源）
 # 一律 fail-closed 产 `template.loader.host_capability`，不尝试任何 IO。
 
-# 解析命中的源位：规范 id + 源条目下标。
+# 解析命中的源位：规范 id + 源条目下标 + 资源身份。
 structure TemplateResolution {
     canonical: utf8
     entry: usize
+    resource: TemplateResourceId
+}
+
+# 资源身份由 source/loader 目录分配：条目下标 + 1 得非零序号；0 仅用于
+# 未解析回退占位（回退 Resolution 本身是缺席载体，不以 ID 当无哨兵）。
+micro template_resource_id_for_entry(entry: usize) -> TemplateResourceId {
+    return TemplateResourceId { value: (entry as i64) + 1 }
+}
+
+micro template_resource_id_fallback() -> TemplateResourceId {
+    return TemplateResourceId { value: 0 }
 }
 
 unite TemplateRefKind {
@@ -155,13 +166,11 @@ micro template_resolve_bare(reference_form: TemplateRef, catalog: TemplateCatalo
     return template_loader_failure(LoaderTemplateNotFound { detail: "模板未找到: " + path })
 }
 
-# 单 root 探测：扩展序 原文、`.html`、`.dejavu`；非 memory root fail-closed。
+# 单 root 探测：扩展序 原文、`.html`、`.dejavu`；缺读能力的 root fail-closed。
 micro template_probe_root(root: TemplateRoot, path: utf8, catalog: TemplateCatalog) -> DataOutcome<TemplateResolution> {
-    match root.kind {
-        case Memory:
-            ()
-        case Host:
-            return template_loader_failure(LoaderHostCapability { detail: "模板根需要宿主能力: " + root.name })
+    let capabilities: TemplateResourceCapabilities = template_root_capabilities(root)
+    if !template_resource_can_read(capabilities) {
+        return template_loader_failure(LoaderHostCapability { detail: "模板根缺少读能力: " + root.name })
     }
     let probes: [utf8] = ["", ".html", ".dejavu"]
     let mut index: usize = 0
@@ -169,7 +178,11 @@ micro template_probe_root(root: TemplateRoot, path: utf8, catalog: TemplateCatal
         let candidate: utf8 = path + probes⁅index⁆.unwrap()
         let entry: usize? = template_source_probe(catalog, root.name, candidate)
         if entry.is_some() {
-            let resolution: TemplateResolution = TemplateResolution { canonical: root.name + ":" + candidate, entry: entry.unwrap() }
+            let resolution: TemplateResolution = TemplateResolution {
+                canonical: root.name + ":" + candidate,
+                entry: entry.unwrap(),
+                resource: template_resource_id_for_entry(entry.unwrap())
+            }
             return data_outcome_of(resolution)
         }
         index = index + 1

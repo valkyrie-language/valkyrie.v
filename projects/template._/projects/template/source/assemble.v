@@ -77,7 +77,7 @@ micro template_assemble(root: utf8, path: utf8, catalog: TemplateCatalog) -> Dat
     if data_outcome_has_errors(resolved) {
         return data_outcome_failed(data_outcome_diagnostics(resolved))
     }
-    let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
+    let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0, resource: template_resource_id_fallback() }
     let entry_canonical: utf8 = data_outcome_value_or(resolved, fallback_resolution).canonical
     # 3. 继承链（entry -> 最祖）。
     let mut chain: [utf8] = [entry_canonical]
@@ -222,7 +222,7 @@ micro template_extends_target(canonical: utf8, documents: [TemplateRuntimeDocume
                         if data_outcome_has_errors(resolved) {
                             return TemplateChainStep { found: true, stop: true, canonical: "", diagnostics: data_outcome_diagnostics(resolved) }
                         }
-                        let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
+                        let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0, resource: template_resource_id_fallback() }
                         let target: utf8 = data_outcome_value_or(resolved, fallback_resolution).canonical
                         return TemplateChainStep { found: true, stop: false, canonical: target, diagnostics: [] }
                     else:
@@ -390,7 +390,7 @@ micro template_import_macros(canonical: utf8, path: usize, names: [TemplateImpor
                 diagnostics = template_merge_diagnostics(diagnostics, data_outcome_diagnostics(resolved))
                 return TemplateMacroCollection { macros: macros, diagnostics: diagnostics }
             }
-            let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0 }
+            let fallback_resolution: TemplateResolution = TemplateResolution { canonical: "", entry: 0, resource: template_resource_id_fallback() }
             let target: utf8 = data_outcome_value_or(resolved, fallback_resolution).canonical
             let target_body: [TemplateNode] = template_runtime_body(documents, target)
             let mut index: usize = 0
