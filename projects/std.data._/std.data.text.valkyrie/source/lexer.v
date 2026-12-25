@@ -3,6 +3,8 @@ namespace std.data.text.valkyrie;
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList, ArrayStorage};
+using std.data.text;
+using std.diagnostic::{new_span};
 using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder, Utf8Text};
 
 # Valkyrie 词法合同：
@@ -179,84 +181,80 @@ imply ValLexCursor {
     }
 }
 
-micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
-    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(64)
-    let mut cursor: ValLexCursor = val_lex_cursor_new(source)
-
-    while !cursor.at_end() {
-        let start: usize = cursor.position
-        let start_byte: usize = cursor.byte_offset
-        let start_line: usize = cursor.line
-        let start_col: usize = cursor.column
-        let ch: char = cursor.current
+imply ValLexCursor {
+    micro scan_valkyrie_fragment(mut self) -> ValkyrieParseResult<Option<ValkyrieToken>> {
+        let start: usize = self.position
+        let start_byte: usize = self.byte_offset
+        let start_line: usize = self.line
+        let start_col: usize = self.column
+        let ch: char = self.current
 
         if is_val_whitespace(ch) {
-            cursor.advance()
-            continue
+            self.advance()
+            return Fine(None)
         }
         let ch_code: u32 = ch as u32
         if ch_code == 0xFEFF {
-            cursor.advance()
-            continue
+            self.advance()
+            return Fine(None)
         }
 
         # 行注释：# 与 ⍝ 到行尾
         if ch == '#' || ch == '⍝' {
-            cursor.advance()
-            while !cursor.at_end() && !cursor.peek_is('\n') {
-                cursor.advance()
+            self.advance()
+            while !self.at_end() && !self.peek_is('\n') {
+                self.advance()
             }
-            continue
+            return Fine(None)
         }
 
         # 块注释 <# ... #>，支持嵌套
-        if ch == '<' && cursor.next_ascii_is(1, '#') {
-            cursor.advance()
-            cursor.advance()
+        if ch == '<' && self.next_ascii_is(1, '#') {
+            self.advance()
+            self.advance()
             let mut depth: i32 = 1
-            while !cursor.at_end() && depth > 0 {
-                if cursor.peek_is('<') && cursor.next_ascii_is(1, '#') {
-                    cursor.advance()
-                    cursor.advance()
+            while !self.at_end() && depth > 0 {
+                if self.peek_is('<') && self.next_ascii_is(1, '#') {
+                    self.advance()
+                    self.advance()
                     depth = depth + 1
                 }
-                else if cursor.peek_is('#') && cursor.next_ascii_is(1, '>') {
-                    cursor.advance()
-                    cursor.advance()
+                else if self.peek_is('#') && self.next_ascii_is(1, '>') {
+                    self.advance()
+                    self.advance()
                     depth = depth - 1
                 }
                 else {
-                    cursor.advance()
+                    self.advance()
                 }
             }
             if depth > 0 {
-                return Fail(val_lex_error("valkyrie.parse.lex_block_comment", start, cursor.position, start_line, start_col))
+                return Fail(val_lex_error("valkyrie.parse.lex_block_comment", start, self.position, start_line, start_col))
             }
-            continue
+            return Fine(None)
         }
 
-        if ch == '<' && cursor.next_ascii_is(1, '%') {
-            cursor.advance()
-            cursor.advance()
+        if ch == '<' && self.next_ascii_is(1, '%') {
+            self.advance()
+            self.advance()
             let mut closed: bool = false
-            while !cursor.at_end() && !closed {
-                if cursor.peek_is('%') && cursor.next_ascii_is(1, '>') {
-                    cursor.advance()
-                    cursor.advance()
+            while !self.at_end() && !closed {
+                if self.peek_is('%') && self.next_ascii_is(1, '>') {
+                    self.advance()
+                    self.advance()
                     closed = true
                 }
                 else {
-                    cursor.advance()
+                    self.advance()
                 }
             }
-            continue
+            return Fine(None)
         }
 
         if ch == '"' || ch == '\u0027' {
-            match cursor.lex_quote(start, start_byte, start_line, start_col) {
+            match self.lex_quote(start, start_byte, start_line, start_col) {
                 case Fine(text):
-                    tokens.push(new_valkyrie_token(Text, text, start, cursor.position, start_line, start_col))
-                    continue
+                    return Fine(Some(new_valkyrie_token(Text, text, start, self.position, start_line, start_col)))
                 case Fail(diagnostic):
                     return Fail(diagnostic)
             }
@@ -264,35 +262,34 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
 
         if is_val_digit(ch) {
             let mut is_float: bool = false
-            if ch == '0' && cursor.peek_after().is_some() {
-                let marker: char = cursor.peek_after().unwrap()
+            if ch == '0' && self.peek_after().is_some() {
+                let marker: char = self.peek_after().unwrap()
                 if marker == 'x' || marker == 'X' || marker == 'b' || marker == 'B' || marker == 'o' || marker == 'O' {
-                    cursor.advance()
-                    cursor.advance()
-                    while !cursor.at_end() && (is_val_hex_digit(cursor.current) || cursor.peek_is('_')) {
-                        cursor.advance()
+                    self.advance()
+                    self.advance()
+                    while !self.at_end() && (is_val_hex_digit(self.current) || self.peek_is('_')) {
+                        self.advance()
                     }
-                    let text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
-                    tokens.push(new_valkyrie_token(Integer, text, start, cursor.position, start_line, start_col))
-                    continue
+                    let text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
+                    return Fine(Some(new_valkyrie_token(Integer, text, start, self.position, start_line, start_col)))
                 }
             }
-            while !cursor.at_end() && (is_val_digit(cursor.current) || cursor.peek_is('_')) {
-                cursor.advance()
+            while !self.at_end() && (is_val_digit(self.current) || self.peek_is('_')) {
+                self.advance()
             }
-            if !cursor.at_end() && cursor.peek_is('.') {
-                let after_dot: Option<char> = cursor.peek_after()
+            if !self.at_end() && self.peek_is('.') {
+                let after_dot: Option<char> = self.peek_after()
                 let after_is_digit: bool = after_dot.is_some() && is_val_digit(after_dot.unwrap())
                 if after_is_digit {
                     is_float = true
-                    cursor.advance()
-                    while !cursor.at_end() && (is_val_digit(cursor.current) || cursor.peek_is('_')) {
-                        cursor.advance()
+                    self.advance()
+                    while !self.at_end() && (is_val_digit(self.current) || self.peek_is('_')) {
+                        self.advance()
                     }
                 }
             }
-            if !cursor.at_end() && (cursor.peek_is('e') || cursor.peek_is('E')) {
-                let after_e: Option<char> = cursor.peek_after()
+            if !self.at_end() && (self.peek_is('e') || self.peek_is('E')) {
+                let after_e: Option<char> = self.peek_after()
                 let mut has_exponent: bool = false
                 if after_e.is_some() {
                     let e_next: char = after_e.unwrap()
@@ -302,313 +299,397 @@ micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
                 }
                 if has_exponent {
                     is_float = true
-                    cursor.advance()
-                    if !cursor.at_end() && (cursor.peek_is('+') || cursor.peek_is('-')) {
-                        cursor.advance()
+                    self.advance()
+                    if !self.at_end() && (self.peek_is('+') || self.peek_is('-')) {
+                        self.advance()
                     }
-                    while !cursor.at_end() && (is_val_digit(cursor.current) || cursor.peek_is('_')) {
-                        cursor.advance()
+                    while !self.at_end() && (is_val_digit(self.current) || self.peek_is('_')) {
+                        self.advance()
                     }
                 }
             }
-            while !cursor.at_end() && (is_val_identifier_continue(cursor.current)) {
-                cursor.advance()
+            while !self.at_end() && (is_val_identifier_continue(self.current)) {
+                self.advance()
             }
-            let number_text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
+            let number_text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
             if is_float {
-                tokens.push(new_valkyrie_token(Float, number_text, start, cursor.position, start_line, start_col))
+                return Fine(Some(new_valkyrie_token(Float, number_text, start, self.position, start_line, start_col)))
             }
             else {
-                tokens.push(new_valkyrie_token(Integer, number_text, start, cursor.position, start_line, start_col))
+                return Fine(Some(new_valkyrie_token(Integer, number_text, start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '`' {
-            cursor.advance()
-            let content_start: usize = cursor.byte_offset
-            while !cursor.at_end() && !cursor.peek_is('`') {
-                cursor.advance()
+            self.advance()
+            let content_start: usize = self.byte_offset
+            while !self.at_end() && !self.peek_is('`') {
+                self.advance()
             }
-            if cursor.at_end() {
-                return Fail(val_lex_error("valkyrie.parse.lex_backtick", start, cursor.position, start_line, start_col))
+            if self.at_end() {
+                return Fail(val_lex_error("valkyrie.parse.lex_backtick", start, self.position, start_line, start_col))
             }
-            let text: utf8 = val_lexeme(source, content_start, cursor.byte_offset)
-            cursor.advance()
-            tokens.push(new_valkyrie_token(Identifier, text, start, cursor.position, start_line, start_col))
-            continue
+            let text: utf8 = val_lexeme(self.source, content_start, self.byte_offset)
+            self.advance()
+            return Fine(Some(new_valkyrie_token(Identifier, text, start, self.position, start_line, start_col)))
         }
 
         if is_val_identifier_start(ch) {
-            cursor.advance()
-            while !cursor.at_end() && is_val_identifier_continue(cursor.current) {
-                cursor.advance()
+            self.advance()
+            while !self.at_end() && is_val_identifier_continue(self.current) {
+                self.advance()
             }
             # 紧邻引号的标识符是引号捕获的前缀（`r`、`b` 或未知前缀），
             # 前缀语义由前端解释，词法只把前缀与定界串一起保留。
-            if cursor.peek_is('"') || cursor.peek_is('\u0027') {
-                match cursor.lex_quote(start, start_byte, start_line, start_col) {
+            if self.peek_is('"') || self.peek_is('\u0027') {
+                match self.lex_quote(start, start_byte, start_line, start_col) {
                     case Fine(text):
-                        tokens.push(new_valkyrie_token(Text, text, start, cursor.position, start_line, start_col))
-                        continue
+                        return Fine(Some(new_valkyrie_token(Text, text, start, self.position, start_line, start_col)))
                     case Fail(diagnostic):
                         return Fail(diagnostic)
                 }
             }
-            let text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
+            let text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
             if text == "raise" {
-                tokens.push(new_valkyrie_token(RAISE_KEYWORD, text, start, cursor.position, start_line, start_col))
-                continue
+                return Fine(Some(new_valkyrie_token(RAISE_KEYWORD, text, start, self.position, start_line, start_col)))
             }
-            tokens.push(new_valkyrie_token(Identifier, text, start, cursor.position, start_line, start_col))
-            continue
+            return Fine(Some(new_valkyrie_token(Identifier, text, start, self.position, start_line, start_col)))
         }
 
         # 多字符与单字符符号
         if ch == '-' {
-            if cursor.next_ascii_is(1, '>') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "->", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '>') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "->", start, self.position, start_line, start_col)))
             }
-            else if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "-=", start, cursor.position, start_line, start_col))
+            else if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "-=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "-", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "-", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '=' {
-            if cursor.next_ascii_is(1, '=') {
-                if cursor.next_ascii_is(2, '=') {
-                    cursor.advance()
-                    cursor.advance()
-                    cursor.advance()
-                    tokens.push(new_valkyrie_token(Symbol, "===", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                if self.next_ascii_is(2, '=') {
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return Fine(Some(new_valkyrie_token(Symbol, "===", start, self.position, start_line, start_col)))
                 }
                 else {
-                    cursor.advance()
-                    cursor.advance()
-                    tokens.push(new_valkyrie_token(Symbol, "==", start, cursor.position, start_line, start_col))
+                    self.advance()
+                    self.advance()
+                    return Fine(Some(new_valkyrie_token(Symbol, "==", start, self.position, start_line, start_col)))
                 }
             }
-            else if cursor.next_ascii_is(1, '!')
-                && cursor.next_ascii_is(2, '=') {
-                cursor.advance()
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "=!=", start, cursor.position, start_line, start_col))
+            else if self.next_ascii_is(1, '!')
+                && self.next_ascii_is(2, '=') {
+                self.advance()
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "=!=", start, self.position, start_line, start_col)))
             }
-            else if cursor.next_ascii_is(1, '>') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "=>", start, cursor.position, start_line, start_col))
+            else if self.next_ascii_is(1, '>') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "=>", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "=", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "=", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '!' {
-            if cursor.next_ascii_is(1, '=') {
-                if cursor.next_ascii_is(2, '=') {
-                    cursor.advance()
-                    cursor.advance()
-                    cursor.advance()
-                    tokens.push(new_valkyrie_token(Symbol, "!==", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                if self.next_ascii_is(2, '=') {
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return Fine(Some(new_valkyrie_token(Symbol, "!==", start, self.position, start_line, start_col)))
                 }
                 else {
-                    cursor.advance()
-                    cursor.advance()
-                    tokens.push(new_valkyrie_token(Symbol, "!=", start, cursor.position, start_line, start_col))
+                    self.advance()
+                    self.advance()
+                    return Fine(Some(new_valkyrie_token(Symbol, "!=", start, self.position, start_line, start_col)))
                 }
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "!", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "!", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '<' {
-            if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "<=", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "<=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "<", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "<", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '>' {
-            if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, ">=", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, ">=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, ">", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, ">", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '&' {
-            if cursor.next_ascii_is(1, '&') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "&&", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '&') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "&&", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "&", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "&", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '|' {
-            if cursor.next_ascii_is(1, '|') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "||", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '|') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "||", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "|", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "|", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '+' {
-            if cursor.next_ascii_is(1, '+') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "++", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '+') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "++", start, self.position, start_line, start_col)))
             }
-            else if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "+=", start, cursor.position, start_line, start_col))
+            else if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "+=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "+", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "+", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '*' {
-            if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "*=", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "*=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "*", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "*", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '/' {
-            if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "/=", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "/=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "/", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "/", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '%' {
-            if cursor.next_ascii_is(1, '=') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "%=", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '=') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "%=", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "%", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "%", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '.' {
-            if cursor.next_ascii_is(1, '.') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "..", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, '.') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "..", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, ".", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, ".", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == ':' {
-            if cursor.next_ascii_is(1, ':') {
-                cursor.advance()
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, "::", start, cursor.position, start_line, start_col))
+            if self.next_ascii_is(1, ':') {
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "::", start, self.position, start_line, start_col)))
             }
             else {
-                cursor.advance()
-                tokens.push(new_valkyrie_token(Symbol, ":", start, cursor.position, start_line, start_col))
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, ":", start, self.position, start_line, start_col)))
             }
-            continue
         }
 
         if ch == '⸬' {
-            cursor.advance()
-            tokens.push(new_valkyrie_token(Symbol, "::", start, cursor.position, start_line, start_col))
-            continue
+            self.advance()
+            return Fine(Some(new_valkyrie_token(Symbol, "::", start, self.position, start_line, start_col)))
         }
 
         if ch == '×' {
-            cursor.advance()
-            tokens.push(new_valkyrie_token(Symbol, "*", start, cursor.position, start_line, start_col))
-            continue
+            self.advance()
+            return Fine(Some(new_valkyrie_token(Symbol, "*", start, self.position, start_line, start_col)))
         }
 
         if ch == '∧' {
-            cursor.advance()
-            tokens.push(new_valkyrie_token(Symbol, "&&", start, cursor.position, start_line, start_col))
-            continue
+            self.advance()
+            return Fine(Some(new_valkyrie_token(Symbol, "&&", start, self.position, start_line, start_col)))
         }
 
         if ch == '∨' {
-            cursor.advance()
-            tokens.push(new_valkyrie_token(Symbol, "||", start, cursor.position, start_line, start_col))
-            continue
+            self.advance()
+            return Fine(Some(new_valkyrie_token(Symbol, "||", start, self.position, start_line, start_col)))
         }
 
         if ch == '(' || ch == ')' || ch == '\{' || ch == '\}' || ch == '[' || ch == ']'
             || ch == ',' || ch == ';' || ch == '?' || ch == '@' || ch == '~' || ch == '^'
             || ch == '⁅' || ch == '⁆' || ch == '⟨' || ch == '⟩' || ch == '※'
             || ch == '◇' || ch == '◆' || ch == '′' || ch == '§' {
-            cursor.advance()
-            let symbol_text: utf8 = val_lexeme(source, start_byte, cursor.byte_offset)
-            tokens.push(new_valkyrie_token(Symbol, symbol_text, start, cursor.position, start_line, start_col))
-            continue
+            self.advance()
+            let symbol_text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
+            return Fine(Some(new_valkyrie_token(Symbol, symbol_text, start, self.position, start_line, start_col)))
         }
 
         return Fail(val_lex_error("valkyrie.parse.lex_unknown", start, start + 1, start_line, start_col))
     }
+}
 
+# Safe checkpoints occur outside quotes and comments, with no pending token.
+structure ValkyrieLexerCheckpoint {
+    source: utf8
+    byte_offset: usize
+    position: usize
+    line: usize
+    column: usize
+}
+
+private micro valkyrie_lexer_checkpoint(cursor: ValLexCursor) -> ValkyrieLexerCheckpoint {
+    return ValkyrieLexerCheckpoint {
+        source: cursor.source, byte_offset: cursor.byte_offset, position: cursor.position,
+        line: cursor.line, column: cursor.column
+    }
+}
+
+private micro valkyrie_lexer_observation_matches(cursor: ValLexCursor, fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>) -> bool {
+    let previous: ValkyrieLexerCheckpoint = fragment.entry_state
+    if previous.byte_offset != cursor.byte_offset || previous.position != cursor.position
+        || previous.line != cursor.line || previous.column != cursor.column {
+        return false
+    }
+    let examined_end: usize = fragment.examined.end
+    if examined_end > cursor.byte_length || (fragment.observed_end_of_input && examined_end != cursor.byte_length) {
+        return false
+    }
+    let mut offset: usize = cursor.byte_offset
+    while offset < examined_end {
+        if previous.source.byte_at(offset) != cursor.source.byte_at(offset) {
+            return false
+        }
+        offset = offset + 1
+    }
+    return true
+}
+
+imply ValLexCursor {
+    private micro restore_checkpoint(mut self, checkpoint: ValkyrieLexerCheckpoint) -> unit {
+        self.byte_offset = checkpoint.byte_offset
+        self.position = checkpoint.position
+        self.line = checkpoint.line
+        self.column = checkpoint.column
+        self.width = self.source.char_width_at(self.byte_offset)
+        if !self.at_end() {
+            self.current = self.source.character_at_byte(self.byte_offset)
+        }
+    }
+}
+
+private micro valkyrie_lexer_lookahead_bytes() -> usize { return 8 }
+
+micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {
+    let cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>> = None
+    return lex_valkyrie_with_cache(source, cache)
+}
+
+micro lex_valkyrie_with_cache(
+    source: utf8, cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
+) -> ValkyrieParseResult<[ValkyrieToken]> {
+    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(64)
+    let mut cursor: ValLexCursor = val_lex_cursor_new(source)
+    while !cursor.at_end() {
+        let entry: ValkyrieLexerCheckpoint = valkyrie_lexer_checkpoint(cursor)
+        if cache.is_some() {
+            let active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = cache.unwrap()
+            let candidate: Option<LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>> = active.lookup_lexer_fragment(entry.byte_offset)
+            if candidate.is_some() {
+                let fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = candidate.unwrap()
+                if valkyrie_lexer_observation_matches(cursor, fragment) {
+                    if fragment.tokens.length() > 0 {
+                        tokens.push(fragment.tokens⁅0⁆)
+                    }
+                    cursor.restore_checkpoint(fragment.exit_state)
+                    continue
+                }
+            }
+        }
+        match cursor.scan_valkyrie_fragment() {
+            case Fine(token):
+                let mut fragment_tokens: [ValkyrieToken] = []
+                if token.is_some() {
+                    let item: ValkyrieToken = token.unwrap()
+                    tokens.push(item)
+                    if cache.is_some() {
+                        fragment_tokens = [item]
+                    }
+                }
+                if cache.is_some() {
+                    # Lookahead can inspect the full scalar after the first
+                    # unconsumed scalar, or up to two ASCII punctuation bytes.
+                    let maximum_lookahead_bytes: usize = valkyrie_lexer_lookahead_bytes()
+                    let remaining: usize = cursor.byte_length - cursor.byte_offset
+                    let lookahead: usize = if remaining < maximum_lookahead_bytes { remaining } else { maximum_lookahead_bytes }
+                    let mut active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = cache.unwrap()
+                    let saved: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = LexerCacheFragment {
+                        entry_state: entry, exit_state: valkyrie_lexer_checkpoint(cursor), tokens: fragment_tokens,
+                        consumed: new_span(entry.byte_offset, cursor.byte_offset),
+                        examined: new_span(entry.byte_offset, cursor.byte_offset + lookahead),
+                        observed_end_of_input: remaining <= maximum_lookahead_bytes
+                    }
+                    active.store_lexer_fragment(entry.byte_offset, saved)
+                }
+            case Fail(diagnostic):
+                return Fail(diagnostic)
+        }
+    }
     tokens.push(eof_valkyrie_token(cursor.position, cursor.line, cursor.column))
     return Fine(tokens.to_array())
 }
