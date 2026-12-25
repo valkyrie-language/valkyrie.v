@@ -78,11 +78,11 @@ micro conformance_c06_transaction(open: micro() -> Result<database::DatabaseEngi
     if database::database_outcome_fault_code(after_rollback_put) != database::database_fault_transaction_closed() {
         return 16
     }
-    let invalid_low: Result<database::Transaction, database::DatabaseFault> = database::database_tx_begin(engine, 0)
+    let invalid_low: Result<database::Transaction, database::DatabaseFault> = database::database_tx_begin(engine, database::database_isolation_read_committed() - 1)
     if database::database_outcome_fault_code(invalid_low) != database::database_fault_invalid_argument() {
         return 17
     }
-    let invalid_high: Result<database::Transaction, database::DatabaseFault> = database::database_tx_begin(engine, 99)
+    let invalid_high: Result<database::Transaction, database::DatabaseFault> = database::database_tx_begin(engine, database::database_isolation_serializable() + 1)
     if database::database_outcome_fault_code(invalid_high) != database::database_fault_invalid_argument() {
         return 18
     }

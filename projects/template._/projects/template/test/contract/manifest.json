@@ -1,0 +1,64 @@
+{
+  "package": "template",
+  "contract_namespace": "/v0/template",
+  "round": "2026-12-25 blind",
+  "note": "expected 来自 §9 合同与人工定义，不从当前实现反推；本轮盲改未 build/未运行，state 一律 blocked。静态守卫条目仅登记规则，不替代运行证据。fixture 复用 test/render.v 既有测试辅助（identifier/interpolation/catalog_entry/first_render_error 等），不新建系统文档。",
+  "entries": [
+    {
+      "id": "T01",
+      "clause": "§9.4 TemplateResolved；§9.6.1 伪字符串符号",
+      "input": "test/contract/value_resolution.test.v",
+      "expected": "缺失 present=false/value=NullValue；显式 null present=true/value=NullValue；空串 present=true/value=TextValue(\"\")；strict 开启缺失变量产 template.render.undefined_variable；非 strict 渲染空串且不诊断",
+      "negative": "不得用 NullValue 兼作缺失；不得把空串与显式 null 混为一谈",
+      "state": "blocked"
+    },
+    {
+      "id": "T02",
+      "clause": "§9.4 TemplateEscapeContext / template_escape_with；§9.6.1",
+      "input": "test/contract/escape_context.test.v",
+      "expected": "HtmlText 转义 & < >；HtmlAttribute 额外转义引号；UrlComponent 百分号编码且 unreserved 原样；PlainText 原样；SafeTextValue 插值不再二次转义；HtmlText 投影与旧入口一致",
+      "negative": "上下文必须为结构类型枚举，不得以 bool/数字参数选择；不得把其它上下文静默当 HTML",
+      "state": "blocked"
+    },
+    {
+      "id": "T03",
+      "clause": "§9.4 TemplateDiagnosticRecord / TemplateResourceId；§9.6.6",
+      "input": "test/contract/diagnostic_identity.test.v",
+      "expected": "记录外层携带 TemplateResourceId；内层 Diagnostic 保留 code/severity/message/span；资源身份与 span 随诊断保留",
+      "negative": "诊断身份/span 不得丢失后由下游按路径文本猜测",
+      "state": "blocked"
+    },
+    {
+      "id": "T04",
+      "clause": "§9.4 TemplateResourceCapabilities / LoaderHostCapability；§9.6.3 职责侵占",
+      "input": "test/contract/loader_capability.test.v",
+      "expected": "none 不给 read/list/stat；full 给 read/list/stat；宿主形态 root 未绑定 provider 时无能力，解析产 template.loader.host_capability",
+      "negative": "文件存在不是能力；核心不直读宿主文件系统；缺能力不得静默返回空成功",
+      "state": "blocked"
+    },
+    {
+      "id": "T05",
+      "clause": "§9.4 TemplateWriteFailure / TemplateOperationId / TemplateWriterChunk；§9.6.3",
+      "input": "test/contract/writer_failure.test.v",
+      "expected": "失败携带 resource/operation/span/cause；cause 原样保留；内存 chunk 是未经 host writer 输出时的默认载体",
+      "negative": "核心不解释、不映射 provider 底层错误码；无 provider 目标在链接期结构化失败；不直写宿主文件",
+      "state": "blocked"
+    },
+    {
+      "id": "T06",
+      "clause": "§9.4 TemplateSymbolId / TemplateResourceId / TemplateOperationId；§9.6.1",
+      "input": "test/contract/resource_resolution.test.v",
+      "expected": "symbol/resource 身份 round-trip；未解析宏 → template.render.unknown_macro；未命中 include → template.loader.template_not_found；未装配 extends → template.render.unassembled_extends",
+      "negative": "名字/路径文本只作查找输入，不得作实体键或语义分支依据；未解析资源不得静默降级",
+      "state": "blocked"
+    },
+    {
+      "id": "G-TM",
+      "clause": "§9.6 阻断反模式 1–5；§9.6.7 假证据",
+      "input": "test/contract/guard_template.test.v",
+      "expected": "静态扫描核心 source/ 无伪字符串符号、owner 外魔法数字、-1/0 哨兵、SQLite/Node/Rust/方言名分支、宿主文件/路径/时钟/环境读取",
+      "negative": "命中任一规则即阻提交；静态守卫通过不替代运行证据，不记 pass",
+      "state": "blocked"
+    }
+  ]
+}

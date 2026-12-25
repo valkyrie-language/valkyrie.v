@@ -2,7 +2,7 @@ namespace database.conformance;
 
 # C16 持久化与浮点 fail-closed：未落地的后端/能力一律结构化失败，不伪造。
 micro conformance_c16_fail_closed(open: micro() -> Result<database::DatabaseEngine, database::DatabaseFault>) -> i64 {
-    let unknown_backend: Result<database::DatabaseEngine, database::DatabaseFault> = database::DatabaseEngine::open(database::database_open_options(999))
+    let unknown_backend: Result<database::DatabaseEngine, database::DatabaseFault> = database::DatabaseEngine::open(database::database_open_options(database::DatabaseStorageId { value: 999 }))
     if database::database_outcome_fault_code(unknown_backend) != database::database_fault_backend_unavailable() {
         return 1
     }

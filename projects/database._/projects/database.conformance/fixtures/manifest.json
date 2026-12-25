@@ -1,0 +1,93 @@
+{
+  "package": "database.conformance",
+  "contract_namespace": "/v0/database",
+  "round": "2026-12-25 blind",
+  "note": "expected 来自 §9 合同与人工定义，不从当前实现反推；本轮盲改未 build/未运行，state 一律 blocked。静态守卫条目仅登记规则，不替代运行证据。",
+  "entries": [
+    {
+      "id": "D01",
+      "clause": "§9.3 合同身份与 fingerprint；§9.4 DatabaseContractIdentity",
+      "input": "source/contract_identity.test.v",
+      "expected": "命名空间字节等于 /v0/database；contract_revision=1；serialization_version=1；身份结构字段与独立投影函数一致",
+      "negative": "旧形状合同显式拒绝重建，不静默兼容；fingerprint 由 provenance 层计算，核心不内嵌字面量",
+      "state": "blocked"
+    },
+    {
+      "id": "D02a",
+      "clause": "§9.4 DatabaseFault 字段保留；§9.6.6 错误身份/span/cause",
+      "input": "source/contract_fault.test.v",
+      "expected": "table_missing 失败码保留；with_identity 携带 DatabaseSymbolId 且 has_identity 置位；with_span 保留半开区间且 has_span 置位；with_cause 保留 cause_source 与 cause",
+      "negative": "无底层原因时 cause_source=NoCause，cause 无效；错误不得丢失 identity/span/cause 后由下游猜",
+      "state": "blocked"
+    },
+    {
+      "id": "D02b",
+      "clause": "§9.4 DatabaseFaultClass / database_fault_class；§9.6.2 魔法数字",
+      "input": "source/contract_fault.test.v",
+      "expected": "2001–2099 带判 HardFailure；2101–2199 带判 Recoverable；engine_busy/snapshot_expired 可恢复",
+      "negative": "未登记码（2999）一律 HardFailure，不得按可重试处理",
+      "state": "blocked"
+    },
+    {
+      "id": "D03",
+      "clause": "§9.4 DatabaseCapabilities；§9.6.5 静默降级",
+      "input": "source/contract_capabilities.test.v",
+      "expected": "内存参考引擎声明 transactions/snapshots/reverse_cursor/batch_atomic/wal/ordered_index；不声明 durable/hash_index",
+      "negative": "请求未声明持久性 → durability_unsupported；需要未声明能力 → capability_missing；不得以另一已声明能力顶替",
+      "state": "blocked"
+    },
+    {
+      "id": "D04",
+      "clause": "§9.4 身份/span 保留；readme 游标协议",
+      "input": "source/contract_lifecycle.test.v",
+      "expected": "新建游标未定位；未定位取用 → cursor_invalid；耗尽后回到未定位；引擎关闭后游标取用 → engine_closed",
+      "negative": "关闭后操作不产出部分结果；引用已删表游标读取 → table_missing",
+      "state": "blocked"
+    },
+    {
+      "id": "D05",
+      "clause": "§9.4 事务隔离/可见性；readme 事务与快照语义",
+      "input": "source/contract_transaction.test.v",
+      "expected": "读己之写；提交后可见；回滚后暂写不可见；关闭事务继续使用 → transaction_closed；快照 revision 等于创建时刻引擎 revision",
+      "negative": "冲突提交失败时引擎分毫不动；快照冻结后后续写入不可见",
+      "state": "blocked"
+    },
+    {
+      "id": "D06",
+      "clause": "§9.4 journal/persistence 恢复边界；§9.4 失败分级",
+      "input": "source/contract_journal.test.v",
+      "expected": "flush 推进刷盘边界；崩溃后未刷盘丢失、已刷盘重放恢复；checkpoint 折叠日志",
+      "negative": "日志与检查点不一致 → journal_corrupt 且归 HardFailure，不可原样重试；无 provider 的非 memory 存储 → backend_unavailable",
+      "state": "blocked"
+    },
+    {
+      "id": "D07",
+      "clause": "§9.4 观测；§9.6.4 范畴错误",
+      "input": "source/contract_stats.test.v",
+      "expected": "record_count/table_records 为精确事实；estimate_size 仅断言下界近似，不冒充精确占用",
+      "negative": "缺失表统计读取 → table_missing；不得把估计字段当精确值断言",
+      "state": "blocked"
+    },
+    {
+      "id": "D08",
+      "clause": "§9.4 schema/编码/存储负例；§9.6.5 静默降级",
+      "input": "source/contract_schema.test.v",
+      "expected": "重复建表 → table_exists；空表名 → table_invalid；引用未注册表 → table_missing；损坏值编码 → corrupt_encoding",
+      "negative": "未注册 DatabaseStorageId(999) → backend_unavailable fail-closed；编码损坏不猜测顺序或类型",
+      "state": "blocked"
+    },
+    {
+      "id": "G-DB",
+      "clause": "§9.6 阻断反模式 1–5；§9.6.7 假证据",
+      "input": "source/guard_static.test.v",
+      "expected": "静态扫描核心 source/ 无伪字符串符号、owner 外魔法数字、-1/0 哨兵、SQLite/Node/Rust/boost 字样、宿主文件/路径/时钟/环境读取",
+      "negative": "命中任一规则即阻提交；静态守卫通过不替代运行证据，不记 pass",
+      "state": "blocked"
+    }
+  ],
+  "runner_integration": {
+    "export_wrappers": "source/contract_exports.test.v",
+    "run_mjs_case_list": "本轮不写入；核心落地后按本 manifest 逐条加入 run.mjs 用例清单",
+    "harness_main_aggregate": "既有 C1–C16 聚合入口不变；新合同条目经 [export] 收录"
+  }
+}

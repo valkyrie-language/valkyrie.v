@@ -10,8 +10,8 @@ micro conformance_c01_engine_open_close(open: micro() -> Result<database::Databa
     if !engine.is_open() {
         return 2
     }
-    let backend: i64 = engine.backend()
-    if backend <= 0 {
+    let storage: database::DatabaseStorageId = engine.storage()
+    if !database::database_storage_id_equal(storage, database::database_storage_memory()) {
         return 3
     }
     let revision: i64 = engine.revision()
@@ -56,7 +56,7 @@ micro conformance_c01_engine_open_close(open: micro() -> Result<database::Databa
         return 13
     }
     engine.close()
-    let unknown: Result<database::DatabaseEngine, database::DatabaseFault> = database::DatabaseEngine::open(database::database_open_options(999))
+    let unknown: Result<database::DatabaseEngine, database::DatabaseFault> = database::DatabaseEngine::open(database::database_open_options(database::DatabaseStorageId { value: 999 }))
     if database::database_outcome_fault_code(unknown) != database::database_fault_backend_unavailable() {
         return 14
     }
