@@ -2,6 +2,8 @@
 
 namespace std.network.tls;
 
+using std.text.{utf8};
+
 using std.network.tls;
 
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};

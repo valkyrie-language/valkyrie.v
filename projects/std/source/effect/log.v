@@ -1,5 +1,7 @@
 namespace std.effect;
 
+using std.text.{utf8};
+
 using std.effect;
 
 # 日志效应

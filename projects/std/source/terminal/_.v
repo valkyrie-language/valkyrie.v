@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.text.{utf8};
+
 using std.terminal;
 
 # ────────── 终端宿主能力合同 ──────────

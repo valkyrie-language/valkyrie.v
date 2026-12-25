@@ -1,5 +1,7 @@
 namespace std.command;
 
+using std.text.{utf8};
+
 structure ArgumentDef {
     name: utf8,
     description: utf8,

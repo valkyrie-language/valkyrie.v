@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.text.{utf8};
+
 using std.terminal;
 
 # ────────── 控件模型 ──────────

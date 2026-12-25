@@ -1,5 +1,7 @@
 namespace std.net;
 
+using std.text.{utf8};
+
 using std.net;
 
 using std.io::{Reader, Writer, IoError, PartialWrite, write_all};

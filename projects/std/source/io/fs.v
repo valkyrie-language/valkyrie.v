@@ -1,5 +1,7 @@
 namespace std.io;
 
+using std.text.{utf8};
+
 using std.io;
 
 using std.types::{Result, Option, Some, None, Fine, Fail};

@@ -3,6 +3,7 @@
 namespace std.collection;
 
 using std.collection;
+using std.text.{utf8};
 
 # `hash_utf8` 放在 imply 之前：demand graph lowering 在同文件内按序处理，
 # 先 lower 的顶层 micro 让后续 imply 方法体内的引用能正确命中。

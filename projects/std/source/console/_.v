@@ -1,6 +1,8 @@
 # std.console: 统一控制台 API
 namespace std.console;
 
+using std.text.{utf8};
+
 using std.console;
 
 [host_contract]

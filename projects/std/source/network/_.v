@@ -2,6 +2,8 @@
 
 namespace std.network;
 
+using std.text.{utf8};
+
 using std.network;
 
 using std.io::{Reader, Writer, IoError, WriteFailure, io_closed};
