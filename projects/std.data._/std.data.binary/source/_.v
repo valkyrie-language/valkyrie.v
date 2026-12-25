@@ -3,6 +3,8 @@ namespace std.data.binary;
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_value_or};
 using std.diagnostic::{Span, new_span};
 
+using std.collection::{ArrayStorage};
+using std.types::{Option, Some, None};
 # std.data.binary — 二进制字节编解码能力层。
 #
 # 只承载"字节如何被读取/写入"的能力：字节视图与偏移基址、端序、位级位置、
@@ -325,22 +327,35 @@ imply DataBitCursor: DataBitReader {
     }
 }
 
-# ── 位写入 ───────────────────────────────────────────────────────────
-# 位写出器：把位段打包进字节。`bytes` 是已完成字节（函数式追加），
-# `current`/`used` 是累积中的部分字节；`align_to_byte` 与 `finish` 以 0 补齐。
+# Completed bytes form an immutable reverse chain so a writer copy can
+# append independently without copying or changing its shared prefix.
+private class DataWrittenByte {
+    value: u8
+    previous: Option<DataWrittenByte>
+}
+
 structure DataBitWriter {
-    bytes: [u8]
+    _tail: Option<DataWrittenByte>
+    _byte_count: usize
     current: u8
     used: usize
     order: DataBitOrder
 }
 
 micro data_bit_writer(order: DataBitOrder) -> DataBitWriter {
-    return DataBitWriter { bytes: [], current: 0, used: 0, order: order }
+    let tail: Option<DataWrittenByte> = None
+    return DataBitWriter { _tail: tail, _byte_count: 0, current: 0, used: 0, order: order }
 }
 
 imply DataBitWriter {
     # 写单比特：原生 u8 位宽直接组装。
+    private micro commit_byte(mut self) -> unit {
+        let byte: DataWrittenByte = DataWrittenByte { value: self.current, previous: self._tail }
+        self._tail = Some(byte)
+        self._byte_count = self._byte_count + 1
+        self.current = 0
+        self.used = 0
+    }
     micro write_bit(mut self, bit: u8) -> unit {
         let low: u8 = bit & (1 as u8)
         let placed: u8 = match self.order {
@@ -352,16 +367,14 @@ imply DataBitWriter {
         self.current = placed
         self.used = self.used + 1
         if self.used == 8 {
-            self.bytes = self.bytes.push(self.current)
-            self.current = 0
-            self.used = 0
+            self.commit_byte()
         }
     }
 
     # 写 `value` 的低 `width` 位（宽度不超过 64）。
     micro write_bits(mut self, value: u64, width: usize) -> DataOutcome<usize> {
         if width > 64 {
-            let written: usize = self.bytes.length()
+            let written: usize = self._byte_count
             let span: Span = new_span(written, written)
             return data_outcome_partial(
                 written,
@@ -379,7 +392,7 @@ imply DataBitWriter {
             self.write_bit(bit)
             index = index + 1
         }
-        return data_outcome_of(self.bytes.length())
+        return data_outcome_of(self._byte_count)
     }
 
     # 是否处在字节边界。
@@ -390,15 +403,31 @@ imply DataBitWriter {
     # 以 0 补齐当前字节，使下一写从字节边界开始。
     micro align_to_byte(mut self) -> unit {
         if self.used > 0 {
-            self.bytes = self.bytes.push(self.current)
-            self.current = 0
-            self.used = 0
+            self.commit_byte()
         }
     }
 
     # 以 0 补齐最后一个部分字节并返回全部字节。
     micro finish(mut self) -> [u8] {
         self.align_to_byte()
-        return self.bytes
+        let count: usize = self._byte_count
+        let mut bytes: ArrayStorage<u8> = ArrayStorage::with_capacity(count)
+        let mut tail: Option<DataWrittenByte> = self._tail
+        let mut index: usize = 0
+        while index < count {
+            let byte: DataWrittenByte = tail.unwrap()
+            bytes.initialize(byte.value)
+            tail = byte.previous
+            index = index + 1
+        }
+        let mut left: usize = 0
+        while left < count / 2 {
+            let right: usize = count - 1 - left
+            let value: u8 = bytes.get(left).unwrap()
+            bytes.set(left, bytes.get(right).unwrap())
+            bytes.set(right, value)
+            left = left + 1
+        }
+        return bytes.finalize()
     }
 }
