@@ -2,7 +2,7 @@ namespace std.data.binary.pe;
 
 using std.data.binary.pe;
 
-using std.collection::{ArrayList};
+using std.collection::{ArrayList, ArrayStorage};
 using std.types::{Result};
 
 # 原生 PE32+ 镜像布局与写出：`.text` → `.rdata` → `.idata` → `.edata`。
@@ -30,6 +30,7 @@ structure PeNativeLayout {
     has_rsrc: bool
     rsrc: PeSectionPlacement
     size_of_headers: u32
+    file_size: u32
     size_of_image: u32
     section_count: u16
     size_of_initialized_data: u32
@@ -182,6 +183,7 @@ micro pe_native_layout_compute(text_len: u32, rdata_len: u32, data_len: u32, ida
         has_rsrc: has_rsrc,
         rsrc: rsrc,
         size_of_headers: size_of_headers,
+        file_size: next_raw_ptr,
         size_of_image: next_rva,
         section_count: section_count as u16,
         size_of_initialized_data: size_of_initialized_data
@@ -614,6 +616,18 @@ micro pe_native_write_headers(
     }
 }
 
+# Place each already encoded section at its frozen file position; fill only alignment bytes.
+private micro pe_initialize_file_padding(mut output: ArrayStorage<u8>, end: usize) -> unit {
+    while output.initialized() < end {
+        output.initialize(0 as u8)
+    }
+}
+
+private micro pe_initialize_file_section(mut output: ArrayStorage<u8>, section: PeSectionPlacement, bytes: [u8]) -> unit {
+    pe_initialize_file_padding(output, section.raw_ptr as usize)
+    output.initialize_array(bytes)
+}
+
 # 写出 PE32+ 可执行文件或 DLL：回填导入/导出 RVA 与 `.text` 的 rel32 修复项。
 micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     if image.text.length() == 0 {
@@ -697,28 +711,25 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
         resource_directory_rva,
         resource_directory_size
     )
-    pe_pad_to(writer, layout.size_of_headers as usize)
-    writer.push_bytes(text)
-    pe_pad_to(writer, (layout.text.raw_ptr + layout.text.raw_size) as usize)
+    let mut output: ArrayStorage<u8> = ArrayStorage::with_capacity(layout.file_size as usize)
+    output.initialize_array(writer.finish())
+    pe_initialize_file_section(output, layout.text, text)
     if layout.has_rdata {
-        writer.push_bytes(image.rdata)
-        pe_pad_to(writer, (layout.rdata.raw_ptr + layout.rdata.raw_size) as usize)
+        pe_initialize_file_section(output, layout.rdata, image.rdata)
     }
     if layout.has_data {
-        writer.push_bytes(image.data)
-        pe_pad_to(writer, (layout.data.raw_ptr + layout.data.raw_size) as usize)
+        pe_initialize_file_section(output, layout.data, image.data)
     }
     if layout.has_idata {
-        writer.push_bytes(idata)
-        pe_pad_to(writer, (layout.idata.raw_ptr + layout.idata.raw_size) as usize)
+        pe_initialize_file_section(output, layout.idata, idata)
     }
     if layout.has_edata {
-        writer.push_bytes(patched_edata)
-        pe_pad_to(writer, (layout.edata.raw_ptr + layout.edata.raw_size) as usize)
+        pe_initialize_file_section(output, layout.edata, patched_edata)
     }
     if layout.has_rsrc {
-        writer.push_bytes(image.rsrc)
-        pe_pad_to(writer, (layout.rsrc.raw_ptr + layout.rsrc.raw_size) as usize)
+        pe_initialize_file_section(output, layout.rsrc, image.rsrc)
     }
-    return Fine(writer.finish())
+    pe_initialize_file_padding(output, layout.file_size as usize)
+    let bytes: [u8] = output.finalize()
+    return Fine(bytes)
 }
