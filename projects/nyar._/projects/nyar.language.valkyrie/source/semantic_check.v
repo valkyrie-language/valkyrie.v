@@ -402,7 +402,7 @@ imply ValkyrieAnalyzer {
 
     micro type_namespace_resolves_to(self, type_name: utf8, expected_namespace: utf8) -> bool {
         let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
-        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base_text: utf8 = valkyrie_type_base_without_whitespace(normalized)
         let base: utf8 = valkyrie_type_last_segment(base_text)
         if base.length() == 0 {
             return false
@@ -486,7 +486,7 @@ imply ValkyrieAnalyzer {
 
     micro type_declaration_key(self, type_name: utf8) -> utf8 {
         let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
-        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base_text: utf8 = valkyrie_type_base_without_whitespace(normalized)
         let base: utf8 = valkyrie_type_last_segment(base_text)
         if base.length() == 0 {
             return ""
@@ -797,7 +797,7 @@ imply ValkyrieAnalyzer {
 
     micro valkyrie_alias_target(self, ty: utf8) -> utf8 {
         let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(ty))
-        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base_text: utf8 = valkyrie_type_base_without_whitespace(normalized)
         let base: utf8 = valkyrie_type_last_segment(base_text)
         # 64 位目标上指针宽度别名与固定宽度整数共享 impl/provider；仅在没有同名声明时作为内建回落。
         if self._type_index.lookup(base) < 0 {

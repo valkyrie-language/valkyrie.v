@@ -368,7 +368,7 @@ imply ValkyrieAnalyzer {
     # 在自举身份表中按规范身份查找类型文本；键是身份，不是短名集合。
     micro primitive_entry_for_type(self, type_name: utf8) -> i32 {
         let normalized: utf8 = valkyrie_normalize_separators(valkyrie_trim_type_text(type_name))
-        let base_text: utf8 = valkyrie_normalize_separators(valkyrie_type_base(normalized))
+        let base_text: utf8 = valkyrie_type_base_without_whitespace(normalized)
         let base: utf8 = valkyrie_type_last_segment(base_text)
         if base.length() == 0 {
             return -1

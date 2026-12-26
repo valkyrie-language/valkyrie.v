@@ -443,7 +443,11 @@ micro valkyrie_strip_mut_prefix(ty: utf8) -> utf8 {
 }
 
 micro valkyrie_type_base(ty: utf8) -> utf8 {
-    let text: utf8 = valkyrie_trim_type_text(ty)
+    return valkyrie_type_base_without_whitespace(valkyrie_trim_type_text(ty))
+}
+
+# The caller has already removed whitespace from this type spelling.
+micro valkyrie_type_base_without_whitespace(text: utf8) -> utf8 {
     let byte_length: usize = text.byte_length()
     let mut byte_index: usize = 0
     let mut scalar_index: usize = 0
@@ -617,14 +621,13 @@ micro valkyrie_type_last_segment(name: utf8) -> utf8 {
                 last_start = segment_start
                 last_count = scalar_index - segment_start
             }
-            let width: usize = name.char_width_at(byte_index)
-            let mut char_count: usize = separator
-            if width > char_count {
-                char_count = width
-            }
             byte_index = byte_index + separator
-            scalar_index = scalar_index + char_count
+            scalar_index = scalar_index + separator
             segment_start = scalar_index
+        }
+        else if byte < 0x80 {
+            byte_index = byte_index + 1
+            scalar_index = scalar_index + 1
         }
         else {
             let width: usize = name.char_width_at(byte_index)
