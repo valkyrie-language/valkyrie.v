@@ -177,48 +177,50 @@ imply ValkyrieAnalyzer {
         let receiver_without_reference: utf8 = self.valkyrie_unwrap_reference(receiver_type)
         let unwrapped_receiver: utf8 = self.valkyrie_normalize_optional(receiver_without_reference)
         let raw_receiver_base: utf8 = self.method_owner_key_resolved(unwrapped_receiver)
-        let mut hint_candidate_index: i32 = -1
-        let mut hint_candidate_count: i32 = 0
+        let mut raw_candidates: ArrayList<i32> = ArrayList::new(4)
         # 期望类型提示按接收者所有者键命中方法候选索引，不再按短名扫描同名方法逐个计算 owner。
         let mut hint_symbol_cursor: i64 = self.method_candidates_head(raw_receiver_base, method_name)
         while hint_symbol_cursor >= 0 {
             let hint_symbol_index: usize = self._method_entries⁅hint_symbol_cursor as usize⁆ as usize
             self._prof_candidate_visits = self._prof_candidate_visits + 1
             let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
-            if hint_symbol.param_types.length() == argument_ids.length() + 1
+            if hint_symbol.name == method_name && hint_symbol.param_types.length() == argument_ids.length() + 1
                 && self.symbol_visible_from(hint_symbol, self._current_module) {
-                hint_candidate_count = hint_candidate_count + 1
-                hint_candidate_index = hint_symbol_index as i32
+                raw_candidates.push(hint_symbol_index as i32)
                 self._prof_candidate_hits = self._prof_candidate_hits + 1
             }
             hint_symbol_cursor = self._method_next⁅hint_symbol_cursor as usize⁆
+        }
+        let mut parameter_hint_types: [utf8] = []
+        if raw_candidates.length() == 1 && argument_ids.length() > 0 {
+            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅raw_candidates⁅0⁆ as usize⁆
+            let parameters: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
+            let arguments: [utf8] = if parameters.length() == 0 { [] } else { valkyrie_type_arguments(receiver_without_reference) }
+            let mut use_hints: bool = parameters.length() == arguments.length()
+            let mut type_parameter_index: usize = 0
+            while type_parameter_index < hint_symbol.type_parameters.length() && use_hints {
+                if valkan_string_list_index(parameters, hint_symbol.type_parameters⁅type_parameter_index⁆) < 0 {
+                    use_hints = false
+                }
+                type_parameter_index = type_parameter_index + 1
+            }
+            if use_hints {
+                let mut hints: ArrayList<utf8> = ArrayList::new(argument_ids.length())
+                let mut hint_index: usize = 0
+                while hint_index < argument_ids.length() {
+                    let declared: utf8 = hint_symbol.param_types⁅hint_index + 1⁆
+                    hints.push(if parameters.length() == 0 { declared } else { self.valkyrie_substitute_type(declared, parameters, arguments) })
+                    hint_index = hint_index + 1
+                }
+                parameter_hint_types = hints.to_array()
+            }
         }
         let mut argument_types: ArrayList<utf8> = ArrayList::new(argument_ids.length())
         let mut index: usize = 0
         while index < argument_ids.length() && !self._failed {
             let saved_arg_hint: utf8 = self._expected_type_hint
-            if hint_candidate_count == 1 && hint_candidate_index >= 0 {
-                let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_candidate_index as usize⁆
-                let mut expected_hint: utf8 = hint_symbol.param_types⁅index + 1⁆
-                let hint_owner_params: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
-                if hint_owner_params.length() > 0 {
-                    # 泛型所有者：用接收者实参替换所有者形参，让字面量参数拿到具体期望类型。
-                    let receiver_args: [utf8] = valkyrie_type_arguments(receiver_without_reference)
-                    if receiver_args.length() == hint_owner_params.length() {
-                        expected_hint = self.valkyrie_substitute_type(expected_hint, hint_owner_params, receiver_args)
-                    }
-                    else {
-                        expected_hint = ""
-                    }
-                }
-                # 仅当方法自带未由所有者实参覆盖的形参时放弃提示；类级形参已由上面替换。
-                let mut tp_index: usize = 0
-                while tp_index < hint_symbol.type_parameters.length() {
-                    if valkan_string_list_index(hint_owner_params, hint_symbol.type_parameters⁅tp_index⁆) < 0 {
-                        expected_hint = ""
-                    }
-                    tp_index = tp_index + 1
-                }
+            if parameter_hint_types.length() > index {
+                let expected_hint: utf8 = parameter_hint_types⁅index⁆
                 if expected_hint.length() > 0 {
                     self._expected_type_hint = expected_hint
                 }
@@ -432,29 +434,23 @@ imply ValkyrieAnalyzer {
         else {
             valkyrie_type_arguments(unwrapped_receiver)
         }
-        let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
-        while method_chain >= 0 {
-            let symbol_index: usize = self._method_entries⁅method_chain as usize⁆ as usize
-            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                if self.symbol_visible_from(symbol, self._current_module) {
+        let mut candidate_indices: ArrayList<i32> = raw_candidates
+        if raw_receiver_base != receiver_base {
+            candidate_indices = ArrayList::new(4)
+            let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
+            while method_chain >= 0 {
+                let symbol_index: usize = self._method_entries⁅method_chain as usize⁆ as usize
+                let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
+                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
+                    && self.symbol_visible_from(symbol, self._current_module) {
                     candidate_indices.push(symbol_index as i32)
                 }
+                method_chain = self._method_next⁅method_chain as usize⁆
             }
-            method_chain = self._method_next⁅method_chain as usize⁆
-        }
-        if raw_receiver_base != receiver_base {
-            let mut raw_chain: i64 = self.method_candidates_head(raw_receiver_base, method_name)
-            while raw_chain >= 0 {
-                let symbol_index: usize = self._method_entries⁅raw_chain as usize⁆ as usize
-                let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                    if self.symbol_visible_from(symbol, self._current_module) {
-                        candidate_indices.push(symbol_index as i32)
-                    }
-                }
-                raw_chain = self._method_next⁅raw_chain as usize⁆
+            let mut raw_index: usize = 0
+            while raw_index < raw_candidates.length() {
+                candidate_indices.push(raw_candidates⁅raw_index⁆)
+                raw_index = raw_index + 1
             }
         }
         let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
