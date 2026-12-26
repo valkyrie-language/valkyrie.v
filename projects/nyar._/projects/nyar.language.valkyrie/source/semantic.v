@@ -65,6 +65,7 @@ class ValkyrieAnalyzer {
     # 每条别名的声明模块与同短名链条：别名按声明身份解析，不再全局按短名取第一条。
     _alias_modules: ArrayList<usize>
     _alias_next: ArrayList<i64>
+    _alias_resolution_cache: ArrayList<ValkyrieAliasResolutionEntry>
     _alias_index: ValkyrieNameTable
     _expected_type_hint: utf8
     # 泛型特化实例总数、重复命中次数与上限，防止无限实例生成。
@@ -198,6 +199,7 @@ imply ValkyrieAnalyzer {
             _alias_targets: ArrayList::new(0),
             _alias_modules: ArrayList::new(0),
             _alias_next: ArrayList::new(0),
+            _alias_resolution_cache: ArrayList::new(0),
             _alias_index: ValkyrieNameTable::new(0),
             _expected_type_hint: "",
             _specialization_count: 0,
@@ -545,6 +547,7 @@ imply ValkyrieAnalyzer {
         self._alias_modules = alias_modules
         self._alias_next = alias_next
         self._alias_index = alias_table
+        self._alias_resolution_cache = valkyrie_new_alias_resolution_cache()
     }
 
     micro collect_type_declarations(mut self) -> unit {

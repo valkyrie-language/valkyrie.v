@@ -838,6 +838,29 @@ imply ValkyrieAnalyzer {
 
     # 透明别名按声明可见性解析到最终类型；供内建方法与自由调用按结构身份判定。
     micro resolve_transparent_alias(self, raw_type: utf8) -> utf8 {
+        let mut cache: ArrayList<ValkyrieAliasResolutionEntry> = self._alias_resolution_cache
+        if cache.length() == 0 || raw_type.byte_length() == 0 {
+            return self.resolve_transparent_alias_uncached(raw_type)
+        }
+        # Spelling only indexes the lookup in this analyzer's current module scope.
+        # A collision replaces a cached answer; it never establishes type identity.
+        let module_index: usize = self._current_module
+        let slot: usize = (ValkyrieNameTable::hash_key(raw_type) + module_index) % cache.length()
+        let entry: ValkyrieAliasResolutionEntry = cache.get_cardinal(slot)
+        if entry.occupied && entry.module_index == module_index && entry.spelling == raw_type {
+            return entry.resolved
+        }
+        let resolved: utf8 = self.resolve_transparent_alias_uncached(raw_type)
+        cache.set_cardinal(slot, ValkyrieAliasResolutionEntry {
+            occupied: true,
+            module_index: module_index,
+            spelling: raw_type,
+            resolved: resolved
+        })
+        return resolved
+    }
+
+    micro resolve_transparent_alias_uncached(self, raw_type: utf8) -> utf8 {
         let mut resolved: utf8 = valkyrie_trim_type_text(raw_type)
         let mut alias_guard: i32 = 0
         while alias_guard < 8 {
@@ -919,4 +942,25 @@ imply ValkyrieAnalyzer {
         return self.type_parameter_text(ty, index as usize).trim()
     }
 
+}
+
+structure ValkyrieAliasResolutionEntry {
+    occupied: bool
+    module_index: usize
+    spelling: utf8
+    resolved: utf8
+}
+
+private micro valkyrie_alias_resolution_cache_capacity() -> usize { return 4096 }
+
+private micro valkyrie_new_alias_resolution_cache() -> ArrayList<ValkyrieAliasResolutionEntry> {
+    let capacity: usize = valkyrie_alias_resolution_cache_capacity()
+    let mut cache: ArrayList<ValkyrieAliasResolutionEntry> = ArrayList::new(capacity)
+    let empty: ValkyrieAliasResolutionEntry = ValkyrieAliasResolutionEntry { occupied: false, module_index: 0, spelling: "", resolved: "" }
+    let mut slot: usize = 0
+    while slot < capacity {
+        cache.push(empty)
+        slot = slot + 1
+    }
+    return cache
 }
