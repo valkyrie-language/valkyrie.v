@@ -3,7 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
-using std.collection::{ArrayList};
+using std.collection::{ArrayList, ArrayStorage};
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
@@ -162,7 +162,7 @@ imply ValkyrieAnalyzer {
         }
         lowered.flags = flags.to_array()
 
-        let mut match_patterns: ArrayList<HirMatchPattern> = ArrayList::new(module.patterns.length())
+        let mut match_patterns: ArrayStorage<HirMatchPattern> = ArrayStorage::with_capacity(module.patterns.length())
         let mut pattern_index: usize = 0
         while pattern_index < module.patterns.length() {
             let pattern: ValkyriePattern = module.patterns⁅pattern_index⁆
@@ -194,7 +194,7 @@ imply ValkyrieAnalyzer {
             else {
                 ""
             }
-            match_patterns.push(HirMatchPattern {
+            match_patterns.initialize(HirMatchPattern {
                 kind: pattern.kind,
                 text: pattern.text,
                 type_name: pattern_type_name,
@@ -204,24 +204,24 @@ imply ValkyrieAnalyzer {
             })
             pattern_index = pattern_index + 1
         }
-        lowered.match_patterns = match_patterns.to_array()
+        lowered.match_patterns = match_patterns.finalize()
 
-        let mut match_arms: ArrayList<HirMatchArm> = ArrayList::new(module.match_arms.length())
+        let mut match_arms: ArrayStorage<HirMatchArm> = ArrayStorage::with_capacity(module.match_arms.length())
         let mut match_arm_index: usize = 0
         while match_arm_index < module.match_arms.length() {
             let arm: ValkyrieMatchArm = module.match_arms⁅match_arm_index⁆
-            match_arms.push(HirMatchArm {
+            match_arms.initialize(HirMatchArm {
                 pattern: arm.pattern,
                 guard: arm.guard,
                 body: arm.body
             })
             match_arm_index = match_arm_index + 1
         }
-        lowered.match_arms = match_arms.to_array()
+        lowered.match_arms = match_arms.finalize()
 
         # 表达式按 AST 索引同序逐项转换，保持操作数索引一致。
-        # 使用 ArrayList 批量构造，避免逐项数组拼接复制整表导致 O(N²) 分配。
-        let mut expressions: ArrayList<HirExpr> = ArrayList::new(module.expressions.length())
+        # Each syntax slot maps to one result slot. Publish the initialized storage directly.
+        let mut expressions: ArrayStorage<HirExpr> = ArrayStorage::with_capacity(module.expressions.length())
         let mut expr_index: usize = 0
         while expr_index < module.expressions.length() {
             let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
@@ -232,30 +232,30 @@ imply ValkyrieAnalyzer {
                 "unit"
             }
             let kind: HirExprKind = self.lower_hir_expr_kind(module_index, module, expr_index as i32, expr, annotation)
-            expressions.push(HirExpr {
+            expressions.initialize(HirExpr {
                 kind: kind,
                 ty: ty,
                 span: expr.span
             })
             expr_index = expr_index + 1
         }
-        lowered.expressions = expressions.to_array()
+        lowered.expressions = expressions.finalize()
 
-        let mut statements: ArrayList<HirStatement> = ArrayList::new(module.statements.length())
+        let mut statements: ArrayStorage<HirStatement> = ArrayStorage::with_capacity(module.statements.length())
         let mut stmt_index: usize = 0
         while stmt_index < module.statements.length() {
             let stmt: ValkyrieStatement = module.statements⁅stmt_index⁆
             let kind: HirStmtKind = self.lower_hir_stmt_kind(module, stmt, annotation)
-            statements.push(HirStatement { kind: kind, span: stmt.span })
+            statements.initialize(HirStatement { kind: kind, span: stmt.span })
             stmt_index = stmt_index + 1
         }
-        lowered.statements = statements.to_array()
+        lowered.statements = statements.finalize()
 
-        let mut blocks: ArrayList<HirBlock> = ArrayList::new(module.blocks.length())
+        let mut blocks: ArrayStorage<HirBlock> = ArrayStorage::with_capacity(module.blocks.length())
         let mut block_index: usize = 0
         while block_index < module.blocks.length() {
             let block: ValkyrieBlock = module.blocks⁅block_index⁆
-            blocks.push(HirBlock {
+            blocks.initialize(HirBlock {
                 statements: block.statements,
                 has_tail: block.has_tail,
                 tail: block.tail,
@@ -263,7 +263,7 @@ imply ValkyrieAnalyzer {
             })
             block_index = block_index + 1
         }
-        lowered.blocks = blocks.to_array()
+        lowered.blocks = blocks.finalize()
 
         let mut functions: ArrayList<HirFunction> = ArrayList::new(module.functions.length())
         let mut function_index: usize = 0
