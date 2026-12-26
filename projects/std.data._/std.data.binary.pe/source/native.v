@@ -642,29 +642,35 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     }
     let patched_edata: [u8] = edata_writer.finish()
 
-    let mut text_writer: PeByteWriter = pe_byte_writer()
-    text_writer.push_bytes(image.text)
-    let min_disp: i64 = 0 - 2147483647 - 1
-    let max_disp: i64 = 2147483647
-    let mut fixup_index: usize = 0
-    while fixup_index < image.text_rel32_fixups.length() {
-        let fixup: PeRel32Fixup = image.text_rel32_fixups⁅fixup_index⁆
-        let field: usize = fixup.field as usize
-        if field + 4 > text_writer.position() {
-            return Fail("导入修复项字段越界")
-        }
-        if !layout.has_idata {
-            return Fail("导入修复项缺少 .idata")
-        }
-        let displacement: i64 = (layout.idata.rva as i64 + fixup.target as i64)
-            - (layout.text.rva as i64 + field as i64 + 4)
-        if displacement < min_disp || displacement > max_disp {
-            return Fail("导入修复项 rel32 越界")
-        }
-        text_writer.patch_u32_le(field, (displacement as i32) as u32)
-        fixup_index = fixup_index + 1
+    # The linker can supply already relocated text. Borrow it until the final image copy.
+    let text: [u8] = if image.text_rel32_fixups.length() == 0 {
+        image.text
     }
-    let text: [u8] = text_writer.finish()
+    else {
+        let mut text_writer: PeByteWriter = pe_byte_writer()
+        text_writer.push_bytes(image.text)
+        let min_disp: i64 = 0 - 2147483647 - 1
+        let max_disp: i64 = 2147483647
+        let mut fixup_index: usize = 0
+        while fixup_index < image.text_rel32_fixups.length() {
+            let fixup: PeRel32Fixup = image.text_rel32_fixups⁅fixup_index⁆
+            let field: usize = fixup.field as usize
+            if field + 4 > text_writer.position() {
+                return Fail("导入修复项字段越界")
+            }
+            if !layout.has_idata {
+                return Fail("导入修复项缺少 .idata")
+            }
+            let displacement: i64 = (layout.idata.rva as i64 + fixup.target as i64)
+                - (layout.text.rva as i64 + field as i64 + 4)
+            if displacement < min_disp || displacement > max_disp {
+                return Fail("导入修复项 rel32 越界")
+            }
+            text_writer.patch_u32_le(field, (displacement as i32) as u32)
+            fixup_index = fixup_index + 1
+        }
+        text_writer.finish()
+    }
 
     let entry_rva: u32 = if image.is_dll { 0 as u32 } else { layout.text.rva + image.entry_point }
     let import_directory_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }
