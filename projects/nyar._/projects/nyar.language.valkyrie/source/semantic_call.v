@@ -428,12 +428,7 @@ imply ValkyrieAnalyzer {
         else {
             self.method_owner_key_resolved(resolved_receiver)
         }
-        let receiver_args: [utf8] = if self.type_shape_is_array(resolved_receiver) {
-            [self.type_inner_text(resolved_receiver)]
-        }
-        else {
-            valkyrie_type_arguments(unwrapped_receiver)
-        }
+        let receiver_args: [utf8] = self.method_receiver_type_arguments(unwrapped_receiver, resolved_receiver)
         let mut candidate_indices: ArrayList<i32> = raw_candidates
         if raw_receiver_base != receiver_base {
             candidate_indices = ArrayList::new(4)

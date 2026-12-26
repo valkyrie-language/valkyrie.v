@@ -733,6 +733,14 @@ imply ValkyrieAnalyzer {
         return ValkyrieSpecializedTarget { declaration: new_symbol_index as i32 }
     }
 
+    # Array syntax carries the same owner argument as the nominal Array declaration.
+    micro method_receiver_type_arguments(self, receiver_type: utf8, resolved_receiver: utf8) -> [utf8] {
+        if self.type_shape_is_array(resolved_receiver) {
+            return [self.type_inner_text(resolved_receiver)]
+        }
+        return valkyrie_type_arguments(receiver_type)
+    }
+
     micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> ValkyrieSpecializedTarget {
         let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
         if owner_params.length() == 0 {
@@ -750,7 +758,8 @@ imply ValkyrieAnalyzer {
         if method_params.length() > 0 {
             return valkyrie_no_specialized_target()
         }
-        let owner_args: [utf8] = valkyrie_type_arguments(receiver_type)
+        let resolved_receiver: utf8 = self.valkyrie_unwrap_reference(self.resolve_transparent_alias(receiver_type))
+        let owner_args: [utf8] = self.method_receiver_type_arguments(receiver_type, resolved_receiver)
         return self.ensure_specialized_function(chosen, owner_params, owner_args, valkyrie_type_canonical(receiver_type))
     }
 
