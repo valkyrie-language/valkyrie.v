@@ -11,6 +11,10 @@ using std.types.{Option, Some, None};
 
 imply ValkyrieAnalyzer {
     micro bind_analysis_models(mut self) -> unit {
+        if !self._analysis.installed {
+            self.fail_at_with_arguments(Bind, "valkyrie.bind.invalid_model", "", [], self._units.length(), ValkyrieSpan { start: 0, stop: 0 })
+            return
+        }
         let mut source_index: usize = 0
         while source_index < self._modules.length() {
             let source: ValkyrieModule = self._modules⁅source_index⁆

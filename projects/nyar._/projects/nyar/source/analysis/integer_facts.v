@@ -107,7 +107,7 @@ micro integer_constructor(path: utf8, build: micro(usize) -> Option<IntegerDomai
     }
 }
 
-micro install_integer_models(mut scope: ModelScope, values: MagnitudeFacts, facts: IntegerFacts) -> unit {
-    scope.declare(integer_constructor("integer.signed", signed, values, facts))
-    scope.declare(integer_constructor("integer.unsigned", unsigned, values, facts))
+micro install_integer_models(mut scope: ModelScope, values: MagnitudeFacts, facts: IntegerFacts) -> bool {
+    if !scope.declare(integer_constructor("integer.signed", signed, values, facts)) { return false }
+    return scope.declare(integer_constructor("integer.unsigned", unsigned, values, facts))
 }

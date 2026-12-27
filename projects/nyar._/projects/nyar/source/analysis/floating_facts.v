@@ -73,10 +73,10 @@ micro binary_format(path: utf8, exponent: usize, precision: usize, facts: Floati
     }
 }
 
-micro install_floating_models(mut scope: ModelScope, facts: FloatingFacts) -> unit {
-    scope.declare(binary_format("floating.binary16", 5, 11, facts))
-    scope.declare(binary_format("floating.bfloat16", 8, 8, facts))
-    scope.declare(binary_format("floating.binary32", 8, 24, facts))
-    scope.declare(binary_format("floating.binary64", 11, 53, facts))
-    scope.declare(binary_format("floating.binary128", 15, 113, facts))
+micro install_floating_models(mut scope: ModelScope, facts: FloatingFacts) -> bool {
+    if !scope.declare(binary_format("floating.binary16", 5, 11, facts)) { return false }
+    if !scope.declare(binary_format("floating.bfloat16", 8, 8, facts)) { return false }
+    if !scope.declare(binary_format("floating.binary32", 8, 24, facts)) { return false }
+    if !scope.declare(binary_format("floating.binary64", 11, 53, facts)) { return false }
+    return scope.declare(binary_format("floating.binary128", 15, 113, facts))
 }

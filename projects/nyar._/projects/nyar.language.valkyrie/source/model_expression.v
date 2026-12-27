@@ -11,24 +11,25 @@ using std.data.text.valkyrie;
 using std.types.{Option, Some, None};
 
 # Tool declarations belong to this analysis only. No target package imports the tool.
-micro install_analysis_scope(mut scope: ModelScope, types: TypeTable, magnitudes: MagnitudeFacts) -> unit {
-    install_integer_models(scope, magnitudes, types.integers)
-    install_floating_models(scope, types.floating)
-    scope.declare(binary_parameters(magnitudes, types.floating))
-    scope.declare(membership("logic.boolean", types.truth))
-    scope.declare(membership("core.unit_value", types.unit_values))
-    scope.declare(membership("core.void_value", types.void_values))
-    scope.declare(membership("core.dynamic_value", types.dynamic_values))
-    scope.declare(membership("core.null_value", types.null_values))
-    scope.declare(membership("text.character", types.characters))
-    scope.declare(membership("text.text_value", types.text_values))
-    scope.declare(membership("text.utf8_value", types.utf8_values))
-    scope.declare(membership("text.utf16_value", types.utf16_values))
+micro install_analysis_scope(mut scope: ModelScope, types: TypeTable, magnitudes: MagnitudeFacts) -> bool {
+    if !install_integer_models(scope, magnitudes, types.integers) { return false }
+    if !install_floating_models(scope, types.floating) { return false }
+    if !scope.declare(binary_parameters(magnitudes, types.floating)) { return false }
+    if !scope.declare(membership("logic.boolean", types.truth)) { return false }
+    if !scope.declare(membership("core.unit_value", types.unit_values)) { return false }
+    if !scope.declare(membership("core.void_value", types.void_values)) { return false }
+    if !scope.declare(membership("core.dynamic_value", types.dynamic_values)) { return false }
+    if !scope.declare(membership("core.null_value", types.null_values)) { return false }
+    if !scope.declare(membership("text.character", types.characters)) { return false }
+    if !scope.declare(membership("text.text_value", types.text_values)) { return false }
+    if !scope.declare(membership("text.utf8_value", types.utf8_values)) { return false }
+    return scope.declare(membership("text.utf16_value", types.utf16_values))
 }
 
 # The tool installs declarations into each fresh binding environment. Only
 # extensions that need a particular relation request it from the environment.
 class ValkyrieModelBindings {
+    installed: bool
     scope: ModelScope
     literals: MagnitudeFacts
     integers: IntegerFacts
@@ -40,10 +41,10 @@ imply ValkyrieModelBindings {
     micro new(types: TypeTable) -> Self {
         let mut scope: ModelScope = ModelScope::new()
         let literals: MagnitudeFacts = MagnitudeFacts::new()
-        install_analysis_scope(scope, types, literals)
+        let mut installed: bool = install_analysis_scope(scope, types, literals)
         let fallbacks: ModelSet = ModelSet::new()
         let integers: IntegerFacts = types.integers
-        scope.declare(ModelConstructor {
+        installed = installed && scope.declare(ModelConstructor {
             path: "literal.fallback", arity: 1,
             run: micro(publication: ModelPublication, arguments: [AnalysisValueId]) -> bool {
                 if fallbacks.contains_value(arguments⁅0⁆) { return false }
@@ -57,7 +58,7 @@ imply ValkyrieModelBindings {
         })
         let defaults: ModelSet = ModelSet::new()
         let floating: FloatingFacts = types.floating
-        scope.declare(ModelConstructor {
+        installed = installed && scope.declare(ModelConstructor {
             path: "literal.floating_default", arity: 1,
             run: micro(publication: ModelPublication, arguments: [AnalysisValueId]) -> bool {
                 if defaults.contains_value(arguments⁅0⁆) { return false }
@@ -68,11 +69,11 @@ imply ValkyrieModelBindings {
                 }
             }
         })
-        return ValkyrieModelBindings { scope: scope, literals: literals, integers: integers, literal_fallbacks: fallbacks, floating_defaults: defaults }
+        return ValkyrieModelBindings { installed: installed, scope: scope, literals: literals, integers: integers, literal_fallbacks: fallbacks, floating_defaults: defaults }
     }
 
     micro declare(mut self, constructor: ModelConstructor) -> unit {
-        self.scope.declare(constructor)
+        self.installed = self.installed && self.scope.declare(constructor)
     }
 
     micro integer_input(self, value: AnalysisValueId) -> Option<IntegerDomain> {
@@ -123,7 +124,9 @@ imply ValkyrieModelBindings {
                     i = i + 1
                 }
                 match self.scope.apply(target.unwrap(), inputs.to_array()) {
-                    case Some(result): return Some(result.value)
+                    case Some(result):
+                        if !self.installed { return None }
+                        return Some(result.value)
                     case None: return None
                 }
             else: return None
