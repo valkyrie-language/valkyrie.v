@@ -25,6 +25,7 @@ imply ValkyrieAnalyzer {
             }
             source_index = source_index + 1
         }
+        let mut modeled: ArrayList<TypeDeclId> = ArrayList::new(0)
         let mut slot: usize = 0
         while slot < self._type_entries.length() {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅slot⁆
@@ -67,7 +68,35 @@ imply ValkyrieAnalyzer {
             }
             self._hir_types.products.push(product)
             self._hir_types.models.push(model)
+            if model.is_some() { modeled.push(TypeDeclId { value: slot as u32 }) }
             slot = slot + 1
+        }
+        self.index_literal_candidates(modeled.to_array())
+    }
+
+    # Visibility depends only on the source package instance and its direct edges.
+    # Keep all declaration identities, including ties and equal analysis models.
+    micro index_literal_candidates(mut self, modeled: [TypeDeclId]) -> unit {
+        let mut scope: usize = 0
+        while scope < self._units.length() {
+            let mut first: usize = 0
+            if self._package_scope.active {
+                first = self._package_scope.first_unit.lookup(self._unit_package_ids⁅scope⁆) as usize
+            }
+            if first < scope {
+                self._literal_candidates.push(self._literal_candidates⁅first⁆)
+            } else {
+                let mut visible: ArrayList<TypeDeclId> = ArrayList::new(modeled.length())
+                let mut i: usize = 0
+                while i < modeled.length() {
+                    let id: TypeDeclId = modeled⁅i⁆
+                    let entry: ValkyrieTypeIndexEntry = self._type_entries⁅id.value as usize⁆
+                    if self.in_type_prelude(scope, entry.module_index) { visible.push(id) }
+                    i = i + 1
+                }
+                self._literal_candidates.push(visible.to_array())
+            }
+            scope = scope + 1
         }
     }
 
@@ -94,12 +123,11 @@ imply ValkyrieAnalyzer {
     # default. Equivalent models outside the prelude confer no such role.
     micro foundation_member(self, facts: ModelSet) -> Option<TypeDeclId> {
         let mut selected: Option<TypeDeclId> = None
+        let candidates: [TypeDeclId] = self._literal_candidates⁅self._current_module⁆
         let mut slot: usize = 0
-        while slot < self._type_entries.length() {
-            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅slot⁆
-            let id: TypeDeclId = TypeDeclId { value: slot as u32 }
-            if self.in_type_prelude(self._current_module, entry.module_index)
-                && facts.contains(declaration_model(self._hir_types, id)) {
+        while slot < candidates.length() {
+            let id: TypeDeclId = candidates⁅slot⁆
+            if facts.contains(declaration_model(self._hir_types, id)) {
                 if selected.is_some() { return None }
                 selected = Some(id)
             }
@@ -123,29 +151,27 @@ imply ValkyrieAnalyzer {
         let mut width: Option<usize> = None
         let mut fallback: Option<TypeDeclId> = None
         let mut multiple: bool = false
+        let candidates: [TypeDeclId] = self._literal_candidates⁅self._current_module⁆
         let mut i: usize = 0
-        while i < self._type_entries.length() {
-            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅i⁆
-            if self.in_type_prelude(self._current_module, entry.module_index) {
-                let id: TypeDeclId = TypeDeclId { value: i as u32 }
-                let model: Option<AnalysisModelId> = declaration_model(self._hir_types, id)
-                match self._hir_types.integers.lookup(model) {
-                    case Some(domain):
-                        if integer_magnitude_fits(value, domain) {
-                            if domain.signed {
-                                if width.is_none() || domain.width < width.unwrap() {
-                                    width = Some(domain.width)
-                                    best = Some(id)
-                                }
-                                else if domain.width == width.unwrap() { best = None }
+        while i < candidates.length() {
+            let id: TypeDeclId = candidates⁅i⁆
+            let model: Option<AnalysisModelId> = declaration_model(self._hir_types, id)
+            match self._hir_types.integers.lookup(model) {
+                case Some(domain):
+                    if integer_magnitude_fits(value, domain) {
+                        if domain.signed {
+                            if width.is_none() || domain.width < width.unwrap() {
+                                width = Some(domain.width)
+                                best = Some(id)
                             }
-                            else if self._analysis.literal_fallbacks.contains(model) {
-                                if fallback.is_some() { multiple = true }
-                                fallback = Some(id)
-                            }
+                            else if domain.width == width.unwrap() { best = None }
                         }
-                    case None: ()
-                }
+                        else if self._analysis.literal_fallbacks.contains(model) {
+                            if fallback.is_some() { multiple = true }
+                            fallback = Some(id)
+                        }
+                    }
+                case None: ()
             }
             i = i + 1
         }

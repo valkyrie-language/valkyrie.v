@@ -88,6 +88,7 @@ class ValkyrieAnalyzer {
     _hir_type_text_owner: utf8
     _hir_missing_text: utf8
     _analysis: ValkyrieModelBindings
+    _literal_candidates: ArrayList<[TypeDeclId]>
     # Declaration relations and their closed instances. Selection belongs to the target.
     _provider_candidates: ArrayList<ProviderCandidate>
     _closed_providers: ArrayList<ValkyrieProviderCandidate>
@@ -197,6 +198,7 @@ imply ValkyrieAnalyzer {
             _hir_type_text_owner: "",
             _hir_missing_text: "",
             _analysis: ValkyrieModelBindings::new(types),
+            _literal_candidates: ArrayList::new(units.length()),
             _provider_candidates: ArrayList::new(0),
             _closed_providers: ArrayList::new(0),
             _variant_entries: [],
