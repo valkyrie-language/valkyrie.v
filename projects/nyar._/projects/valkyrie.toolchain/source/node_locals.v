@@ -69,6 +69,12 @@ micro node_value_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId)
     }
     if node_utf8_span(table, ty) { return Fine(2) }
     if node_word_result(records, table, ty) { return Fine(1) }
+    if node_is_sum(records, table, ty) {
+        match node_sum_carrier(records, table, ty) {
+            case Fine(shape): return Fine(shape.words)
+            case Fail(error): return Fail(error)
+        }
+    }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported value layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     match node_record_layout(records, table, ty, owner) {

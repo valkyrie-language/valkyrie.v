@@ -159,7 +159,8 @@ imply SemanticIdentities {
                                 f = f + 1
                             }
                         }
-                    case None: shape.atom("other")
+                    case None:
+                        self.encode_nonproduct_shape(shape, record)
                 } }
                 match table.integers.lookup(type_model(table, id)) {
                     case Some(integer):
@@ -194,6 +195,37 @@ imply SemanticIdentities {
                 out.atom(digest)
             case Fail(_): out.valid = false
         }
+    }
+
+    private micro encode_nonproduct_shape(mut self, mut out: SemanticEncoding, record: TypeRecord) -> unit {
+        let slot: usize = record.declaration.value as usize
+        if slot < self.declarations.types.length() && self.declarations.type_present⁅slot⁆ {
+            let item: MirTypeDecl = self.declarations.types⁅slot⁆
+            match item.kind {
+                case Unite:
+                    out.atom("sum")
+                    out.number(item.variant_decls.length())
+                    let mut v: usize = 0
+                    while v < item.variant_decls.length() {
+                        let member: MirVariantDecl = item.variant_decls⁅v⁆
+                        out.atom(member.name)
+                        out.number(member.field_types.length())
+                        let mut f: usize = 0
+                        while f < member.field_types.length() {
+                            out.atom(member.fields⁅f⁆)
+                            match self.members.field(record.declaration, record.child_ids, member.field_types⁅f⁆) {
+                                case Some(closed): self.encode_type_form(out, closed, true, false)
+                                case None: out.valid = false; return
+                            }
+                            f = f + 1
+                        }
+                        v = v + 1
+                    }
+                    return
+                else: ()
+            }
+        }
+        out.atom("other")
     }
 
     micro substitution(mut self, mut out: SemanticEncoding, key: SpecializationInstanceKey) -> unit {

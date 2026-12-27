@@ -143,24 +143,21 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     if !type_table_is_closed(table, instruction.ty) { return Fail("open value layout") }
     match instruction.kind {
         case EnumVariant { variant }:
-            match node_enum_tag(builder, target, current, records, table, instruction.ty, variant) {
-                case Fine(tag): return Fine(NodeValue { ty: instruction.ty, words: [tag] })
-                case Fail(error): return Fail(error)
-            }
+            return node_variant_new(builder, target, current, records, table, values, instruction.ty, variant, [], [])
+        case VariantConstruct { variant, field_ids, field_values }:
+            return node_variant_new(builder, target, current, records, table, values, instruction.ty, variant, field_ids, field_values)
         case VariantTest { value, variant }:
             let input: NodeValue = match node_value(values, value) {
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            if input.words.length() != 1 || !x64_word_boolean(table, instruction.ty) { return Fail("invalid enum pattern") }
-            let tag: X64ValueId = match node_enum_tag(builder, target, current, records, table, input.ty, variant) {
+            return node_variant_test(builder, target, current, records, table, instruction.ty, input, variant)
+        case VariantField { value, field }:
+            let input: NodeValue = match node_value(values, value) {
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            match builder.compare(target, current, Equal, I64, input.words⁅0⁆, tag) {
-                case Fine(test): return Fine(NodeValue { ty: instruction.ty, words: [test] })
-                case Fail(error): return Fail(error)
-            }
+            return node_variant_get(records, table, input, instruction.ty, field)
         case ConstUnit:
             if !type_table_is_unit(table, instruction.ty) { return Fail("invalid unit value") }
             return Fine(NodeValue { ty: instruction.ty, words: [] })

@@ -86,6 +86,23 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
             out.atom("enum")
             ids.nominal(out, variant.declaration)
             out.number(variant.index as usize)
+        case VariantConstruct { variant, field_ids, field_values }:
+            out.atom("variant-construct")
+            ids.nominal(out, variant.declaration)
+            out.number(variant.index as usize)
+            out.number(field_ids.length())
+            let mut i: usize = 0
+            while i < field_ids.length() {
+                out.number(field_ids⁅i⁆.field as usize)
+                i = i + 1
+            }
+            slots.operands(out, field_values)
+        case VariantField { value, field }:
+            out.atom("variant-field")
+            slots.operand(out, value)
+            ids.nominal(out, field.declaration)
+            out.number(field.variant as usize)
+            out.number(field.field as usize)
         case VariantTest { value, variant }:
             out.atom("variant-test")
             slots.operand(out, value)

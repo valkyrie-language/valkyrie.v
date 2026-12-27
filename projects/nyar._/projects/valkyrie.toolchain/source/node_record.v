@@ -12,6 +12,7 @@ using std.collection.{ArrayList, HashMap};
 structure NodeRecordLayouts {
     declarations: HashMap<u64, MirTypeDecl>
     computed: HashMap<u64, NodeRecord>
+    sums: HashMap<u64, NodeSumCarrier>
     representations: NodeTypeHosts
     members: TypeMemberTypes
 }
@@ -37,7 +38,8 @@ micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts)
         m = m + 1
     }
     let members: TypeMemberTypes = TypeMemberTypes::new(modules⁅0⁆.type_table)
-    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), representations: representations, members: members })
+    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), sums: HashMap::new(0),
+        representations: representations, members: members })
 }
 
 # A payload-free enum uses its declaration-local ordinal internally. This
@@ -69,18 +71,17 @@ micro node_return_transport(records: NodeRecordLayouts, table: TypeTable, ty: Ty
     if type_table_is_unit(table, ty) { return x64_internal_return(0) }
     if node_word_result(records, table, ty) { return x64_internal_return(1) }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported return layout") }
+    if node_is_sum(records, table, ty) {
+        match node_sum_carrier(records, table, ty) {
+            case Fine(shape): return x64_internal_return(shape.words)
+            case Fail(error): return Fail(error)
+        }
+    }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     match node_record_layout(records, table, ty, owner) {
         case Fine(record): return x64_internal_return(record.layout.words)
         case Fail(error): return Fail("unsupported return layout: " ++ error)
     }
-}
-
-micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
-    records: NodeRecordLayouts, table: TypeTable, ty: TypeId, variant: TypeVariantId) -> Result<X64ValueId, utf8> {
-    if variant.index as usize >= node_enum_size(records, table, ty) { return Fail("missing enum member") }
-    if table.records⁅ty.value as usize⁆.declaration.value != variant.declaration.value { return Fail("different enum owner") }
-    return builder.integer_constant(target, current, variant.index as i64)
 }
 
 structure NodeRecord {
