@@ -42,6 +42,23 @@ imply ValkyrieAnalyzer {
         return value
     }
 
+    micro array_from_element(mut self, child: TypeId, scope: usize, display: utf8) -> TypeId {
+        let slot: i64 = self.standard_declaration_slot("std.collection.Array", scope)
+        let mut kind: TypeKind = ArraySyntax
+        let mut declaration: u32 = 0
+        if slot >= 0 {
+            kind = Nominal
+            declaration = slot as u32
+        }
+        let children: [u32] = [child.value]
+        let record: TypeRecord = TypeRecord {
+            kind: kind, child_ids: children, tuple_labels: [], mutable: false,
+            parameter_index: 0, binder_kind: self._hir_binder_kind, binder_id: self._hir_binder_id,
+            unknown_token: 0, declaration: TypeDeclId { value: declaration }, display: display
+        }
+        return type_table_intern(self._hir_types, record)
+    }
+
     micro bind_type_syntax_inner(mut self, ty: utf8, scope: usize, substitution: Option<ValkyrieInstanceBindings>) -> TypeId {
         # A concrete substitution is not a source spelling cache entry.
         match substitution {
@@ -59,10 +76,10 @@ imply ValkyrieAnalyzer {
             case None: ()
         }
         # The text index is local to one binding context and one type table.
-        if self._hir_type_text_module != scope
+        if substitution.is_none() && (self._hir_type_text_module != scope
             || self._hir_type_text_binder_id != self._hir_binder_id
             || !type_binder_kind_equal(self._hir_type_text_binder_kind, self._hir_binder_kind)
-            || self._hir_type_text_owner != self._current_owner_type {
+            || self._hir_type_text_owner != self._current_owner_type) {
             self._hir_type_text_ids = ValkyrieNameTable::new(0)
             self._hir_type_text_module = scope
             self._hir_type_text_binder_kind = self._hir_binder_kind
@@ -118,15 +135,10 @@ imply ValkyrieAnalyzer {
             kind = Unit
         }
         else if valkyrie_node_is_array(node) {
-            # The syntax and its visible standard declaration share one TypeId.
-            # Resolve the child in its own binding context, including substitutions.
-            let array_slot: i64 = self.standard_declaration_slot("std.collection.Array", scope)
-            if array_slot >= 0 {
-                kind = Nominal
-                declaration_value = array_slot as u32
-            } else { kind = ArraySyntax }
-            let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
-            children.push(child.value)
+            let element: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
+            let array: TypeId = self.array_from_element(element, scope, trimmed)
+            if substitution.is_none() { self._hir_type_text_ids = self._hir_type_text_ids.insert(ty, array.value as i64) }
+            return array
         }
         else if valkyrie_node_is_reference(node) {
             kind = Reference

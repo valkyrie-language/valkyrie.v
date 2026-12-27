@@ -87,10 +87,6 @@ imply ValkyrieAnalyzer {
         return true
     }
 
-    micro declare_local(mut self, name: utf8, ty: utf8, is_mutable: bool, span: ValkyrieSpan) -> Option<LocalId> {
-        return self.declare_checked_local(name, valkyrie_type_syntax(ty), is_mutable, span)
-    }
-
     micro declare_checked_local(mut self, name: utf8, ty: ValkyrieCheckedType, is_mutable: bool, span: ValkyrieSpan) -> Option<LocalId> {
         self.check_value_application(ty, span)
         if self._failed { return None }

@@ -1152,7 +1152,7 @@ imply ValkyrieAnalyzer {
                     declared = init_type
                 }
                 else if constant.has_init {
-                    if !self.types_compatible(declared, init_type) {
+                    if !self.compatible_checked(valkyrie_type_syntax(declared), self.checked_result(constant.init, init_type)) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.constant_initialization_mismatch",

@@ -171,8 +171,7 @@ imply ValkyrieAnalyzer {
             required.type_parameters, offered.type_parameters, required.owner_type, offered.owner_type)
     }
 
-    # Value uses and provider signatures share one identity relation. Generic
-    # parameters correspond by binder position. Never match unresolved names.
+    # Open signatures compare binders by position. Value uses compare closed TypeIds.
     micro same_bound_type(self, expected: utf8, actual: utf8, left_scope: usize, right_scope: usize,
         left_params: [utf8], right_params: [utf8], left_owner: utf8, right_owner: utf8) -> bool {
         let left_inner: utf8 = valkyrie_strip_mut_prefix(expected)
@@ -264,7 +263,6 @@ imply ValkyrieAnalyzer {
         self._current_owner_type = function_decl.owner_type
         let mut declared_return: utf8 = valkyrie_trim_type_text(function_decl.return_type)
         if function_decl.owner_type.length() > 0 && valkyrie_type_is_self(declared_return) { declared_return = function_decl.owner_type }
-        self._current_return_type = Some(valkyrie_type_syntax(declared_return))
         let mut type_params: ArrayList<utf8> = ArrayList::new(function_decl.type_parameters.length() + 2)
         let mut tp_index: usize = 0
         while tp_index < function_decl.type_parameters.length() {
@@ -309,7 +307,8 @@ imply ValkyrieAnalyzer {
                 )
                 return
             }
-            if !self.type_is_known(p_ty) {
+            let parameter: ValkyrieCheckedType = self.body_annotation(p_ty, param.span)
+            if !type_table_is_closed(self._hir_types, parameter.identity.unwrap()) {
                 self.fail_at_with_arguments(
                     Typecheck,
                     "valkyrie.typecheck.unknown_param_type",
@@ -320,10 +319,11 @@ imply ValkyrieAnalyzer {
                 )
                 return
             }
-            self.declare_local(param.name.name, p_ty, param.is_mutable, param.span)
+            self.declare_checked_local(param.name.name, parameter, param.is_mutable, param.span)
             param_index = param_index + 1
         }
-        if !self.type_is_known(declared_return) {
+        let result: ValkyrieCheckedType = self.body_annotation(declared_return, function_decl.span)
+        if !type_table_is_closed(self._hir_types, result.identity.unwrap()) {
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.unknown_return_type",
@@ -334,8 +334,8 @@ imply ValkyrieAnalyzer {
             )
             return
         }
-
-        let body_type: ValkyrieCheckedType = self.check_bound_block(function_decl.body_block, self.return_constraint())
+        self._current_return_type = Some(result)
+        let body_type: ValkyrieCheckedType = self.check_bound_block(function_decl.body_block, result)
         self._local_frames.clear()
         if self._failed {
             return
@@ -373,7 +373,7 @@ imply ValkyrieAnalyzer {
         let saved_loop: Option<bool> = self._loop_has_break
         let declared: utf8 = valkyrie_trim_type_text(fn_decl.return_type)
         self._current_return_type = None
-        if declared.length() > 0 { self._current_return_type = Some(valkyrie_type_syntax(declared)) }
+        if declared.length() > 0 { self._current_return_type = Some(self.body_annotation(declared, fn_decl.span)) }
         else if expected.is_some() {
             let signature: TypeRecord = self._hir_types.records⁅expected.unwrap().value as usize⁆
             let result: TypeId = TypeId { value: signature.child_ids⁅signature.child_ids.length() - 1⁆ }
@@ -389,7 +389,13 @@ imply ValkyrieAnalyzer {
                     [DiagnosticArgument { name: "param", value: param.name.name }], self._current_module, param.span)
                 break
             }
-            self.declare_local(param.name.name, p_ty, param.is_mutable, param.span)
+            let parameter: ValkyrieCheckedType = self.body_annotation(p_ty, param.span)
+            if !type_table_is_closed(self._hir_types, parameter.identity.unwrap()) {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unknown_param_type", "",
+                    [DiagnosticArgument { name: "type", value: p_ty }], self._current_module, param.span)
+                break
+            }
+            self.declare_checked_local(param.name.name, parameter, param.is_mutable, param.span)
             param_index = param_index + 1
         }
         let body_type: ValkyrieCheckedType = self.check_bound_block(fn_decl.body_block, self.return_constraint())

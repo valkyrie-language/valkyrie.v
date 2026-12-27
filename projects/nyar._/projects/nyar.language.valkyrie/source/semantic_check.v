@@ -39,9 +39,11 @@ imply ValkyrieAnalyzer {
                 if valkyrie_type_is_self(declared) && self._current_owner_type.length() > 0 {
                     declared = self._current_owner_type
                 }
+                let mut local_type: ValkyrieCheckedType = valkyrie_type_syntax("")
                 if has_type {
                     declared = valkyrie_type_canonical(declared)
-                    if !self.type_is_known(declared) {
+                    local_type = self.body_annotation(declared, stmt.span)
+                    if !type_table_is_closed(self._hir_types, local_type.identity.unwrap()) {
                         self.fail_at_with_arguments(
                             Typecheck,
                             "valkyrie.typecheck.unknown_type",
@@ -62,10 +64,10 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 if !has_type {
-                    declared = init_type
+                    local_type = self.checked_result(init, init_type)
                 }
                 else if has_init {
-                    let compatible: bool = self.compatible_checked(valkyrie_type_syntax(declared), self.checked_result(init, init_type))
+                    let compatible: bool = self.compatible_checked(local_type, self.checked_result(init, init_type))
                     if !compatible {
                         self.fail_at_with_arguments(
                             Typecheck,
@@ -81,7 +83,6 @@ imply ValkyrieAnalyzer {
                         return
                     }
                 }
-                let local_type: ValkyrieCheckedType = if has_type { valkyrie_type_syntax(declared) } else { self.checked_result(init, declared) }
                 self.bind_statement_local(stmt_id, name, local_type, is_mutable)
             case Assign { target, value }:
                 let module_assign: ValkyrieBodySyntax = self._body
@@ -313,19 +314,6 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro types_compatible(mut self, expected: utf8, actual: utf8) -> bool {
-        self._prof_types_count = self._prof_types_count + 1
-        if self._substitution.is_some() {
-            let left: TypeId = self.hir_type_id(expected)
-            let right: TypeId = self.hir_type_id(actual)
-            return left.value == right.value && type_table_is_closed(self._hir_types, left)
-        }
-        return self.same_bound_type(expected, actual,
-            self._current_module, self._current_module, self._current_type_parameters, self._current_type_parameters,
-            self._current_owner_type, self._current_owner_type)
-    }
-
-    # `[T]` 是标准数组声明的语法糖：在类型身份层一次解析为正式名义类型，后续重载/成员/实例化只消费规范身份。
     micro canonical_array_sugar(self, ty: utf8) -> utf8 {
         return self.array_sugar_in(ty, self._current_module)
     }
@@ -420,14 +408,6 @@ imply ValkyrieAnalyzer {
             arg_index = arg_index + 1
         }
         return out ++ ">"
-    }
-
-    # 数组结构身份的声明判定：透明别名沿声明链解析到最终数组类型；用户类别名不因别名取得数组待遇。
-    micro type_is_array_sugar_identity(self, type_name: utf8) -> bool {
-        let resolved: utf8 = self.resolve_transparent_alias(type_name)
-        if self.type_shape_is_array(resolved) { return true }
-        let array: i64 = self.standard_declaration_slot("std.collection.Array", self._current_module)
-        return array >= 0 && self.value_declaration_slot(resolved) == array && valkyrie_type_arguments(resolved).length() == 1
     }
 
     micro bind_tuple_position(mut self, expression: i32, owner: TypeId, field: utf8) -> Option<ValkyrieCheckedType> {

@@ -68,10 +68,17 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro compatible_checked(mut self, expected: ValkyrieCheckedType, actual: ValkyrieCheckedType) -> bool {
-        if expected.identity.is_none() && actual.identity.is_none() {
-            return self.types_compatible(expected.syntax, actual.syntax)
+    # Retain the identity from this declaration scope. An alias may impose
+    # obligations that are not present on its expanded target.
+    micro body_annotation(mut self, syntax: utf8, span: ValkyrieSpan) -> ValkyrieCheckedType {
+        if self._applications.constrained && syntax.length() > 0 {
+            self.check_alias_uses(syntax, self._current_module, self._substitution, span)
         }
+        return ValkyrieCheckedType { syntax: syntax, identity: Some(self.hir_type_id(syntax)) }
+    }
+
+    micro compatible_checked(mut self, expected: ValkyrieCheckedType, actual: ValkyrieCheckedType) -> bool {
+        self._prof_types_count = self._prof_types_count + 1
         let left: TypeId = self.checked_id(expected)
         let right: TypeId = self.checked_id(actual)
         return left.value == right.value && type_table_is_closed(self._hir_types, left)
