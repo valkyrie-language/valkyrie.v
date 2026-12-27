@@ -109,7 +109,9 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
             if candidate.entry_block.is_some() || planned.is_some() {
                 let key: u64 = candidate.declaration.index as u64
                 match bodies.get(key) {
-                    case Some(existing): existing.ambiguous = true
+                    case Some(existing):
+                        let mut entry: NodeBodyBinding = existing
+                        entry.ambiguous = true
                     case None:
                         let previous: Option<NodeBodyBinding> = bodies.insert(key, NodeBodyBinding {
                             module_index: m, function_index: f, external_import: planned, ambiguous: false, target: None
@@ -137,7 +139,7 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
 
 # Reserve a target identity before projecting the body so recursive calls share it.
 micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
-    let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
+    let mut binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
         case None: return Fail("missing closed body or target provider")
     }
