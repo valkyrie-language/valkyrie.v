@@ -47,6 +47,25 @@ micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
 
 micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
+    let shape: TypeRecord = table.records⁅ty.value as usize⁆
+    match shape.kind {
+        case Tuple:
+            let mut width: usize = 0
+            let mut i: usize = 0
+            while i < shape.child_ids.length() {
+                let child: TypeId = TypeId { value: shape.child_ids⁅i⁆ }
+                match node_value_width(records, table, child) {
+                    case Fine(size):
+                        if width + size < width { return Fail("tuple layout overflow") }
+                        width = width + size
+                    case Fail(error): return Fail(error)
+                }
+                i = i + 1
+            }
+            if width == 0 { return Fail("empty tuple has no word carrier") }
+            return Fine(width)
+        else: ()
+    }
     if node_utf8_span(table, ty) { return Fine(2) }
     if node_word_result(records, table, ty) { return Fine(1) }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported value layout") }

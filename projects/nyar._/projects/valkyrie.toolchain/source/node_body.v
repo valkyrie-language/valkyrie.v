@@ -101,10 +101,10 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
     }
 }
 
-micro node_call_arguments(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+micro node_operand_words(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
     parameters: [TypeId]
 ) -> Result<[X64ValueId], utf8> {
-    if parameters.length() != arguments.length() { return Fail("call arity mismatch") }
+    if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
     let mut args: ArrayList<X64ValueId> = ArrayList::new(arguments.length())
     let mut a: usize = 0
     while a < arguments.length() {
@@ -118,7 +118,7 @@ micro node_call_arguments(records: HashMap<u64, NodeRecordBinding>, table: TypeT
             case Fail(error): return Fail(error)
         }
         if arg.ty.value != ty.value || arg.words.length() != expected {
-            return Fail("call argument layout mismatch")
+            return Fail("operand layout mismatch")
         }
         let mut word: usize = 0
         while word < arg.words.length() {
@@ -183,6 +183,42 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             return Fine(NodeValue { ty: instruction.ty, words: [data, size] })
+        case TupleLiteral { elements }:
+            let tuple: TypeRecord = table.records⁅instruction.ty.value as usize⁆
+            let mut children: ArrayList<TypeId> = ArrayList::new(elements.length())
+            let mut i: usize = 0
+            while i < tuple.child_ids.length() {
+                children.push(TypeId { value: tuple.child_ids⁅i⁆ })
+                i = i + 1
+            }
+            match node_operand_words(records, table, values, elements, children.to_array()) {
+                case Fine(words): return Fine(NodeValue { ty: instruction.ty, words: words })
+                case Fail(error): return Fail(error)
+            }
+        case TupleField { object, index }:
+            let source: NodeValue = match node_value(values, object) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let tuple: TypeRecord = table.records⁅source.ty.value as usize⁆
+            let mut start: usize = 0
+            let mut i: usize = 0
+            while i <= index as usize {
+                let child: TypeId = TypeId { value: tuple.child_ids⁅i⁆ }
+                let width: usize = match node_value_width(records, table, child) {
+                    case Fine(size): size
+                    case Fail(error): return Fail(error)
+                }
+                if start > source.words.length() || width > source.words.length() - start { return Fail("invalid tuple carrier") }
+                if i == index as usize {
+                    let mut words: ArrayList<X64ValueId> = ArrayList::new(width)
+                    while words.length() < width { words.push(source.words⁅start + words.length()⁆) }
+                    return Fine(NodeValue { ty: child, words: words.to_array() })
+                }
+                start = start + width
+                i = i + 1
+            }
+            return Fail("invalid tuple position")
         case StructNew { declaration, field_ids, field_values }:
             return node_record_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
         case FieldGet { object, field }:
@@ -244,7 +280,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(params⁅p⁆.ty)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_call_arguments(records, table, values, arguments, parameters.to_array()) {
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array()) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -285,7 +321,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_call_arguments(records, table, values, arguments, parameters.to_array()) {
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array()) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }

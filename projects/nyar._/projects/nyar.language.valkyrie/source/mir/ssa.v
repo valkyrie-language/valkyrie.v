@@ -821,10 +821,25 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                         array_index = array_index + 1
                     }
                 case TupleLiteral { elements }:
+                    if instruction.ty.value as usize >= table.records.length() {
+                        return mir_instruction_failure("valkyrie.mir.tuple_owner_invalid", function.symbol, instruction)
+                    }
+                    let tuple: TypeRecord = table.records⁅instruction.ty.value as usize⁆
+                    match tuple.kind {
+                        case Tuple:
+                            if tuple.child_ids.length() != elements.length() {
+                                return mir_instruction_failure("valkyrie.mir.tuple_arity", function.symbol, instruction)
+                            }
+                        else: return mir_instruction_failure("valkyrie.mir.tuple_owner_invalid", function.symbol, instruction)
+                    }
                     let mut tuple_index: usize = 0
                     while tuple_index < elements.length() {
                         if !mir_has_value_ref(elements⁅tuple_index⁆, function.value_count) {
                             return mir_verify_function_failure("valkyrie.mir.tuple_literal_out_of_range", function.symbol)
+                        }
+                        let actual: Option<TypeId> = value_types⁅elements⁅tuple_index⁆ as usize⁆
+                        if actual.is_none() || actual.unwrap().value != tuple.child_ids⁅tuple_index⁆ {
+                            return mir_instruction_failure("valkyrie.mir.tuple_element_type", function.symbol, instruction)
                         }
                         tuple_index = tuple_index + 1
                     }

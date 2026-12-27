@@ -122,6 +122,13 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
             out.atom("indirect")
             slots.operand(out, callee)
             slots.operands(out, arguments)
+        case TupleLiteral { elements }:
+            out.atom("tuple")
+            slots.operands(out, elements)
+        case TupleField { object, index }:
+            out.atom("tuple-field")
+            slots.operand(out, object)
+            out.number(index as usize)
         case StructNew { declaration, field_ids, field_values }:
             out.atom("record")
             ids.nominal(out, declaration)
