@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { readArtifactEvidence } from './bootstrap-semantic-evidence.mjs';
 
 const [addon, frozenInput, mode] = process.argv.slice(2);
-assert.ok(addon && frozenInput && ['default', 'provided', 'fallback'].includes(mode),
-    'Usage: node verify-node-generic-record-layouts.mjs <compiler addon> <frozen input> <default|provided|fallback>');
+const modes = ['default', 'provided', 'fallback', 'contract', 'wrong-argument'];
+assert.ok(addon && frozenInput && modes.includes(mode),
+    'Usage: node verify-node-generic-record-layouts.mjs <compiler addon> <frozen input> <' + modes.join('|') + '>');
 const require = createRequire(import.meta.url);
 const compiler = require(resolve(addon));
 const target = 'x86_64-pc-windows-msvc';
@@ -84,20 +85,59 @@ private micro forward(p:Packet<i64>, dst:◆Packet<i64>, marker:i64)->i64 { dst.
     return first
 }
 `;
-const source = 'namespace sample;\nusing std.primitive;\n' +
-    (mode === 'default' ? defaultSource : hostTypes + (mode === 'fallback' ? forbidden : providedSource));
+const contractSource = `
+[host_contract] structure Packet<T> { placeholder:T }
+[host_provider(sample::Packet)] private structure Alternative<U> { first:U, second:U }
+[host_contract] micro inspect<T>(value:Packet<T>, marker:i64)->T
+[host_provider(sample::inspect)] private micro read_alternative<U>(value:Alternative<U>, marker:i64)->U {
+    if marker == 93 { return value.second }
+    return value.first
+}
+[c("kernel32", "LocalAlloc")] private micro reserve(flags:u32, size:usize):◆u8
+[c("kernel32", "LocalFree")] private micro release(base:◆u8):◆u8
+structure Wide { first:i64, second:i64 }
+[export] micro probe(x:i64,y:i64)->i64 {
+    let a:◆u8 = reserve(64_u32,16_usize)
+    if (a as usize) == 0 { return -201 }
+    let wide:◆Wide = a as ◆Wide
+    wide.◆ = Wide { first:x, second:y }
+    let packet_wide:◆Packet<i64> = a as ◆Packet<i64>
+    let wide_value:i64 = inspect(packet_wide.◇,93)
+    let packet_unsigned:◆Packet<u64> = a as ◆Packet<u64>
+    let unsigned_value:u64 = inspect(packet_unsigned.◇,97)
+    let released:◆u8 = release(a)
+    if (released as usize) != 0 { return -202 }
+    if unsigned_value != (x as u64) { return -203 }
+    return wide_value
+}
+`;
+const fixtures = {
+    default: defaultSource,
+    provided: hostTypes + providedSource,
+    fallback: hostTypes + forbidden,
+    contract: contractSource,
+    'wrong-argument': contractSource.replace('value:Alternative<U>', 'value:Alternative<i64>'),
+};
+const source = 'namespace sample;\nusing std.primitive;\n' + fixtures[mode];
+assert.equal(typeof fixtures[mode], 'string');
 writeFileSync(join(app, 'source/main.v'), source);
 const rc = compiler.buildProject(app, 'node', out, JSON.stringify({ buildHost: target, verbose: true }));
 const receipt = readFileSync(join(out, target, 'backend-result.txt'), 'utf8');
 const artifacts = readdirSync(out, { recursive: true }).filter(path => path.endsWith('.node'));
-if (mode === 'fallback') {
+if (mode === 'fallback' || mode === 'wrong-argument') {
     assert.equal(rc, 1n, receipt);
     assert.deepEqual(artifacts, []);
-    assert.match(receipt, /diagnostic.code: valkyrie.target.unavailable_fallback_member/);
+    assert.match(receipt, mode === 'fallback' ? /diagnostic.code: valkyrie.target.unavailable_fallback_member/ :
+        /diagnostic.code: valkyrie.typecheck.provider_signature/);
 } else {
     assert.equal(rc, 0n, receipt);
     assert.equal(artifacts.length, 1);
-    readArtifactEvidence(receipt, target, 'node-api');
+    const evidence = readArtifactEvidence(receipt, target, 'node-api');
+    if (mode === 'contract') {
+        const represented = evidence.bindings.filter(([, value]) => value.startsWith('represented-body:'));
+        assert.equal(represented.length, 2);
+        assert.notEqual(represented[0][1], represented[1][1]);
+    }
     const { probe } = require(join(out, artifacts[0]));
     for (const [x, y] of [[11n, 42n], [17n, -1n], [(1n << 63n) - 1n, -(1n << 63n)]]) {
         assert.equal(probe(x, y), y);

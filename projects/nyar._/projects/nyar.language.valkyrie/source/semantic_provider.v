@@ -112,13 +112,32 @@ imply ValkyrieAnalyzer {
     micro provider_representation_signature(mut self, contract: ValkyrieFunctionSymbol,
         provider: ValkyrieFunctionSymbol) -> Option<[ProviderParameterRepresentation]> {
         if self.provider_signature_matches(contract, provider) { return Some([]) }
-        if self._type_hosts.candidates.length() == 0 || contract.type_parameters.length() != 0
-            || provider.type_parameters.length() != 0 || contract.owner_type.length() != 0 || provider.owner_type.length() != 0
+        if self._type_hosts.candidates.length() == 0 || contract.type_parameters.length() != provider.type_parameters.length()
+            || contract.owner_type.length() != 0 || provider.owner_type.length() != 0
             || contract.param_types.length() != provider.param_types.length() { return None }
         if provider.implementation.is_none() || !provider.implementation.unwrap().has_body() { return None }
         if !self.same_signature_type(contract.return_type, provider.return_type, contract, provider) { return None }
         let required: ValkyrieFunction = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆
         let offered: ValkyrieFunction = self._modules⁅provider.module_index⁆.functions⁅provider.function_index⁆
+        # Compare bound signatures in one parameter environment. Both names at
+        # position i refer to the contract binder's slot i in this comparison.
+        let mut slots: ArrayList<TypeId> = ArrayList::new(contract.type_parameters.length())
+        while slots.length() < contract.type_parameters.length() {
+            let position: usize = slots.length()
+            slots.push(type_table_intern(self._hir_types, TypeRecord {
+                kind: Parameter, child_ids: [], tuple_labels: [], mutable: false,
+                parameter_index: position as u32, binder_kind: FunctionDeclaration,
+                binder_id: contract.declaration_id as u32, unknown_token: 0,
+                declaration: TypeDeclId { value: 0 }, display: contract.type_parameters⁅position⁆
+            }))
+        }
+        let arguments: [TypeId] = slots.to_array()
+        let required_scope: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
+            parameters: contract.type_parameters, arguments: arguments, projection_owner: None, receiver: None
+        }
+        let offered_scope: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
+            parameters: provider.type_parameters, arguments: arguments, projection_owner: None, receiver: None
+        }
         let mut witnesses: ArrayList<ProviderParameterRepresentation> = ArrayList::new(0)
         let mut i: usize = 0
         while i < contract.param_types.length() {
@@ -129,16 +148,15 @@ imply ValkyrieAnalyzer {
             if !self.same_signature_type(left, right, contract, provider) {
                 if mutable || valkyrie_strip_mut_prefix(left) != valkyrie_trim_type_text(left)
                     || valkyrie_strip_mut_prefix(right) != valkyrie_trim_type_text(right) { return None }
-                let a: TypeId = self.bind_type_syntax(left, contract.module_index, None)
-                let b: TypeId = self.bind_type_syntax(right, provider.module_index, None)
+                let a: TypeId = self.bind_type_syntax(left, contract.module_index, Some(required_scope))
+                let b: TypeId = self.bind_type_syntax(right, provider.module_index, Some(offered_scope))
                 if !type_table_kind_is_nominal(self._hir_types, a) || !type_table_kind_is_nominal(self._hir_types, b) { return None }
                 let left_type: TypeRecord = self._hir_types.records⁅a.value as usize⁆
                 let right_type: TypeRecord = self._hir_types.records⁅b.value as usize⁆
-                if left_type.child_ids.length() != 0 || right_type.child_ids.length() != 0 { return None }
                 let mut j: usize = 0
                 while j < self._type_hosts.candidates.length() {
                     let item: TypeHostCandidate = self._type_hosts.candidates⁅j⁆
-                    if item.contract.value == left_type.declaration.value && item.implementation.value == right_type.declaration.value { break }
+                    if item.matches_types(left_type, right_type) { break }
                     j = j + 1
                 }
                 if j >= self._type_hosts.candidates.length() || self._type_hosts.candidates⁅j⁆.opaque { return None }

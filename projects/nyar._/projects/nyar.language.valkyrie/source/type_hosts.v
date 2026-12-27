@@ -1,7 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
-using nyar.language.valkyrie.type_table.{TypeDeclId};
+using nyar.language.valkyrie.type_table.{TypeDeclId, TypeRecord};
 using std.collection.{ArrayList, HashMap};
 using std.data.text.valkyrie;
 using std.types.{Option, Some, None};
@@ -24,6 +24,22 @@ structure TypeHostCandidate {
     opaque: bool
     conditions: ProviderConditions
     origin: DeclarationSite
+}
+
+imply TypeHostCandidate {
+    # The records must be nominal types from the same comparison environment.
+    micro matches_types(self, required: TypeRecord, offered: TypeRecord) -> bool {
+        if required.declaration.value != self.contract.value || offered.declaration.value != self.implementation.value
+            || required.child_ids.length() != self.parameter_positions.length()
+            || offered.child_ids.length() != self.parameter_positions.length() { return false }
+        let mut i: usize = 0
+        while i < self.parameter_positions.length() {
+            let slot: usize = self.parameter_positions⁅i⁆
+            if slot >= required.child_ids.length() || required.child_ids⁅slot⁆ != offered.child_ids⁅i⁆ { return false }
+            i = i + 1
+        }
+        return true
+    }
 }
 
 structure TypeHostDeclarations {

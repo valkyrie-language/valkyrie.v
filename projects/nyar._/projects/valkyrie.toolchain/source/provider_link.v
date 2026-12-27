@@ -131,9 +131,11 @@ micro provider_signature(contract: MirFunction, body: MirFunction, table: TypeTa
                 || required.is_self || offered.is_self || !body.implementation.has_body() { return false }
             if witnesses⁅w⁆.type_candidate >= types.candidates.length() { return false }
             let relation: TypeHostCandidate = types.candidates⁅witnesses⁅w⁆.type_candidate⁆
-            if !type_table_kind_is_nominal(table, offered.ty) { return false }
+            if !type_table_kind_is_nominal(table, required.ty) || !type_table_kind_is_nominal(table, offered.ty)
+                || !type_table_is_closed(table, required.ty) || !type_table_is_closed(table, offered.ty) { return false }
+            let language: TypeRecord = table.records⁅required.ty.value as usize⁆
             let representation: TypeRecord = table.records⁅offered.ty.value as usize⁆
-            if representation.child_ids.length() != 0 || representation.declaration.value != relation.implementation.value { return false }
+            if !relation.matches_types(language, representation) { return false }
             w = w + 1
         }
         i = i + 1
@@ -153,7 +155,7 @@ private micro provider_representation_applies(mut link: TypeHostLink, declaratio
         let ty: TypeId = contract.params⁅witness.position⁆.ty
         if !type_table_kind_is_nominal(table, ty) { return Fail("valkyrie.target.invalid_provider_signature") }
         let record: TypeRecord = table.records⁅ty.value as usize⁆
-        if record.child_ids.length() != 0 || record.declaration.value != relation.contract.value {
+        if record.child_ids.length() != relation.parameter_positions.length() || record.declaration.value != relation.contract.value {
             return Fail("valkyrie.target.invalid_provider_signature")
         }
         let choice: TypeHostChoice = match link.resolve(table, ty) {
