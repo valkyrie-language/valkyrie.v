@@ -68,7 +68,7 @@ structure PeNativeImage {
     rdata: [u8]
     # 可写零初始化数据节：承载运行时堆句柄、根帧计数等可变全局状态。
     data: [u8]
-    # 只读资源节（.rsrc）：承载 locale 资源包等正式装配资源。
+    # 已装配的只读资源节（.rsrc）。
     rsrc: [u8]
     idata: [u8]
     imports: [PeNativeImport]
@@ -188,13 +188,6 @@ micro pe_native_layout_compute(text_len: u32, rdata_len: u32, data_len: u32, ida
     }
 }
 
-micro pe_native_normalize_dll_name(dll: utf8) -> utf8 {
-    if dll.ends_with(".dll") || dll.ends_with(".exe") {
-        return dll
-    }
-    return dll ++ ".dll"
-}
-
 micro pe_native_group_imports(order: [PeNativeImportRequest]) -> [PeNativeImport] {
     let mut grouped: ArrayList<PeNativeImport> = ArrayList::new(0)
     let mut index: usize = 0
@@ -267,7 +260,7 @@ micro pe_native_build_import_table(order: [PeNativeImportRequest]) -> PeNativeIm
     while module_index < module_count {
         let module: PeNativeImport = imports⁅module_index⁆
         dll_name_offsets.push(writer.position() as u32)
-        pe_write_nul_string(writer, pe_native_normalize_dll_name(module.dll))
+        pe_write_nul_string(writer, module.dll)
         if writer.position() % 2 != 0 {
             writer.push_u8(0 as u8)
         }

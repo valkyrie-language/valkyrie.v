@@ -1,10 +1,11 @@
 namespace std.data.binary;
 
-using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_value_or};
+using std.data::{DataOutcome, data_outcome_failed, data_outcome_of, data_outcome_partial};
+using std.data.binary.{CodecDiagnostic, codec_diagnostic};
 using std.diagnostic::{Span, new_span};
-
 using std.collection::{ArrayStorage};
 using std.types::{Option, Some, None};
+
 # std.data.binary — 二进制字节编解码能力层。
 #
 # 只承载"字节如何被读取/写入"的能力：字节视图与偏移基址、端序、位级位置、
@@ -57,23 +58,16 @@ structure DataByteView {
 }
 
 # 视图构造并校验窗口合法性：`base + length` 不得越出底层数组。
-# 非法窗口不产生视图对象，返回带 `std.data.codec.invalid_view` 诊断的
-# 零长视图占位（base/length 归零，读取必然越界报 input_exhausted）。
+# 非法窗口返回无值失败。
 micro data_byte_view(bytes: [u8], base: usize, length: usize) -> DataOutcome<DataByteView> {
     let capacity: usize = bytes.length()
     if base > capacity {
         let span: Span = new_span(capacity, capacity)
-        return data_outcome_partial(
-            DataByteView { bytes: bytes, base: 0, length: 0 },
-            [codec_diagnostic(ViewBaseBeyondBuffer, span)]
-        )
+        return data_outcome_failed<DataByteView>([codec_diagnostic(ViewBaseBeyondBuffer, span)])
     }
     if length > capacity - base {
         let span: Span = new_span(base, capacity)
-        return data_outcome_partial(
-            DataByteView { bytes: bytes, base: 0, length: 0 },
-            [codec_diagnostic(ViewLengthBeyondBuffer, span)]
-        )
+        return data_outcome_failed<DataByteView>([codec_diagnostic(ViewLengthBeyondBuffer, span)])
     }
     return data_outcome_of(DataByteView { bytes: bytes, base: base, length: length })
 }
@@ -135,12 +129,9 @@ micro data_byte_cursor(view: DataByteView) -> DataByteCursor {
 }
 
 # 越界诊断的统一构造：游标不推进由调用点保证（失败分支不写 self.offset）。
-micro codec_input_exhausted<T>(placeholder: T, at: usize) -> DataOutcome<T> {
+private micro codec_input_exhausted<T>(at: usize) -> DataOutcome<T> {
     let span: Span = new_span(at, at)
-    return data_outcome_partial(
-        placeholder,
-        [codec_diagnostic(InputExhausted, span)]
-    )
+    return data_outcome_failed<T>([codec_diagnostic(InputExhausted, span)])
 }
 
 imply DataByteCursor: DataByteReader {
@@ -157,7 +148,7 @@ imply DataByteCursor: DataByteReader {
 
     micro read_u8(mut self) -> DataOutcome<u8> {
         if self.remaining() == 0 {
-            return codec_input_exhausted(0 as u8, self.view.base + self.offset)
+            return codec_input_exhausted<u8>(self.view.base + self.offset)
         }
         let value: u8 = self.view.bytes⁅self.view.base + self.offset⁆
         self.offset = self.offset + 1
@@ -166,7 +157,7 @@ imply DataByteCursor: DataByteReader {
 
     micro read_u16(mut self, endian: DataEndian) -> DataOutcome<u16> {
         if self.remaining() < 2 {
-            return codec_input_exhausted(0 as u16, self.view.base + self.offset)
+            return codec_input_exhausted<u16>(self.view.base + self.offset)
         }
         let first: u16 = self.view.bytes⁅self.view.base + self.offset⁆ as u16
         let second: u16 = self.view.bytes⁅self.view.base + self.offset + 1⁆ as u16
@@ -181,7 +172,7 @@ imply DataByteCursor: DataByteReader {
 
     micro read_u32(mut self, endian: DataEndian) -> DataOutcome<u32> {
         if self.remaining() < 4 {
-            return codec_input_exhausted(0 as u32, self.view.base + self.offset)
+            return codec_input_exhausted<u32>(self.view.base + self.offset)
         }
         let b0: u32 = self.view.bytes⁅self.view.base + self.offset⁆ as u32
         let b1: u32 = self.view.bytes⁅self.view.base + self.offset + 1⁆ as u32
@@ -198,7 +189,7 @@ imply DataByteCursor: DataByteReader {
 
     micro read_u64(mut self, endian: DataEndian) -> DataOutcome<u64> {
         if self.remaining() < 8 {
-            return codec_input_exhausted(0 as u64, self.view.base + self.offset)
+            return codec_input_exhausted<u64>(self.view.base + self.offset)
         }
         let b0: u64 = self.view.bytes⁅self.view.base + self.offset⁆ as u64
         let b1: u64 = self.view.bytes⁅self.view.base + self.offset + 1⁆ as u64
@@ -219,7 +210,7 @@ imply DataByteCursor: DataByteReader {
 
     micro read_view(mut self, length: usize) -> DataOutcome<DataByteView> {
         if self.remaining() < length {
-            return codec_input_exhausted(DataByteView { bytes: self.view.bytes, base: self.view.base, length: 0 }, self.view.base + self.offset)
+            return codec_input_exhausted<DataByteView>(self.view.base + self.offset)
         }
         let sub: DataByteView = DataByteView { bytes: self.view.bytes, base: self.view.base + self.offset, length: length }
         self.offset = self.offset + length
@@ -228,7 +219,7 @@ imply DataByteCursor: DataByteReader {
 
     micro skip(mut self, length: usize) -> DataOutcome<usize> {
         if self.remaining() < length {
-            return codec_input_exhausted(self.offset, self.view.base + self.offset)
+            return codec_input_exhausted<usize>(self.view.base + self.offset)
         }
         self.offset = self.offset + length
         return data_outcome_of(self.offset)
@@ -237,10 +228,7 @@ imply DataByteCursor: DataByteReader {
     micro align(mut self, alignment: usize) -> DataOutcome<usize> {
         if alignment == 0 {
             let span: Span = new_span(self.view.base + self.offset, self.view.base + self.offset)
-            return data_outcome_partial(
-                self.offset,
-                [codec_diagnostic(AlignmentZeroWidth, span)]
-            )
+            return data_outcome_failed<usize>([codec_diagnostic(AlignmentZeroWidth, span)])
         }
         let rem: usize = self.offset % alignment
         if rem == 0 {
@@ -248,7 +236,7 @@ imply DataByteCursor: DataByteReader {
         }
         let padding: usize = alignment - rem
         if self.remaining() < padding {
-            return codec_input_exhausted(self.offset, self.view.base + self.offset)
+            return codec_input_exhausted<usize>(self.view.base + self.offset)
         }
         self.offset = self.offset + padding
         return data_outcome_of(self.offset)
@@ -276,48 +264,51 @@ imply DataBitCursor: DataBitReader {
 
     micro read_bit(mut self) -> DataOutcome<u8> {
         if self.byte_index >= self.view.length {
-            return codec_input_exhausted(0 as u8, self.view.base + self.byte_index)
+            return codec_input_exhausted<u8>(self.view.base + self.byte_index)
         }
+        return data_outcome_of(self.read_available_bit())
+    }
+
+}
+
+imply DataBitCursor {
+    private micro read_available_bit(mut self) -> u8 {
         let byte: u8 = self.view.bytes⁅self.view.base + self.byte_index⁆
         let bit: u8 = match self.order {
             case LeastSignificantBitFirst:
-                (byte >> self.bit_index) & (1 as u8)
+                (byte >> (self.bit_index as u8)) & (1 as u8)
             case MostSignificantBitFirst:
-                (byte >> (7 - self.bit_index)) & (1 as u8)
+                (byte >> ((7 - self.bit_index) as u8)) & (1 as u8)
         }
         self.bit_index = self.bit_index + 1
         if self.bit_index == 8 {
             self.bit_index = 0
             self.byte_index = self.byte_index + 1
         }
-        return data_outcome_of(bit)
+        return bit
     }
 
+}
+
+imply DataBitCursor: DataBitReader {
     micro read_bits(mut self, width: usize) -> DataOutcome<u64> {
         if width > 64 {
             let span: Span = new_span(self.view.base + self.byte_index, self.view.base + self.byte_index)
-            return data_outcome_partial(
-                0 as u64,
-                [codec_diagnostic(ReadBitWidthExceeded, span)]
-            )
+            return data_outcome_failed<u64>([codec_diagnostic(ReadBitWidthExceeded, span)])
         }
-        # 越界前置校验：按当前位位点算出剩余位数（不变量：字节消费完时
-        # bit_index 已归零，故 byte_index == length 时 bit_index 为 0）。
-        # 剩余不足即失败，游标零推进——与包级合同一致，绝不逐位推进真实
-        # 游标后返回部分值。
-        let bits_left: usize = (self.view.length - self.byte_index) * 8 - self.bit_index
-        if width > bits_left {
-            return codec_input_exhausted(0 as u64, self.view.base + self.byte_index)
+        # Convert the bounded request to bytes. Converting the remaining
+        # frame length to bits can overflow usize.
+        let required_bytes: usize = (self.bit_index + width + 7) / 8
+        if required_bytes > self.view.length - self.byte_index {
+            return codec_input_exhausted<u64>(self.view.base + self.byte_index)
         }
         let mut value: u64 = 0
         let mut consumed: usize = 0
         while consumed < width {
-            # 前置校验保证循环内每步必然在界内，读取必成功。
-            let step: DataOutcome<u8> = self.read_bit()
-            let bit: u64 = data_outcome_value_or(step, 0 as u8) as u64
+            let bit: u64 = self.read_available_bit() as u64
             match self.order {
                 case LeastSignificantBitFirst:
-                    value = value | (bit << consumed)
+                    value = value | (bit << (consumed as u64))
                 case MostSignificantBitFirst:
                     value = (value << 1) | bit
             }
@@ -348,7 +339,6 @@ micro data_bit_writer(order: DataBitOrder) -> DataBitWriter {
 }
 
 imply DataBitWriter {
-    # 写单比特：原生 u8 位宽直接组装。
     private micro commit_byte(mut self) -> unit {
         let byte: DataWrittenByte = DataWrittenByte { value: self.current, previous: self._tail }
         self._tail = Some(byte)
@@ -356,13 +346,14 @@ imply DataBitWriter {
         self.current = 0
         self.used = 0
     }
+    # 写单比特：原生 u8 位宽直接组装。
     micro write_bit(mut self, bit: u8) -> unit {
         let low: u8 = bit & (1 as u8)
         let placed: u8 = match self.order {
             case LeastSignificantBitFirst:
-                self.current | (low << self.used)
+                self.current | (low << (self.used as u8))
             case MostSignificantBitFirst:
-                self.current | (low << (7 - self.used))
+                self.current | (low << ((7 - self.used) as u8))
         }
         self.current = placed
         self.used = self.used + 1
@@ -385,9 +376,9 @@ imply DataBitWriter {
         while index < width {
             let bit: u8 = match self.order {
                 case LeastSignificantBitFirst:
-                    ((value >> index) & 1) as u8
+                    ((value >> (index as u64)) & 1) as u8
                 case MostSignificantBitFirst:
-                    ((value >> (width - 1 - index)) & 1) as u8
+                    ((value >> ((width - 1 - index) as u64)) & 1) as u8
             }
             self.write_bit(bit)
             index = index + 1

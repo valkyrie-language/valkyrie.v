@@ -2,7 +2,8 @@ namespace media;
 
 using std.data::{DataOutcome, data_outcome_partial, data_outcome_failed, data_outcome_has_errors, data_outcome_diagnostics, data_outcome_value_or};
 using std.diagnostic::{Diagnostic, new_span};
-using std.data.binary::{DataByteCursor, Big, data_byte_cursor, data_byte_view_of};
+using std.collection::{ArrayList};
+using std.data.binary::{DataByteCursor, DataByteReadFrame, DataByteView, Big, data_byte_cursor, data_byte_view_of, data_byte_read_frame};
 using std.data.digest::{digest_crc32};
 
 # png.v — PNG（RFC 2083）容器层与扫描线滤波重建。
@@ -176,13 +177,37 @@ micro media_png_read(bytes: [u8]) -> DataOutcome<MediaRaster> {
                 diagnostics = std::collection::push(diagnostics, media_diagnostic(PngTruncatedChunkData, new_span(chunk_start, chunk_start)))
                 walking = false
             } else {
-                let mut data: [u8] = []
-                let mut data_index: usize = 0
                 let data_total: usize = chunk_length as usize
-                while data_index < data_total {
-                    data = std::collection::push(data, data_outcome_value_or(cursor.read_u8(), 0 as u8))
-                    data_index = data_index + 1
+                let mut payload: ArrayList<u8> = ArrayList::new(data_total)
+                match data_byte_read_frame(cursor, data_total) {
+                    case Fine(opened):
+                        let mut frame: DataByteReadFrame = opened
+                        match frame.read_view(data_total) {
+                            case Fine(view):
+                                let mut offset: usize = 0
+                                while offset < view.length {
+                                    payload.push(view.bytes⁅view.base + offset⁆)
+                                    offset = offset + 1
+                                }
+                            case Failed(issues):
+                                return data_outcome_failed<MediaRaster>(issues)
+                            case Partial(view, issues):
+                                return data_outcome_failed<MediaRaster>(issues)
+                        }
+                        match frame.finish() {
+                            case Fine(committed):
+                                cursor = committed
+                            case Failed(issues):
+                                return data_outcome_failed<MediaRaster>(issues)
+                            case Partial(committed, issues):
+                                return data_outcome_failed<MediaRaster>(issues)
+                        }
+                    case Failed(issues):
+                        return data_outcome_failed<MediaRaster>(issues)
+                    case Partial(frame, issues):
+                        return data_outcome_failed<MediaRaster>(issues)
                 }
+                let data: [u8] = payload.to_array()
                 let crc_read: u64 = data_outcome_value_or(cursor.read_u32(Big), 0 as u32) as u64
                 let crc_actual: u64 = digest_crc32(media_png_chunk_crc_bytes(chunk_type, data)) as u64
                 if crc_actual != crc_read {

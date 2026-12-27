@@ -2,6 +2,7 @@ namespace std.data.binary;
 
 using std.collection::{ArrayList};
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_has_errors};
+using std.data.binary.{CodecDiagnostic, DataEndian, codec_diagnostic};
 using std.diagnostic::{Span, new_span};
 
 # BIN1 共用字节写出层：有界写入、计量写入、对齐填充与定宽回填。

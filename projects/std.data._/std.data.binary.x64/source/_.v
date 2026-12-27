@@ -1,13 +1,15 @@
 namespace std.data.binary.x64;
 
 using std.data.binary.x64;
+using std.data.binary.{DataByteBuffer, data_byte_buffer};
+using std.collection.{ArrayList};
+using std.types.{Result, Fine, Fail, Option, Some, None};
 
-using std.collection::{ArrayList};
-using std.types::{Result};
-
-# std.data.binary.x64 — x86-64 指令编码（V 侧原生后端的第二块）。
-# 只拥有指令到机器码的两遍编码、标签与 fixup 记录、以及布局确定后的回填。
-# 目标布局（PE/ELF）与 MIR 降低由上层拥有；本模块不读取源码、不猜测目标，也不调用宿主工具。
+# std.data.binary.x64 — x86-64 真实指令格式库。
+# 本模块只认识单条机器指令与操作数编码：寄存器、条件码、REX/ModR/M/SIB、
+# opcode、立即数/位移字段、长度与合法性验证。它不知道标签、节、导入、ABI、
+# 链接或程序布局；这些由具体平台发射与链接层拥有。
+# 编码器不生成额外指令：CQO、零扩展与寄存器清零由调用方作为独立指令提交。
 
 enums Reg64 {
     Rax
@@ -64,7 +66,18 @@ micro x64_reg_is_extended(reg: Reg64) -> bool {
     }
 }
 
-# x86-64 条件码，用于 SetccRax。
+# 8 位操作数使用 r/x/b 编码时，低 3 位为 4..7 的寄存器（SPL/BPL/SIL/DIL）
+# 必须出现 REX 前缀，否则会被解释成 AH/CH/DH/BH；这是编码器必须承担的真实规则。
+micro x64_reg_byte_requires_rex(reg: Reg64) -> bool {
+    match reg {
+        case Rsp: return true
+        case Rbp: return true
+        case Rsi: return true
+        case Rdi: return true
+        else: return false
+    }
+}
+
 enums ConditionCode {
     Equal
     NotEqual
@@ -78,39 +91,45 @@ enums ConditionCode {
     AboveEqual
 }
 
-micro x64_setcc_opcode(cc: ConditionCode) -> u8 {
+# 0x0F 0x9x 的 setcc 低 4 位；jcc rel32 为同值减 0x10。
+micro x64_condition_cc(cc: ConditionCode) -> u8 {
     match cc {
-        case Equal: return 0x94 as u8
-        case NotEqual: return 0x95 as u8
-        case Less: return 0x9C as u8
-        case LessEqual: return 0x9E as u8
-        case Greater: return 0x9F as u8
-        case GreaterEqual: return 0x9D as u8
-        case Below: return 0x92 as u8
-        case BelowEqual: return 0x96 as u8
-        case Above: return 0x97 as u8
-        case AboveEqual: return 0x93 as u8
-        else: return 0x94 as u8
+        case Equal: return 0x4 as u8
+        case NotEqual: return 0x5 as u8
+        case Less: return 0xC as u8
+        case LessEqual: return 0xE as u8
+        case Greater: return 0xF as u8
+        case GreaterEqual: return 0xD as u8
+        case Below: return 0x2 as u8
+        case BelowEqual: return 0x6 as u8
+        case Above: return 0x7 as u8
+        case AboveEqual: return 0x3 as u8
+        else: return 0x4 as u8
     }
 }
 
-# 机器标签身份：由目标计划分配，编码器只按编号记录偏移和回填，不解析显示名。
-structure LabelId {
-    value: u32
+# 编码失败原因：禁止静默截断或伪装成合法指令。
+enums X64EncodingError {
+    ImmediateOutOfRange
+    InvalidInstructionEncoding
 }
 
-micro label_id(value: u32) -> LabelId {
-    return LabelId { value: value }
+micro x64_encoding_error_text(error: X64EncodingError) -> utf8 {
+    match error {
+        case ImmediateOutOfRange:
+            return "x86-64 立即数超出指令可表示范围"
+        case InvalidInstructionEncoding:
+            return "x86-64 指令编码非法"
+    }
 }
 
-# x86-64 指令 IR。偏移字段统一为 i32；内存操作数偏移在编码时截断为 disp8。
+# 单条真实指令。所有分支/相对引用只编码 rel32/disp32 字段本身；
+# 返回的位移字段位置由上层绑定结构化目标引用，不在本库保存标签或修复计划。
 unite X64Instruction {
     [constructor]
-    Label { id: LabelId }
+    SubRsp { imm: i32 }
     [constructor]
-    SubRsp { imm: u32 }
-    [constructor]
-    AddRsp { imm: u32 }
+    AddRsp { imm: i32 }
     [constructor]
     MovRegImm32 { reg: Reg64, imm: u32 }
     [constructor]
@@ -120,13 +139,7 @@ unite X64Instruction {
     [constructor]
     XorReg { dst: Reg64, src: Reg64 }
     [constructor]
-    LeaRipRelative { dst: Reg64, label: LabelId }
-    LeaDataRelative { dst: Reg64, label: LabelId }
-    LeaTextRelative { dst: Reg64, label: LabelId }
-    [constructor]
-    CallImport { slot: usize }
-    [constructor]
-    MovStackArgQword { value: u64 }
+    LeaRipRelative { dst: Reg64 }
     [constructor]
     LeaRspOffset { dst: Reg64, offset: i32 }
     [constructor]
@@ -152,9 +165,9 @@ unite X64Instruction {
     [constructor]
     MovRspOffsetReg32 { offset: i32, src: Reg64 }
     [constructor]
-    MovMemRegImm32 { base: Reg64, offset: i32, value: u32 }
+    MovMemRegImm32 { base: Reg64, offset: i32, value: i32 }
     [constructor]
-    MovRspOffsetImm32 { offset: i32, value: u32 }
+    MovRspOffsetImm32 { offset: i32, value: i32 }
     [constructor]
     AddRegReg { dst: Reg64, src: Reg64 }
     [constructor]
@@ -183,7 +196,9 @@ unite X64Instruction {
     [constructor]
     CmpRegReg { dst: Reg64, src: Reg64 }
     [constructor]
-    SetccRax { cc: ConditionCode }
+    Setcc { cc: ConditionCode, dst: Reg64 }
+    [constructor]
+    MovzxRegReg8 { dst: Reg64, src: Reg64 }
     [constructor]
     NegReg { dst: Reg64 }
     SignExtend8
@@ -193,113 +208,33 @@ unite X64Instruction {
     ZeroExtend16
     ZeroExtend32
     [constructor]
-    CmpRegImm32 { reg: Reg64, imm: u32 }
+    CmpRegImm32 { reg: Reg64, imm: i32 }
     [constructor]
     TestRegReg { dst: Reg64, src: Reg64 }
+    JmpRel32
+    JeRel32
+    JneRel32
     [constructor]
-    Je { label: LabelId }
-    [constructor]
-    Jne { label: LabelId }
-    [constructor]
-    Jmp { label: LabelId }
-    [constructor]
-    CallLabel { label: LabelId }
+    JccRel32 { cc: ConditionCode }
+    CallRel32
+    CallRipRelativeMem
     [constructor]
     CallReg { reg: Reg64 }
     Syscall
     Ret
 }
 
-# fixup 种类。
-unite X64FixupKind {
-    [constructor]
-    RipRelativeRData { label: LabelId }
-    [constructor]
-    RipRelativeData { label: LabelId }
-    [constructor]
-    ImportSlot { slot: usize }
-    [constructor]
-    TextRelative { label: LabelId }
+structure X64EncodedInstruction {
+    bytes: [u8]
+    relative_displacement_offset: Option<usize>
 }
 
-structure X64Fixup {
-    offset: u32
-    kind: X64FixupKind
+structure X64DecodedInstruction {
+    length: usize
+    relative_displacement_offset: Option<usize>
 }
 
-structure X64Label {
-    id: LabelId
-    offset: u32
-}
-
-structure EncodedModule {
-    text: [u8]
-    fixups: [X64Fixup]
-    labels: [X64Label]
-}
-
-# `.text` 标签指针修复记录：容器装配层在数据段指定偏移写入目标标签地址。
-structure X64TextPtrFixup {
-    offset: u32
-    label: LabelId
-}
-
-class X64ByteWriter {
-    bytes: ArrayList<u8>
-}
-
-imply X64ByteWriter {
-    micro push_u8(mut self, value: u8) -> unit {
-        self.bytes.push(value)
-    }
-
-    micro push_u32_le(mut self, value: u32) -> unit {
-        self.bytes.push((value & 255 as u32) as u8)
-        self.bytes.push(((value >> 8) & 255 as u32) as u8)
-        self.bytes.push(((value >> 16) & 255 as u32) as u8)
-        self.bytes.push(((value >> 24) & 255 as u32) as u8)
-    }
-
-    micro push_u64_le(mut self, value: u64) -> unit {
-        self.bytes.push((value & 255 as u64) as u8)
-        self.bytes.push(((value >> 8) & 255 as u64) as u8)
-        self.bytes.push(((value >> 16) & 255 as u64) as u8)
-        self.bytes.push(((value >> 24) & 255 as u64) as u8)
-        self.bytes.push(((value >> 32) & 255 as u64) as u8)
-        self.bytes.push(((value >> 40) & 255 as u64) as u8)
-        self.bytes.push(((value >> 48) & 255 as u64) as u8)
-        self.bytes.push(((value >> 56) & 255 as u64) as u8)
-    }
-
-    micro push_bytes(mut self, bytes: [u8]) -> unit {
-        let mut index: usize = 0
-        while index < bytes.length() {
-            self.bytes.push(bytes⁅index⁆)
-            index = index + 1
-        }
-    }
-
-    micro overwrite_u32_le(mut self, offset: usize, value: u32) -> unit {
-        self.bytes⁅offset⁆ = (value & 255 as u32) as u8
-        self.bytes⁅offset + 1⁆ = ((value >> 8) & 255 as u32) as u8
-        self.bytes⁅offset + 2⁆ = ((value >> 16) & 255 as u32) as u8
-        self.bytes⁅offset + 3⁆ = ((value >> 24) & 255 as u32) as u8
-    }
-
-    micro position(self) -> usize {
-        return self.bytes.length()
-    }
-
-    micro finish(self) -> [u8] {
-        return self.bytes.to_array()
-    }
-}
-
-micro x64_byte_writer() -> X64ByteWriter {
-    return X64ByteWriter { bytes: ArrayList::new(0) }
-}
-
-micro x64_emit_rex(mut out: X64ByteWriter, w: bool, r: bool, x: bool, b: bool) -> unit {
+micro x64_emit_rex(mut out: DataByteBuffer, w: bool, r: bool, x: bool, b: bool, force_byte_rex: bool) -> unit {
     let mut value: u8 = 0x40 as u8
     if w {
         value = value | 0x08 as u8
@@ -313,7 +248,7 @@ micro x64_emit_rex(mut out: X64ByteWriter, w: bool, r: bool, x: bool, b: bool) -
     if b {
         value = value | 0x01 as u8
     }
-    if value != 0x40 as u8 {
+    if value != 0x40 as u8 || force_byte_rex {
         out.push_u8(value)
     }
 }
@@ -326,102 +261,91 @@ micro x64_modrm_reg_reg(dst: Reg64, src: Reg64) -> u8 {
     return x64_modrm(3 as u8, x64_reg_low3(src), x64_reg_low3(dst))
 }
 
-micro x64_emit_sub_rsp(mut out: X64ByteWriter, imm: u32) -> unit {
-    if imm == 0 {
-        return
+micro x64_emit_sub_rsp(mut out: DataByteBuffer, imm: i32) -> Result<unit, X64EncodingError> {
+    if imm < 0 {
+        return Fail(ImmediateOutOfRange)
     }
-    if imm <= 0x7F {
+    if imm <= 127 {
         out.push_u8(0x48 as u8)
         out.push_u8(0x83 as u8)
         out.push_u8(0xEC as u8)
         out.push_u8(imm as u8)
-    } else {
+    }
+    else {
         out.push_u8(0x48 as u8)
         out.push_u8(0x81 as u8)
         out.push_u8(0xEC as u8)
-        out.push_u32_le(imm)
+        out.push_u32_le(imm as u32)
     }
+    return Fine(())
 }
 
-micro x64_emit_add_rsp(mut out: X64ByteWriter, imm: u32) -> unit {
-    if imm == 0 {
-        return
+micro x64_emit_add_rsp(mut out: DataByteBuffer, imm: i32) -> Result<unit, X64EncodingError> {
+    if imm < 0 {
+        return Fail(ImmediateOutOfRange)
     }
-    if imm <= 0x7F {
+    if imm <= 127 {
         out.push_u8(0x48 as u8)
         out.push_u8(0x83 as u8)
         out.push_u8(0xC4 as u8)
         out.push_u8(imm as u8)
-    } else {
+    }
+    else {
         out.push_u8(0x48 as u8)
         out.push_u8(0x81 as u8)
         out.push_u8(0xC4 as u8)
-        out.push_u32_le(imm)
+        out.push_u32_le(imm as u32)
     }
+    return Fine(())
 }
 
-micro x64_emit_mov_reg_imm32(mut out: X64ByteWriter, reg: Reg64, imm: u32) -> unit {
-    # `B8+rd id`：MOV r32, imm32（零扩展到 64 位）；不置 REX.W。
-    x64_emit_rex(out, false, false, false, x64_reg_is_extended(reg))
+micro x64_emit_mov_reg_imm32(mut out: DataByteBuffer, reg: Reg64, imm: u32) -> unit {
+    x64_emit_rex(out, false, false, false, x64_reg_is_extended(reg), false)
     out.push_u8((0xB8 as u8) + x64_reg_low3(reg))
     out.push_u32_le(imm)
 }
 
-micro x64_emit_mov_reg_imm64(mut out: X64ByteWriter, reg: Reg64, imm: u64) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(reg))
+micro x64_emit_mov_reg_imm64(mut out: DataByteBuffer, reg: Reg64, imm: u64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(reg), false)
     out.push_u8((0xB8 as u8) + x64_reg_low3(reg))
     out.push_u64_le(imm)
 }
 
-micro x64_emit_mov_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    # `89 /r`: MOV r/m64, r64 — ModRM.reg = src, ModRM.rm = dst
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_mov_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x89 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_xor_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    # `31 /r`: XOR r/m32, r32 — ModRM.reg = src, ModRM.rm = dst
-    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_xor_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x31 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_lea_rip_relative(mut out: X64ByteWriter, dst: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false)
+micro x64_emit_lea_rip_relative(mut out: DataByteBuffer, dst: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false, false)
     out.push_u8(0x8D as u8)
     out.push_u8(x64_modrm(0 as u8, x64_reg_low3(dst), 5 as u8))
     out.push_u32_le(0 as u32)
 }
 
-micro x64_emit_call_import(mut out: X64ByteWriter) -> unit {
+micro x64_emit_call_rip_relative_mem(mut out: DataByteBuffer) -> unit {
     out.push_u8(0xFF as u8)
     out.push_u8(0x15 as u8)
     out.push_u32_le(0 as u32)
 }
 
-micro x64_emit_mov_qword_rsp32(mut out: X64ByteWriter, value: u64) -> unit {
-    out.push_u8(0x48 as u8)
-    out.push_u8(0xC7 as u8)
-    out.push_u8(0x44 as u8)
-    out.push_u8(0x24 as u8)
-    out.push_u8(0x20 as u8)
-    out.push_u32_le(value as u32)
-}
-
-micro x64_emit_lea_rsp_offset(mut out: X64ByteWriter, dst: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false)
+micro x64_emit_lea_rsp_offset(mut out: DataByteBuffer, dst: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false, false)
     out.push_u8(0x8D as u8)
-    # mod=10 (disp32), rm=100 (SIB), reg=dst
     out.push_u8(x64_modrm(2 as u8, x64_reg_low3(dst), 4 as u8))
-    # SIB: scale=0, index=100 (none), base=100 (RSP)
     out.push_u8(0x24 as u8)
     out.push_u32_le(offset as u32)
 }
 
-# `[base + offset]` 的 ModRM/SIB/disp 编码：偏移为 0 或 8 位以内用紧凑形式，否则用 disp32。
-# `base` 为 `RSP`/`R12` 时必须带 SIB（base=100）；`RBP`/`R13` 在 mod=0 下表示 RIP 相对，故强制 disp8。
-micro x64_emit_mem_operand(mut out: X64ByteWriter, reg_field: u8, base: Reg64, offset: i32) -> unit {
+# `[base + offset]` 的 ModRM/SIB/disp 编码；RSP/R12 必须带 SIB，RBP/R13 的 mod=0 为 RIP 相对。
+micro x64_emit_mem_operand(mut out: DataByteBuffer, reg_field: u8, base: Reg64, offset: i32) -> unit {
     let base_low: u8 = x64_reg_low3(base)
     let needs_sib: bool = base_low == 4 as u8
     let rm: u8 = if needs_sib { 4 as u8 } else { base_low }
@@ -430,13 +354,15 @@ micro x64_emit_mem_operand(mut out: X64ByteWriter, reg_field: u8, base: Reg64, o
         if needs_sib {
             out.push_u8(0x24 as u8)
         }
-    } else if offset >= -128 && offset <= 127 {
+    }
+    else if offset >= -128 && offset <= 127 {
         out.push_u8(x64_modrm(1 as u8, reg_field, rm))
         if needs_sib {
             out.push_u8(0x24 as u8)
         }
         out.push_u8(offset as u8)
-    } else {
+    }
+    else {
         out.push_u8(x64_modrm(2 as u8, reg_field, rm))
         if needs_sib {
             out.push_u8(0x24 as u8)
@@ -445,480 +371,451 @@ micro x64_emit_mem_operand(mut out: X64ByteWriter, reg_field: u8, base: Reg64, o
     }
 }
 
-micro x64_emit_mov_reg_mem_reg(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+micro x64_emit_mov_reg_mem_reg(mut out: DataByteBuffer, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base), false)
     out.push_u8(0x8B as u8)
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
-micro x64_emit_movzx_reg_mem8(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+micro x64_emit_movzx_reg_mem8(mut out: DataByteBuffer, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base), false)
     out.push_u8(0x0F as u8)
     out.push_u8(0xB6 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
-micro x64_emit_movzx_reg_mem16(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+micro x64_emit_movzx_reg_mem16(mut out: DataByteBuffer, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base), false)
     out.push_u8(0x0F as u8)
     out.push_u8(0xB7 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
-# `mov r32, r/m32` 在 x86-64 下自动把高 32 位清零。
-micro x64_emit_movzx_reg_mem32(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, false, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+micro x64_emit_movzx_reg_mem32(mut out: DataByteBuffer, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, false, x64_reg_is_extended(dst), false, x64_reg_is_extended(base), false)
     out.push_u8(0x8B as u8)
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
-micro x64_emit_mov_mem8_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
-    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+micro x64_emit_mov_mem8_reg(mut out: DataByteBuffer, base: Reg64, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base), x64_reg_byte_requires_rex(src))
     out.push_u8(0x88 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
 }
 
-micro x64_emit_mov_mem16_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
+micro x64_emit_mov_mem16_reg(mut out: DataByteBuffer, base: Reg64, offset: i32, src: Reg64) -> unit {
     out.push_u8(0x66 as u8)
-    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base), false)
     out.push_u8(0x89 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
 }
 
-micro x64_emit_mov_mem32_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
-    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+micro x64_emit_mov_mem32_reg(mut out: DataByteBuffer, base: Reg64, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, false, x64_reg_is_extended(src), false, x64_reg_is_extended(base), false)
     out.push_u8(0x89 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
 }
 
-micro x64_emit_mov_mem_reg_reg(mut out: X64ByteWriter, base: Reg64, offset: i32, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(base))
+micro x64_emit_mov_mem_reg_reg(mut out: DataByteBuffer, base: Reg64, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(base), false)
     out.push_u8(0x89 as u8)
     x64_emit_mem_operand(out, x64_reg_low3(src), base, offset)
 }
 
-micro x64_emit_lea_reg_mem(mut out: X64ByteWriter, dst: Reg64, base: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base))
+micro x64_emit_lea_reg_mem(mut out: DataByteBuffer, dst: Reg64, base: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(base), false)
     out.push_u8(0x8D as u8)
     x64_emit_mem_operand(out, x64_reg_low3(dst), base, offset)
 }
 
-micro x64_emit_call_reg(mut out: X64ByteWriter, reg: Reg64) -> unit {
-    x64_emit_rex(out, false, false, false, x64_reg_is_extended(reg))
+micro x64_emit_call_reg(mut out: DataByteBuffer, reg: Reg64) -> unit {
+    x64_emit_rex(out, false, false, false, x64_reg_is_extended(reg), false)
     out.push_u8(0xFF as u8)
     out.push_u8(x64_modrm(3 as u8, 2 as u8, x64_reg_low3(reg)))
 }
 
-micro x64_emit_mov_reg_rsp_offset(mut out: X64ByteWriter, dst: Reg64, offset: i32) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false)
+micro x64_emit_mov_reg_rsp_offset(mut out: DataByteBuffer, dst: Reg64, offset: i32) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, false, false)
     out.push_u8(0x8B as u8)
     out.push_u8(x64_modrm(2 as u8, x64_reg_low3(dst), 4 as u8))
     out.push_u8(0x24 as u8)
     out.push_u32_le(offset as u32)
 }
 
-micro x64_emit_mov_rsp_offset_imm32(mut out: X64ByteWriter, offset: i32, value: u32) -> unit {
+micro x64_emit_mov_rsp_offset_imm32(mut out: DataByteBuffer, offset: i32, value: i32) -> unit {
     out.push_u8(0x48 as u8)
     out.push_u8(0xC7 as u8)
     out.push_u8(0x84 as u8)
     out.push_u8(0x24 as u8)
     out.push_u32_le(offset as u32)
-    out.push_u32_le(value)
+    out.push_u32_le(value as u32)
 }
 
-micro x64_emit_mov_mem_reg_imm32(mut out: X64ByteWriter, base: Reg64, offset: i32, value: u32) -> unit {
-    x64_emit_rex(out, false, false, false, x64_reg_is_extended(base))
+micro x64_emit_mov_mem_reg_imm32(mut out: DataByteBuffer, base: Reg64, offset: i32, value: i32) -> unit {
+    x64_emit_rex(out, false, false, false, x64_reg_is_extended(base), false)
     out.push_u8(0xC7 as u8)
     x64_emit_mem_operand(out, 0 as u8, base, offset)
-    out.push_u32_le(value)
+    out.push_u32_le(value as u32)
 }
 
-micro x64_emit_cmp_reg_imm32(mut out: X64ByteWriter, reg: Reg64, imm: u32) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(reg))
+micro x64_emit_cmp_reg_imm32(mut out: DataByteBuffer, reg: Reg64, imm: i32) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(reg), false)
     out.push_u8(0x81 as u8)
     out.push_u8(x64_modrm(3 as u8, 7 as u8, x64_reg_low3(reg)))
-    out.push_u32_le(imm)
+    out.push_u32_le(imm as u32)
 }
 
-micro x64_emit_test_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_test_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x85 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_jmp_rel32(mut out: X64ByteWriter) -> unit {
+micro x64_emit_jmp_rel32(mut out: DataByteBuffer) -> unit {
     out.push_u8(0xE9 as u8)
     out.push_u32_le(0 as u32)
 }
 
-micro x64_emit_call_rel32(mut out: X64ByteWriter) -> unit {
+micro x64_emit_call_rel32(mut out: DataByteBuffer) -> unit {
     out.push_u8(0xE8 as u8)
     out.push_u32_le(0 as u32)
 }
 
-micro x64_emit_jcc_rel32(mut out: X64ByteWriter, condition: u8) -> unit {
+micro x64_emit_jcc_rel32(mut out: DataByteBuffer, cc: ConditionCode) -> unit {
     out.push_u8(0x0F as u8)
-    out.push_u8(condition)
+    out.push_u8((0x80 as u8) + x64_condition_cc(cc))
     out.push_u32_le(0 as u32)
 }
 
-# `mov qword [rsp + disp32], src`（64 位写，与 64 位加载对称）。
-micro x64_emit_mov_rsp_offset_reg32(mut out: X64ByteWriter, offset: i32, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, false)
+micro x64_emit_mov_rsp_offset_reg(mut out: DataByteBuffer, offset: i32, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, false, false)
     out.push_u8(0x89 as u8)
     out.push_u8(x64_modrm(2 as u8, x64_reg_low3(src), 4 as u8))
     out.push_u8(0x24 as u8)
     out.push_u32_le(offset as u32)
 }
 
-micro x64_emit_add_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_add_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x01 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_sub_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_sub_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x29 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_and_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_and_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x21 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_or_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_or_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x09 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_xor_reg64(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_xor_reg64(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x31 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-micro x64_emit_not_reg(mut out: X64ByteWriter, dst: Reg64) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst))
+micro x64_emit_not_reg(mut out: DataByteBuffer, dst: Reg64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst), false)
     out.push_u8(0xF7 as u8)
     out.push_u8(x64_modrm(3 as u8, 2 as u8, x64_reg_low3(dst)))
 }
 
-# 移位量取自 `CL`，`extension` 为 `D3 /extension` 的操作码扩展位。
-micro x64_emit_shift_cl(mut out: X64ByteWriter, dst: Reg64, extension: u8) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst))
+micro x64_emit_shift_cl(mut out: DataByteBuffer, dst: Reg64, extension: u8) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst), false)
     out.push_u8(0xD3 as u8)
     out.push_u8(x64_modrm(3 as u8, extension, x64_reg_low3(dst)))
 }
 
-micro x64_emit_div_reg(mut out: X64ByteWriter, divisor: Reg64) -> unit {
-    # `xor edx, edx` 清零高半部，再 `div r/m64`（商在 RAX，余数在 RDX）。
-    out.push_u8(0x31 as u8)
-    out.push_u8(0xD2 as u8)
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor))
+micro x64_emit_div_reg(mut out: DataByteBuffer, divisor: Reg64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor), false)
     out.push_u8(0xF7 as u8)
     out.push_u8(x64_modrm(3 as u8, 6 as u8, x64_reg_low3(divisor)))
 }
 
-micro x64_emit_imul_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(src))
+micro x64_emit_imul_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(src), false)
     out.push_u8(0x0F as u8)
     out.push_u8(0xAF as u8)
     out.push_u8(x64_modrm(3 as u8, x64_reg_low3(dst), x64_reg_low3(src)))
 }
 
-# `cqo; idiv divisor`（64 位有符号除法）。
-micro x64_emit_idiv_reg(mut out: X64ByteWriter, divisor: Reg64) -> unit {
-    out.push_u8(0x48 as u8)
-    out.push_u8(0x99 as u8)
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor))
+micro x64_emit_idiv_reg(mut out: DataByteBuffer, divisor: Reg64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor), false)
     out.push_u8(0xF7 as u8)
     out.push_u8(x64_modrm(3 as u8, 7 as u8, x64_reg_low3(divisor)))
 }
 
-micro x64_emit_cmp_reg_reg(mut out: X64ByteWriter, dst: Reg64, src: Reg64) -> unit {
-    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst))
+micro x64_emit_cmp_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(src), false, x64_reg_is_extended(dst), false)
     out.push_u8(0x39 as u8)
     out.push_u8(x64_modrm_reg_reg(dst, src))
 }
 
-# `setcc al; movzx rax, al`（将比较结果转为 0/1 存入 RAX）。
-micro x64_emit_setcc_rax(mut out: X64ByteWriter, cc: ConditionCode) -> unit {
+# 单条 SETcc：只写低 8 位，零扩展由发射器另行选择 MOVZX。
+micro x64_emit_setcc(mut out: DataByteBuffer, cc: ConditionCode, dst: Reg64) -> unit {
+    x64_emit_rex(out, false, false, false, x64_reg_is_extended(dst), x64_reg_byte_requires_rex(dst))
     out.push_u8(0x0F as u8)
-    out.push_u8(x64_setcc_opcode(cc))
-    out.push_u8(0xC0 as u8)
-    out.push_u8(0x48 as u8)
-    out.push_u8(0x0F as u8)
-    out.push_u8(0xB6 as u8)
-    out.push_u8(0xC0 as u8)
+    out.push_u8((0x90 as u8) + x64_condition_cc(cc))
+    out.push_u8(x64_modrm(3 as u8, 0 as u8, x64_reg_low3(dst)))
 }
 
-micro x64_emit_neg_reg(mut out: X64ByteWriter, dst: Reg64) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst))
+micro x64_emit_movzx_reg_reg8(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> unit {
+    x64_emit_rex(out, true, x64_reg_is_extended(dst), false, x64_reg_is_extended(src), false)
+    out.push_u8(0x0F as u8)
+    out.push_u8(0xB6 as u8)
+    out.push_u8(x64_modrm(3 as u8, x64_reg_low3(dst), x64_reg_low3(src)))
+}
+
+micro x64_emit_neg_reg(mut out: DataByteBuffer, dst: Reg64) -> unit {
+    x64_emit_rex(out, true, false, false, x64_reg_is_extended(dst), false)
     out.push_u8(0xF7 as u8)
     out.push_u8(x64_modrm(3 as u8, 3 as u8, x64_reg_low3(dst)))
 }
 
-micro x64_label_id_eq(left: LabelId, right: LabelId) -> bool {
-    return left.value == right.value
-}
-
-micro x64_label_offset(labels: [X64Label], id: LabelId) -> i32 {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if x64_label_id_eq(labels⁅index⁆.id, id) {
-            return labels⁅index⁆.offset as i32
-        }
-        index = index + 1
-    }
-    return -1
-}
-
-micro x64_label_exists(labels: [X64Label], id: LabelId) -> bool {
-    return x64_label_offset(labels, id) >= 0
-}
-
-micro x64_label_list_has(labels: ArrayList<X64Label>, id: LabelId) -> bool {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if x64_label_id_eq(labels⁅index⁆.id, id) {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-micro x64_labels_unique(labels: [X64Label]) -> bool {
-    let mut left: usize = 0
-    while left < labels.length() {
-        let mut right: usize = left + 1
-        while right < labels.length() {
-            if x64_label_id_eq(labels⁅left⁆.id, labels⁅right⁆.id) {
-                return false
+# 编码单条指令并报告相对位移字段起始偏移（若该指令含 rel32/disp32）。
+micro x64_encode_instruction(instruction: X64Instruction) -> Result<X64EncodedInstruction, X64EncodingError> {
+    let mut out: DataByteBuffer = data_byte_buffer()
+    let mut displacement: Option<usize> = None
+    match instruction {
+        case SubRsp { imm }:
+            match x64_emit_sub_rsp(out, imm) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
             }
-            right = right + 1
+        case AddRsp { imm }:
+            match x64_emit_add_rsp(out, imm) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+        case MovRegImm32 { reg, imm }: x64_emit_mov_reg_imm32(out, reg, imm)
+        case MovRegImm64 { reg, imm }: x64_emit_mov_reg_imm64(out, reg, imm)
+        case MovRegReg { dst, src }: x64_emit_mov_reg_reg(out, dst, src)
+        case XorReg { dst, src }: x64_emit_xor_reg(out, dst, src)
+        case LeaRipRelative { dst }:
+            displacement = Some(out.position() + 3)
+            x64_emit_lea_rip_relative(out, dst)
+        case LeaRspOffset { dst, offset }: x64_emit_lea_rsp_offset(out, dst, offset)
+        case MovRegMemReg { dst, base, offset }: x64_emit_mov_reg_mem_reg(out, dst, base, offset)
+        case MovzxRegMem8 { dst, base, offset }: x64_emit_movzx_reg_mem8(out, dst, base, offset)
+        case MovzxRegMem16 { dst, base, offset }: x64_emit_movzx_reg_mem16(out, dst, base, offset)
+        case MovzxRegMem32 { dst, base, offset }: x64_emit_movzx_reg_mem32(out, dst, base, offset)
+        case MovMem8Reg { base, offset, src }: x64_emit_mov_mem8_reg(out, base, offset, src)
+        case MovMem16Reg { base, offset, src }: x64_emit_mov_mem16_reg(out, base, offset, src)
+        case MovMem32Reg { base, offset, src }: x64_emit_mov_mem32_reg(out, base, offset, src)
+        case MovMemRegReg { base, offset, src }: x64_emit_mov_mem_reg_reg(out, base, offset, src)
+        case LeaRegMem { dst, base, offset }: x64_emit_lea_reg_mem(out, dst, base, offset)
+        case MovRegRspOffset { dst, offset }: x64_emit_mov_reg_rsp_offset(out, dst, offset)
+        case MovRspOffsetReg32 { offset, src }: x64_emit_mov_rsp_offset_reg(out, offset, src)
+        case MovMemRegImm32 { base, offset, value }: x64_emit_mov_mem_reg_imm32(out, base, offset, value)
+        case MovRspOffsetImm32 { offset, value }: x64_emit_mov_rsp_offset_imm32(out, offset, value)
+        case AddRegReg { dst, src }: x64_emit_add_reg_reg(out, dst, src)
+        case SubRegReg { dst, src }: x64_emit_sub_reg_reg(out, dst, src)
+        case AndRegReg { dst, src }: x64_emit_and_reg_reg(out, dst, src)
+        case OrRegReg { dst, src }: x64_emit_or_reg_reg(out, dst, src)
+        case XorReg64 { dst, src }: x64_emit_xor_reg64(out, dst, src)
+        case NotReg { dst }: x64_emit_not_reg(out, dst)
+        case ShiftLeftCl { dst }: x64_emit_shift_cl(out, dst, 4 as u8)
+        case ShiftRightArithmeticCl { dst }: x64_emit_shift_cl(out, dst, 7 as u8)
+        case ShiftRightLogicalCl { dst }: x64_emit_shift_cl(out, dst, 5 as u8)
+        case ImulRegReg { dst, src }: x64_emit_imul_reg_reg(out, dst, src)
+        case IdivReg { divisor }: x64_emit_idiv_reg(out, divisor)
+        case DivReg { divisor }: x64_emit_div_reg(out, divisor)
+        case Cqo: out.push_bytes([0x48, 0x99])
+        case CmpRegReg { dst, src }: x64_emit_cmp_reg_reg(out, dst, src)
+        case Setcc { cc, dst }: x64_emit_setcc(out, cc, dst)
+        case MovzxRegReg8 { dst, src }: x64_emit_movzx_reg_reg8(out, dst, src)
+        case NegReg { dst }: x64_emit_neg_reg(out, dst)
+        case SignExtend8: out.push_bytes([0x48, 0x0F, 0xBE, 0xC0])
+        case SignExtend16: out.push_bytes([0x48, 0x0F, 0xBF, 0xC0])
+        case SignExtend32: out.push_bytes([0x48, 0x63, 0xC0])
+        case ZeroExtend8: out.push_bytes([0x0F, 0xB6, 0xC0])
+        case ZeroExtend16: out.push_bytes([0x0F, 0xB7, 0xC0])
+        case ZeroExtend32: out.push_bytes([0x89, 0xC0])
+        case CmpRegImm32 { reg, imm }: x64_emit_cmp_reg_imm32(out, reg, imm)
+        case TestRegReg { dst, src }: x64_emit_test_reg_reg(out, dst, src)
+        case JmpRel32:
+            displacement = Some(out.position() + 1)
+            x64_emit_jmp_rel32(out)
+        case JeRel32:
+            displacement = Some(out.position() + 2)
+            x64_emit_jcc_rel32(out, Equal)
+        case JneRel32:
+            displacement = Some(out.position() + 2)
+            x64_emit_jcc_rel32(out, NotEqual)
+        case JccRel32 { cc }:
+            displacement = Some(out.position() + 2)
+            x64_emit_jcc_rel32(out, cc)
+        case CallRel32:
+            displacement = Some(out.position() + 1)
+            x64_emit_call_rel32(out)
+        case CallRipRelativeMem:
+            displacement = Some(out.position() + 2)
+            x64_emit_call_rip_relative_mem(out)
+        case CallReg { reg }: x64_emit_call_reg(out, reg)
+        case Syscall: out.push_bytes([0x0F, 0x05])
+        case Ret: out.push_u8(0xC3 as u8)
+    }
+    return Fine(X64EncodedInstruction {
+        bytes: out.finish(),
+        relative_displacement_offset: displacement
+    })
+}
+
+micro x64_measure_instruction(instruction: X64Instruction) -> Result<usize, X64EncodingError> {
+    match x64_encode_instruction(instruction) {
+        case Fine(encoded):
+            return Fine(encoded.bytes.length())
+        case Fail(error):
+            return Fail(error)
+    }
+}
+
+# 解码/长度验证：识别 REX/66 前缀、0F 双字节 opcode 与 ModR/M/SIB/disp/imm 长度；
+# 返回指令总长度与相对位移字段位置。未知 opcode 明确失败，不猜测吞字节。
+micro x64_decode_instruction(bytes: [u8], start: usize) -> Result<X64DecodedInstruction, X64EncodingError> {
+    let mut cursor: usize = start
+    let mut operand16: bool = false
+    let mut rex: u8 = 0 as u8
+    if cursor < bytes.length() && bytes⁅cursor⁆ == 0x66 as u8 {
+        operand16 = true
+        cursor = cursor + 1
+    }
+    if cursor < bytes.length() && bytes⁅cursor⁆ >= 0x40 as u8 && bytes⁅cursor⁆ <= 0x4F as u8 {
+        rex = bytes⁅cursor⁆
+        cursor = cursor + 1
+    }
+    if cursor >= bytes.length() {
+        return Fail(InvalidInstructionEncoding)
+    }
+    let opcode: u8 = bytes⁅cursor⁆
+    cursor = cursor + 1
+    let mut displacement_offset: Option<usize> = None
+    let mut has_modrm: bool = false
+    let mut imm_bytes: usize = 0
+    if opcode == 0x0F as u8 {
+        if cursor >= bytes.length() {
+            return Fail(InvalidInstructionEncoding)
         }
-        left = left + 1
-    }
-    return true
-}
-
-micro x64_set_label(mut labels: ArrayList<X64Label>, id: LabelId, offset: u32) -> unit {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if x64_label_id_eq(labels⁅index⁆.id, id) {
-            labels⁅index⁆ = X64Label { id: id, offset: offset }
-            return
+        let second: u8 = bytes⁅cursor⁆
+        cursor = cursor + 1
+        if second == 0x05 as u8 {
+            return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: None })
         }
-        index = index + 1
+        if second == 0x84 as u8 || second == 0x85 as u8 || second == 0x8C as u8 || second == 0x8E as u8 || second == 0x8F as u8 || second == 0x8D as u8 || second == 0x82 as u8 || second == 0x86 as u8 || second == 0x87 as u8 || second == 0x83 as u8 {
+            displacement_offset = Some(cursor)
+            cursor = cursor + 4
+            if cursor > bytes.length() {
+                return Fail(InvalidInstructionEncoding)
+            }
+            return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: displacement_offset })
+        }
+        if second == 0x94 as u8 || second == 0x95 as u8 || second == 0x9C as u8 || second == 0x9E as u8 || second == 0x9F as u8 || second == 0x9D as u8 || second == 0x92 as u8 || second == 0x96 as u8 || second == 0x97 as u8 || second == 0x93 as u8 {
+            has_modrm = true
+        }
+        else if second == 0xB6 as u8 || second == 0xB7 as u8 || second == 0xBE as u8 || second == 0xBF as u8 || second == 0xAF as u8 {
+            has_modrm = true
+        }
+        else {
+            return Fail(InvalidInstructionEncoding)
+        }
     }
-    labels.push(X64Label { id: id, offset: offset })
-}
-
-class X64Encoder {
-    instructions: ArrayList<X64Instruction>
-}
-
-imply X64Encoder {
-    micro push(mut self, instruction: X64Instruction) -> unit {
-        self.instructions.push(instruction)
-    }
-
-    # 第一遍编码：记录标签与 fixup，不解析跨节地址。
-    micro finish(self) -> Result<EncodedModule, utf8> {
-        let mut out: X64ByteWriter = x64_byte_writer()
-        let mut fixups: ArrayList<X64Fixup> = ArrayList::new(0)
-        let mut labels: ArrayList<X64Label> = ArrayList::new(0)
-        let mut index: usize = 0
-        while index < self.instructions.length() {
-            let instruction: X64Instruction = self.instructions⁅index⁆
-            match instruction {
-                case Label { id }:
-                    if x64_label_list_has(labels, id) {
-                        return Fail("重复定义机器标签：{id.value}")
+    else {
+        if opcode == 0x99 as u8 {
+            return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: None })
+        }
+        if opcode == 0x63 as u8 || opcode == 0x31 as u8 || opcode == 0x39 as u8 || opcode == 0x84 as u8 || opcode == 0x85 as u8 || opcode == 0x88 as u8 || opcode == 0x89 as u8 || opcode == 0x8B as u8 || opcode == 0x8D as u8 || opcode == 0x01 as u8 || opcode == 0x29 as u8 || opcode == 0x21 as u8 || opcode == 0x09 as u8 || opcode == 0xD3 as u8 || opcode == 0xF7 as u8 {
+            has_modrm = true
+        }
+        else if opcode == 0x83 as u8 {
+            has_modrm = true
+            imm_bytes = 1
+        }
+        else if opcode == 0x81 as u8 {
+            has_modrm = true
+            imm_bytes = 4
+        }
+        else if opcode == 0xC7 as u8 {
+            has_modrm = true
+            imm_bytes = 4
+        }
+        else if opcode >= 0xB8 as u8 && opcode <= 0xBF as u8 {
+            if (rex & 0x08 as u8) != 0 {
+                imm_bytes = 8
+            }
+            else {
+                imm_bytes = 4
+            }
+        }
+        else if opcode == 0xE8 as u8 || opcode == 0xE9 as u8 {
+            displacement_offset = Some(cursor)
+            cursor = cursor + 4
+            if cursor > bytes.length() {
+                return Fail(InvalidInstructionEncoding)
+            }
+            return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: displacement_offset })
+        }
+        else if opcode == 0xFF as u8 {
+            has_modrm = true
+        }
+        else if opcode == 0xC3 as u8 {
+            return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: None })
+        }
+        else {
+            return Fail(InvalidInstructionEncoding)
+        }
+    }    if has_modrm {
+        if cursor >= bytes.length() {
+            return Fail(InvalidInstructionEncoding)
+        }
+        let modrm: u8 = bytes⁅cursor⁆
+        cursor = cursor + 1
+        let mod_bits: u8 = (modrm >> 6) & 3 as u8
+        let rm: u8 = modrm & 7 as u8
+        if mod_bits != 3 {
+            if rm == 4 as u8 {
+                if cursor >= bytes.length() {
+                    return Fail(InvalidInstructionEncoding)
+                }
+                let sib: u8 = bytes⁅cursor⁆
+                cursor = cursor + 1
+                if mod_bits == 0 && (sib & 7 as u8) == 5 as u8 {
+                    if displacement_offset == None {
+                        displacement_offset = Some(cursor)
                     }
-                    labels.push(X64Label { id: id, offset: out.position() as u32 })
-                case SubRsp { imm }:
-                    x64_emit_sub_rsp(out, imm)
-                case AddRsp { imm }:
-                    x64_emit_add_rsp(out, imm)
-                case MovRegImm32 { reg, imm }:
-                    x64_emit_mov_reg_imm32(out, reg, imm)
-                case MovRegImm64 { reg, imm }:
-                    x64_emit_mov_reg_imm64(out, reg, imm)
-                case MovRegReg { dst, src }:
-                    x64_emit_mov_reg_reg(out, dst, src)
-                case XorReg { dst, src }:
-                    x64_emit_xor_reg(out, dst, src)
-                case LeaRipRelative { dst, label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_lea_rip_relative(out, dst)
-                    fixups.push(X64Fixup {
-                        offset: offset + 3 as u32,
-                        kind: RipRelativeRData { label: label }
-                    })
-                case LeaDataRelative { dst, label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_lea_rip_relative(out, dst)
-                    fixups.push(X64Fixup {
-                        offset: offset + 3 as u32,
-                        kind: RipRelativeData { label: label }
-                    })
-                case LeaTextRelative { dst, label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_lea_rip_relative(out, dst)
-                    fixups.push(X64Fixup {
-                        offset: offset + 3 as u32,
-                        kind: TextRelative { label: label }
-                    })
-                case CallImport { slot }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_call_import(out)
-                    fixups.push(X64Fixup {
-                        offset: offset + 2 as u32,
-                        kind: ImportSlot { slot: slot }
-                    })
-                case MovStackArgQword { value }:
-                    x64_emit_mov_qword_rsp32(out, value)
-                case LeaRspOffset { dst, offset }:
-                    x64_emit_lea_rsp_offset(out, dst, offset)
-                case MovRegMemReg { dst, base, offset }:
-                    x64_emit_mov_reg_mem_reg(out, dst, base, offset)
-                case MovzxRegMem8 { dst, base, offset }:
-                    x64_emit_movzx_reg_mem8(out, dst, base, offset)
-                case MovzxRegMem16 { dst, base, offset }:
-                    x64_emit_movzx_reg_mem16(out, dst, base, offset)
-                case MovzxRegMem32 { dst, base, offset }:
-                    x64_emit_movzx_reg_mem32(out, dst, base, offset)
-                case MovMem8Reg { base, offset, src }:
-                    x64_emit_mov_mem8_reg(out, base, offset, src)
-                case MovMem16Reg { base, offset, src }:
-                    x64_emit_mov_mem16_reg(out, base, offset, src)
-                case MovMem32Reg { base, offset, src }:
-                    x64_emit_mov_mem32_reg(out, base, offset, src)
-                case MovMemRegReg { base, offset, src }:
-                    x64_emit_mov_mem_reg_reg(out, base, offset, src)
-                case LeaRegMem { dst, base, offset }:
-                    x64_emit_lea_reg_mem(out, dst, base, offset)
-                case MovRegRspOffset { dst, offset }:
-                    x64_emit_mov_reg_rsp_offset(out, dst, offset)
-                case MovRspOffsetImm32 { offset, value }:
-                    x64_emit_mov_rsp_offset_imm32(out, offset, value)
-                case MovMemRegImm32 { base, offset, value }:
-                    x64_emit_mov_mem_reg_imm32(out, base, offset, value)
-                case MovRspOffsetReg32 { offset, src }:
-                    x64_emit_mov_rsp_offset_reg32(out, offset, src)
-                case AddRegReg { dst, src }:
-                    x64_emit_add_reg_reg(out, dst, src)
-                case SubRegReg { dst, src }:
-                    x64_emit_sub_reg_reg(out, dst, src)
-                case AndRegReg { dst, src }:
-                    x64_emit_and_reg_reg(out, dst, src)
-                case OrRegReg { dst, src }:
-                    x64_emit_or_reg_reg(out, dst, src)
-                case XorReg64 { dst, src }:
-                    x64_emit_xor_reg64(out, dst, src)
-                case NotReg { dst }:
-                    x64_emit_not_reg(out, dst)
-                case ShiftLeftCl { dst }:
-                    x64_emit_shift_cl(out, dst, 4 as u8)
-                case ShiftRightArithmeticCl { dst }:
-                    x64_emit_shift_cl(out, dst, 7 as u8)
-                case ShiftRightLogicalCl { dst }:
-                    x64_emit_shift_cl(out, dst, 5 as u8)
-                case ImulRegReg { dst, src }:
-                    x64_emit_imul_reg_reg(out, dst, src)
-                case IdivReg { divisor }:
-                    x64_emit_idiv_reg(out, divisor)
-                case DivReg { divisor }:
-                    x64_emit_div_reg(out, divisor)
-                case Cqo:
-                    out.push_bytes([0x48, 0x99])
-                case CmpRegReg { dst, src }:
-                    x64_emit_cmp_reg_reg(out, dst, src)
-                case SetccRax { cc }:
-                    x64_emit_setcc_rax(out, cc)
-                case NegReg { dst }:
-                    x64_emit_neg_reg(out, dst)
-                case SignExtend8:
-                    out.push_bytes([0x48, 0x0F, 0xBE, 0xC0])
-                case SignExtend16:
-                    out.push_bytes([0x48, 0x0F, 0xBF, 0xC0])
-                case SignExtend32:
-                    out.push_bytes([0x48, 0x63, 0xC0])
-                case ZeroExtend8:
-                    out.push_bytes([0x0F, 0xB6, 0xC0])
-                case ZeroExtend16:
-                    out.push_bytes([0x0F, 0xB7, 0xC0])
-                case ZeroExtend32:
-                    out.push_bytes([0x89, 0xC0])
-                case CmpRegImm32 { reg, imm }:
-                    x64_emit_cmp_reg_imm32(out, reg, imm)
-                case TestRegReg { dst, src }:
-                    x64_emit_test_reg_reg(out, dst, src)
-                case Je { label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_jcc_rel32(out, 0x84 as u8)
-                    fixups.push(X64Fixup {
-                        offset: offset + 2 as u32,
-                        kind: TextRelative { label: label }
-                    })
-                case Jne { label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_jcc_rel32(out, 0x85 as u8)
-                    fixups.push(X64Fixup {
-                        offset: offset + 2 as u32,
-                        kind: TextRelative { label: label }
-                    })
-                case Jmp { label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_jmp_rel32(out)
-                    fixups.push(X64Fixup {
-                        offset: offset + 1 as u32,
-                        kind: TextRelative { label: label }
-                    })
-                case CallLabel { label }:
-                    let offset: u32 = out.position() as u32
-                    x64_emit_call_rel32(out)
-                    fixups.push(X64Fixup {
-                        offset: offset + 1 as u32,
-                        kind: TextRelative { label: label }
-                    })
-                case CallReg { reg }:
-                    x64_emit_call_reg(out, reg)
-                case Syscall:
-                    out.push_u8(0x0F as u8)
-                    out.push_u8(0x05 as u8)
-                case Ret:
-                    out.push_u8(0xC3 as u8)
-                else:
-                    ()
+                    cursor = cursor + 4
+                }
             }
-            index = index + 1
+            else if mod_bits == 0 && rm == 5 as u8 {
+                if displacement_offset == None {
+                    displacement_offset = Some(cursor)
+                }
+                cursor = cursor + 4
+            }
+            if mod_bits == 1 {
+                cursor = cursor + 1
+            }
+            else if mod_bits == 2 {
+                cursor = cursor + 4
+            }
         }
-        return Fine(EncodedModule {
-            text: out.finish(),
-            fixups: fixups.to_array(),
-            labels: labels.to_array()
-        })
     }
-}
-
-micro x64_encoder() -> X64Encoder {
-    return X64Encoder { instructions: ArrayList::new(0) }
-}
-
-micro x64_encode(instructions: [X64Instruction]) -> Result<EncodedModule, utf8> {
-    let mut encoder: X64Encoder = x64_encoder()
-    let mut index: usize = 0
-    while index < instructions.length() {
-        encoder.push(instructions⁅index⁆)
-        index = index + 1
+    cursor = cursor + imm_bytes
+    if cursor > bytes.length() {
+        return Fail(InvalidInstructionEncoding)
     }
-    return encoder.finish()
+    return Fine(X64DecodedInstruction {
+        length: cursor - start,
+        relative_displacement_offset: displacement_offset
+    })
 }
-

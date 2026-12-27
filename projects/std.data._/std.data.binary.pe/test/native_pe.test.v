@@ -1,5 +1,8 @@
 namespace std.data.binary.pe;
 
+using std.data.binary.pe;
+using std.types.{Fine, Fail};
+
 # 原生 PE32+ 布局与写出合同：节表顺序、导入/导出目录 RVA、rel32 修复与错误闭合。
 
 micro native_pe_u16(bytes: [u8], offset: usize) -> u16 {
@@ -126,5 +129,40 @@ micro test_native_pe_rejects_empty_text() -> unit {
             panic("空 .text 必须失败")
         case Fail(error):
             ()
+    }
+}
+
+[test]
+micro test_native_pe_literal_imports_and_resources() -> unit {
+    let table: PeNativeImportTable = pe_native_build_import_table([
+        PeNativeImportRequest { dll: "HOST.EXE", function: "f" },
+        PeNativeImportRequest { dll: "custom", function: "g" }
+    ])
+    let names: [utf8] = ["HOST.EXE", "custom"]
+    let mut i: usize = 0
+    while i < names.length() {
+        let start: usize = native_pe_u32(table.bytes, i * 20 + 12) as usize
+        let expected: [u8] = names⁅i⁆.bytes()
+        let mut j: usize = 0
+        while j < expected.length() {
+            if table.bytes⁅start + j⁆ != expected⁅j⁆ { panic("import name changed") }
+            j = j + 1
+        }
+        if table.bytes⁅start + j⁆ != 0 { panic("unexpected import name suffix") }
+        i = i + 1
+    }
+    let item: PeResourceEntry = PeResourceEntry { type_id: 17, id: 31, language_id: 2052, data: [1, 2, 3] }
+    match pe_native_build_resource_section([item, item]) {
+        case Fine(_): panic("duplicate resource accepted")
+        case Fail(_): ()
+    }
+    let section: PeResourceSection = pe_native_build_resource_section([item]).unwrap()
+    let encoded: [u8] = pe_native_patch_resource_rvas(section, 4096 as u32).unwrap()
+    if native_pe_u32(encoded, 64) != 2052 || native_pe_u32(encoded, 68) != 72 || native_pe_u32(encoded, 72) != 4184 {
+        panic("invalid language leaf or data address")
+    }
+    match pe_native_patch_resource_rvas(section, 0xFFFFFFF0 as u32) {
+        case Fine(_): panic("resource RVA overflow accepted")
+        case Fail(_): ()
     }
 }

@@ -8,6 +8,8 @@ enums CodecDiagnostic {
     ViewBaseBeyondBuffer
     ViewLengthBeyondBuffer
     InputExhausted
+    FRAME_LENGTH_EXCEEDS_PARENT
+    FRAME_TRAILING_BYTES
     AlignmentZeroWidth
     ReadBitWidthExceeded
     WriteBitWidthExceeded
@@ -23,6 +25,8 @@ micro codec_diagnostic_code(kind: CodecDiagnostic) -> utf8 {
         case ViewBaseBeyondBuffer: "std.data.codec.invalid_view"
         case ViewLengthBeyondBuffer: "std.data.codec.invalid_view"
         case InputExhausted: "std.data.codec.input_exhausted"
+        case FRAME_LENGTH_EXCEEDS_PARENT: "std.data.codec.frame_length_exceeds_parent"
+        case FRAME_TRAILING_BYTES: "std.data.codec.frame_trailing_bytes"
         case AlignmentZeroWidth: "std.data.codec.invalid_alignment"
         case ReadBitWidthExceeded: "std.data.codec.invalid_bit_width"
         case WriteBitWidthExceeded: "std.data.codec.invalid_bit_width"
@@ -39,6 +43,8 @@ micro codec_diagnostic_severity(kind: CodecDiagnostic) -> Severity {
         case ViewBaseBeyondBuffer: Error
         case ViewLengthBeyondBuffer: Error
         case InputExhausted: Error
+        case FRAME_LENGTH_EXCEEDS_PARENT: Error
+        case FRAME_TRAILING_BYTES: Error
         case AlignmentZeroWidth: Error
         case ReadBitWidthExceeded: Error
         case WriteBitWidthExceeded: Error
@@ -55,6 +61,8 @@ micro codec_diagnostic_message(kind: CodecDiagnostic) -> utf8 {
         case ViewBaseBeyondBuffer: "视图基址越出底层数组"
         case ViewLengthBeyondBuffer: "视图长度越出底层数组"
         case InputExhausted: "读取越界：输入耗尽，游标未推进"
+        case FRAME_LENGTH_EXCEEDS_PARENT: "Frame length exceeds the parent boundary"
+        case FRAME_TRAILING_BYTES: "Frame has unconsumed trailing bytes"
         case AlignmentZeroWidth: "对齐宽度不能为 0"
         case ReadBitWidthExceeded: "单次读取位宽超过 64"
         case WriteBitWidthExceeded: "单次写入位宽超过 64"

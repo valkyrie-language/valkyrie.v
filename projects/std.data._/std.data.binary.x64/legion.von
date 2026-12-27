@@ -1,10 +1,11 @@
 {
     name: "std.data.binary.x64",
     version: "workspace",
-    description: "x86-64 指令编码 — 两遍编码与 fixup 回填",
+    description: "x86-64 单指令编码/解码 — 寄存器、前缀、立即数与长度验证",
     type: "library",
     dependencies: {
-        "std": { version: "workspace" }
+        "std": { version: "workspace" },
+        "std.data.binary": { version: "workspace" }
     },
     build: [
         { target: "x86_64-pc-windows-msvc" },

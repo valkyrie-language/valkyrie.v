@@ -95,8 +95,11 @@ micro nyar_locale_bundle_checksum(bytes: [u8], length: usize) -> u32 {
     let mut hash: u64 = 2166136261 as u64
     let mut index: usize = 0
     while index < length {
-        hash = hash ^ (bytes⁅index⁆ as u64)
-        hash = hash * (16777619 as u64)
+        # 校验和槽（16..20）不参与自身校验，编码与解码按同一规则计算。
+        if index < 16 || index >= 20 {
+            hash = hash ^ (bytes⁅index⁆ as u64)
+            hash = hash * (16777619 as u64)
+        }
         index = index + 1
     }
     return (hash & (0xFFFFFFFF as u64)) as u32
@@ -128,7 +131,7 @@ micro nyar_locale_bundle_encode(resources: [NyarLocaleEntry]) -> [u8] {
         index = index + 1
     }
     let mut bytes: [u8] = out.to_array()
-    let checksum: u32 = nyar_locale_bundle_checksum(bytes, bytes.length() - 4)
+    let checksum: u32 = nyar_locale_bundle_checksum(bytes, bytes.length())
     bytes⁅16⁆ = (checksum & (255 as u32)) as u8
     bytes⁅17⁆ = ((checksum >> 8) & (255 as u32)) as u8
     bytes⁅18⁆ = ((checksum >> 16) & (255 as u32)) as u8
@@ -170,7 +173,7 @@ micro nyar_locale_bundle_decode(bytes: [u8]) -> Result<[NyarLocaleEntry], utf8> 
         return Fail("locale 资源包版本不受支持")
     }
     let expected: u32 = nyar_locale_bundle_read_u32(bytes, 16)
-    let actual: u32 = nyar_locale_bundle_checksum(bytes, bytes.length() - 4)
+    let actual: u32 = nyar_locale_bundle_checksum(bytes, bytes.length())
     if expected != actual {
         return Fail("locale 资源包校验和不匹配")
     }
@@ -179,42 +182,42 @@ micro nyar_locale_bundle_decode(bytes: [u8]) -> Result<[NyarLocaleEntry], utf8> 
     let mut offset: usize = 20
     let mut index: usize = 0
     while index < count {
-        if offset + 4 > bytes.length() - 4 {
+        if offset + 4 > bytes.length() {
             return Fail("locale 资源包条目被截断")
         }
         let language_length: usize = nyar_locale_bundle_read_u32(bytes, offset) as usize
         let language_start: usize = offset + 4
-        if language_start + language_length > bytes.length() - 4 {
+        if language_start + language_length > bytes.length() {
             return Fail("locale 资源包语言字段越界")
         }
         let language: utf8 = nyar_locale_bundle_read_text(bytes, offset)
         offset = language_start + language_length
-        if offset + 4 > bytes.length() - 4 {
+        if offset + 4 > bytes.length() {
             return Fail("locale 资源包条目被截断")
         }
         let package_length: usize = nyar_locale_bundle_read_u32(bytes, offset) as usize
         let package_start: usize = offset + 4
-        if package_start + package_length > bytes.length() - 4 {
+        if package_start + package_length > bytes.length() {
             return Fail("locale 资源包产出包字段越界")
         }
         let package_name: utf8 = nyar_locale_bundle_read_text(bytes, offset)
         offset = package_start + package_length
-        if offset + 4 > bytes.length() - 4 {
+        if offset + 4 > bytes.length() {
             return Fail("locale 资源包条目被截断")
         }
         let key_length: usize = nyar_locale_bundle_read_u32(bytes, offset) as usize
         let key_start: usize = offset + 4
-        if key_start + key_length > bytes.length() - 4 {
+        if key_start + key_length > bytes.length() {
             return Fail("locale 资源包键字段越界")
         }
         let key: utf8 = nyar_locale_bundle_read_text(bytes, offset)
         offset = key_start + key_length
-        if offset + 4 > bytes.length() - 4 {
+        if offset + 4 > bytes.length() {
             return Fail("locale 资源包条目被截断")
         }
         let template_length: usize = nyar_locale_bundle_read_u32(bytes, offset) as usize
         let template_start: usize = offset + 4
-        if template_start + template_length > bytes.length() - 4 {
+        if template_start + template_length > bytes.length() {
             return Fail("locale 资源包模板字段越界")
         }
         let template: utf8 = nyar_locale_bundle_read_text(bytes, offset)
@@ -227,7 +230,7 @@ micro nyar_locale_bundle_decode(bytes: [u8]) -> Result<[NyarLocaleEntry], utf8> 
         })
         index = index + 1
     }
-    if offset != bytes.length() - 4 {
+    if offset != bytes.length() {
         return Fail("locale 资源包存在未解析尾部")
     }
     return Fine(resources.to_array())

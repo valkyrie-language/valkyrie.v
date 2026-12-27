@@ -125,15 +125,18 @@ micro test_bit_read_orders() -> unit {
 }
 
 [test]
-micro test_bit_read_past_end_partial_value() -> unit {
+micro test_bit_read_past_end_has_no_value() -> unit {
     let bytes: [u8] = [0xFF as u8]
     let mut cursor: DataBitCursor = data_bit_cursor(data_byte_view_of(bytes), LeastSignificantBitFirst)
     let outcome: DataOutcome<u64> = cursor.read_bits(9)
     if !data_outcome_has_errors(outcome) {
         std::types::panic("reading past the last bit must register an error")
     }
-    if data_outcome_value_or(outcome, 0 as u64) != 0xFF {
-        std::types::panic("partial result must keep the bits that were readable")
+    if data_outcome_value_or(outcome, 300 as u64) != 300 {
+        std::types::panic("failed read must have no value")
+    }
+    if cursor.bit_position().byte_offset != 0 || cursor.bit_position().bit_offset != 0 {
+        std::types::panic("failed read must preserve the bit position")
     }
 }
 
