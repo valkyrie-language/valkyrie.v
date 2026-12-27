@@ -154,6 +154,12 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
             slots.operand(out, object)
             ids.nominal(out, field.declaration)
             out.number(field.index as usize)
+        case FieldSet { object, field, value }:
+            out.atom("field-store")
+            slots.operand(out, object)
+            ids.nominal(out, field.declaration)
+            out.number(field.index as usize)
+            slots.operand(out, value)
         else: out.valid = false
     }
 }

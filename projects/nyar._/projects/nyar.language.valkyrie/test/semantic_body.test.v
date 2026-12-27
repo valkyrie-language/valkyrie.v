@@ -128,3 +128,49 @@ micro select(a: ◆Link, b: ◆Other) -> ◆Link { return a }
     if first.digest().unwrap() == second.digest().unwrap() { panic("pointee declaration identity was erased") }
     semantic_body(ids, body).unwrap()
 }
+
+[test]
+micro test_class_reference_and_store_evidence() {
+    let source: utf8 = r"""namespace example;
+class Counter<T> { left:T, right:T }
+class Link { next: Link }
+micro pass(value: Link) -> Link { return value }
+micro update(mut target: Counter<Link>, value: Link) -> Link {
+    target.left = value
+    return target.right
+}
+"""
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([ValkyrieSourceUnit {
+        package_name: "example", path: "source/main.v", source: source
+    }])
+    if !result.success || result.mir_modules.length() != 1 { panic("failed to check reference fixture") }
+    let checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
+        origins: result.origins, type_hosts: result.type_hosts, roots: [], module_package_ids: result.module_package_ids,
+        mir_modules: result.mir_modules, provider_candidates: result.provider_candidates,
+        instances: result.instances, type_applications: result.type_applications
+    }
+    let mut ids: SemanticIdentities = semantic_identities(checked, ["source/main.v"]).unwrap()
+    let functions: [MirFunction] = result.mir_modules⁅0⁆.functions
+    semantic_body(ids, functions⁅0⁆).unwrap()
+    let mut body: MirFunction = functions⁅1⁆
+    let original: BodyEvidence = semantic_body(ids, body).unwrap()
+    let mut block: MirBlock = body.blocks⁅0⁆
+    let mut i: usize = 0
+    while i < block.instructions.length() {
+        let mut op: MirInstruction = block.instructions⁅i⁆
+        match op.kind {
+            case FieldSet {object, field, value}:
+                if field.index != 0 { panic("unexpected original field") }
+                let mut other = field
+                other.index = 1
+                op.kind = FieldSet { object: object, field: other, value: value }
+                block.instructions⁅i⁆ = op
+                body.blocks⁅0⁆ = block
+                if semantic_body(ids, body).unwrap().digest == original.digest { panic("field write was not recorded") }
+                return
+            else: ()
+        }
+        i = i + 1
+    }
+    panic("missing field write")
+}

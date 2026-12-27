@@ -57,12 +57,29 @@ imply SemanticIdentities {
     }
 
     micro encode_type(mut self, mut out: SemanticEncoding, id: TypeId) -> unit {
-        self.encode_type_form(out, id, true)
+        self.encode_type_form(out, id, true, true)
     }
 
-    private micro encode_type_form(mut self, mut out: SemanticEncoding, id: TypeId, inline_shape: bool) -> unit {
+    private micro encode_type_form(mut self, mut out: SemanticEncoding, id: TypeId, inline_shape: bool,
+        root: bool) -> unit {
+        let table: TypeTable = self.members.table
+        if id.value as usize >= table.records.length() {
+            out.valid = false
+            return
+        }
+        let record: TypeRecord = table.records⁅id.value as usize⁆
+        let mut expand: bool = inline_shape
+        if !root && inline_shape && type_table_kind_is_nominal(table, id) {
+            let slot: usize = record.declaration.value as usize
+            if slot < table.products.length() {
+                match table.products⁅slot⁆ {
+                    case Some(product): if product.is_class { expand = false }
+                    case None: ()
+                }
+            }
+        }
         let mut cache: HashMap<u32, Option<utf8>> = self.type_references
-        if inline_shape { cache = self.types }
+        if expand { cache = self.types }
         match cache.get(id.value) {
             case Some(key):
                 match key {
@@ -72,17 +89,11 @@ imply SemanticIdentities {
                 return
             case None: ()
         }
-        let table: TypeTable = self.members.table
-        if id.value as usize >= table.records.length() {
-            out.valid = false
-            return
-        }
         # A recursive inline value has no finite shape. An indirect type
         # records its referent by language identity without expanding fields.
         cache.insert(id.value, None)
-        let record: TypeRecord = table.records⁅id.value as usize⁆
         let mut shape: SemanticEncoding = SemanticEncoding::new()
-        let mut inline_children: bool = inline_shape
+        let mut inline_children: bool = expand
         match record.kind {
             case Unit: shape.atom("unit")
             case ArraySyntax:
@@ -116,18 +127,18 @@ imply SemanticIdentities {
             case Nominal:
                 shape.atom("nominal")
                 self.nominal(shape, record.declaration)
-                if inline_shape && record.declaration.value as usize >= table.products.length() {
+                if expand && record.declaration.value as usize >= table.products.length() {
                     out.valid = false
                     return
                 }
-                if inline_shape { match table.products⁅record.declaration.value as usize⁆ {
+                if expand { match table.products⁅record.declaration.value as usize⁆ {
                     case Some(product):
                         shape.atom("product")
                         shape.flag(product.is_class)
                         shape.number(product.field_count)
                         if product.field_count != 0 {
                             let slot: usize = record.declaration.value as usize
-                            if product.is_class || slot >= self.declarations.types.length() || !self.declarations.type_present⁅slot⁆ {
+                            if slot >= self.declarations.types.length() || !self.declarations.type_present⁅slot⁆ {
                                 out.valid = false
                                 return
                             }
@@ -140,7 +151,7 @@ imply SemanticIdentities {
                             while f < fields.length() {
                                 shape.flag(fields⁅f⁆.is_mutable)
                                 match self.members.field(record.declaration, record.child_ids, fields⁅f⁆.ty) {
-                                    case Some(ty): self.encode_type(shape, ty)
+                                    case Some(ty): self.encode_type_form(shape, ty, true, false)
                                     case None:
                                         out.valid = false
                                         return
@@ -174,7 +185,7 @@ imply SemanticIdentities {
         let mut i: usize = 0
         while i < record.child_ids.length() {
             let child: u32 = record.child_ids⁅i⁆
-            self.encode_type_form(shape, TypeId { value: child }, inline_children)
+            self.encode_type_form(shape, TypeId { value: child }, inline_children, false)
             i = i + 1
         }
         match shape.digest() {
