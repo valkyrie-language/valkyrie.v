@@ -41,25 +41,14 @@ private micro node_pointee_memory_width(table: TypeTable, ty: TypeId) -> Option<
     return None
 }
 
-# The internal packed representation is memory-compatible only if every
-# physical word is one complete field. Never read or write record padding.
-private micro node_memory_word_count(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+# Address layout is requested only at an actual memory access. Use the same
+# selected record as argument packing and check each physical field separately.
+private micro node_memory_record(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<X64WordRecord, utf8> {
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported data pointer pointee layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
-    let record: NodeRecord = match node_record_layout(records, table, ty, owner) {
-        case Fine(shape): shape
+    match node_record_layout(records, table, ty, owner) {
+        case Fine(shape): return Fine(shape.layout)
         case Fail(_): return Fail("unsupported data pointer pointee layout")
-    }
-    if record.layout.fields.length() != record.layout.words { return Fail("record is not a dense machine word layout") }
-    let mut index: usize = 0
-    while index < record.layout.words {
-        let field: X64WordField = record.layout.fields⁅index⁆
-        if field.word != index || field.shift != 0 || field.bits != 64 { return Fail("record is not a dense machine word layout") }
-        index = index + 1
-    }
-    match x64_word_offset(record.layout.words - 1) {
-        case Fine(_): return Fine(record.layout.words)
-        case Fail(error): return Fail(error)
     }
 }
 
@@ -78,19 +67,25 @@ micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, bl
             }
         case None: ()
     }
-    let count: usize = match node_memory_word_count(records, table, ty) {
+    let shape: X64WordRecord = match node_memory_record(records, table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let mut words: ArrayList<X64ValueId> = ArrayList::new(count)
-    while words.length() < count {
-        let offset: i32 = x64_word_offset(words.length()).unwrap()
-        match builder.load(target, block, pointer.words⁅0⁆, offset, Mem64) {
-            case Fine(value): words.push(value)
+    let mut fields: ArrayList<X64ValueId> = ArrayList::new(shape.fields.length())
+    while fields.length() < shape.fields.length() {
+        let access: X64RecordAccess = match x64_record_access(shape, fields.length()) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        match builder.load(target, block, pointer.words⁅0⁆, access.displacement, access.width) {
+            case Fine(value): fields.push(value)
             case Fail(error): return Fail(error)
         }
     }
-    return Fine(NodeValue { ty: ty, words: words.to_array() })
+    match x64_pack_words(builder, target, block, shape, fields.to_array()) {
+        case Fine(words): return Fine(NodeValue { ty: ty, words: words })
+        case Fail(error): return Fail(error)
+    }
 }
 
 micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
@@ -110,15 +105,22 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
             }
         case None: ()
     }
-    let count: usize = match node_memory_word_count(records, table, ty) {
+    let shape: X64WordRecord = match node_memory_record(records, table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    if input.words.length() != count { return Fail("invalid record store carrier") }
+    if input.words.length() != shape.words { return Fail("invalid record store carrier") }
     let mut index: usize = 0
-    while index < count {
-        let offset: i32 = x64_word_offset(index).unwrap()
-        match builder.store(target, block, pointer.words⁅0⁆, offset, Mem64, input.words⁅index⁆) {
+    while index < shape.fields.length() {
+        let access: X64RecordAccess = match x64_record_access(shape, index) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let value: X64ValueId = match x64_unpack_field(builder, target, block, shape, input.words, index) {
+            case Fine(part): part
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(target, block, pointer.words⁅0⁆, access.displacement, access.width, value) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }

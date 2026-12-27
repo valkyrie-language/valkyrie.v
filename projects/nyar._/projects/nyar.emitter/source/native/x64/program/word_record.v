@@ -14,6 +14,7 @@ structure X64WordField {
 structure X64WordRecord {
     fields: [X64WordField]
     words: usize
+    memory: X64RecordLayout
 }
 
 micro x64_word_record(widths: [usize]) -> Result<X64WordRecord, utf8> {
@@ -39,7 +40,23 @@ micro x64_word_record(widths: [usize]) -> Result<X64WordRecord, utf8> {
         fields.push(X64WordField { word: offset / 8, shift: (offset % 8) * 8, bits: widths⁅i⁆ })
         i = i + 1
     }
-    return Fine(X64WordRecord { fields: fields.to_array(), words: ((layout.size as usize) + 7) / 8 })
+    return Fine(X64WordRecord { fields: fields.to_array(), words: ((layout.size as usize) + 7) / 8, memory: layout })
+}
+
+structure X64RecordAccess {
+    displacement: i32
+    width: X64MemoryWidth
+}
+
+# Packed values may occupy full words; only physical fields may be accessed.
+micro x64_record_access(shape: X64WordRecord, index: usize) -> Result<X64RecordAccess, utf8> {
+    if index >= shape.fields.length() || index >= shape.memory.offsets.length() { return Fail("unknown x64 memory field") }
+    if shape.memory.reference_offsets.length() != 0 { return Fail("cannot access managed fields as raw memory") }
+    let offset: u32 = shape.memory.offsets⁅index⁆
+    if offset > 2147483647_u32 { return Fail("x64 field displacement overflow") }
+    let bits: usize = shape.fields⁅index⁆.bits
+    let width: X64MemoryWidth = if bits <= 8 { Mem8 } else if bits <= 16 { Mem16 } else if bits <= 32 { Mem32 } else { Mem64 }
+    return Fine(X64RecordAccess { displacement: offset as i32, width: width })
 }
 
 private micro x64_shift_field(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
