@@ -6,10 +6,9 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, readdirSync, readFileSync, existsSync, realpathSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync, realpathSync, writeFileSync} from 'node:fs';
 import {dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {tmpdir} from 'node:os';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -41,7 +40,9 @@ if (inheritedLeaks.length > 0) {
     console.log('ignored seed-related environment variables:', inheritedLeaks.join(', '));
 }
 
-const runDir = mkdtempSync(join(tmpdir(), 'legion-g2-'));
+const cache = join(repoRoot, '.cache/bootstrap');
+mkdirSync(cache, {recursive: true});
+const runDir = mkdtempSync(join(cache, 'legion-g2-'));
 const deadline = Date.now() + 60_000;
 function remainingBudget() {
     return Math.max(1_000, deadline - Date.now());

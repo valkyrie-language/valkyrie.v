@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Build once: cargo +nightly build --locked --manifest-path scripts/g0-check/Cargo.toml --target-dir <dir>
+// Build once: cargo +nightly build --locked --manifest-path scripts/g0-check/Cargo.toml --target-dir .cache/bootstrap/driver
 // Run: node scripts/g0-check/check.mjs --seed <seed.node> --seed-sha256 <hex>
-//      --checker <dir>/debug/g0-check.exe --checker-sha256 <hex> --output <new-directory>
+//      --checker .cache/bootstrap/driver/debug/g0-check.exe --checker-sha256 <hex> [--output .cache/bootstrap/<name>]
 // Default: current workspace. Optional: --host-sdk-rev <full-commit> or
 // --host-sdk-snapshot <projects-directory> --host-sdk-sha256 <hex>. The latter digest
 // covers compact JSON of sorted [sdk/<package>/<file>, lowercase SHA-256] pairs.
@@ -10,7 +10,7 @@
 // source-to-program API; it never emits, loads, or claims to validate a new generation.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { sdkManifest, selectHostSdk } from './host-sdk.mjs';
+import { pinSeedWorkspace, sdkManifest, selectHostSdk } from './host-sdk.mjs';
 import { createHash } from 'node:crypto';
 import { closeSync, cpSync, openSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,7 +24,9 @@ const { values: args } = parseArgs({ options: Object.fromEntries([
 ].map(name => [name, { type: 'string' }])) });
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
-const output = resolve(args.output);
+const cache = join(root, '.cache/bootstrap');
+const output = resolve(args.output ?? join(cache, 'check-' + Date.now()));
+assert.equal(dirname(output), cache, 'G0 output must be a new directory under .cache/bootstrap');
 const input = join(output, 'input');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const sha = path => digest(readFileSync(path));
@@ -54,7 +56,9 @@ function save(phase) {
     console.log(phase);
 }
 
+mkdirSync(cache, { recursive: true });
 mkdirSync(output);
+console.log(output);
 try {
     save('freeze');
     for (const name of ['legions.von', 'projects', 'examples']) {
@@ -64,6 +68,8 @@ try {
     write('input.json', files);
     report.inputDigest = digest(JSON.stringify(files));
     report.hostSdk = selectHostSdk(root, output, args);
+    const pins = pinSeedWorkspace(output, checker, report.hostSdk);
+    report.seedConfigDigest = pins.digest;
     const projectDir = join(input, 'projects/legion._/projects/legion.node');
     save('seed plan');
     const api = createRequire(import.meta.url)(seed);
@@ -128,7 +134,8 @@ try {
         assert(!packages.has(key), 'Duplicate package: ' + key);
         const host = sdk && Object.hasOwn(sdk.dependencies, key);
         const origin = host ? 'hostSdk' : 'workspace';
-        const prefix = host ? sdk.dependencies[key].path : 'input';
+        const prefix = pins.dependencies[key]?.path;
+        assert.equal(rel(realpathSync.native(group.manifestDir)), prefix, 'Unexpected package source: ' + key);
         const sources = new Set();
         const checkFile = path => {
             const file = rel(realpathSync.native(path));
@@ -160,6 +167,7 @@ try {
         return { index, contract, implementation };
     });
     write('provider-sources.json', bindings);
+    assert.equal(sha(join(output, '.config/legion/legions.von')), pins.digest, 'Seed configuration changed');
     assert.equal(digest(JSON.stringify(manifest(input))), report.inputDigest, 'Snapshot changed');
     report.providers = actual.providers.length;
     report.sourceBundleHash = actual.sourceBundleHash;

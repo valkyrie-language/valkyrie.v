@@ -15,8 +15,24 @@ export function sdkManifest(output, dir) {
     }).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 
-// Only the seed invocation sees this ancestor configuration. Later generations
-// must have separate input roots and resolve their own standard library.
+// The outer checkout is also a workspace. Pin the seed's entire package lookup
+// to the nested snapshot; SDK replacements apply only to this invocation.
+export function pinSeedWorkspace(output, checker, sdk) {
+    const input = join(output, 'input');
+    const members = JSON.parse(execFileSync(checker, ['--frozen-members', input], {encoding: 'utf8'}));
+    const dependencies = Object.create(null);
+    for (const [name, path] of Object.entries(members)) {
+        assert.ok(name && path && relative(input, join(input, path)).split(sep).join('/') === path && !path.startsWith('../'));
+        dependencies[name] = {source: 'path', path: 'input/' + path};
+    }
+    Object.assign(dependencies, sdk?.dependencies);
+    const config = join(output, '.config/legion');
+    mkdirSync(config, {recursive: true});
+    const source = JSON.stringify({dependencies}, null, 2) + '\n';
+    writeFileSync(join(config, 'legions.von'), source, {flag: 'wx'});
+    return {dependencies, digest: digest(source)};
+}
+
 export function selectHostSdk(root, output, args) {
     const sdkRev = args['host-sdk-rev'];
     const snapshot = args['host-sdk-snapshot'];
@@ -44,8 +60,6 @@ export function selectHostSdk(root, output, args) {
         }
         dependencies[name] = { source: 'path', path: rel(dest) };
     }
-    mkdirSync(join(output, '.config/legion'), { recursive: true });
-    write('.config/legion/legions.von', { dependencies });
     const files = sdkManifest(output, sdk);
     write('host-sdk.json', files);
     const hash = digest(JSON.stringify(files));

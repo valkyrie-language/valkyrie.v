@@ -2,50 +2,78 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { readBootstrapSemanticEvidence, verifyBootstrapPackageGraph } from './bootstrap-semantic-evidence.mjs';
 import { writeNodeArithmeticFixture } from './bootstrap-lib.mjs';
 import { parseArgs } from 'node:util';
-import { sdkManifest, selectHostSdk } from './g0-check/host-sdk.mjs';
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { positionals: [seedArg, outputArg], values: sdkOptions } = parseArgs({
+import { sdkManifest } from './g0-check/host-sdk.mjs';
+
+// One process per generation. Each build has a fresh input and an exclusive
+// output directory. Only G1 accepts a seed or a host SDK.
+const cache = resolve(dirname(fileURLToPath(import.meta.url)), '../.cache/bootstrap');
+const { positionals, values: args } = parseArgs({
     allowPositionals: true,
-    options: { 'host-sdk-rev': { type: 'string' }, 'host-sdk-snapshot': { type: 'string' }, 'host-sdk-sha256': { type: 'string' } },
+    options: { seed: {type: 'string'}, check: {type: 'string'}, 'check-sha256': {type: 'string'}, 'previous-sha256': {type: 'string'} },
 });
-if (!seedArg || !outputArg) throw new Error('Usage: node bootstrap-g0-g3.mjs <installed legion.mjs> <new output directory> [--host-sdk-snapshot <projects> --host-sdk-sha256 <digest> | --host-sdk-rev <commit>]');
-const seed = resolve(seedArg);
-const output = resolve(outputArg);
+const [stage, name] = positionals;
+assert.ok(positionals.length === 2 && ['G1', 'G2', 'G3', 'verify'].includes(stage) && /^[a-zA-Z0-9_-]+$/.test(name),
+    'Usage: bootstrap-g0-g3.mjs G1 <run-name> --seed <addon> --check <checked-directory> --check-sha256 <hash> or G2|G3|verify <run-name> --previous-sha256 <report hash>');
+const output = join(cache, name);
 const target = 'x86_64-pc-windows-msvc';
 const hostAbi = 'node-api';
 const started = Date.now();
 const digest = value => createHash('sha256').update(value).digest('hex');
 const hash = file => digest(readFileSync(file));
 const sha256 = /^[0-9a-f]{64}$/;
-const env = { ...process.env };
-for (const key of ['NODE_OPTIONS', 'NODE_PATH', 'VALKYRIE_NATIVE']) delete env[key];
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(path|systemroot|windir|comspec|pathext|number_of_processors|processor_architecture|os|lang|lc_all)$/i.test(key)));
 if (['NODE_OPTIONS', 'NODE_PATH', 'VALKYRIE_NATIVE'].some(key => process.env[key])) {
     throw new Error('Run bootstrap without Node loader or native addon overrides');
 }
-assert.ok(!existsSync(output), 'Bootstrap output must be a new directory');
-mkdirSync(output, { recursive: true });
+if (stage === 'G1') {
+    assert.deepEqual(Object.keys(args).sort(), ['check', 'check-sha256', 'seed']);
+    mkdirSync(output);
+} else {
+    assert.deepEqual(Object.keys(args), ['previous-sha256'], 'Expected predecessor receipt hash only');
+    assert.equal(dirname(realpathSync(output)), realpathSync(cache));
+}
 const reportPath = join(output, 'g0-g3-report.json');
 const snapshot = join(output, 'input');
 const projectIn = input => join(input, 'projects', 'legion._', 'projects', 'legion.node');
+const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const gates = Object.fromEntries([
     'artifact_generation', 'provenance', 'loadability', 'execution', 'semantic_stability',
 ].map(key => [key, false]));
-const report = {
+function predecessor() {
+    const bytes = readFileSync(reportPath);
+    assert.equal(digest(bytes), args['previous-sha256'], 'Predecessor receipt changed');
+    return JSON.parse(bytes);
+}
+const report = stage === 'G1' ? {
     kind: 'valkyrie.bootstrap.g0-g3/v0', target, hostAbi, success: false,
     generations: [], gates: [], hard_gates: [], advisory_evidence: [],
-};
-
+} : predecessor();
+const expected = ['G1', 'G2', 'G3', 'verify'].indexOf(stage);
+if (expected) {
+    assert.equal(report.kind, 'valkyrie.bootstrap.g0-g3/v0');
+    assert.equal(report.phase, 'G' + expected + ': complete', 'Predecessor is incomplete');
+    assert.equal(report.generations.length, expected + 1);
+    assert.equal(report.target, target);
+    assert.equal(report.hostAbi, hostAbi);
+    assert.ok(!report.error && !report.success);
+    assert.equal(hash(join(output, 'G' + expected + '-report.json')), args['previous-sha256'], 'Stage receipt changed');
+    assert.equal(report.inputManifest, 'frozen-input.json');
+    assert.equal(hash(join(output, report.inputManifest)), report.manifestDigest, 'Frozen manifest changed');
+    report.previousDigest = args['previous-sha256'];
+}
+const elapsed = report.elapsedMs ?? 0;
 function save(phase) {
     report.phase = phase;
     report.hard_gates = Object.entries(gates).map(([name, passed]) => ({ name, status: passed ? '通过' : '未通过' }));
-    report.elapsedMs = Date.now() - started;
+    report.elapsedMs = elapsed + Date.now() - started;
     writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
     console.log(phase);
 }
@@ -69,17 +97,26 @@ function verifyInput(input) {
     assert.equal(digest(JSON.stringify(snapshotManifest(input))), report.inputDigest, 'Frozen source inputs changed');
 }
 
+function copySources(source, dest) {
+    cpSync(source, dest, {recursive: true, filter: path => basename(path) !== '.cache'});
+}
+
 function inputFor(generation) {
     const input = join(output, generation + '-input');
-    cpSync(snapshot, input, { recursive: true });
+    mkdirSync(input);
+    copySources(snapshot, input);
     verifyInput(input);
     return input;
 }
 
-function run(args, phase, native) {
+function run(args, phase) {
     save(phase);
+    const scratch = join(output, 'process-' + stage + '-' + processIndex++);
+    mkdirSync(scratch);
+    const isolated = { ...env };
+    for (const key of ['TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME']) isolated[key] = scratch;
     const result = spawnSync(process.execPath, args, {
-        cwd: output, stdio: 'inherit', env: native ? { ...env, VALKYRIE_NATIVE: native } : env,
+        cwd: scratch, stdio: 'inherit', env: isolated,
     });
     if (result.error || result.status !== 0) {
         throw new Error(phase + ': ' + (result.error?.message ?? result.signal ?? result.status));
@@ -139,51 +176,69 @@ function buildWith(previous, generation, frozen) {
     return { ...delivery, out, graph };
 }
 
-try {
-    save('Freeze inputs');
-    cpSync(join(root, 'legions.von'), join(snapshot, 'legions.von'));
-    for (const tree of ['projects', 'examples']) {
-        const from = join(root, tree);
-        if (existsSync(from)) cpSync(from, join(snapshot, tree), {
-            recursive: true, filter: source => basename(source) !== '.cache',
-        });
-    }
+function buildFirst() {
+    save('Verify G0 source check');
+    const check = realpathSync(args.check);
+    assert.equal(dirname(check), realpathSync(cache), 'Expected G0 check under .cache/bootstrap');
+    const receipt = join(check, 'report.json');
+    const bytes = readFileSync(receipt);
+    assert.equal(digest(bytes), args['check-sha256']);
+    const checked = JSON.parse(bytes);
+    assert.equal(checked.kind, 'valkyrie.g0-source-check/v0');
+    assert.ok(checked.success && checked.phase === 'checked');
+    const native = realpathSync(args.seed);
+    const g0Digest = hash(native);
+    assert.equal(g0Digest, checked.seed);
+    const api = createRequire(import.meta.url)(native);
+    const identity = api.legionCompilerBuildIdentity();
+    assert.equal(identity, checked.revision);
+    report.sourceCheck = args['check-sha256'];
+    report.generations.push({ generation: 'G0', artifact: native, artifactDigest: g0Digest, identity });
+    copySources(join(check, 'input'), snapshot);
     const manifest = snapshotManifest(snapshot);
+    assert.equal(digest(JSON.stringify(manifest.map(([path, sha]) => ['input/' + path, sha]))), checked.inputDigest);
+    report.checkedInputDigest = checked.inputDigest;
     report.inputDigest = digest(JSON.stringify(manifest));
     report.inputManifest = 'frozen-input.json';
     writeFileSync(join(output, report.inputManifest), JSON.stringify({
         format: 'valkyrie.bootstrap-input/v0', target, hostAbi, inputDigest: report.inputDigest, files: manifest,
     }, null, 2) + '\n');
-    const require = createRequire(seed);
-    const api = await import(pathToFileURL(require.resolve('@nyar/valkyrie/legion')).href);
-    const native = realpathSync(api.legionNativePath());
-    const identity = api.legionCompilerBuildIdentity();
-    assert.match(identity, /^[a-f0-9]{40}$/);
-    const g0Digest = hash(native);
-    report.generations.push({ generation: 'G0', artifact: native, artifactDigest: g0Digest, identity });
+    report.manifestDigest = hash(join(output, report.inputManifest));
     const g1Out = join(output, 'G1');
     const host = join(output, 'G0-host');
     mkdirSync(host);
-    report.hostSdk = selectHostSdk(root, host, sdkOptions);
+    report.hostSdk = checked.hostSdk;
+    if (checked.hostSdk) copySources(join(check, 'sdk'), join(host, 'sdk'));
+    const config = '.config/legion/legions.von';
+    cpSync(join(check, config), join(host, config));
     const g1Input = join(host, 'input');
-    cpSync(snapshot, g1Input, { recursive: true });
-    verifyInput(g1Input);
-    run([seed, 'build', projectIn(g1Input), '--target', 'node', '--output', g1Out], 'G1: build compiler', native);
-    verifyInput(g1Input);
-    if (report.hostSdk) assert.equal(digest(JSON.stringify(sdkManifest(host, join(host, 'sdk')))), report.hostSdk.digest);
-    assert.equal(hash(native), g0Digest);
-    const contract = api.readExecutionManifest(g1Out);
-    assert.equal(contract?.compiler_build_identity, identity);
+    copySources(snapshot, g1Input);
+    function verifyHost() {
+        verifyInput(g1Input);
+        assert.equal(hash(join(host, config)), checked.seedConfigDigest);
+        if (checked.hostSdk) assert.equal(digest(JSON.stringify(sdkManifest(host, join(host, 'sdk')))), checked.hostSdk.digest);
+        assert.equal(hash(native), g0Digest);
+    }
+    verifyHost();
+    mkdirSync(g1Out);
+    save('G1: build compiler');
+    const result = api.legionBuild({projectDir: projectIn(g1Input), target: 'node', outputDir: g1Out});
+    verifyHost();
+    assert.ok(result.ok, result.error);
+    const freshness = api.legionCheckArtifactFresh(g1Out, target, projectIn(g1Input));
+    assert.ok(freshness?.fresh && freshness.level === 'fully-verified', freshness?.reason ?? 'Unverified G1 delivery');
+    const contract = api.legionReadExecutionManifest(g1Out);
+    assert.equal(contract?.compilerBuildIdentity, identity);
     assert.equal(contract.target, target);
-    assert.equal(contract.artifact_kind, 'library');
-    const exports = contract.library_exports.filter(entry => entry.logical_name === 'buildProject');
+    assert.equal(contract.artifactKind, 'library');
+    const exports = contract.libraryExports.filter(entry => entry.logicalName === 'buildProject');
     assert.equal(exports.length, 1);
     const entry = exports[0];
     assert.equal(entry.abi, hostAbi);
-    assert.equal(entry.signature_available, true);
+    assert.equal(entry.signatureAvailable, true);
     assert.deepEqual(entry.parameters, ['utf8', 'utf8', 'utf8', 'utf8']);
     assert.equal(entry.returns, 'i64');
-    const { file, rel } = contained(g1Out, entry.physical_artifact, '.node');
+    const { file, rel } = contained(g1Out, entry.physicalArtifact, '.node');
     const artifactDigest = hash(file);
     assert.notEqual(artifactDigest, g0Digest);
     const delivery = JSON.parse(readFileSync(join(g1Out, '.nyar-delivery.json'), 'utf8'));
@@ -194,18 +249,42 @@ try {
         assert.equal(hash(contained(g1Out, name).file), item.sha256);
     }
     report.generations.push({ generation: 'G1', artifact: rel, artifactDigest, compilerDigest: g0Digest, inputDigest: report.inputDigest, hostSdkDigest: report.hostSdk?.digest });
-    const frozen = new Map(manifest);
-    const g2 = buildWith({ file, artifactDigest }, 'G2', frozen);
-    const g3 = buildWith(g2, 'G3', frozen);
+    run(['-e', 'if(typeof require(process.argv[1]).buildProject!=="function") process.exitCode=1;', file], 'G1: load compiler');
+    assert.equal(hash(file), artifactDigest);
+}
+
+function previous(index, frozen) {
+    const generation = 'G' + index;
+    const entry = report.generations[index];
+    assert.equal(entry.generation, generation);
+    assert.equal(entry.compilerDigest, report.generations[index - 1].artifactDigest);
+    assert.equal(entry.inputDigest, report.inputDigest);
+    const out = join(output, generation);
+    const {file} = contained(out, entry.artifact, '.node');
+    assert.equal(hash(file), entry.artifactDigest);
+    if (index === 1) return {file, artifactDigest: entry.artifactDigest};
+    const input = join(output, generation + '-input');
+    verifyInput(input);
+    const delivery = readVDelivery(out);
+    assert.equal(delivery.file, file);
+    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen);
+    return {...delivery, out, graph};
+}
+
+function verify(g2, g3) {
     gates.artifact_generation = true;
     verifyInput(snapshot);
     gates.provenance = true;
-    const fixtureInput = inputFor('fixture');
-    const fixture = writeNodeArithmeticFixture(join(fixtureInput, 'fixture'), target);
-    const fixtureManifest = snapshotManifest(fixtureInput);
-    report.fixtureInputDigest = digest(JSON.stringify(fixtureManifest));
-    writeFileSync(join(output, 'frozen-fixture.json'), JSON.stringify(fixtureManifest, null, 2) + '\n');
     for (const [name, item] of [['G2', g2], ['G3', g3]]) {
+        const fixtureInput = inputFor(name + '-fixture');
+        const fixture = writeNodeArithmeticFixture(join(fixtureInput, 'fixture'), target);
+        const fixtureManifest = snapshotManifest(fixtureInput);
+        const fixtureDigest = digest(JSON.stringify(fixtureManifest));
+        if (name === 'G2') {
+            report.fixtureInputDigest = fixtureDigest;
+            writeFileSync(join(output, 'frozen-fixture.json'), JSON.stringify(fixtureManifest, null, 2) + '\n');
+        }
+        assert.equal(fixtureDigest, report.fixtureInputDigest, 'Fixture inputs differ');
         const fixtureOut = join(output, name + '-fixture');
         mkdirSync(fixtureOut);
         run(['-e', buildProgram, item.file, fixture.app, fixtureOut, target], name + ': load and build a two-package fixture');
@@ -230,6 +309,22 @@ try {
     assert.ok(gates.semantic_stability, 'G2 and G3 semantic evidence differs');
     report.success = true;
     save('Complete');
+}
+
+let processIndex = 0;
+try {
+    if (stage === 'G1') buildFirst();
+    else {
+        verifyInput(snapshot);
+        const frozen = new Map(read(join(output, report.inputManifest)).files);
+        const chain = Array.from({length: expected}, (_, i) => previous(i + 1, frozen));
+        if (stage === 'verify') verify(chain[1], chain[2]);
+        else buildWith(chain.at(-1), stage, frozen);
+    }
+    if (stage !== 'verify') save(stage + ': complete');
+    const stageReceipt = join(output, stage + '-report.json');
+    cpSync(reportPath, stageReceipt, {force: false, errorOnExist: true});
+    console.log(stage + ' receipt SHA-256: ' + hash(stageReceipt));
 } catch (error) {
     report.error = error.message;
     save(report.phase);

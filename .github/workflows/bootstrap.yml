@@ -43,4 +43,5 @@ jobs:
         if: always()
         with:
           name: legion-node-source-probe
-          path: valkyrie.v/dist/bootstrap-node/
+          path: valkyrie.v/.cache/bootstrap/node/
+          include-hidden-files: true

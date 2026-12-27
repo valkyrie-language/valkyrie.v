@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {basename, join, resolve} from 'node:path';
-import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {writeNodeArithmeticFixture} from './bootstrap-lib.mjs';
 import {sdkManifest} from './g0-check/host-sdk.mjs';
@@ -12,7 +11,9 @@ import {verifyBootstrapPackageGraph} from './bootstrap-semantic-evidence.mjs';
 
 const [addonPath, cliPath, sourceRoot = fileURLToPath(new URL('..', import.meta.url))] = process.argv.slice(2);
 if (!addonPath) throw new Error('Usage: node verify-node-child-build.mjs <legion.node> [legion.mjs] [sourceRoot]');
-const root = mkdtempSync(join(tmpdir(), 'legion-child-build-'));
+const cache = fileURLToPath(new URL('../.cache/bootstrap/', import.meta.url));
+mkdirSync(cache, {recursive: true});
+const root = mkdtempSync(join(cache, 'legion-child-build-'));
 console.log('Fixture and outputs:', root);
 const input = join(root, 'input');
 mkdirSync(input);

@@ -35,7 +35,7 @@ const nativeSdkByPlatform = new Map([
 ]);
 
 const seed = resolve(values.legion);
-const output = resolve(values.output ?? join(root, 'dist', 'bootstrap-node'));
+const output = resolve(values.output ?? join(root, '.cache', 'bootstrap', 'node'));
 mkdirSync(output, {recursive: true});
 const runDir = mkdtempSync(join(output, 'source-probe-'));
 const delivery = join(runDir, 'g1');
