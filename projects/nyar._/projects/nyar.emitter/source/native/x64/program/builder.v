@@ -633,7 +633,8 @@ imply X64ModuleBuilder {
         if block_index < 0 {
             return Fail("终结符引用不存在的基本块")
         }
-        match draft.blocks⁅block_index as usize⁆.terminator {
+        let mut block_draft: X64BlockDraft = draft.blocks⁅block_index as usize⁆
+        match block_draft.terminator {
             case Unreachable:
                 ()
             else:
@@ -658,7 +659,7 @@ imply X64ModuleBuilder {
             else:
                 ()
         }
-        draft.blocks⁅block_index as usize⁆.terminator = terminator
+        block_draft.terminator = terminator
         return Fine(true)
     }
 
