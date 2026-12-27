@@ -8,7 +8,7 @@ using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
 # A class payload is distinct from both its reference and a by-value record.
-# This layout accepts only contiguous full-width integer fields.
+# This layout accepts contiguous full-width integers and raw data addresses.
 micro node_class_fields(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<[TypeId], utf8> {
     if !type_table_is_class(table, ty) || !type_table_is_closed(table, ty) { return Fail("expected closed class") }
     let record: TypeRecord = table.records⁅ty.value as usize⁆
@@ -41,10 +41,13 @@ micro node_class_fields(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeI
             case Some(closed): closed
             case None: return Fail("open class field")
         }
-        match x64_word_domain(bindings.members.table, field) {
-            case Fine(domain):
-                if domain.width != 64 { return Fail("class field requires a different layout") }
-            case Fail(_): return Fail("class field requires a different layout or lifetime")
+        let closed: TypeTable = bindings.members.table
+        if !node_data_pointer(closed, field, false).is_some() {
+            match x64_word_domain(closed, field) {
+                case Fine(domain):
+                    if domain.width != 64 { return Fail("class field requires a different layout") }
+                case Fail(_): return Fail("class field requires a different layout or lifetime")
+            }
         }
         fields.push(field)
         i = i + 1
