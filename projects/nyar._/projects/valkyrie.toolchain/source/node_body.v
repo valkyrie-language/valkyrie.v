@@ -37,11 +37,13 @@ micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) 
 
 micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     blocks: HashMap<u64, X64BlockId>, values: HashMap<u64, NodeValue>, table: TypeTable,
-    expected: TypeId, terminator: MirTerminator
+    expected: TypeId, transport: X64InternalReturn, result_area: Option<X64ValueId>, terminator: MirTerminator
 ) -> Result<bool, utf8> {
     match terminator {
         case Unreachable: return builder.terminate(target, current, TrapInvalidControl)
-        case ReturnVoid: return builder.terminate(target, current, ReturnVoid)
+        case ReturnVoid:
+            if !type_table_is_unit(table, expected) { return Fail("invalid void return identity") }
+            return x64_write_internal_return(builder, target, current, transport, result_area, [])
         case Return { value: returned }:
             let answer: NodeValue = match node_value(values, returned) {
                 case Fine(value): value
@@ -49,12 +51,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
             }
             # The function signature was checked when its target was reserved.
             if answer.ty.value != expected.value { return Fail("invalid return identity") }
-            if type_table_is_unit(table, expected) {
-                if answer.words.length() != 0 { return Fail("unit return has a machine word") }
-                return builder.terminate(target, current, ReturnVoid)
-            }
-            if answer.words.length() != 1 { return Fail("invalid return carrier") }
-            return builder.terminate(target, current, ReturnValue { value: answer.words⁅0⁆ })
+            return x64_write_internal_return(builder, target, current, transport, result_area, answer.words)
         case Jump { target: destination }:
             let next: X64BlockId = match node_block(blocks, destination) {
                 case Fine(value): value
@@ -354,11 +351,19 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let result: Option<X64ValueId> = match builder.call_local(target, current, callee, args) {
+            let transport: X64InternalReturn = match node_return_transport(records, table, function.return_type) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            return node_call_result(table, instruction.ty, result)
+            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, args) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let result: Option<X64ValueId> = match builder.call_local(target, current, callee, input.arguments) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return node_receive_call(builder, target, current, instruction.ty, transport, input.area, result)
         case Closure { declaration, captures }:
             if captures.length() != 0 { return Fail("unsupported closure environment") }
             if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
@@ -385,7 +390,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             if signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
                 return Fail("unsupported indirect return layout")
             }
-            let returns: Option<X64Scalar> = match node_return_carrier(records, table, instruction.ty) {
+            let transport: X64InternalReturn = match node_return_transport(records, table, instruction.ty) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -399,12 +404,25 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let result: Option<X64ValueId> = match builder.call_indirect(target, current, callback.words⁅0⁆, args, returns) {
+            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, args) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let result: Option<X64ValueId> = match builder.call_indirect(target, current, callback.words⁅0⁆, input.arguments, transport.register_result()) {
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
-            return node_call_result(table, instruction.ty, result)
+            return node_receive_call(builder, target, current, instruction.ty, transport, input.area, result)
         else: return Fail("unsupported instruction")
+    }
+}
+
+private micro node_receive_call(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
+    ty: TypeId, transport: X64InternalReturn, area: Option<X64ValueId>, result: Option<X64ValueId>
+) -> Result<NodeValue, utf8> {
+    match x64_receive_internal_return(builder, target, block, transport, area, result) {
+        case Fine(words): return Fine(NodeValue { ty: ty, words: words })
+        case Fail(error): return Fail(error)
     }
 }
 
@@ -439,8 +457,17 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         b = b + 1
     }
     if !blocks.get(first.index as u64).is_some() { return Fail("unreachable entry") }
+    let transport: X64InternalReturn = item.return_transport
+    let first_parameter: u32 = transport.result_parameter_count()
+    let mut area: Option<X64ValueId> = None
+    if first_parameter != 0 {
+        match builder.parameter(target, entry, 0, I64) {
+            case Fine(address): area = Some(address)
+            case Fail(error): return Fail(error)
+        }
+    }
     let mut locals: HashMap<u64, NodeLocal> = HashMap::new(function.local_count)
-    match node_enter(builder, target, entry, function, table, records, locals) {
+    match node_enter(builder, target, entry, function, table, records, locals, first_parameter) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
@@ -464,7 +491,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                     if values.insert(instruction.result as u64, projected).is_some() { return Fail("duplicate SSA definition") }
                     i = i + 1
                 }
-                match node_terminate(builder, target, current, blocks, values, table, function.return_type, body.terminator) {
+                match node_terminate(builder, target, current, blocks, values, table, function.return_type, transport, area, body.terminator) {
                     case Fine(_): ()
                     case Fail(error): return Fail(error)
                 }

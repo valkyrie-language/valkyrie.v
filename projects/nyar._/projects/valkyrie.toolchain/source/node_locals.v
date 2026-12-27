@@ -40,17 +40,6 @@ micro node_function_value(table: TypeTable, ty: TypeId) -> bool {
     }
 }
 
-micro node_call_result(table: TypeTable, ty: TypeId, result: Option<X64ValueId>) -> Result<NodeValue, utf8> {
-    let empty: bool = type_table_is_unit(table, ty)
-    match result {
-        case Some(word):
-            if !empty { return Fine(NodeValue { ty: ty, words: [word] }) }
-        case None:
-            if empty { return Fine(NodeValue { ty: ty, words: [] }) }
-    }
-    return Fail("call result contradicts language type")
-}
-
 # A borrowed byte span does not construct a managed object or its fields.
 micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
     return type_table_fieldless_value(table, ty) && type_table_is_utf8(table, ty)
@@ -149,11 +138,12 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
 }
 
 micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
-    function: MirFunction, table: TypeTable, records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>
+    function: MirFunction, table: TypeTable, records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>,
+    first_parameter: u32
 ) -> Result<bool, utf8> {
     let mut inputs: ArrayList<NodeValue> = ArrayList::new(function.params.length())
     let mut p: usize = 0
-    let mut physical: u32 = 0
+    let mut physical: u32 = first_parameter
     while p < function.params.length() {
         let ty: TypeId = function.params⁅p⁆.ty
         let width: usize = match node_value_width(records, table, ty) {

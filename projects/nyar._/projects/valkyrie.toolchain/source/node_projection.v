@@ -25,6 +25,7 @@ structure NodeBody {
     module_index: usize
     function_index: usize
     target: X64FunctionId
+    return_transport: X64InternalReturn
 }
 
 structure NodeProviderEdge {
@@ -151,7 +152,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     let function: MirFunction = modules⁅binding.module_index⁆.functions⁅binding.function_index⁆
     if function.implementation.c_import().is_some() { return Fail("C import requires a direct bound call") }
     let table: TypeTable = modules⁅binding.module_index⁆.type_table
-    let returns: Option<X64Scalar> = match node_return_carrier(records, table, function.return_type) {
+    let transport: X64InternalReturn = match node_return_transport(records, table, function.return_type) {
         case Fine(value): value
         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
     }
@@ -159,6 +160,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     # Internal calls use the projected machine signature. Only the host export
     # boundary converts values to Node parameters.
     let mut parameters: ArrayList<X64Scalar> = ArrayList::new(function.params.length())
+    if transport.result_parameter_count() != 0 { parameters.push(I64) }
     let mut i: usize = 0
     while i < function.params.length() {
         let width: usize = match node_value_width(records, table, function.params⁅i⁆.ty) {
@@ -172,9 +174,10 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
         }
         i = i + 1
     }
-    let target: X64FunctionId = builder.declare_function(X64Signature { parameters: parameters.to_array(), returns: returns })
+    let target: X64FunctionId = builder.declare_function(X64Signature { parameters: parameters.to_array(), returns: transport.register_result() })
     binding.target = Some(target)
-    pending.push(NodeBody { module_index: binding.module_index, function_index: binding.function_index, target: target })
+    pending.push(NodeBody { module_index: binding.module_index, function_index: binding.function_index,
+        target: target, return_transport: transport })
     return Fine(target)
 }
 
