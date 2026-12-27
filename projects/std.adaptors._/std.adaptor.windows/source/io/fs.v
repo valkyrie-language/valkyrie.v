@@ -110,7 +110,7 @@ private micro __get_last_error(): u32
 # The caller owns every native buffer. Copy operations borrow only for the call.
 # Byte offsets are measured in bytes, UTF-16 counts in code units. Unpack
 # must return independent arrays before the caller releases the native block.
-[host_contract]
+[c("windows_buffer.lib", "offset_const_u16")]
 private micro __offset_const_u16(pointer: ◇u16, byte_offset: usize): ◇u16
 
 [host_contract]
