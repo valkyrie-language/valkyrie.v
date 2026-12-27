@@ -547,15 +547,25 @@ imply ValkyrieAnalyzer {
         }
         let mut patterns: ArrayList<utf8> = ArrayList::new(argument_ids.length())
         let mut params: [utf8] = []
-        let mut bound_hints: [Option<TypeId>] = []
         let mut projections: ArrayList<Option<TypeId>> = ArrayList::new(argument_ids.length())
         if candidates.length() == 1 && argument_ids.length() > 0 {
             let hint: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
             params = hint.type_parameters
-            let env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
-            bound_hints = valkyrie_empty_type_slots(params.length())
+            let mut env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
+            let mut bound_hints: [Option<TypeId>] = valkyrie_empty_type_slots(params.length())
             let pattern: TypeId = self.bind_type_syntax(hint.param_types⁅0⁆, hint.module_index, Some(env))
             if self.unify_signature(pattern, identity, bound_hints) {
+                # Apply the receiver's bindings to the entire parameter type in
+                # declaration scope. Unsolved method slots stay open.
+                env.receiver = Some(identity)
+                let mut slot: usize = 0
+                while slot < bound_hints.length() {
+                    match bound_hints⁅slot⁆ {
+                        case Some(bound): env.arguments⁅slot⁆ = bound
+                        case None: ()
+                    }
+                    slot = slot + 1
+                }
                 let mut i: usize = 1
                 while i < hint.param_types.length() {
                     patterns.push(hint.param_types⁅i⁆)
@@ -566,7 +576,7 @@ imply ValkyrieAnalyzer {
             }
         }
         if candidates.length() == 1 {
-            self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", bound_hints, projections.to_array())
+            self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", projections.to_array())
         } else { self.check_overload_inputs(argument_ids, checked_types) }
         if self._failed { return None }
         let mut selected_operands: [TypeId] = []

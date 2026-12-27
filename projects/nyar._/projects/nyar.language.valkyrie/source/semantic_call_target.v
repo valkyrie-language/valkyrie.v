@@ -64,7 +64,7 @@ imply ValkyrieAnalyzer {
     # Read already bound operands and nonliteral arguments before defaulting
     # pending numbers. Argument order in HIR remains the original source order.
     micro check_call_arguments(mut self, ids: [i32], checked: [ValkyrieCheckedType], patterns: [utf8],
-        params: [utf8], explicit: [utf8], result: utf8, bound_hints: [Option<TypeId>], projections: [Option<TypeId>]) -> [utf8] {
+        params: [utf8], explicit: [utf8], result: utf8, projections: [Option<TypeId>]) -> [utf8] {
         let mut types: [utf8] = valkan_empty_strings(ids.length())
         let mut slots: [utf8] = valkan_empty_strings(params.length())
         let mut i: usize = 0
@@ -94,9 +94,7 @@ imply ValkyrieAnalyzer {
                             j = j + 1
                         }
                     }
-                    let slot: i32 = valkan_string_list_index(params, hint)
-                    let mut identity: Option<TypeId> = if slot >= 0 && (slot as usize) < bound_hints.length() { bound_hints⁅slot as usize⁆ } else { None }
-                    if i < projections.length() && projections⁅i⁆.is_some() { identity = projections⁅i⁆ }
+                    let identity: Option<TypeId> = if i < projections.length() { projections⁅i⁆ } else { None }
                     types⁅i⁆ = self.check_bound_argument(id, hint, identity)
                 }
                 if pass == 0 && params.length() > 0 && i < patterns.length() && types⁅i⁆.length() > 0 {
@@ -132,7 +130,7 @@ imply ValkyrieAnalyzer {
             if type_table_is_closed(self._hir_types, pattern) { projections⁅i⁆ = Some(pattern) }
             i = i + 1
         }
-        return self.check_call_arguments(ids, [], symbol.param_types, symbol.type_parameters, explicit, symbol.return_type, [], projections)
+        return self.check_call_arguments(ids, [], symbol.param_types, symbol.type_parameters, explicit, symbol.return_type, projections)
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32], projected: Option<TypeId>) -> utf8 {
