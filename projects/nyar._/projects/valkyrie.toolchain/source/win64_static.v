@@ -2,10 +2,11 @@ namespace valkyrie.toolchain;
 
 using valkyrie.toolchain;
 using nyar.{SessionLinkSource, SessionFileId};
+using nyar.language.valkyrie.type_table.{TypeId};
 using std.data.digest.{digest_sha256, digest_hex_text};
 using std.data.text.assembly.{AssemblyUnit, AssemblyDefinition, read_assembly_unit};
 using nyar.emitter.native.x64.program.{X64ModuleBuilder, X64FunctionId};
-using nyar.emitter.native.x64.leaf.{Win64Leaf, assemble_win64_leaf};
+using nyar.emitter.native.x64.leaf.{Win64Leaf, assemble_win64_leaf, assemble_win64_address_leaf};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.collection.{ArrayList};
 
@@ -15,12 +16,17 @@ structure Win64StaticBody {
     target: X64FunctionId
 }
 
+structure Win64StaticBinding {
+    prototype: Win64Import
+    body: Win64StaticBody
+}
+
 class Win64ArchiveMember {
     file: SessionFileId
     digest: utf8
     library: utf8
     definition: AssemblyDefinition
-    body: Option<Win64StaticBody>
+    binding: Option<Win64StaticBinding>
 }
 
 micro win64_archive(sources: [SessionLinkSource]) -> Result<[Win64ArchiveMember], utf8> {
@@ -40,11 +46,59 @@ micro win64_archive(sources: [SessionLinkSource]) -> Result<[Win64ArchiveMember]
         let mut j: usize = 0
         while j < unit.definitions.length() {
             members.push(Win64ArchiveMember { file: source.file, digest: source.digest,
-                library: library, definition: unit.definitions⁅j⁆, body: None })
+                library: library, definition: unit.definitions⁅j⁆, binding: None })
             j = j + 1
         }
     }
     return Fine(members.to_array())
+}
+
+private micro win64_address_prototype(entry: Win64Import, result: TypeId, signature: [utf8]) -> bool {
+    if signature.length() != 3 || signature⁅0⁆ != "ptr" || signature⁅1⁆ != "ptr" || signature⁅2⁆ != "uint64_t"
+        || entry.parameters.length() != 2 { return false }
+    # The C prototype builder has checked that this is a closed data pointer.
+    # Exact identity preserves both its pointee and its access permissions.
+    match entry.parameters⁅0⁆ {
+        case CDataPointer { ty }:
+            if ty.value != result.value { return false }
+        else: return false
+    }
+    match entry.parameters⁅1⁆ {
+        case CInteger { domain }: return domain.width == 64 && !domain.signed
+        else: return false
+    }
+}
+
+private micro win64_assemble_static(mut builder: X64ModuleBuilder, member: Win64ArchiveMember,
+    entry: Win64Import) -> Result<X64FunctionId, utf8> {
+    let signature: [utf8] = member.definition.prototype
+    let invalid: utf8 = "valkyrie.target.invalid_static_prototype"
+    match entry.result {
+        case CDataPointer { ty }:
+            if !win64_address_prototype(entry, ty, signature) { return Fail(invalid) }
+            match assemble_win64_address_leaf(builder, member.definition.lines) {
+                case Fine(value): return Fine(value)
+                case Fail(error): return Fail("valkyrie.target.invalid_static_body")
+            }
+        else: ()
+    }
+    if signature.length() != entry.parameters.length() + 1 || !win64_leaf_scalar(entry.result, signature⁅0⁆) { return Fail(invalid) }
+    let mut i: usize = 0
+    while i < entry.parameters.length() {
+        match entry.parameters⁅i⁆ {
+            case CInteger { domain }:
+                if !win64_leaf_scalar(entry.parameters⁅i⁆, signature⁅i + 1⁆) { return Fail(invalid) }
+            else: return Fail(invalid)
+        }
+        i = i + 1
+    }
+    let predicate: bool = match entry.result { case CBoolean: true else: false }
+    match assemble_win64_leaf(builder, Win64Leaf {
+        parameters: entry.parameters.length(), predicate: predicate, instructions: member.definition.lines
+    }) {
+        case Fine(value): return Fine(value)
+        case Fail(error): return Fail("valkyrie.target.invalid_static_body")
+    }
 }
 
 private micro win64_leaf_scalar(scalar: Win64CScalar, abi_type: utf8) -> bool {
@@ -72,28 +126,17 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
     }
     if found.is_none() { return Fail("valkyrie.target.missing_static_definition") }
     let mut member: Win64ArchiveMember = found.unwrap()
-    let signature: [utf8] = member.definition.prototype
-    let invalid: utf8 = "valkyrie.target.invalid_static_prototype"
-    if signature.length() != entry.parameters.length() + 1 || !win64_leaf_scalar(entry.result, signature⁅0⁆) { return Fail(invalid) }
-    i = 0
-    while i < entry.parameters.length() {
-        match entry.parameters⁅i⁆ {
-            case CBoolean: return Fail(invalid)
-            case CDataPointer { ty }: return Fail(invalid)
-            case CInteger { domain }:
-                if !win64_leaf_scalar(entry.parameters⁅i⁆, signature⁅i + 1⁆) { return Fail(invalid) }
-        }
-        i = i + 1
+    match member.binding {
+        case Some(bound):
+            if !win64_same_prototype(bound.prototype, entry) { return Fail("valkyrie.target.conflicting_c_prototype") }
+            return Fine(bound.body)
+        case None: ()
     }
-    if member.body.is_some() { return Fine(member.body.unwrap()) }
-    let predicate: bool = match entry.result { case CBoolean: true else: false }
-    let target: X64FunctionId = match assemble_win64_leaf(builder, Win64Leaf {
-        parameters: entry.parameters.length(), predicate: predicate, instructions: member.definition.lines
-    }) {
+    let target: X64FunctionId = match win64_assemble_static(builder, member, entry) {
         case Fine(value): value
-        case Fail(error): return Fail("valkyrie.target.invalid_static_body")
+        case Fail(error): return Fail(error)
     }
     let body: Win64StaticBody = Win64StaticBody { file: member.file, digest: member.digest, target: target }
-    member.body = Some(body)
+    member.binding = Some(Win64StaticBinding { prototype: entry, body: body })
     return Fine(body)
 }

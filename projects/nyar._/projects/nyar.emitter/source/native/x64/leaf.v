@@ -13,6 +13,22 @@ structure Win64Leaf {
     instructions: [utf8]
 }
 
+# Win64 (address, unsigned byte offset) -> address. Verify the actual
+# dataflow from the first parameter before translating its machine words.
+micro assemble_win64_address_leaf(mut builder: X64ModuleBuilder, instructions: [utf8]) -> Result<X64FunctionId, utf8> {
+    let invalid: utf8 = "expected a direct address derivation from the base and byte offset"
+    if instructions.length() != 3 { return Fail(invalid) }
+    let copy: [utf8] = instructions⁅0⁆.split_whitespace()
+    let offset: [utf8] = instructions⁅1⁆.split_whitespace()
+    if copy.length() != 3 || copy⁅0⁆ != "mov" || copy⁅1⁆ != "rax," || copy⁅2⁆ != "rcx"
+        || offset.length() != 3 || offset⁅0⁆ != "add" || offset⁅1⁆ != "rax," || offset⁅2⁆ != "rdx" {
+        return Fail(invalid)
+    }
+    let finish: [utf8] = instructions⁅2⁆.split_whitespace()
+    if finish.length() != 1 || finish⁅0⁆ != "ret" { return Fail(invalid) }
+    return assemble_win64_leaf(builder, Win64Leaf { parameters: 2, predicate: false, instructions: instructions })
+}
+
 private micro leaf_input(name: utf8, count: usize) -> Option<usize> {
     let names: [utf8] = ["rcx", "rdx", "r8", "r9"]
     let mut i: usize = 0
