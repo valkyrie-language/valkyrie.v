@@ -372,17 +372,23 @@ imply ValkyrieAnalyzer {
         return candidates
     }
 
-    micro receiver_result_hint(mut self, method_name: utf8, arity: usize, required_form: ValkyrieFunctionForm) -> utf8 {
-        if self._expected_type_hint.length() == 0 { return "" }
-        let resolved: utf8 = self.canonical_array_sugar(self.resolve_transparent_alias(self._expected_type_hint))
-        let actual: TypeId = self.hir_type_id(resolved)
-        if !type_table_is_closed(self._hir_types, actual) { return "" }
+    # A result can constrain a nested receiver only when its visible signature
+    # preserves that receiver. Keep the identity in its original binding scope.
+    micro receiver_result_hint(mut self, method_name: utf8, arity: usize, required_form: ValkyrieFunctionForm,
+        projected: Option<TypeId>) -> Option<TypeId> {
+        let actual: TypeId = match projected {
+            case Some(id): id
+            case None:
+                if self._expected_type_hint.length() == 0 { return None }
+                self.hir_type_id(self._expected_type_hint)
+        }
+        if !type_table_is_closed(self._hir_types, actual) { return None }
         let candidates: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods(actual, method_name, arity, required_form)
-        if candidates.length() != 1 { return "" }
+        if candidates.length() != 1 { return None }
         let symbol: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
         let signature: OpenSignature = self.candidate_signature(symbol, candidates⁅0⁆.inherited)
-        if signature.parameters⁅0⁆.value == signature.result.value { return resolved }
-        return ""
+        if signature.parameters⁅0⁆.value == signature.result.value { return Some(actual) }
+        return None
     }
 
     # Probe identities only. A result constraint on the owner survives an
@@ -487,8 +493,8 @@ imply ValkyrieAnalyzer {
         }
         let deferred: bool = receiver.identity.is_some()
         if !deferred {
-            let hint: utf8 = self.receiver_result_hint(method_name, argument_ids.length(), required_form)
-            let ty: utf8 = self.check_with_hint(receiver_id, hint)
+            let expected: Option<TypeId> = self.receiver_result_hint(method_name, argument_ids.length(), required_form, projected)
+            let ty: utf8 = self.check_bound_argument(receiver_id, "", expected)
             if self._failed { return "" }
             receiver = self.checked_result(receiver_id, ty)
         }
