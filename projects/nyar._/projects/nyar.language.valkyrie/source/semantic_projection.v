@@ -18,14 +18,87 @@ micro valkyrie_no_candidate() -> ValkyrieCandidateMatch {
 }
 
 imply ValkyrieAnalyzer {
-    micro operand_types(mut self, expressions: [i32]) -> [TypeId] {
-        let mut ids: ArrayList<TypeId> = ArrayList::new(expressions.length())
+    # Probe each overloaded signature in its declaration scope. Do not put a
+    # literal into the expression table until one complete candidate survives.
+    micro overload_operands(mut self, symbol: ValkyrieFunctionSymbol, inherited: Option<ValkyrieDefaultCandidate>,
+        receiver: Option<TypeId>, ids: [i32], checked: [ValkyrieCheckedType], explicit: [utf8]) -> Option<[TypeId]> {
+        let mut deferred: bool = false
+        let mut scan: usize = 0
+        while scan < ids.length() {
+            if self.pending_number(ids⁅scan⁆) { deferred = true }
+            scan = scan + 1
+        }
+        if !deferred {
+            let mut resolved: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
+            if receiver.is_some() { resolved.push(receiver.unwrap()) }
+            scan = 0
+            while scan < ids.length() {
+                if scan < checked.length() && checked⁅scan⁆.identity.is_some() { resolved.push(checked⁅scan⁆.identity.unwrap()) }
+                else { resolved.push(self.checked_id(self.checked_expr(ids⁅scan⁆))) }
+                scan = scan + 1
+            }
+            return Some(resolved.to_array())
+        }
+        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
+        let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
+        if explicit.length() > slots.length() { return None }
         let mut i: usize = 0
-        while i < expressions.length() {
-            ids.push(self.checked_id(self.checked_expr(expressions⁅i⁆)))
+        while i < explicit.length() {
+            slots⁅i⁆ = Some(self.hir_type_id(explicit⁅i⁆))
             i = i + 1
         }
-        return ids.to_array()
+        let mut operands: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
+        match receiver {
+            case Some(actual):
+                let owner: TypeId = self.bind_type_syntax(symbol.param_types⁅0⁆, symbol.module_index, Some(env))
+                if !self.unify_signature(owner, actual, slots) { return None }
+                operands.push(actual)
+            case None: ()
+        }
+        let offset: usize = operands.length()
+        i = 0
+        while i < ids.length() {
+            let pattern: TypeId = self.bind_type_syntax(symbol.param_types⁅i + offset⁆, symbol.module_index, Some(env))
+            if self.pending_number(ids⁅i⁆) { operands.push(pattern) }
+            else {
+                let mut value: ValkyrieCheckedType = self.checked_expr(ids⁅i⁆)
+                if i < checked.length() && checked⁅i⁆.identity.is_some() { value = checked⁅i⁆ }
+                let actual: TypeId = self.checked_id(value)
+                if !self.unify_signature(pattern, actual, slots) { return None }
+                operands.push(actual)
+            }
+            i = i + 1
+        }
+        let mut types: [TypeId] = operands.to_array()
+        i = 0
+        while i < ids.length() {
+            let id: i32 = ids⁅i⁆
+            if self.pending_number(id) {
+                let pattern: TypeId = types⁅i + offset⁆
+                let record: TypeRecord = self._hir_types.records⁅pattern.value as usize⁆
+                match record.kind {
+                    case Parameter:
+                        let index: usize = record.parameter_index as usize
+                        if index >= slots.length() { return None }
+                        if slots⁅index⁆.is_none() { slots⁅index⁆ = self.default_number_type(id) }
+                        if slots⁅index⁆.is_none() { return None }
+                        types⁅i + offset⁆ = slots⁅index⁆.unwrap()
+                    else: ()
+                }
+                if !self.literal_fits(id, types⁅i + offset⁆) { return None }
+            }
+            i = i + 1
+        }
+        return Some(types)
+    }
+
+    micro commit_numbers(mut self, ids: [i32], operands: [TypeId]) -> unit {
+        let offset: usize = operands.length() - ids.length()
+        let mut i: usize = 0
+        while i < ids.length() && !self._failed {
+            if self.pending_number(ids⁅i⁆) { self.check_bound_argument(ids⁅i⁆, "", Some(operands⁅offset + i⁆)) }
+            i = i + 1
+        }
     }
 
     # Open signature slots are owned by the candidate declaration. Matching

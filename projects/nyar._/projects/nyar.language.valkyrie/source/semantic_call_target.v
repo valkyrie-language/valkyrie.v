@@ -110,10 +110,19 @@ imply ValkyrieAnalyzer {
         return types
     }
 
-    # Both free and associated calls must finish lookup before checking operands.
-    # A unique declaration supplies context in its own scope, never the caller's.
+    micro check_overload_inputs(mut self, ids: [i32], checked: [ValkyrieCheckedType]) -> [utf8] {
+        let mut types: [utf8] = valkan_empty_strings(ids.length())
+        let mut i: usize = 0
+        while i < ids.length() && !self._failed {
+            if i < checked.length() && checked⁅i⁆.identity.is_some() { types⁅i⁆ = checked⁅i⁆.syntax }
+            else if !self.pending_number(ids⁅i⁆) { types⁅i⁆ = self.check_with_hint(ids⁅i⁆, "") }
+            i = i + 1
+        }
+        return types
+    }
+
     micro check_named_arguments(mut self, candidates: ArrayList<i32>, ids: [i32], explicit: [utf8]) -> [utf8] {
-        if candidates.length() != 1 { return self.check_call_arguments(ids, [], [], [], explicit, "", [], []) }
+        if candidates.length() != 1 { return self.check_overload_inputs(ids, []) }
         let symbol: ValkyrieFunctionSymbol = self._symbols⁅candidates⁅0⁆ as usize⁆
         let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, None)
         let mut projections: [Option<TypeId>] = valkyrie_empty_type_slots(ids.length())
@@ -165,7 +174,7 @@ imply ValkyrieAnalyzer {
                     # An explicit operator always has a value receiver. A path-shaped value
                     # (such as an enum variant) must not enter ordinary qualified lookup.
                     if !valkyrie_function_form_is_ordinary(callee_expr.form) || self.expr_is_value_receiver(module, object) {
-                        return self.check_member_call(call_expr_id, callee_expr_id, object, field, argument_ids, callee_expr.span, callee_expr.form)
+                        return self.check_member_call(call_expr_id, callee_expr_id, object, field, argument_ids, callee_expr.span, callee_expr.form, projected)
                     }
                 else:
                     return self.check_value_call(call_expr_id, callee_expr_id, "", argument_ids)
@@ -249,18 +258,25 @@ imply ValkyrieAnalyzer {
 
         let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_type_args)
         if self._failed { return "" }
-        let operands: [TypeId] = self.operand_types(argument_ids)
+        let mut selected_operands: [TypeId] = []
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let operands: [TypeId] = match self.overload_operands(candidate, None, None, argument_ids, [], explicit_type_args) {
+                case Some(values): values
+                case None:
+                    candidate_pos = candidate_pos + 1
+                    continue
+            }
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, operands, None, explicit_type_args, candidate_indices.length() == 1, None)
             if self._failed { return "" }
             if outcome.ok {
                 if selected < 0 {
                     selected = candidate_indices⁅candidate_pos⁆
                     selected_match = outcome
+                    selected_operands = operands
                 }
                 else {
                     self.fail_at_with_arguments(
@@ -298,6 +314,8 @@ imply ValkyrieAnalyzer {
             return ""
         }
 
+        self.commit_numbers(argument_ids, selected_operands)
+        if self._failed { return "" }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let mut free_declaration: i32 = chosen.declaration_id
         let specialized_free: ValkyrieSpecializedTarget = self.specialize_free_target(chosen, selected_match)

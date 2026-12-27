@@ -202,9 +202,9 @@ imply ValkyrieAnalyzer {
                 )
                 return ""
             case PrefixCall { spelling, operator_span, operand }:
-                return self.check_member_call(expr_id, -1, operand, spelling, [], operator_span, Prefix)
+                return self.check_member_call(expr_id, -1, operand, spelling, [], operator_span, Prefix, projected)
             case InfixCall { spelling, operator_span, left, right }:
-                return self.check_member_call(expr_id, -1, left, spelling, [right], operator_span, Infix)
+                return self.check_member_call(expr_id, -1, left, spelling, [right], operator_span, Infix, projected)
             case Call { callee, arguments }:
                 return self.check_call(expr_id, callee, arguments, projected)
             case LocaleRef { key, arguments }:
@@ -282,7 +282,7 @@ imply ValkyrieAnalyzer {
                 return pointee_type
             case Index { object, index, cardinal }:
                 let spelling: utf8 = if cardinal { "⁅ ⁆" } else { "[ ]" }
-                return self.check_member_call(expr_id, -1, object, spelling, [index], expr.span, Suffix)
+                return self.check_member_call(expr_id, -1, object, spelling, [index], expr.span, Suffix, projected)
             case Cast { value, ty }:
                 let saved_cast_hint: utf8 = self._expected_type_hint
                 self.clear_expected_type_hint()

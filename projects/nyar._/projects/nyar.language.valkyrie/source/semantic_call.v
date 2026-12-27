@@ -381,15 +381,15 @@ imply ValkyrieAnalyzer {
     # A different owner may be inferred from an informative argument or the
     # declaration's result, never solely from a matching method name.
     micro constrained_receiver(mut self, receiver_id: i32, method_name: utf8,
-        form: ValkyrieFunctionForm, arguments: [ValkyrieCheckedType], span: ValkyrieSpan) -> ValkyrieCheckedType {
+        form: ValkyrieFunctionForm, arguments: [ValkyrieCheckedType], span: ValkyrieSpan, projected: Option<TypeId>) -> ValkyrieCheckedType {
         let mut context: ValkyrieCheckedType = valkyrie_type_syntax("")
-        let mut result: Option<TypeId> = None
-        if self._expected_type_hint.length() > 0 {
+        let mut result: Option<TypeId> = projected
+        if result.is_none() && self._expected_type_hint.length() > 0 {
             let expected: TypeId = self.hir_type_id(self._expected_type_hint)
             if type_table_is_closed(self._hir_types, expected) { result = Some(expected) }
-            if self.literal_has_domain(receiver_id, expected) {
-                context = ValkyrieCheckedType { syntax: self._expected_type_hint, identity: Some(expected) }
-            }
+        }
+        if result.is_some() && self.literal_has_domain(receiver_id, result.unwrap()) {
+            context = ValkyrieCheckedType { syntax: type_table_display(self._hir_types, result.unwrap()), identity: result }
         }
         let mut informed: bool = false
         let mut actual: ArrayList<Option<TypeId>> = ArrayList::new(arguments.length())
@@ -450,7 +450,8 @@ imply ValkyrieAnalyzer {
         method_name: utf8,
         argument_ids: [i32],
         span: ValkyrieSpan,
-        required_form: ValkyrieFunctionForm
+        required_form: ValkyrieFunctionForm,
+        projected: Option<TypeId>
     ) -> utf8 {
         self._prof_method_count = self._prof_method_count + 1
         let mut receiver: ValkyrieCheckedType = valkyrie_type_syntax("")
@@ -471,7 +472,7 @@ imply ValkyrieAnalyzer {
                 i = i + 1
             }
             checked = inputs.to_array()
-            receiver = self.constrained_receiver(receiver_id, method_name, required_form, checked, span)
+            receiver = self.constrained_receiver(receiver_id, method_name, required_form, checked, span, projected)
             if self._failed { return "" }
         }
         let deferred: bool = receiver.identity.is_some()
@@ -564,26 +565,23 @@ imply ValkyrieAnalyzer {
                 }
             }
         }
-        let argument_types: [utf8] = self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", bound_hints, projections.to_array())
+        if candidates.length() == 1 {
+            self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", bound_hints, projections.to_array())
+        } else { self.check_overload_inputs(argument_ids, checked_types) }
         if self._failed { return None }
-        let mut identities: ArrayList<TypeId> = ArrayList::new(argument_ids.length() + 1)
-        identities.push(identity)
-        let mut index: usize = 0
-        while index < argument_ids.length() {
-            if index < checked_types.length() && checked_types⁅index⁆.identity.is_some() {
-                identities.push(checked_types⁅index⁆.identity.unwrap())
-            } else {
-                identities.push(self.checked_id(self.checked_result(argument_ids⁅index⁆, argument_types⁅index⁆)))
-            }
-            index = index + 1
-        }
-        let operands: [TypeId] = identities.to_array()
+        let mut selected_operands: [TypeId] = []
         let mut selected_default: Option<ValkyrieDefaultCandidate> = None
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
         while candidate_pos < candidates.length() {
             let candidate: ValkyrieMemberCandidate = candidates⁅candidate_pos⁆
+            let operands: [TypeId] = match self.overload_operands(candidate.signature, candidate.inherited, Some(identity), argument_ids, checked_types, []) {
+                case Some(values): values
+                case None:
+                    candidate_pos = candidate_pos + 1
+                    continue
+            }
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate.signature, operands, None, [], candidates.length() == 1, candidate.inherited)
             if self._failed { return None }
             if outcome.ok {
@@ -591,6 +589,7 @@ imply ValkyrieAnalyzer {
                     selected_default = candidate.inherited
                     selected = candidate.signature.declaration_id
                     selected_match = outcome
+                    selected_operands = operands
                 }
                 else {
                     self.ambiguous_member(method_name, receiver_type, span)
@@ -613,6 +612,8 @@ imply ValkyrieAnalyzer {
             )
             return None
         }
+        self.commit_numbers(argument_ids, selected_operands)
+        if self._failed { return None }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let method_declaration: i32 = self.close_member(chosen, resolved_receiver, Some(identity), selected_default, selected_match)
         if method_declaration < 0 {
@@ -685,18 +686,25 @@ imply ValkyrieAnalyzer {
             expected = Some(self.hir_type_id(self._expected_type_hint))
         }
         let context: AssociatedCallContext = AssociatedCallContext { owner: prefix_owner, expected: expected }
-        let operands: [TypeId] = self.operand_types(argument_ids)
+        let mut selected_operands: [TypeId] = []
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let operands: [TypeId] = match self.overload_operands(candidate, None, None, argument_ids, [], explicit_types) {
+                case Some(values): values
+                case None:
+                    candidate_pos = candidate_pos + 1
+                    continue
+            }
             let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, operands, Some(context), explicit_types, candidate_indices.length() == 1, None)
             if self._failed { return "" }
             if outcome.ok {
                 if selected < 0 {
                     selected = candidate_indices⁅candidate_pos⁆
                     selected_match = outcome
+                    selected_operands = operands
                 }
                 else {
                     self.fail_at_with_arguments(
@@ -729,6 +737,8 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
+        self.commit_numbers(argument_ids, selected_operands)
+        if self._failed { return "" }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let resolved_prefix: utf8 = effective_prefix
         let mut target_declaration: i32 = chosen.declaration_id

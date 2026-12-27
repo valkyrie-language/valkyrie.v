@@ -83,7 +83,7 @@ imply ValkyrieAnalyzer {
                             # 下标写入与读取共用普通成员 Binder，选择 suffix `[ ]=` / `⁅ ⁆=` 声明；
                             # 下标目标只求值一次，HIR 保留本次绑定的 setter 身份。
                             let set_spelling: utf8 = if cardinal { "⁅ ⁆=" } else { "[ ]=" }
-                            let result: utf8 = self.check_member_call(target, -1, object, set_spelling, [index, value], stmt.span, Suffix)
+                            let result: utf8 = self.check_member_call(target, -1, object, set_spelling, [index, value], stmt.span, Suffix, None)
                             if self._failed { return }
                             self.record_write(target, value)
                             return

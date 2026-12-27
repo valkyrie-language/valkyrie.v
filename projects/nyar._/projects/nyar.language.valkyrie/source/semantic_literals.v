@@ -134,6 +134,32 @@ imply ValkyrieAnalyzer {
         return ty
     }
 
+    micro default_number_type(mut self, id: i32) -> Option<TypeId> {
+        match self._body.expressions⁅id as usize⁆.kind {
+            case IntegerLiteral { value }:
+                match self._literals.integer_value(id, value) {
+                    case Some(n): return self.literal_declaration(self.default_integer_declaration(n)).identity
+                    case None: return None
+                }
+            case FloatLiteral { value }: return self.literal_declaration(self.default_float_declaration()).identity
+            else: return None
+        }
+    }
+
+    micro literal_fits(mut self, id: i32, ty: TypeId) -> bool {
+        match self._body.expressions⁅id as usize⁆.kind {
+            case IntegerLiteral { value }:
+                let domain: Option<IntegerDomain> = self.literal_integer_domain(ty)
+                let n: Option<IntegerMagnitude> = self._literals.integer_value(id, value)
+                return domain.is_some() && n.is_some() && integer_magnitude_fits(n.unwrap(), domain.unwrap())
+            case FloatLiteral { value }:
+                let format: Option<FloatingDomain> = self.literal_float_domain(ty)
+                let mut literal: DecimalLiteral = self._literals.decimal(id, value)
+                return format.is_some() && literal.convert(ty, format.unwrap()).is_some()
+            else: return false
+        }
+    }
+
     # A signature may constrain the receiver's type before the call exists.
     # Domain membership does not imply that the input value is representable.
     micro literal_has_domain(self, expression: i32, ty: TypeId) -> bool {
