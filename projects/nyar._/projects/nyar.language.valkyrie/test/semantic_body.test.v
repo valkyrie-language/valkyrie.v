@@ -102,3 +102,29 @@ micro empty_pointer() -> ◆Word { return 0 as ◆Word }
 micro test_semantic_body() {
     if semantic_body_probe() != 42 { panic("body evidence lost a semantic difference or serialized temporary identities") }
 }
+
+[test]
+micro test_recursive_pointer_evidence() {
+    let source: utf8 = r"""namespace example;
+structure Link { next: ◆Link }
+structure Other { next: ◆Other }
+micro select(a: ◆Link, b: ◆Other) -> ◆Link { return a }
+"""
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([ValkyrieSourceUnit {
+        package_name: "example", path: "source/main.v", source: source
+    }])
+    if !result.success || result.mir_modules.length() != 1 { panic("failed to check recursive pointer fixture") }
+    let checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
+        origins: result.origins, roots: [], module_package_ids: result.module_package_ids,
+        mir_modules: result.mir_modules, provider_candidates: result.provider_candidates,
+        instances: result.instances, type_applications: result.type_applications
+    }
+    let mut ids: SemanticIdentities = semantic_identities(checked, ["source/main.v"]).unwrap()
+    let body: MirFunction = result.mir_modules⁅0⁆.functions⁅0⁆
+    let mut first: SemanticEncoding = SemanticEncoding::new()
+    let mut second: SemanticEncoding = SemanticEncoding::new()
+    ids.encode_type(first, body.params⁅0⁆.ty)
+    ids.encode_type(second, body.params⁅1⁆.ty)
+    if first.digest().unwrap() == second.digest().unwrap() { panic("pointee declaration identity was erased") }
+    semantic_body(ids, body).unwrap()
+}

@@ -14,6 +14,7 @@ class SemanticIdentities {
     instances: HashMap<usize, SpecializationInstanceKey>
     declarations: MirGlobalTypeSlots
     types: HashMap<u32, Option<utf8>>
+    type_references: HashMap<u32, Option<utf8>>
     functions: HashMap<usize, utf8>
 }
 
@@ -31,7 +32,8 @@ micro semantic_identities(checked: ValkyrieVerifiedModules, files: [utf8]) -> Re
         case Fail(_): return Fail("invalid linked declarations")
     }
     return Fine(SemanticIdentities { origins: checked.origins, files: files, table: checked.mir_modules⁅0⁆.type_table,
-        instances: instances, declarations: declarations, types: HashMap::new(0), functions: HashMap::new(0) })
+        instances: instances, declarations: declarations, types: HashMap::new(0),
+        type_references: HashMap::new(0), functions: HashMap::new(0) })
 }
 
 imply SemanticIdentities {
@@ -54,7 +56,13 @@ imply SemanticIdentities {
     }
 
     micro encode_type(mut self, mut out: SemanticEncoding, id: TypeId) -> unit {
-        match self.types.get(id.value) {
+        self.encode_type_form(out, id, true)
+    }
+
+    private micro encode_type_form(mut self, mut out: SemanticEncoding, id: TypeId, inline_shape: bool) -> unit {
+        let mut cache: HashMap<u32, Option<utf8>> = self.type_references
+        if inline_shape { cache = self.types }
+        match cache.get(id.value) {
             case Some(key):
                 match key {
                     case Some(completed): out.atom(completed)
@@ -67,21 +75,29 @@ imply SemanticIdentities {
             out.valid = false
             return
         }
-        # Reject a recursive value layout instead of hashing a temporary slot.
-        self.types.insert(id.value, None)
+        # A recursive inline value has no finite shape. An indirect type
+        # records its referent by language identity without expanding fields.
+        cache.insert(id.value, None)
         let record: TypeRecord = self.table.records⁅id.value as usize⁆
         let mut shape: SemanticEncoding = SemanticEncoding::new()
+        let mut inline_children: bool = inline_shape
         match record.kind {
             case Unit: shape.atom("unit")
-            case ArraySyntax: shape.atom("array")
+            case ArraySyntax:
+                shape.atom("array")
+                inline_children = false
             case Reference:
                 shape.atom("reference")
                 shape.flag(record.mutable)
+                inline_children = false
             case Pointer:
                 shape.atom("pointer")
                 shape.flag(record.mutable)
+                inline_children = false
             case Optional: shape.atom("optional")
-            case Function: shape.atom("function")
+            case Function:
+                shape.atom("function")
+                inline_children = false
             case Tuple:
                 shape.atom("tuple")
                 shape.number(record.tuple_labels.length())
@@ -98,11 +114,11 @@ imply SemanticIdentities {
             case Nominal:
                 shape.atom("nominal")
                 self.nominal(shape, record.declaration)
-                if record.declaration.value as usize >= self.table.products.length() {
+                if inline_shape && record.declaration.value as usize >= self.table.products.length() {
                     out.valid = false
                     return
                 }
-                match self.table.products⁅record.declaration.value as usize⁆ {
+                if inline_shape { match self.table.products⁅record.declaration.value as usize⁆ {
                     case Some(product):
                         shape.atom("product")
                         shape.flag(product.is_class)
@@ -126,7 +142,7 @@ imply SemanticIdentities {
                             }
                         }
                     case None: shape.atom("other")
-                }
+                } }
                 match self.table.integers.lookup(type_model(self.table, id)) {
                     case Some(integer):
                         shape.atom("integer")
@@ -151,12 +167,12 @@ imply SemanticIdentities {
         let mut i: usize = 0
         while i < record.child_ids.length() {
             let child: u32 = record.child_ids⁅i⁆
-            self.encode_type(shape, TypeId { value: child })
+            self.encode_type_form(shape, TypeId { value: child }, inline_children)
             i = i + 1
         }
         match shape.digest() {
             case Fine(digest):
-                self.types.insert(id.value, Some(digest))
+                cache.insert(id.value, Some(digest))
                 out.atom(digest)
             case Fail(_): out.valid = false
         }
