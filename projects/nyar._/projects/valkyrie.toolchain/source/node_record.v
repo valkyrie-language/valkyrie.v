@@ -38,6 +38,37 @@ micro node_record_bindings(modules: [MirModule]) -> Result<HashMap<u64, NodeReco
     return Fine(declarations)
 }
 
+# A payload-free enum uses its declaration-local ordinal internally. This
+# carrier grants neither an integer domain nor a foreign ABI to the type.
+micro node_enum_size(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> usize {
+    let record: TypeRecord = match type_table_record(table, ty) {
+        case Fine(value): value
+        case Fail(_): return 0
+    }
+    if !type_table_kind_is_nominal(table, ty) || record.child_ids.length() != 0 { return 0 }
+    match records.get(record.declaration.value as u64) {
+        case None: return 0
+        case Some(binding):
+            match binding.item.kind {
+                case Enum: return binding.item.variants.length()
+                else: return 0
+            }
+    }
+}
+
+micro node_word_result(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> bool {
+    if !type_table_is_closed(table, ty) { return false }
+    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
+        || node_enum_size(records, table, ty) > 0
+}
+
+micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
+    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId, variant: TypeVariantId) -> Result<X64ValueId, utf8> {
+    if variant.index as usize >= node_enum_size(records, table, ty) { return Fail("missing enum member") }
+    if table.records⁅ty.value as usize⁆.declaration.value != variant.declaration.value { return Fail("different enum owner") }
+    return builder.integer_constant(target, current, variant.index as i64)
+}
+
 structure NodeRecord {
     declarations: [MirField]
     layout: X64WordRecord

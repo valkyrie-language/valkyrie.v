@@ -222,6 +222,7 @@ unite X64Instruction {
     CallReg { reg: Reg64 }
     Syscall
     Ret
+    Ud2
 }
 
 structure X64EncodedInstruction {
@@ -665,6 +666,9 @@ micro x64_encode_instruction(instruction: X64Instruction) -> Result<X64EncodedIn
         case CallReg { reg }: x64_emit_call_reg(out, reg)
         case Syscall: out.push_bytes([0x0F, 0x05])
         case Ret: out.push_u8(0xC3 as u8)
+        case Ud2:
+            out.push_u8(0x0F as u8)
+            out.push_u8(0x0B as u8)
     }
     return Fine(X64EncodedInstruction {
         bytes: out.finish(),
@@ -709,7 +713,7 @@ micro x64_decode_instruction(bytes: [u8], start: usize) -> Result<X64DecodedInst
         }
         let second: u8 = bytes⁅cursor⁆
         cursor = cursor + 1
-        if second == 0x05 as u8 {
+        if second == 0x05 as u8 || second == 0x0B as u8 {
             return Fine(X64DecodedInstruction { length: cursor - start, relative_displacement_offset: None })
         }
         if second == 0x84 as u8 || second == 0x85 as u8 || second == 0x8C as u8 || second == 0x8E as u8 || second == 0x8F as u8 || second == 0x8D as u8 || second == 0x82 as u8 || second == 0x86 as u8 || second == 0x87 as u8 || second == 0x83 as u8 {
@@ -774,7 +778,8 @@ micro x64_decode_instruction(bytes: [u8], start: usize) -> Result<X64DecodedInst
         else {
             return Fail(InvalidInstructionEncoding)
         }
-    }    if has_modrm {
+    }
+    if has_modrm {
         if cursor >= bytes.length() {
             return Fail(InvalidInstructionEncoding)
         }
@@ -790,14 +795,14 @@ micro x64_decode_instruction(bytes: [u8], start: usize) -> Result<X64DecodedInst
                 let sib: u8 = bytes⁅cursor⁆
                 cursor = cursor + 1
                 if mod_bits == 0 && (sib & 7 as u8) == 5 as u8 {
-                    if displacement_offset == None {
+                    if displacement_offset.is_none() {
                         displacement_offset = Some(cursor)
                     }
                     cursor = cursor + 4
                 }
             }
             else if mod_bits == 0 && rm == 5 as u8 {
-                if displacement_offset == None {
+                if displacement_offset.is_none() {
                     displacement_offset = Some(cursor)
                 }
                 cursor = cursor + 4

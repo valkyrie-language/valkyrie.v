@@ -7,7 +7,7 @@ using nyar.emitter.native.x64.frame.{X64FramePlan, x64_plan_frame, x64_frame_loc
 using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.binary.x64.{
-    SubRsp, AddRsp, CallReg, Ret, LeaRipRelative, LeaRspOffset,
+    SubRsp, AddRsp, CallReg, Ret, Ud2, LeaRipRelative, LeaRspOffset,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg,
@@ -644,6 +644,7 @@ micro native_x64_emit_function(
                 builder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
                 builder.push(AddRsp { imm: frame_size })
                 builder.push(Ret)
+            case TrapInvalidControl: builder.push(Ud2)
             case Unreachable:
                 return Fail("x64 基本块缺少终结符")
         }

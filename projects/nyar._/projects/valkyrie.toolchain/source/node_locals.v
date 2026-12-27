@@ -48,7 +48,7 @@ micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
 micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
     if node_utf8_span(table, ty) { return Fine(2) }
-    if node_word_result(table, ty) { return Fine(1) }
+    if node_word_result(records, table, ty) { return Fine(1) }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported value layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     match node_record_layout(records, table, ty, owner) {

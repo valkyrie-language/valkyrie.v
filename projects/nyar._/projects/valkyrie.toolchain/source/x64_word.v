@@ -29,11 +29,6 @@ micro x64_word_boolean(table: TypeTable, ty: TypeId) -> bool {
     return type_table_fieldless_value(table, ty) && type_table_is_bool(table, ty)
 }
 
-micro node_word_result(table: TypeTable, ty: TypeId) -> bool {
-    if !type_table_is_closed(table, ty) { return false }
-    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
-}
-
 # Only called for a checked explicit cast. Never shift by the word width.
 micro x64_word_cast(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     table: TypeTable, source: NodeValue, ty: TypeId

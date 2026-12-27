@@ -117,7 +117,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     let function: MirFunction = modules⁅binding.module_index⁆.functions⁅binding.function_index⁆
     if function.implementation.c_import().is_some() { return Fail("C import requires a direct bound call") }
     let table: TypeTable = modules⁅binding.module_index⁆.type_table
-    if !node_word_result(table, function.return_type) { return Fail("unsupported return layout: " ++ function.symbol) }
+    if !node_word_result(records, table, function.return_type) { return Fail("unsupported return layout: " ++ function.symbol) }
     if function.captures.length() != 0 { return Fail("unsupported closure environment: " ++ function.symbol) }
     # Internal calls use the projected machine signature. Only the host export
     # boundary converts values to Node parameters.

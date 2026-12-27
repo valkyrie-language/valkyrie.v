@@ -82,6 +82,15 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
     mut calls: ArrayList<DeclarationId>, op: MirInstruction) -> unit {
     ids.encode_type(out, op.ty)
     match op.kind {
+        case EnumVariant { variant }:
+            out.atom("enum")
+            ids.nominal(out, variant.declaration)
+            out.number(variant.index as usize)
+        case VariantTest { value, variant }:
+            out.atom("variant-test")
+            slots.operand(out, value)
+            ids.nominal(out, variant.declaration)
+            out.number(variant.index as usize)
         case ConstInt { value }:
             out.atom("integer")
             evidence_integer(out, value)
@@ -149,16 +158,10 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
     let mut slots: BodyNumbering = BodyNumbering { blocks: HashMap::new(0), order: ArrayList::new(0),
         results: HashMap::new(0), locals: HashMap::new(0), next_local: 0 }
     let mut blocks: HashMap<u32, MirBlock> = HashMap::new(body.blocks.length())
-    let mut count: usize = 0
     let mut i: usize = 0
     while i < body.blocks.length() {
         let block: MirBlock = body.blocks⁅i⁆
-        match block.terminator {
-            case Unreachable: ()
-            else:
-                if blocks.insert(block.id.index, block).is_some() { return Fail("ambiguous block") }
-                count = count + 1
-        }
+        if blocks.insert(block.id.index, block).is_some() { return Fail("ambiguous block") }
         i = i + 1
     }
     slots.visit(body.entry_block.unwrap())
@@ -184,11 +187,24 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
                 slots.visit(then_target)
                 slots.visit(else_target)
             case Return { value }: ()
+            case Unreachable: ()
             else: return Fail("unsupported control transfer")
         }
         i = i + 1
     }
-    if count != slots.order.length() { return Fail("unaccounted projected block") }
+    # A discarded join after returning arms may be disconnected. Only an
+    # empty dead end can be omitted; a branch to one is encoded below.
+    i = 0
+    while i < body.blocks.length() {
+        let block: MirBlock = body.blocks⁅i⁆
+        if slots.blocks.get(block.id.index).is_none() {
+            match block.terminator {
+                case Unreachable: if block.instructions.length() != 0 { return Fail("unaccounted instructions") }
+                else: return Fail("unaccounted projected block")
+            }
+        }
+        i = i + 1
+    }
     let mut calls: ArrayList<DeclarationId> = ArrayList::new(0)
     let mut out: SemanticEncoding = SemanticEncoding::new()
     out.atom("valkyrie.mir-body/v0")
@@ -203,7 +219,7 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
         out.flag(parameter.is_self)
         i = i + 1
     }
-    out.number(count)
+    out.number(slots.order.length())
     i = 0
     while i < slots.order.length() {
         let block: MirBlock = blocks.get(slots.order⁅i⁆.index).unwrap()
@@ -231,6 +247,7 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
             case Return { value }:
                 out.atom("return")
                 slots.operand(out, value)
+            case Unreachable: out.atom("unreachable")
             else: return Fail("unsupported terminator")
         }
         i = i + 1

@@ -40,12 +40,14 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
     expected: TypeId, terminator: MirTerminator
 ) -> Result<bool, utf8> {
     match terminator {
+        case Unreachable: return builder.terminate(target, current, TrapInvalidControl)
         case Return { value: returned }:
             let answer: NodeValue = match node_value(values, returned) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            if answer.ty.value != expected.value || answer.words.length() != 1 || !node_word_result(table, expected) { return Fail("invalid return carrier") }
+            # The function signature was checked when its target was reserved.
+            if answer.ty.value != expected.value || answer.words.length() != 1 { return Fail("invalid return carrier") }
             return builder.terminate(target, current, ReturnValue { value: answer.words⁅0⁆ })
         case Jump { target: destination }:
             let next: X64BlockId = match node_block(blocks, destination) {
@@ -136,6 +138,25 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     let target: X64FunctionId = item.target
     if !type_table_is_closed(table, instruction.ty) { return Fail("open value layout") }
     match instruction.kind {
+        case EnumVariant { variant }:
+            match node_enum_tag(builder, target, current, records, table, instruction.ty, variant) {
+                case Fine(tag): return Fine(NodeValue { ty: instruction.ty, words: [tag] })
+                case Fail(error): return Fail(error)
+            }
+        case VariantTest { value, variant }:
+            let input: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if input.words.length() != 1 || !x64_word_boolean(table, instruction.ty) { return Fail("invalid enum pattern") }
+            let tag: X64ValueId = match node_enum_tag(builder, target, current, records, table, input.ty, variant) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            match builder.compare(target, current, Equal, I64, input.words⁅0⁆, tag) {
+                case Fine(test): return Fine(NodeValue { ty: instruction.ty, words: [test] })
+                case Fail(error): return Fail(error)
+            }
         case ConstInt { value: exact }:
             let domain: IntegerDomain = match x64_word_domain(table, instruction.ty) {
                 case Fine(bound): bound
@@ -211,7 +232,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Some(entry): return win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry)
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
-            if instruction.ty.value != function.return_type.value || !node_word_result(table, instruction.ty) { return Fail("unsupported call result") }
+            if instruction.ty.value != function.return_type.value || !node_word_result(records, table, instruction.ty) { return Fail("unsupported call result") }
             let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
@@ -255,7 +276,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             if signature.child_ids.length() != arguments.length() + 1 { return Fail("indirect call arity mismatch") }
-            if !node_word_result(table, instruction.ty) || signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
+            if !node_word_result(records, table, instruction.ty) || signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
                 return Fail("unsupported indirect return layout")
             }
             let mut parameters: ArrayList<TypeId> = ArrayList::new(arguments.length())
@@ -293,19 +314,14 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
     let mut b: usize = 0
     while b < function.blocks.length() {
         let body: MirBlock = function.blocks⁅b⁆
-        match body.terminator {
-            case Unreachable: ()
-            else:
-                let mut destination: X64BlockId = entry
-                if body.id.index != first.index {
-                    let created: X64BlockId = match builder.create_block(target) {
-                        case Fine(value): value
-                        case Fail(error): return Fail(error)
-                    }
-                    destination = created
-                }
-                if blocks.insert(body.id.index as u64, destination).is_some() { return Fail("duplicate block") }
+        let mut destination: X64BlockId = entry
+        if body.id.index != first.index {
+            destination = match builder.create_block(target) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
         }
+        if blocks.insert(body.id.index as u64, destination).is_some() { return Fail("duplicate block") }
         b = b + 1
     }
     if !blocks.get(first.index as u64).is_some() { return Fail("unreachable entry") }

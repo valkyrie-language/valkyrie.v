@@ -54,6 +54,13 @@ micro x64_expect_decode_reject(bytes: [u8]) -> unit {
 }
 
 [test]
+micro test_x64_invalid_control_trap() -> unit {
+    x64_expect_single(Ud2, [0x0F, 0x0B])
+    x64_expect_length_matches(Ud2)
+    x64_expect_decode_reject([0x0F])
+}
+
+[test]
 micro test_x64_return_zero_stub_instructions() -> unit {
     x64_expect_single(XorReg { dst: Rax, src: Rax }, [0x31, 0xC0])
     x64_expect_single(Ret, [0xC3])
