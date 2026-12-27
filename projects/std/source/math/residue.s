@@ -30,3 +30,38 @@ residue_precedes_unsigned:
     cmp rcx, rdx
     setb al
     ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl residue_difference
+residue_difference:
+    mov rax, rcx
+    sub rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl residue_product
+residue_product:
+    mov rax, rcx
+    imul rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl residue_intersection
+residue_intersection:
+    mov rax, rcx
+    and rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl residue_union
+residue_union:
+    mov rax, rcx
+    or rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl residue_symmetric_difference
+residue_symmetric_difference:
+    mov rax, rcx
+    xor rax, rdx
+    ret

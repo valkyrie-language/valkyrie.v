@@ -14,3 +14,18 @@ micro residue_precedes_signed(left: i64, right: i64): bool
 
 [c("residue.lib", "residue_precedes_unsigned")]
 micro residue_precedes_unsigned(left: u64, right: u64): bool
+
+[c("residue.lib", "residue_difference")]
+micro residue_difference(left: u64, right: u64): u64
+
+[c("residue.lib", "residue_product")]
+micro residue_product(left: u64, right: u64): u64
+
+[c("residue.lib", "residue_intersection")]
+micro residue_intersection(left: u64, right: u64): u64
+
+[c("residue.lib", "residue_union")]
+micro residue_union(left: u64, right: u64): u64
+
+[c("residue.lib", "residue_symmetric_difference")]
+micro residue_symmetric_difference(left: u64, right: u64): u64

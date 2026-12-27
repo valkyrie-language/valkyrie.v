@@ -1,7 +1,8 @@
 namespace std.primitive;
 
 using std.primitive;
-using std.math.{residue_equal, residue_sum};
+using std.math.{residue_equal, residue_sum, residue_difference, residue_product};
+using std.math.{residue_intersection, residue_union, residue_symmetric_difference};
 
 imply u64: std::operator::Equal {
     infix `==`(self, rhs: Self): bool {
@@ -16,6 +17,26 @@ imply u64: std::operator::Equal {
 imply u64 {
     infix `+`(self, rhs: Self): Self {
         return residue_sum(self, rhs)
+    }
+
+    infix `-`(self, rhs: Self): Self {
+        return residue_difference(self, rhs)
+    }
+
+    infix `*`(self, rhs: Self): Self {
+        return residue_product(self, rhs)
+    }
+
+    infix `&`(self, rhs: Self): Self {
+        return residue_intersection(self, rhs)
+    }
+
+    infix `|`(self, rhs: Self): Self {
+        return residue_union(self, rhs)
+    }
+
+    infix `^`(self, rhs: Self): Self {
+        return residue_symmetric_difference(self, rhs)
     }
 
     # 半开区间 `[start, end)`；64 位目标 `usize = u64`，本 impl 同时服务 `usize`。
