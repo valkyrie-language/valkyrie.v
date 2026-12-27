@@ -1,5 +1,9 @@
 namespace std.diagnostic;
 
+using std.primitive.{usize};
+
+using std.text.{utf8};
+
 using std.diagnostic;
 
 # std.diagnostic — 通用结构化诊断层（值，不是异常）。

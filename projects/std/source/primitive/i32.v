@@ -96,4 +96,3 @@ imply i32: Identical {
         return self != rhs
     }
 }
-

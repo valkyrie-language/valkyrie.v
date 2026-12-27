@@ -1,5 +1,7 @@
 namespace std.command;
 
+using std.text.{utf8};
+
 using std.command.{ParsedCommand};
 
 using std.collection.{ArrayList};

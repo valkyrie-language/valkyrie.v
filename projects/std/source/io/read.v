@@ -1,6 +1,8 @@
 # std.io: 标准输入薄委托。
 namespace std.io;
 
+using std.text.{utf8};
+
 using std.io;
 
 # 本层只把 `std.console` 的行/字符读取原样委托出去；输入终态的编码口径

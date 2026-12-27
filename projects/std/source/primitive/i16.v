@@ -174,4 +174,3 @@ imply i16: Identical {
         return self != rhs
     }
 }
-

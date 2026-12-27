@@ -168,4 +168,3 @@ imply u8: Identical {
         return self != rhs
     }
 }
-

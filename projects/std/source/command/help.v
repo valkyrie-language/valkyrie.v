@@ -1,5 +1,7 @@
 namespace std.command;
 
+using std.text.{utf8};
+
 using std.command.{ArgumentDef, OptionDef};
 
 using std.iterator.{reduce};

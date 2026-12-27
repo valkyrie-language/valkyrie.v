@@ -1,5 +1,7 @@
 namespace std.operator;
 
+using std.primitive.{usize};
+
 using std.operator;
 
 # Countable: 精确计数合同。

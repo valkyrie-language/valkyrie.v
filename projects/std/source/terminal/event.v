@@ -1,5 +1,7 @@
 namespace std.terminal;
 
+using std.text.{utf8};
+
 using std.terminal;
 
 # ────────── 输入事件词汇 ──────────

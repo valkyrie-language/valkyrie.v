@@ -2,6 +2,8 @@ namespace std.primitive;
 
 using std.primitive;
 
+⍝ 指针宽度整数别名：`usize` / `isize` 不是 host 类型，也不是编译器内建；
+⍝ 按目标架构的指针宽度在编译期展开为固定宽度别名。
 <% match arch %>
     <% case "x86" %>
 type usize = u32;

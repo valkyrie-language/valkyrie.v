@@ -1,5 +1,7 @@
 namespace std.command;
 
+using std.text.{utf8};
+
 using std.types.{Option};
 
 micro parse_i32(s: utf8) -> i64? {
