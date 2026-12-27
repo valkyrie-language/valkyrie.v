@@ -326,7 +326,7 @@ imply ValkyrieAnalyzer {
             case ArrayLiteral { elements }:
                 return self.check_array_literal(expr_id, elements, expr.span, projected)
             case TupleLiteral { elements }:
-                return self.check_tuple_literal(expr_id, elements)
+                return self.check_tuple_literal(expr_id, elements, projected)
             case Lambda { function_index }:
                 let expected: Option<TypeId> = self.expected_signature(projected)
                 self.check_lambda_body(function_index, expected)

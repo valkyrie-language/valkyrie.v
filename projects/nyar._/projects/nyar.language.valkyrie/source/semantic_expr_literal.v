@@ -84,27 +84,46 @@ imply ValkyrieAnalyzer {
         return array_type
     }
 
-    micro check_tuple_literal(mut self, expr_id: i32, elements: [i32]) -> utf8 {
-        let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
-        let has_hint_tuple: bool = self.type_shape_is_tuple(hint) && self.type_parameter_count(hint) == elements.length()
-        let mut tuple_type: utf8 = "("
+    micro check_tuple_literal(mut self, expr_id: i32, elements: [i32], projected: Option<TypeId>) -> utf8 {
+        let mut context: Option<TypeId> = projected
+        if context.is_none() && self._expected_type_hint.length() > 0 { context = Some(self.hir_type_id(self._expected_type_hint)) }
+        let mut hints: [u32] = []
+        if context.is_some() {
+            let record: TypeRecord = self._hir_types.records⁅context.unwrap().value as usize⁆
+            match record.kind {
+                case Tuple: if record.child_ids.length() == elements.length() { hints = record.child_ids }
+                else: ()
+            }
+        }
+        let mut children: ArrayList<u32> = ArrayList::new(elements.length())
+        let mut labels: ArrayList<u32> = ArrayList::new(elements.length())
+        let mut display: utf8 = "("
         let mut index: usize = 0
         while index < elements.length() {
-            let expected: utf8 = if has_hint_tuple { self.type_parameter_text(hint, index) } else { "" }
-            let element_type: utf8 = self.check_with_hint(elements⁅index⁆, expected)
-            if self._failed { return "" }
-            if index > 0 {
-                tuple_type = tuple_type ++ ","
+            let id: i32 = elements⁅index⁆
+            let mut expected: Option<TypeId> = None
+            if index < hints.length() {
+                let child: TypeId = TypeId { value: hints⁅index⁆ }
+                if type_table_is_closed(self._hir_types, child) { expected = Some(child) }
             }
-            tuple_type = tuple_type ++ valkyrie_trim_type_text(element_type)
+            let syntax: utf8 = self.check_bound_argument(id, "", expected)
+            if self._failed { return "" }
+            let actual: TypeId = self.checked_id(self.checked_result(id, syntax))
+            children.push(actual.value)
+            labels.push(type_table_intern_tuple_label(self._hir_types, ""))
+            if index > 0 { display = display ++ "," }
+            display = display ++ type_table_display(self._hir_types, actual)
             index = index + 1
         }
-        if elements.length() == 1 {
-            tuple_type = tuple_type ++ ","
-        }
-        tuple_type = tuple_type ++ ")"
-        self.set_expr_type(expr_id, tuple_type)
-        return tuple_type
+        if elements.length() == 1 { display = display ++ "," }
+        display = display ++ ")"
+        let identity: TypeId = type_table_intern(self._hir_types, TypeRecord {
+            kind: Tuple, child_ids: children.to_array(), tuple_labels: labels.to_array(), mutable: false,
+            parameter_index: 0, binder_kind: self._hir_binder_kind, binder_id: self._hir_binder_id,
+            unknown_token: 0, declaration: TypeDeclId { value: 0 }, display: display
+        })
+        self.set_checked_type(expr_id, ValkyrieCheckedType { syntax: display, identity: Some(identity) })
+        return display
     }
 
     micro try_bare_variant(mut self, expr_id: i32, path: utf8, projected: Option<TypeId>) -> utf8 {
