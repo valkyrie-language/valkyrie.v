@@ -756,6 +756,18 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                     if !mir_has_value_ref(object, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.tuple_field_out_of_range", function.symbol)
                     }
+                    let receiver: Option<TypeId> = value_types⁅object as usize⁆
+                    if receiver.is_none() || !type_table_is_closed(table, receiver.unwrap()) {
+                        return mir_instruction_failure("valkyrie.mir.tuple_owner_invalid", function.symbol, instruction)
+                    }
+                    let tuple: TypeRecord = table.records⁅receiver.unwrap().value as usize⁆
+                    match tuple.kind {
+                        case Tuple:
+                            if index as usize >= tuple.child_ids.length() || tuple.child_ids⁅index as usize⁆ != instruction.ty.value {
+                                return mir_instruction_failure("valkyrie.mir.tuple_field_invalid", function.symbol, instruction)
+                            }
+                        else: return mir_instruction_failure("valkyrie.mir.tuple_owner_invalid", function.symbol, instruction)
+                    }
                 case FieldSet { object, field, value }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.field_set_out_of_range", function.symbol)

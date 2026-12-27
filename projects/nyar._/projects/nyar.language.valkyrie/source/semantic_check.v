@@ -410,30 +410,26 @@ imply ValkyrieAnalyzer {
         return array >= 0 && self.value_declaration_slot(resolved) == array && valkyrie_type_arguments(resolved).length() == 1
     }
 
-    micro tuple_field_type(self, raw_type: utf8, field: utf8) -> utf8 {
-        let ty: utf8 = valkyrie_trim_type_text(raw_type)
-        if !self.type_shape_is_tuple(ty) || ty.length() < 3 {
-            return ""
+    micro bind_tuple_position(mut self, expression: i32, owner: TypeId, field: utf8) -> Option<ValkyrieCheckedType> {
+        if !type_table_is_closed(self._hir_types, owner) || field.length() == 0 { return None }
+        let tuple: TypeRecord = self._hir_types.records⁅owner.value as usize⁆
+        match tuple.kind {
+            case Tuple: ()
+            else: return None
         }
-        if field.length() == 0 {
-            return ""
-        }
-        let mut index: i32 = 0
-        let field_bytes: usize = field.byte_length()
         let mut cursor: usize = 0
-        while cursor < field_bytes {
-            let byte: u8 = field.byte_at(cursor)
-            if byte < 48 as u8 || byte > 57 as u8 {
-                return ""
-            }
-            index = index * 10 + (byte as i32 - 48)
+        while cursor < field.length() {
+            if !is_val_digit(field.character_at(cursor)) { return None }
             cursor = cursor + 1
         }
-        let part_count: usize = self.type_parameter_count(ty)
-        if index as usize >= part_count {
-            return ""
+        let position: i64 = match valkyrie_parse_i64_literal(field) {
+            case Fine(value): value
+            case Fail(_): return None
         }
-        return self.type_parameter_text(ty, index as usize).trim()
+        if position < 0 || position >= tuple.child_ids.length() as i64 { return None }
+        let id: TypeId = TypeId { value: tuple.child_ids⁅position as usize⁆ }
+        let child: ValkyrieCheckedType = ValkyrieCheckedType { syntax: type_table_display(self._hir_types, id), identity: Some(id) }
+        self.record_projection(expression, TuplePosition { index: position as u32 }, child)
+        return Some(child)
     }
-
 }

@@ -60,6 +60,11 @@ structure ValkyrieLocal {
     is_mutable: bool
 }
 
+unite ValkyrieProjection {
+    NominalField { field: TypeFieldId }
+    TuplePosition { index: u32 }
+}
+
 structure ValkyrieBoundField {
     identity: TypeFieldId
     field_type: ValkyrieCheckedType
@@ -82,7 +87,7 @@ structure ValkyrieModuleAnnotation {
     locals: ValkyrieLocalBindings
     writes: Option<HashMap<i32, i32>>
     loop_bindings: [Option<ValkyrieLoopBinding>]
-    field_projections: Option<HashMap<i32, TypeFieldId>>
+    field_projections: Option<HashMap<i32, ValkyrieProjection>>
     expr_types: [ValkyrieCheckedType]
     literals: LiteralFacts
     closure_returns: [ValkyrieCheckedType]

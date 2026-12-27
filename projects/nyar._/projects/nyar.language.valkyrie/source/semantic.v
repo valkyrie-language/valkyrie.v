@@ -51,7 +51,7 @@ class ValkyrieAnalyzer {
     _expr_types: [ValkyrieCheckedType]
     _literals: LiteralFacts
     _closure_returns: [ValkyrieCheckedType]
-    _field_projections: Option<HashMap<i32, TypeFieldId>>
+    _field_projections: Option<HashMap<i32, ValkyrieProjection>>
     _writes: Option<HashMap<i32, i32>>
     _call_declarations: [Option<DeclarationId>]
     _function_value_declarations: [Option<DeclarationId>]

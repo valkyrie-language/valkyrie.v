@@ -807,25 +807,15 @@ imply ValkyrieAnalyzer {
                 match annotation.field_projections {
                     case Some(fields):
                         match fields.get(expr_id) {
-                            case Some(field_id): return hir_expr_field(object, field_id)
+                            case Some(projection):
+                                match projection {
+                                    case NominalField { field }: return hir_expr_field(object, field)
+                                    case TuplePosition { index }: return hir_expr_tuple_field(object, index)
+                                }
                             case None: ()
                         }
                     case None:
                         ()
-                }
-                let mut object_type: utf8 = ""
-                if object >= 0 && object < annotation.expr_types.length() as i32 {
-                    object_type = annotation.expr_types⁅object as usize⁆.syntax
-                }
-                if valkyrie_type_is_tuple_type(valkyrie_trim_type_text(object_type)) {
-                    match valkyrie_parse_i64_literal(field) {
-                        case Fine(tuple_index):
-                            if tuple_index >= 0 {
-                                return hir_expr_tuple_field(object, tuple_index as u32)
-                            }
-                        case Fail(_):
-                            ()
-                    }
                 }
                 return self.hir_missing_diag(expr_id, "unbound-field-projection")
             case Deref { value, mutable }:

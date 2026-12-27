@@ -245,12 +245,11 @@ imply ValkyrieAnalyzer {
                     case None:
                         ()
                 }
-                let field_type: utf8 = self.tuple_field_type(object_type, field)
-                if field_type.length() == 0 {
-                    return self.zero_arg_property_type(expr_id, object_id, object_type, field)
+                let owner: TypeId = self.checked_id(self.checked_result(object_id, object_type))
+                match self.bind_tuple_position(expr_id, owner, field) {
+                    case Some(child): return child.syntax
+                    case None: return self.zero_arg_property_type(expr_id, object_id, object_type, field)
                 }
-                self.set_expr_type(expr_id, field_type)
-                return field_type
             case Deref { value, mutable }:
                 let pointer_type: utf8 = self.resolve_transparent_alias(self.check_with_hint(value, ""))
                 if self._failed {

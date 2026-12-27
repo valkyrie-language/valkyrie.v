@@ -135,13 +135,17 @@ imply ValkyrieAnalyzer {
     }
 
     micro record_field_projection(mut self, expression: i32, field: ValkyrieBoundField) -> unit {
-        let mut fields: HashMap<i32, TypeFieldId> = match self._field_projections {
+        self.record_projection(expression, NominalField { field: field.identity }, field.field_type)
+    }
+
+    micro record_projection(mut self, expression: i32, projection: ValkyrieProjection, ty: ValkyrieCheckedType) -> unit {
+        let mut fields: HashMap<i32, ValkyrieProjection> = match self._field_projections {
             case Some(existing): existing
             case None: HashMap::new(0)
         }
-        let previous: Option<TypeFieldId> = fields.insert(expression, field.identity)
+        let previous: Option<ValkyrieProjection> = fields.insert(expression, projection)
         self._field_projections = Some(fields)
-        self.set_checked_type(expression, field.field_type)
+        self.set_checked_type(expression, ty)
     }
 
     micro bind_struct_field(mut self, raw_type: ValkyrieCheckedType, field: utf8) -> Option<ValkyrieBoundField> {
