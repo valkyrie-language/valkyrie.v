@@ -126,6 +126,40 @@ imply SpecializationTable {
             reused: 0, touched_nodes: 0, map_slots: 0, limit: limit }
     }
 
+    # IDs refer to this analysis snapshot only. Do not probe the interner or
+    # resolve additional declarations while reporting an exhausted budget.
+    micro trace_limit(self, pending: SpecializationInstanceKey) -> unit {
+        valkyrie_stage_trace("valkyrie.stage instance_limit limit={self.limit} allocated={self.records.length()} reused={self.reused}")
+        let mut index: usize = 0
+        while index < self.records.length() {
+            let item: ValkyrieSpecializationRecord = self.records⁅index⁆
+            self.trace_key(item.instance.index, item.key)
+            index = index + 1
+        }
+        self.trace_key(index, pending)
+    }
+
+    private micro trace_key(self, index: usize, key: SpecializationInstanceKey) -> unit {
+        let mut line: utf8 = "valkyrie.stage instance_key index={index} declaration={key.declaration.index}"
+        match key.receiver_type {
+            case Some(id): line = line ++ " receiver={id.value}"
+            case None: ()
+        }
+        let mut i: usize = 0
+        while i < key.argument_types.length() {
+            let argument: TypeId = key.argument_types⁅i⁆
+            line = line ++ " argument={argument.value}"
+            i = i + 1
+        }
+        i = 0
+        while i < key.evidence.length() {
+            let proof: ValkyrieConstraintEvidence = key.evidence⁅i⁆
+            line = line ++ " proof={proof.parameter_index}:{proof.trait_declaration.value}:{proof.implementation.module_index}:{proof.implementation.impl_index}"
+            i = i + 1
+        }
+        valkyrie_stage_trace(line)
+    }
+
     micro lookup(mut self, key: SpecializationInstanceKey) -> Option<ItemInstanceId> {
         if self.heads.length() == 0 { return None }
         let mut cursor: i64 = self.heads⁅val_spec_key_hash(key) % self.heads.length()⁆

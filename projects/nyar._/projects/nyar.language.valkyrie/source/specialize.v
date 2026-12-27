@@ -548,6 +548,7 @@ imply ValkyrieAnalyzer {
         }
         let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
         if self._instances.records.length() >= self._instances.limit {
+            if self._stage_log { self._instances.trace_limit(instance_key) }
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.specialization_limit",
