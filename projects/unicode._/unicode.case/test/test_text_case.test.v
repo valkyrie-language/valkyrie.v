@@ -17,6 +17,16 @@ micro `test utf16 case via scalar text`() {
 # 版本化表覆盖 BMP，非 BMP 码点原样保留。
 
 [test]
+micro `test case context across combining marks and supplementary scalars`() {
+    if !text_to_lower("ΆΣ́😀ΑΣ́Α").equals("άς́😀ασ́α") {
+        panic("final sigma must skip combining marks and stop at emoji")
+    }
+    if !text_to_upper("ß😀ﬃ").equals("SS😀FFI") {
+        panic("case expansion must preserve adjacent supplementary scalars")
+    }
+}
+
+[test]
 micro `test utf8 case ascii`() {
     # "HeLLo123" → "hello123"
     let text: utf8 = "HeLLo123"

@@ -1,159 +1,94 @@
 namespace unicode.case;
 
 using unicode.case;
+using std.text.{Utf8Builder, Utf8Text};
 
 # 文本级大小写映射：Unicode 默认全映射、locale 无关（不做土耳其语 `I→ı`）。
 # 顺序：Final_Sigma 上下文 → `SpecialCasing` 1→多 → `UnicodeData` simple → 原样。
-# 当前映射表仅覆盖 BMP；非 BMP 字节序列原样复制。
-# 下列编码函数只接收 BMP 表中的标量。
-private micro push_code_point(bytes: ArrayList<u8>, code: u32) {
-    if code <= 0x7F {
-        bytes.push(code as u8)
-    }
-    else if code <= 0x7FF {
-        bytes.push((0xC0 + code.bit_shift_right(6)) as u8)
-        bytes.push((0x80 + code.bit_and(0x3F)) as u8)
-    }
-    else {
-        bytes.push((0xE0 + code.bit_shift_right(12)) as u8)
-        bytes.push((0x80 + code.bit_shift_right(6).bit_and(0x3F)) as u8)
-        bytes.push((0x80 + code.bit_and(0x3F)) as u8)
-    }
-}
+# 表外码点保留原值，编码和标量检查由 std.text 负责。
 
 # 追加 1→多记录（`special_find` 返回的记录起点）。
 # 下标运算全部用 `usize`：混用 `usize` 与 `u32` 会让 `⁅ ⁆` 与 `+` 的重载解析失败。
-private micro push_special(bytes: ArrayList<u8>, entries: [char], index: usize) {
+private micro push_special(mut output: Utf8Builder, entries: [char], index: usize) {
     let count: u32 = entries⁅index + 1⁆ as u32
     let limit: usize = count as usize
     let mut item: usize = 0
     while item < limit {
-        push_code_point(bytes, entries⁅index + 2 + item⁆ as u32)
+        output.append(entries⁅index + 2 + item⁆)
         item = item + 1
     }
 }
 
-# 原样拷贝表外的 4 字节序列。
-private micro push_raw(value: std.text.Utf8Text, bytes: ArrayList<u8>, cursor: usize) {
-    bytes.push(value.byte_at(cursor))
-    bytes.push(value.byte_at(cursor + 1))
-    bytes.push(value.byte_at(cursor + 2))
-    bytes.push(value.byte_at(cursor + 3))
-}
-
-# 前一个码点的起始字节偏移（`cursor` 必须 > 0）。
-private micro previous_code_point_start(value: std.text.Utf8Text, cursor: usize) -> usize {
-    let mut start: usize = cursor - 1
-    while start > 0 && (value.byte_at(start) as u32) & 0xC0 == 0x80 {
-        start = start - 1
-    }
-
-    return start
-}
-
-# Final_Sigma（UAX #29 词边界下的 Unicode 3.13 规则）：
-#   Σ 变成 ς 当且仅当「前面有 Cased（可跳过若干 Case_Ignorable）」且
-#   「后面不是（Case_Ignorable* Cased）」。
-# 判定逐码点进行：向前跳过 Case_Ignorable 后必须遇到 Cased；
-# 向后跳过 Case_Ignorable 后遇到的下一个码点不得是 Cased（到串尾视为满足）。
-# 当前属性表不含非 BMP 码点，相关上下文判定尚不完整。
-private micro is_final_sigma(value: std.text.Utf8Text, cursor: usize) -> bool {
+# Final_Sigma：前后均跳过 Case_Ignorable，前有 Cased 且后无 Cased。
+# 左侧状态由主循环维护；右侧只需查看下一个未忽略的码点。
+private micro followed_by_cased(value: Utf8Text, start: usize, ignored: [char], cased: [char]) -> bool {
+    let mut next: usize = start
     let size: usize = value.byte_length()
-
-    let mut start: usize = cursor
-    let mut seen_cased: bool = false
-    while start > 0 {
-        start = previous_code_point_start(value, start)
-        let code: u32 = value.character_at_byte(start) as u32
-        if is_case_ignorable(code) {
-            continue
-        }
-
-        seen_cased = is_cased(code)
-        break
-    }
-
-    if !seen_cased {
-        return false
-    }
-
-    let mut next: usize = cursor + value.char_width_at(cursor)
     while next < size {
         let code: u32 = value.character_at_byte(next) as u32
-        if is_case_ignorable(code) {
+        if range_contains(ignored, code) {
             next = next + value.char_width_at(next)
             continue
         }
 
-        return !is_cased(code)
+        return range_contains(cased, code)
     }
 
-    return true
+    return false
 }
 
-micro text_to_lower(value: std.text.Utf8Text) -> std.text.Utf8Text {
+micro text_to_lower(value: Utf8Text) -> Utf8Text {
     let special: [char] = unicode_case_lower_special()
-    let mut bytes: ArrayList<u8> = ArrayList::new(value.byte_length())
+    let ignored: [char] = unicode::types::unicode_case_ignorable_ranges()
+    let cased: [char] = unicode::types::unicode_cased_ranges()
+    let mut preceded_by_cased: bool = false
+    let mut output: Utf8Builder = Utf8Builder::new(value.byte_length())
     let size: usize = value.byte_length()
     let mut cursor: usize = 0
     while cursor < size {
         let width: usize = value.char_width_at(cursor)
-        if width == 4 {
-            push_raw(value, bytes, cursor)
-            cursor = cursor + width
-            continue
-        }
-
-        let code: u32 = value.character_at_byte(cursor) as u32
-        if code == 0x03A3 && is_final_sigma(value, cursor) {
-            push_code_point(bytes, 0x03C2)
+        let current: char = value.character_at_byte(cursor)
+        let code: u32 = current as u32
+        if code == 0x03A3 && preceded_by_cased && !followed_by_cased(value, cursor + width, ignored, cased) {
+            let final_sigma: char = 'ς'
+            output.append(final_sigma)
         }
         else {
             let index: usize = special_find(special, code)
             if index < special.length() {
-                push_special(bytes, special, index)
+                push_special(output, special, index)
             }
             else {
-                push_code_point(bytes, lower_simple(value.character_at_byte(cursor)) as u32)
+                output.append(lower_simple(current))
             }
         }
 
+        if !range_contains(ignored, code) { preceded_by_cased = range_contains(cased, code) }
         cursor = cursor + width
     }
 
-    # 构造点收口 `from_bytes_unchecked`，前置条件可证：缓冲字节只出自
-    # `push_code_point`/`push_special`（对良构文本码位与 UCD 表码位的 UTF-8
-    # 编码——simple 映射与 SpecialCasing 目标均非代理区）与 `push_raw`
-    # （原样拷贝已验证文本的 4 字节序列），产物必为良构 UTF-8。
-    return std.text::Utf8Text::from_bytes_unchecked(bytes.to_array())
+    return output.build()
 }
 
-micro text_to_upper(value: std.text.Utf8Text) -> std.text.Utf8Text {
+micro text_to_upper(value: Utf8Text) -> Utf8Text {
     let special: [char] = unicode_case_upper_special()
-    let mut bytes: ArrayList<u8> = ArrayList::new(value.byte_length())
+    let mut output: Utf8Builder = Utf8Builder::new(value.byte_length())
     let size: usize = value.byte_length()
     let mut cursor: usize = 0
     while cursor < size {
         let width: usize = value.char_width_at(cursor)
-        if width == 4 {
-            push_raw(value, bytes, cursor)
-            cursor = cursor + width
-            continue
-        }
-
-        let code: u32 = value.character_at_byte(cursor) as u32
+        let current: char = value.character_at_byte(cursor)
+        let code: u32 = current as u32
         let index: usize = special_find(special, code)
         if index < special.length() {
-            push_special(bytes, special, index)
+            push_special(output, special, index)
         }
         else {
-            push_code_point(bytes, upper_simple(value.character_at_byte(cursor)) as u32)
+            output.append(upper_simple(current))
         }
 
         cursor = cursor + width
     }
 
-    # 构造点收口 `from_bytes_unchecked`，良构依据同 `text_to_lower`：
-    # 字节全部出自编码内核产出或已验证文本的原样拷贝。
-    return std.text::Utf8Text::from_bytes_unchecked(bytes.to_array())
+    return output.build()
 }

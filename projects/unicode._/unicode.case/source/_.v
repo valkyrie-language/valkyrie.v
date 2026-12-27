@@ -3,5 +3,4 @@
 namespace! unicode.case;
 
 using std.types.{Option, Some, None, Result, Fine, Fail};
-using std.collection.{ArrayList};
 using unicode.case;
