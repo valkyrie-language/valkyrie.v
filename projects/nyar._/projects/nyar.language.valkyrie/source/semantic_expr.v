@@ -400,7 +400,8 @@ imply ValkyrieAnalyzer {
                 self.set_checked_type(expr_id, then_type)
                 return then_type.syntax
             case MatchExpr { scrutinee, arms }:
-                return self.check_match_expression(expr_id, scrutinee, arms, expr.span, projected)
+                let context: ValkyrieCheckedType = ValkyrieCheckedType { syntax: self._expected_type_hint, identity: projected }
+                return self.check_match_expression(expr_id, scrutinee, arms, expr.span, Some(context))
             case Interpolation { segments }:
                 self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.interpolation_not_desugared", "", [], self._current_module, expr.span)
                 return ""

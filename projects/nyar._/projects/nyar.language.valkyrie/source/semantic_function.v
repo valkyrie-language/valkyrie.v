@@ -228,8 +228,8 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro check_block(mut self, block_id: i32, tail_hint: utf8) -> ValkyrieCheckedType {
-        return self.check_bound_block(block_id, valkyrie_type_syntax(tail_hint))
+    micro check_statement_block(mut self, block_id: i32) -> unit {
+        let ignored: ValkyrieCheckedType = self.check_block_contents(block_id, None)
     }
 
     micro checked_unit(mut self, ty: ValkyrieCheckedType) -> bool {
@@ -238,6 +238,10 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_bound_block(mut self, block_id: i32, tail: ValkyrieCheckedType) -> ValkyrieCheckedType {
+        return self.check_block_contents(block_id, Some(tail))
+    }
+
+    micro check_block_contents(mut self, block_id: i32, result: Option<ValkyrieCheckedType>) -> ValkyrieCheckedType {
         if block_id < 0 || block_id as usize >= self._body.blocks.length() {
             self.fail_at_with_arguments(
                 Typecheck,
@@ -264,9 +268,13 @@ imply ValkyrieAnalyzer {
             return valkyrie_type_syntax("")
         }
         if block.has_tail && block.tail >= 0 {
-            let tail_type: utf8 = self.check_bound_argument(block.tail, tail.syntax, tail.identity)
-            self._current_locals.truncate(saved_locals)
-            return self.checked_result(block.tail, tail_type)
+            match result {
+                case Some(tail):
+                    let tail_type: utf8 = self.check_bound_argument(block.tail, tail.syntax, tail.identity)
+                    self._current_locals.truncate(saved_locals)
+                    return self.checked_result(block.tail, tail_type)
+                case None: self.check_discarded_expr(block.tail)
+            }
         }
         self._current_locals.truncate(saved_locals)
         return self.no_block_value()

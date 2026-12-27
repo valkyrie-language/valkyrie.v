@@ -506,8 +506,7 @@ imply MirLowerer {
                     else:
                         self.fail_code("valkyrie.mir.invalid_assign_target", [])
                 }
-            case Expr { expr }:
-                let ignored: u32 = self.lower_expr(expr)
+            case Expr { expr }: self.lower_discarded_expr(expr)
             case Return { has_value, value }:
                 if has_value && value >= 0 {
                     let result: u32 = self.lower_expr(value)
@@ -548,6 +547,25 @@ imply MirLowerer {
         }
     }
 
+    micro lower_discarded_expr(mut self, expr_id: i32) -> unit {
+        if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
+            self.fail_code("valkyrie.mir.unknown_expr", [])
+            return
+        }
+        let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
+        match expr.kind {
+            case Block { block }:
+                self.lower_block_statements(block)
+                self.lower_statement_block_tail(block)
+            case If { condition, then_block, has_else, else_block }:
+                self.lower_if_statement(condition, then_block, has_else, else_block, expr.span)
+            case Match { scrutinee, arms }:
+                let ignored: u32 = self.lower_match_expression(scrutinee, arms, None, expr.span)
+            else:
+                let ignored: u32 = self.lower_expr(expr_id)
+        }
+    }
+
     # 语句位置的块仍须求值尾部表达式以保留副作用（例如块尾调用返回 unit）。
     micro lower_statement_block_tail(mut self, block_id: i32) -> unit {
         if self._failed || self._terminated {
@@ -558,7 +576,7 @@ imply MirLowerer {
         }
         let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
         if block.has_tail && block.tail >= 0 {
-            let ignored: u32 = self.lower_expr(block.tail)
+            self.lower_discarded_expr(block.tail)
         }
     }
 

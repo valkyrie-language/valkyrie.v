@@ -12,7 +12,7 @@ using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
 
 imply ValkyrieAnalyzer {
-    micro check_match_expression(mut self, expr_id: i32, scrutinee: i32, arms: [i32], span: ValkyrieSpan, projected: Option<TypeId>) -> utf8 {
+    micro check_match_expression(mut self, expr_id: i32, scrutinee: i32, arms: [i32], span: ValkyrieSpan, context: Option<ValkyrieCheckedType>) -> utf8 {
         let module: ValkyrieBodySyntax = self._body
         let scrutinee_type: utf8 = self.check_with_hint(scrutinee, "")
         if self._failed {
@@ -147,7 +147,15 @@ imply ValkyrieAnalyzer {
                 index = index + 1
                 continue
             }
-            let body_type: utf8 = self.check_bound_argument(arm.body, self._expected_type_hint, projected)
+            let expected: ValkyrieCheckedType = match context {
+                case Some(hint): hint
+                case None:
+                    self.check_discarded_expr(arm.body)
+                    if self._failed { return "" }
+                    index = index + 1
+                    continue
+            }
+            let body_type: utf8 = self.check_bound_argument(arm.body, expected.syntax, expected.identity)
             if self._failed {
                 return ""
             }

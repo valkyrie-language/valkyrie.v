@@ -160,7 +160,7 @@ imply MirLowerer {
                     field_values: values
                 }, expr_type, span)
             case Match { scrutinee, arms }:
-                return self.lower_match_expression(scrutinee, arms, expr_type, span)
+                return self.lower_match_expression(scrutinee, arms, Some(expr_type), span)
             case Missing:
                 self.fail_code("valkyrie.mir.missing_expr", [DiagnosticArgument { name: "expr_id", value: "{expr_id}" }, DiagnosticArgument { name: "start", value: "{span.start}" }, DiagnosticArgument { name: "stop", value: "{span.stop}" }])
                 return 0
@@ -214,13 +214,14 @@ imply MirLowerer {
         return self.open_value_join(join, "if_join", expr_type, span)
     }
 
-    # match 表达式：顺序测试每个分支，命中后把分支结果写入临时局部并跳到汇合块。
-    micro lower_match_expression(mut self, scrutinee: i32, arms: [i32], expr_type: TypeId, span: ValkyrieSpan) -> u32 {
+    # A statement join needs only a successor. Only a value use owns a result slot.
+    micro lower_match_expression(mut self, scrutinee: i32, arms: [i32], result: Option<TypeId>, span: ValkyrieSpan) -> u32 {
         let scrutinee_value: u32 = self.lower_expr(scrutinee)
         if self._failed || self._terminated {
             return 0
         }
         let mut join: Option<MirValueJoin> = None
+        let mut continuation: Option<MirBlockId> = None
         let mut index: usize = 0
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
@@ -295,11 +296,19 @@ imply MirLowerer {
                 self.close_block(CondBranch { condition: guard_value, then_target: eval_id, else_target: next_id }, span)
                 self.open_block(eval_id, "match_guard")
             }
-            let body_value: u32 = self.lower_expr(arm.body)
-            if self._failed {
-                return 0
+            match result {
+                case Some(ty):
+                    let body_value: u32 = self.lower_expr(arm.body)
+                    if self._failed { return 0 }
+                    join = self.join_branch(join, body_value, ty, span)
+                case None:
+                    self.lower_discarded_expr(arm.body)
+                    if self._failed { return 0 }
+                    if !self._terminated {
+                        if continuation.is_none() { continuation = Some(self.alloc_block()) }
+                        self.close_block(Jump { target: continuation.unwrap() }, span)
+                    }
             }
-            join = self.join_branch(join, body_value, expr_type, span)
             self.open_block(next_id, "match_next")
             index = index + 1
         }
@@ -309,7 +318,9 @@ imply MirLowerer {
         if !self._terminated {
             self.close_block(Unreachable, span)
         }
-        return self.open_value_join(join, "match_join", expr_type, span)
+        if result.is_some() { return self.open_value_join(join, "match_join", result.unwrap(), span) }
+        if continuation.is_some() { self.open_block(continuation.unwrap(), "match_join") }
+        return 0
     }
 
     micro bind_match_pattern_fields(mut self, scrutinee_value: u32, pattern: HirMatchPattern, span: ValkyrieSpan) -> unit {

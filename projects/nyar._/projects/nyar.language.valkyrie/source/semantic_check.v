@@ -13,10 +13,52 @@ imply ValkyrieAnalyzer {
     micro check_loop_body(mut self, body: i32) -> bool {
         let outer: Option<bool> = self._loop_has_break
         self._loop_has_break = Some(false)
-        let ignored: ValkyrieCheckedType = self.check_block(body, "")
+        self.check_statement_block(body)
         let has_break: bool = self._loop_has_break.unwrap()
         self._loop_has_break = outer
         return has_break
+    }
+
+    # Only the outer result is discarded. Conditions, operands and call arguments
+    # are still value uses. A branch tail inherits the use of its enclosing join.
+    micro check_discarded_expr(mut self, id: i32) -> unit {
+        if id < 0 || id as usize >= self._body.expressions.length() {
+            let ignored: utf8 = self.check_expr(id)
+            return
+        }
+        let expr: ValkyrieExpression = self._body.expressions⁅id as usize⁆
+        match expr.kind {
+            case MatchExpr { scrutinee, arms }:
+                let ignored: utf8 = self.check_match_expression(id, scrutinee, arms, expr.span, None)
+                return
+            case BlockExpr { block }: self.check_statement_block(block)
+            case IfExpr { condition, then_block, has_else, else_block }:
+                self.check_if_statement(condition, then_block, has_else, else_block, expr.span)
+            else:
+                let ignored: utf8 = self.check_expr(id)
+                return
+        }
+        if !self._failed { self.set_checked_type(id, self.no_block_value()) }
+    }
+
+    micro check_if_statement(mut self, condition: i32, then_block: i32, has_else: bool, else_block: i32, span: ValkyrieSpan) -> unit {
+        let condition_type: utf8 = self.check_expr(condition)
+        if self._failed {
+            return
+        }
+        if !self.checked_truth(self.checked_result(condition, condition_type)) {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "valkyrie.typecheck.if_condition",
+                "",
+                [DiagnosticArgument { name: "actual", value: condition_type }],
+                self._current_module,
+                span
+            )
+            return
+        }
+        self.check_statement_block(then_block)
+        if !self._failed && has_else && else_block >= 0 { self.check_statement_block(else_block) }
     }
 
     micro check_statement(mut self, stmt_id: i32) -> unit {
@@ -123,8 +165,7 @@ imply ValkyrieAnalyzer {
                     )
                     return
                 }
-            case Expr { expr }:
-                let ignored: utf8 = self.check_expr(expr)
+            case Expr { expr }: self.check_discarded_expr(expr)
             case Return { has_value, value }:
                 if has_value {
                     let expected: ValkyrieCheckedType = self.return_constraint()
@@ -132,28 +173,7 @@ imply ValkyrieAnalyzer {
                     if !self._failed { self.constrain_return(self.checked_result(value, syntax), stmt.span) }
                 } else { self.constrain_empty_return(stmt.span) }
             case If { condition, then_block, has_else, else_block }:
-                let condition_type: utf8 = self.check_expr(condition)
-                if self._failed {
-                    return
-                }
-                if !self.checked_truth(self.checked_result(condition, condition_type)) {
-                    self.fail_at_with_arguments(
-                        Typecheck,
-                        "valkyrie.typecheck.if_condition",
-                        "",
-                        [DiagnosticArgument { name: "actual", value: condition_type }],
-                        self._current_module,
-                        stmt.span
-                    )
-                    return
-                }
-                let ignored_then: ValkyrieCheckedType = self.check_block(then_block, "")
-                if self._failed {
-                    return
-                }
-                if has_else && else_block >= 0 {
-                    let ignored_else: ValkyrieCheckedType = self.check_block(else_block, "")
-                }
+                self.check_if_statement(condition, then_block, has_else, else_block, stmt.span)
             case While { condition, body }:
                 let condition_type: utf8 = self.check_expr(condition)
                 if self._failed {
