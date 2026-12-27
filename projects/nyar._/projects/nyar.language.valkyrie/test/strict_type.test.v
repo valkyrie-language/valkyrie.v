@@ -196,6 +196,9 @@ imply Box { private infix `++`(self,x:Box):Box {return x} }
     let generic: utf8 = r"namespace sample; using std.primitive; micro keep<T>(x:T)->T{return x} "
     if !strict_fixture(generic ++ r"structure T {} micro run(x:u8)->i32{return keep(x) as i32}").success { return -39 }
     if strict_fixture(generic ++ r"type T = u8; structure Box {} micro run(x:Box)->i32{return keep(x) as i32}").success { return -40 }
+    let nested: utf8 = r"namespace sample; using std.primitive; class Batch<T> {} imply Batch<T> { micro make(n:i32):Self{return Self {}} } structure Store { items:Batch<i64> } "
+    if !strict_fixture(nested ++ r"micro run()->Store{return Store { items:Batch::make(0) }}").success { return -41 }
+    if strict_fixture(nested ++ r"micro run(x:i64)->Store{return Store { items:Batch::make(x) }}").success { return -42 }
     return 42
 }
 

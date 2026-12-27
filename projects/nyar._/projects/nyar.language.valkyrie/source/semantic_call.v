@@ -648,6 +648,7 @@ imply ValkyrieAnalyzer {
         call_prefix: utf8,
         argument_ids: [i32],
         explicit_types: [utf8],
+        projected: Option<TypeId>,
         span: ValkyrieSpan
     ) -> utf8 {
         if call_prefix.length() == 0 {
@@ -679,13 +680,18 @@ imply ValkyrieAnalyzer {
         }
         let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_types)
         if self._failed { return "" }
+        let mut expected: Option<TypeId> = projected
+        if expected.is_none() && self._expected_type_hint.length() > 0 {
+            expected = Some(self.hir_type_id(self._expected_type_hint))
+        }
+        let context: AssociatedCallContext = AssociatedCallContext { owner: prefix_owner, expected: expected }
         let operands: [TypeId] = self.operand_types(argument_ids)
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
-            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, operands, Some(prefix_owner), explicit_types, candidate_indices.length() == 1, None)
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, operands, Some(context), explicit_types, candidate_indices.length() == 1, None)
             if self._failed { return "" }
             if outcome.ok {
                 if selected < 0 {

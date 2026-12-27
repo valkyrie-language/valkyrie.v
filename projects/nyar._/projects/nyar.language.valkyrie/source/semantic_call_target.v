@@ -9,6 +9,11 @@ using nyar.language.valkyrie.type_table;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
+structure AssociatedCallContext {
+    owner: TypeId
+    expected: Option<TypeId>
+}
+
 imply ValkyrieAnalyzer {
     # Local values, projected fields and returned functions all consume the
     # same closed signature. Parameter and result ids belong to this table.
@@ -224,7 +229,7 @@ imply ValkyrieAnalyzer {
         }
         if candidate_indices.length() == 0 {
             let associated_type: utf8 = self.try_associated_call(
-                call_expr_id, call_name, call_prefix, argument_ids, explicit_type_args, self.span_of_expr(call_expr_id))
+                call_expr_id, call_name, call_prefix, argument_ids, explicit_type_args, projected, self.span_of_expr(call_expr_id))
             if self._failed {
                 return ""
             }
@@ -379,7 +384,7 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro match_candidate(mut self, symbol: ValkyrieFunctionSymbol, identities: [TypeId], associated_owner: Option<TypeId>, explicit_types: [utf8], diagnose: bool, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieCandidateMatch {
+    micro match_candidate(mut self, symbol: ValkyrieFunctionSymbol, identities: [TypeId], associated: Option<AssociatedCallContext>, explicit_types: [utf8], diagnose: bool, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieCandidateMatch {
         if identities.length() != symbol.param_types.length() { return valkyrie_no_candidate() }
         let scope: usize = symbol.module_index
         let environment: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
@@ -393,9 +398,10 @@ imply ValkyrieAnalyzer {
             explicit_index = explicit_index + 1
         }
         let mut bound_types: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
-        let mut typed: bool = associated_owner.is_some()
-        match associated_owner {
-            case Some(owner):
+        let mut typed: bool = associated.is_some()
+        match associated {
+            case Some(context):
+                let owner: TypeId = context.owner
                 let pattern: TypeId = self.bind_type_syntax(symbol.owner_type, scope, Some(environment))
                 let target: TypeRecord = self._hir_types.records⁅owner.value as usize⁆
                 if type_table_kind_is_nominal(self._hir_types, owner) && target.child_ids.length() == 0 {
@@ -414,10 +420,10 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         # The declared result is a pattern, not necessarily the owner or in its parameter order.
-        if associated_owner.is_some() && self._expected_type_hint.length() > 0 {
+        if associated.is_some() && associated.unwrap().expected.is_some() {
             let output: TypeId = self.bind_type_syntax(symbol.return_type, scope, Some(environment))
             if !type_table_is_closed(self._hir_types, output) {
-                let expected: TypeId = self.hir_type_id(self._expected_type_hint)
+                let expected: TypeId = associated.unwrap().expected.unwrap()
                 if !self.unify_signature(output, expected, bound_types) { return valkyrie_no_candidate() }
             }
         }
@@ -457,7 +463,7 @@ imply ValkyrieAnalyzer {
                 case Some(candidate): substitution = self.extend_method_scope(substitution, candidate.environment)
                 case None: ()
             }
-            if associated_owner.is_some() {
+            if associated.is_some() {
                 let owner: TypeId = self.bind_type_syntax(symbol.owner_type, scope, Some(substitution))
                 if !type_table_is_closed(self._hir_types, owner) { return valkyrie_no_candidate() }
                 owner_identity = Some(owner)
