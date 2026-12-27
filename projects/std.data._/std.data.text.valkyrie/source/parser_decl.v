@@ -4,6 +4,12 @@ using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
 
+# Only a value-producing block can turn its final expression into a tail.
+enums ValkyrieBlockRole {
+    StatementBlock
+    ValueBlock
+}
+
 imply ValkyrieParser {
     micro parse_unite_declaration(mut self) -> unit {
         let kw: ValkyrieToken = self.current()
@@ -626,11 +632,11 @@ imply ValkyrieParser {
 
     # ── 语句与块 ────────────────────────────────────────────────
 
-    micro parse_block(mut self) -> i32 {
+    micro parse_block(mut self, role: ValkyrieBlockRole) -> i32 {
         if !self.expect_symbol("\{", "valkyrie.parse.block_open") {
             return -1
         }
-        return self.parse_block_after_open()
+        return self.parse_block_after_open(role)
     }
 
     # 带完整 else 的条件构造，只有紧接当前语句序列的边界才提供尾值。
@@ -728,7 +734,11 @@ imply ValkyrieParser {
         return self.is_symbol_at(pos - self._cursor, "\}")
     }
 
-    micro parse_block_after_open(mut self) -> i32 {
+    micro parse_block_after_open(mut self, role: ValkyrieBlockRole) -> i32 {
+        let accepts_tail: bool = match role {
+            case StatementBlock: false
+            case ValueBlock: true
+        }
         let open_stop: usize = self.previous_stop()
         # 使用左大括号起始位置（上一个 token 是 `{`）
         let mut open_start: usize = open_stop
@@ -767,7 +777,7 @@ imply ValkyrieParser {
                 continue
             }
             if self.is_word("if") {
-                if self.if_construct_is_tail(false) {
+                if accepts_tail && self.if_construct_is_tail(false) {
                     let tail_expr: i32 = self.parse_if_expression()
                     if self._failed {
                         return -1
@@ -848,7 +858,7 @@ imply ValkyrieParser {
                 stmt_ids.push(sid)
                 continue
             }
-            if self.is_symbol("\}") && !has_tail {
+            if accepts_tail && self.is_symbol("\}") && !has_tail {
                 tail = lhs
                 has_tail = true
                 continue
@@ -955,7 +965,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        let then_block: i32 = self.parse_block()
+        let then_block: i32 = self.parse_block(StatementBlock)
         if self._failed {
             return -1
         }
@@ -980,7 +990,7 @@ imply ValkyrieParser {
                 })
             }
             else {
-                else_block = self.parse_block()
+                else_block = self.parse_block(StatementBlock)
                 if self._failed {
                     return -1
                 }
@@ -1013,7 +1023,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        let body: i32 = self.parse_block()
+        let body: i32 = self.parse_block(StatementBlock)
         if self._failed {
             return -1
         }
@@ -1028,7 +1038,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        let body: i32 = self.parse_block()
+        let body: i32 = self.parse_block(StatementBlock)
         if self._failed {
             return -1
         }

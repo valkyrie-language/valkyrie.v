@@ -233,7 +233,7 @@ imply ValkyrieParser {
             let saved_type_parameters: [utf8] = self._lambda_type_parameters
             self._lambda_owner_type = owner_type
             self._lambda_type_parameters = type_params
-            body_block = self.parse_block_after_open()
+            body_block = self.parse_block_after_open(ValueBlock)
             self._lambda_owner_type = saved_owner_type
             self._lambda_type_parameters = saved_type_parameters
             if self._failed {

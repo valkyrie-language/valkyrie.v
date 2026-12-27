@@ -696,7 +696,7 @@ imply ValkyrieParser {
         if !self.expect_symbol("\{", "valkyrie.parse.lambda_body_open") {
             return -1
         }
-        let body_block: i32 = self.parse_block_after_open()
+        let body_block: i32 = self.parse_block_after_open(ValueBlock)
         if self._failed {
             return -1
         }
@@ -730,7 +730,7 @@ imply ValkyrieParser {
         if self._failed {
             return -1
         }
-        let then_block: i32 = self.parse_block()
+        let then_block: i32 = self.parse_block(ValueBlock)
         if self._failed {
             return -1
         }
@@ -753,7 +753,7 @@ imply ValkyrieParser {
                 })
             }
             else {
-                else_block = self.parse_block()
+                else_block = self.parse_block(ValueBlock)
                 if self._failed {
                     return -1
                 }
