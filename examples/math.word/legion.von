@@ -1,0 +1,7 @@
+{
+    name: "math.word",
+    version: "workspace",
+    type: "library",
+    dependencies: {},
+    build: [ { target: "x86_64-pc-windows-msvc" } ]
+}

@@ -1,0 +1,13 @@
+{
+    name: "math.integer",
+    version: "workspace",
+    description: "Exact arithmetic on nonnegative integers",
+    type: "library",
+    dependencies: { "std": { version: "workspace" } },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "wasm" },
+        { target: "ovm" }
+    ]
+}
