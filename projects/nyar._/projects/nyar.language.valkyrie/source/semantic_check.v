@@ -99,8 +99,7 @@ imply ValkyrieAnalyzer {
                 }
                 let mut init_type: utf8 = ""
                 if has_init && init >= 0 {
-                    let hint: utf8 = if has_type { declared } else { "" }
-                    init_type = self.check_with_hint(init, hint)
+                    init_type = self.check_bound_argument(init, local_type.syntax, local_type.identity)
                     if self._failed {
                         return
                     }
@@ -147,11 +146,12 @@ imply ValkyrieAnalyzer {
                 if self._failed {
                     return
                 }
-                let value_type: utf8 = self.check_with_hint(value, target_type)
+                let destination: ValkyrieCheckedType = self.checked_result(target, target_type)
+                let value_type: utf8 = self.check_bound_argument(value, destination.syntax, destination.identity)
                 if self._failed {
                     return
                 }
-                if !self.compatible_checked(self.checked_result(target, target_type), self.checked_result(value, value_type)) {
+                if !self.compatible_checked(destination, self.checked_result(value, value_type)) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.assignment_mismatch",
