@@ -5,7 +5,6 @@ using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.type_table;
 using valkyrie.toolchain;
 using std.types.{Fine, Fail};
-using std.collection.{HashMap};
 
 micro declaration_layout_probe() -> i64 {
     let source: utf8 = r"""namespace sample;
@@ -28,7 +27,7 @@ micro select_word(w:Alias, b:Box, p:Pair, f:Flag, s:Switch, v:Span, t:Text, stat
     let module: MirModule = result.mir_modules⁅0⁆
     let table: TypeTable = module.type_table
     let args: [MirParam] = module.functions⁅0⁆.params
-    let records: HashMap<u64, NodeRecordBinding> = match node_record_bindings(result.mir_modules, empty_node_type_hosts()) {
+    let records: NodeRecordLayouts = match node_record_bindings(result.mir_modules, empty_node_type_hosts()) {
         case Fail(error): return -7
         case Fine(value): value
     }

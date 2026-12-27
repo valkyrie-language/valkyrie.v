@@ -51,7 +51,7 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
     return out.digest()
 }
 
-private micro representation_signature(mut ids: SemanticIdentities, records: HashMap<u64, NodeRecordBinding>,
+private micro representation_signature(mut ids: SemanticIdentities, records: NodeRecordLayouts,
     table: TypeTable, edge: NodeProviderEdge, implementation: MirFunction) -> Result<utf8, utf8> {
     let mut out: SemanticEncoding = SemanticEncoding::new()
     out.atom("win64.local.representation")

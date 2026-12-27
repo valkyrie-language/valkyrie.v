@@ -41,7 +41,7 @@ private micro node_pointer_scalar(table: TypeTable, ty: TypeId) -> Option<X64Sca
 
 # The internal packed representation is memory-compatible only if every
 # physical word is one complete field. Never read or write record padding.
-private micro node_memory_word_count(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+private micro node_memory_word_count(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported data pointer pointee layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     let record: NodeRecord = match node_record_layout(records, table, ty, owner) {
@@ -62,7 +62,7 @@ private micro node_memory_word_count(records: HashMap<u64, NodeRecordBinding>, t
 }
 
 micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
-    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, pointer: NodeValue, ty: TypeId
+    records: NodeRecordLayouts, table: TypeTable, pointer: NodeValue, ty: TypeId
 ) -> Result<NodeValue, utf8> {
     match node_checked_memory_pointee(table, pointer, ty, false) {
         case Fine(_): ()
@@ -92,7 +92,7 @@ micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, bl
 }
 
 micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
-    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, pointer: NodeValue, input: NodeValue, ty: TypeId
+    records: NodeRecordLayouts, table: TypeTable, pointer: NodeValue, input: NodeValue, ty: TypeId
 ) -> Result<NodeValue, utf8> {
     if input.ty.value != ty.value { return Fail("invalid data pointer store value") }
     match node_checked_memory_pointee(table, pointer, ty, true) {

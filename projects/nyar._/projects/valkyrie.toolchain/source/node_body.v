@@ -107,7 +107,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
     }
 }
 
-micro node_operand_words(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
     parameters: [TypeId]
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
@@ -138,7 +138,7 @@ micro node_operand_words(records: HashMap<u64, NodeRecordBinding>, table: TypeTa
 
 micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
     mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
-    records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
+    records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
     edges: HashMap<u64, NodeProviderEdge>
 ) -> Result<NodeValue, utf8> {
     let table: TypeTable = modules⁅item.module_index⁆.type_table
@@ -384,7 +384,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     }
 }
 
-micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: HashMap<u64, NodeRecordBinding>, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
+micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: NodeRecordLayouts, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
     let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let target: X64FunctionId = item.target
@@ -446,7 +446,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
     return Fine(true)
 }
 
-private micro node_provider_records_match(records: HashMap<u64, NodeRecordBinding>, table: TypeTable,
+private micro node_provider_records_match(records: NodeRecordLayouts, table: TypeTable,
     edge: NodeProviderEdge, implementation: MirFunction) -> bool {
     let mut i: usize = 0
     while i < edge.representations.length() {

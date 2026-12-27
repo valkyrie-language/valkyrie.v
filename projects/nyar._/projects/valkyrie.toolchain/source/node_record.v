@@ -9,18 +9,16 @@ using std.collection.{ArrayList, HashMap};
 
 # Only value records with a fully known scalar layout are copied into words.
 # Class identity, managed fields and unresolved substitutions need a provider.
-class NodeRecordBinding {
-    table: TypeTable
-    item: MirTypeDecl
-    computed: Option<NodeRecord>
+structure NodeRecordLayouts {
+    declarations: HashMap<u64, MirTypeDecl>
+    computed: HashMap<u64, NodeRecord>
     representations: NodeTypeHosts
-    computed_type: Option<TypeId>
 }
 
-# The index is private to a single verified snapshot. It only computes the
-# physical layout of declarations reached from projected code.
-micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts) -> Result<HashMap<u64, NodeRecordBinding>, utf8> {
-    let mut declarations: HashMap<u64, NodeRecordBinding> = HashMap::new(0)
+# All modules of a verified snapshot use the same linked TypeTable. Index
+# declarations by their owner, but cache physical layouts by closed TypeId.
+micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts) -> Result<NodeRecordLayouts, utf8> {
+    let mut declarations: HashMap<u64, MirTypeDecl> = HashMap::new(0)
     let mut m: usize = 0
     while m < modules.length() {
         let module: MirModule = modules⁅m⁆
@@ -29,43 +27,41 @@ micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts)
         while i < module.types.length() {
             if module.type_present⁅i⁆ {
                 let item: MirTypeDecl = module.types⁅i⁆
-                let binding: NodeRecordBinding = NodeRecordBinding { table: module.type_table, item: item,
-                    representations: representations, computed: None, computed_type: None }
-                let old: Option<NodeRecordBinding> = declarations.insert(item.declaration.value as u64, binding)
+                let old: Option<MirTypeDecl> = declarations.insert(item.declaration.value as u64, item)
                 if old.is_some() { return Fail("ambiguous type declaration") }
             }
             i = i + 1
         }
         m = m + 1
     }
-    return Fine(declarations)
+    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), representations: representations })
 }
 
 # A payload-free enum uses its declaration-local ordinal internally. This
 # carrier grants neither an integer domain nor a foreign ABI to the type.
-micro node_enum_size(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> usize {
+micro node_enum_size(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> usize {
     let record: TypeRecord = match type_table_record(table, ty) {
         case Fine(value): value
         case Fail(_): return 0
     }
     if !type_table_kind_is_nominal(table, ty) || record.child_ids.length() != 0 { return 0 }
-    match records.get(record.declaration.value as u64) {
+    match records.declarations.get(record.declaration.value as u64) {
         case None: return 0
-        case Some(binding):
-            match binding.item.kind {
-                case Enum: return binding.item.variants.length()
+        case Some(item):
+            match item.kind {
+                case Enum: return item.variants.length()
                 else: return 0
             }
     }
 }
 
-micro node_word_result(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> bool {
+micro node_word_result(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
     return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
         || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 
-micro node_return_carrier(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<Option<X64Scalar>, utf8> {
+micro node_return_carrier(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<Option<X64Scalar>, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open return type") }
     if type_table_is_unit(table, ty) { return Fine(None) }
     if node_word_result(records, table, ty) { return Fine(Some(I64)) }
@@ -73,7 +69,7 @@ micro node_return_carrier(records: HashMap<u64, NodeRecordBinding>, table: TypeT
 }
 
 micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
-    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId, variant: TypeVariantId) -> Result<X64ValueId, utf8> {
+    records: NodeRecordLayouts, table: TypeTable, ty: TypeId, variant: TypeVariantId) -> Result<X64ValueId, utf8> {
     if variant.index as usize >= node_enum_size(records, table, ty) { return Fail("missing enum member") }
     if table.records⁅ty.value as usize⁆.declaration.value != variant.declaration.value { return Fail("different enum owner") }
     return builder.integer_constant(target, current, variant.index as i64)
@@ -85,39 +81,34 @@ structure NodeRecord {
     layout: X64WordRecord
 }
 
-micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<NodeRecord, utf8> {
-    let record: TypeRecord = match type_table_record(source, ty) {
+micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<NodeRecord, utf8> {
+    let record: TypeRecord = match type_table_record(table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    if !type_table_kind_is_nominal(source, ty) || record.declaration.value != owner.value || record.child_ids.length() != 0 {
+    if !type_table_kind_is_nominal(table, ty) || record.declaration.value != owner.value || record.child_ids.length() != 0 {
         return Fail("missing closed record declaration")
     }
-    let binding: NodeRecordBinding = match bindings.get(owner.value as u64) {
+    let mut item: MirTypeDecl = match bindings.declarations.get(owner.value as u64) {
         case Some(found): found
         case None: return Fail("missing record declaration")
     }
-    match binding.computed {
-        case Some(existing):
-            if binding.computed_type.unwrap().value != ty.value { return Fail("record layout used by a different type") }
-            return Fine(existing)
+    match bindings.computed.get(ty.value as u64) {
+        case Some(existing): return Fine(existing)
         case None: ()
     }
-    let mut physical: NodeRecordBinding = binding
-    match binding.representations.bindings.get(ty.value as u64) {
+    match bindings.representations.bindings.get(ty.value as u64) {
         case Some(choice):
             match choice {
                 case ProvidedRepresentation { candidate }:
-                    match bindings.get(candidate.implementation.value as u64) {
-                        case Some(found): physical = found
+                    match bindings.declarations.get(candidate.implementation.value as u64) {
+                        case Some(found): item = found
                         case None: return Fail("missing selected type declaration")
                     }
                 else: ()
             }
         case None: ()
     }
-    let table: TypeTable = physical.table
-    let item: MirTypeDecl = physical.item
     match item.kind {
         case Structure: ()
         else: return Fail("expected value record")
@@ -142,13 +133,12 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
         case Fail(error): return Fail(error)
     }
     let result: NodeRecord = NodeRecord { owner: item.declaration, declarations: item.fields, layout: layout }
-    binding.computed_type = Some(ty)
-    binding.computed = Some(result)
+    bindings.computed.insert(ty.value as u64, result)
     return Fine(result)
 }
 
 micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
-    bindings: HashMap<u64, NodeRecordBinding>, table: TypeTable, values: HashMap<u64, NodeValue>, ty: TypeId, owner: TypeDeclId,
+    bindings: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, ty: TypeId, owner: TypeDeclId,
     ids: [TypeFieldId], sources: [u32]
 ) -> Result<NodeValue, utf8> {
     let shape: NodeRecord = match node_record_layout(bindings, table, ty, owner) {
@@ -189,7 +179,7 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
 }
 
 micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
-    bindings: HashMap<u64, NodeRecordBinding>, table: TypeTable, source: NodeValue, field: TypeFieldId, ty: TypeId
+    bindings: NodeRecordLayouts, table: TypeTable, source: NodeValue, field: TypeFieldId, ty: TypeId
 ) -> Result<NodeValue, utf8> {
     let shape: NodeRecord = match node_record_layout(bindings, table, source.ty, field.declaration) {
         case Fine(value): value

@@ -136,7 +136,7 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
 }
 
 # Reserve a target identity before projecting the body so recursive calls share it.
-micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: HashMap<u64, NodeRecordBinding>, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
+micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
     let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
         case None: return Fail("missing closed body or target provider")
@@ -181,7 +181,7 @@ structure NodeProjection {
     projected: [NodeBody]
     bindings: HashMap<u64, NodeBodyBinding>
     provider_edges: HashMap<u64, NodeProviderEdge>
-    records: HashMap<u64, NodeRecordBinding>
+    records: NodeRecordLayouts
     exports: [NodeExport]
     roots: [DeclarationId]
 }
@@ -198,7 +198,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
         case Fine(entries): entries
         case Fail(reason): return Fail(reason)
     }
-    let records: HashMap<u64, NodeRecordBinding> = match node_record_bindings(modules, representations) {
+    let records: NodeRecordLayouts = match node_record_bindings(modules, representations) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

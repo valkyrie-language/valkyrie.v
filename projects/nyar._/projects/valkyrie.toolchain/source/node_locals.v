@@ -56,7 +56,7 @@ micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
     return type_table_fieldless_value(table, ty) && type_table_is_utf8(table, ty)
 }
 
-micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+micro node_value_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
     if type_table_is_unit(table, ty) { return Fine(0) }
     let shape: TypeRecord = table.records⁅ty.value as usize⁆
@@ -149,7 +149,7 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
 }
 
 micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
-    function: MirFunction, table: TypeTable, records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>
+    function: MirFunction, table: TypeTable, records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>
 ) -> Result<bool, utf8> {
     let mut inputs: ArrayList<NodeValue> = ArrayList::new(function.params.length())
     let mut p: usize = 0
