@@ -17,6 +17,11 @@ imply ValkyrieAnalyzer {
                 case Return { has_value, value }: return true
                 # The current statement form lowers to a terminating MIR edge.
                 case Raise { value }: return true
+                case While { condition, body }:
+                    match self._non_fallthrough_loops {
+                        case Some(loops): if loops.get(block.statements⁅i⁆).is_some() { return true }
+                        case None: ()
+                    }
                 case Expr { expr }:
                     if self.expression_exits(module, expr) { return true }
                 case If { condition, then_block, has_else, else_block }:

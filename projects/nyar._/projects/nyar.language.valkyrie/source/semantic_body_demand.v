@@ -170,6 +170,7 @@ imply ValkyrieAnalyzer {
         self._indirect_calls = indirect.to_array()
         self._constructions = None
         self._exhaustive_matches = None
+        self._non_fallthrough_loops = None
         let mut variants: ArrayList<Option<BoundVariantPattern>> = ArrayList::new(module.patterns.length())
         while variants.length() < module.patterns.length() { variants.push(None) }
         self._pattern_variants = variants.to_array()
@@ -196,6 +197,7 @@ imply ValkyrieAnalyzer {
             constructions: self._constructions,
             pattern_variants: self._pattern_variants,
             exhaustive_matches: self._exhaustive_matches,
+            non_fallthrough_loops: self._non_fallthrough_loops,
             pattern_literals: self._pattern_literals,
             method_receivers: self._method_receivers
         }
@@ -217,6 +219,7 @@ imply ValkyrieAnalyzer {
         self._constructions = annotation.constructions
         self._pattern_variants = annotation.pattern_variants
         self._exhaustive_matches = annotation.exhaustive_matches
+        self._non_fallthrough_loops = annotation.non_fallthrough_loops
         self._pattern_literals = annotation.pattern_literals
         self._method_receivers = annotation.method_receivers
     }

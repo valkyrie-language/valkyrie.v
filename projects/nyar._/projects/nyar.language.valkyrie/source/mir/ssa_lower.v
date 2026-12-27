@@ -520,8 +520,8 @@ imply MirLowerer {
                 }
             case If { condition, then_block, has_else, else_block }:
                 self.lower_if_statement(condition, then_block, has_else, else_block, stmt.span)
-            case While { condition, body }:
-                self.lower_while_statement(condition, body, stmt.span)
+            case While { condition, body, falls_through }:
+                self.lower_while_statement(condition, body, falls_through, stmt.span)
             case LoopIn { local, iterable, body, iterator_type, item_type, option_type, condition_type, into_iterator_declaration, next_declaration, some_variant, some_field }:
                 self.lower_loop_in_statement(local, iterable, body, iterator_type, item_type, option_type, condition_type, into_iterator_declaration, next_declaration, some_variant, some_field, stmt.span)
             case Raise { value }:
@@ -655,92 +655,7 @@ imply MirLowerer {
         self.open_block(exit_id, "loop_exit")
     }
 
-    micro hir_block_has_break(self, block_id: i32) -> bool {
-        if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
-            return false
-        }
-        let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
-        let mut index: usize = 0
-        while index < block.statements.length() {
-            if self.hir_statement_has_break(block.statements⁅index⁆) {
-                return true
-            }
-            index = index + 1
-        }
-        if block.has_tail && block.tail >= 0 {
-            return self.hir_expr_has_break(block.tail)
-        }
-        return false
-    }
-
-    micro hir_statement_has_break(self, stmt_id: i32) -> bool {
-        if stmt_id < 0 || stmt_id as usize >= self._hir.statements.length() {
-            return false
-        }
-        let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
-        match stmt.kind {
-            case Break:
-                return true
-            case If { condition, then_block, has_else, else_block }:
-                if self.hir_block_has_break(then_block) {
-                    return true
-                }
-                if has_else && else_block >= 0 {
-                    return self.hir_block_has_break(else_block)
-                }
-                return false
-            case While { condition, body }:
-                return self.hir_block_has_break(body)
-            case LoopIn { local, iterable, body }:
-                return self.hir_block_has_break(body)
-            case Expr { expr }:
-                return self.hir_expr_has_break(expr)
-            case Return { has_value, value }:
-                if has_value && value >= 0 {
-                    return self.hir_expr_has_break(value)
-                }
-                return false
-            else:
-                return false
-        }
-    }
-
-    micro hir_expr_has_break(self, expr_id: i32) -> bool {
-        if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
-            return false
-        }
-        let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
-        match expr.kind {
-            case Block { block }:
-                return self.hir_block_has_break(block)
-            case If { condition, then_block, has_else, else_block }:
-                if self.hir_block_has_break(then_block) {
-                    return true
-                }
-                if has_else && else_block >= 0 {
-                    return self.hir_block_has_break(else_block)
-                }
-                return false
-            case Match { scrutinee, arms }:
-                let arm_count: i32 = self._hir.match_arms.length() as i32
-                let mut arm_index: usize = 0
-                while arm_index < arms.length() {
-                    let arm_id: i32 = arms⁅arm_index⁆
-                    if arm_id >= 0 && arm_id < arm_count {
-                        let arm: HirMatchArm = self._hir.match_arms⁅arm_id as usize⁆
-                        if self.hir_expr_has_break(arm.body) {
-                            return true
-                        }
-                    }
-                    arm_index = arm_index + 1
-                }
-                return false
-            else:
-                return false
-        }
-    }
-
-    micro lower_while_statement(mut self, condition: i32, body: i32, span: ValkyrieSpan) -> unit {
+    micro lower_while_statement(mut self, condition: i32, body: i32, falls_through: bool, span: ValkyrieSpan) -> unit {
         let header_id: MirBlockId = self.alloc_block()
         let body_id: MirBlockId = self.alloc_block()
         let exit_id: MirBlockId = self.alloc_block()
@@ -765,19 +680,7 @@ imply MirLowerer {
         self._loop_exits = mir_drop_last_block(self._loop_exits)
 
         self.open_block(exit_id, "while_exit")
-        let mut condition_is_true: bool = false
-        if condition >= 0 && condition < self._hir.expressions.length() as i32 {
-            let cond_expr: HirExpr = self._hir.expressions⁅condition as usize⁆
-            match cond_expr.kind {
-                case BoolLiteral { value }:
-                    if value {
-                        condition_is_true = true
-                    }
-                else:
-                    ()
-            }
-        }
-        if condition_is_true && !self.hir_block_has_break(body) {
+        if !falls_through {
             self.close_block(Unreachable, span)
         }
     }

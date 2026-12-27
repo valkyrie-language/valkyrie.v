@@ -287,7 +287,7 @@ imply ValkyrieAnalyzer {
         self._current_locals.clear()
         self._local_frames.clear()
         if !self.enter_local_frame(function_index) { return }
-        self._current_loop_depth = 0
+        self._loop_has_break = None
 
         let mut param_index: usize = 0
         while param_index < function_decl.parameters.length() {
@@ -378,7 +378,7 @@ imply ValkyrieAnalyzer {
         self._current_function = function_index as usize
         let saved_locals: usize = self._current_locals.length()
         let saved_return_type: Option<ValkyrieCheckedType> = self._current_return_type
-        let saved_loop_depth: i32 = self._current_loop_depth
+        let saved_loop: Option<bool> = self._loop_has_break
         let declared: utf8 = valkyrie_trim_type_text(fn_decl.return_type)
         self._current_return_type = None
         if declared.length() > 0 { self._current_return_type = Some(valkyrie_type_syntax(declared)) }
@@ -387,7 +387,7 @@ imply ValkyrieAnalyzer {
             let result: TypeId = TypeId { value: signature.child_ids⁅signature.child_ids.length() - 1⁆ }
             self._current_return_type = Some(ValkyrieCheckedType { syntax: type_table_display(self._hir_types, result), identity: Some(result) })
         }
-        self._current_loop_depth = 0
+        self._loop_has_break = None
         let mut param_index: usize = 0
         while param_index < fn_decl.parameters.length() {
             let param: ValkyrieParameter = fn_decl.parameters⁅param_index⁆
@@ -416,7 +416,7 @@ imply ValkyrieAnalyzer {
         self._current_function = saved_function
         self._current_locals.truncate(saved_locals)
         self._current_return_type = saved_return_type
-        self._current_loop_depth = saved_loop_depth
+        self._loop_has_break = saved_loop
     }
 
     # ── 类型驻留身份 API ─────────────────────────────────────────

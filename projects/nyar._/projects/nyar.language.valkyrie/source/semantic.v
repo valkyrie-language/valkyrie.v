@@ -45,7 +45,9 @@ class ValkyrieAnalyzer {
     _current_locals: ArrayList<ValkyrieLocal>
     _local_bindings: ValkyrieLocalBindings
     _local_frames: ArrayList<ValkyrieLocalFrame>
-    _current_loop_depth: i32
+    # The innermost loop owns its breaks. None is the function boundary.
+    _loop_has_break: Option<bool>
+    _non_fallthrough_loops: Option<HashMap<i32, bool>>
     _flags: [FlagFacts]
     _flag_reads: Option<HashMap<i32, FlagMemberId>>
     _expr_types: [ValkyrieCheckedType]
@@ -154,7 +156,8 @@ imply ValkyrieAnalyzer {
             _current_locals: ArrayList::new(0),
             _local_bindings: valkyrie_local_bindings(0, 0, 0),
             _local_frames: ArrayList::new(0),
-            _current_loop_depth: 0,
+            _loop_has_break: None,
+            _non_fallthrough_loops: None,
             _flags: [],
             _flag_reads: None,
             _expr_types: [],

@@ -220,7 +220,7 @@ unite HirStmtKind {
     [constructor]
     If { condition: i32, then_block: i32, has_else: bool, else_block: i32 }
     [constructor]
-    While { condition: i32, body: i32 }
+    While { condition: i32, body: i32, falls_through: bool }
     [constructor]
     LoopIn {
         local: LocalId
@@ -478,8 +478,8 @@ micro hir_stmt_if(condition: i32, then_block: i32, has_else: bool, else_block: i
     return If { condition: condition, then_block: then_block, has_else: has_else, else_block: else_block }
 }
 
-micro hir_stmt_while(condition: i32, body: i32) -> HirStmtKind {
-    return While { condition: condition, body: body }
+micro hir_stmt_while(condition: i32, body: i32, falls_through: bool) -> HirStmtKind {
+    return While { condition: condition, body: body, falls_through: falls_through }
 }
 
 micro hir_stmt_loop_in(

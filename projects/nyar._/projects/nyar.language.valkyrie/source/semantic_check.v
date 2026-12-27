@@ -10,6 +10,15 @@ using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
 
 imply ValkyrieAnalyzer {
+    micro check_loop_body(mut self, body: i32) -> bool {
+        let outer: Option<bool> = self._loop_has_break
+        self._loop_has_break = Some(false)
+        let ignored: ValkyrieCheckedType = self.check_block(body, "")
+        let has_break: bool = self._loop_has_break.unwrap()
+        self._loop_has_break = outer
+        return has_break
+    }
+
     micro check_statement(mut self, stmt_id: i32) -> unit {
         let module: ValkyrieBodySyntax = self._body
         if stmt_id < 0 || stmt_id as usize >= module.statements.length() {
@@ -160,9 +169,21 @@ imply ValkyrieAnalyzer {
                     )
                     return
                 }
-                self._current_loop_depth = self._current_loop_depth + 1
-                let ignored_body: ValkyrieCheckedType = self.check_block(body, "")
-                self._current_loop_depth = self._current_loop_depth - 1
+                let has_break: bool = self.check_loop_body(body)
+                if !self._failed && !has_break {
+                    match module.expressions⁅condition as usize⁆.kind {
+                        case BoolLiteral { value }:
+                            if value {
+                                let mut loops: HashMap<i32, bool> = match self._non_fallthrough_loops {
+                                    case Some(existing): existing
+                                    case None: HashMap::new(0)
+                                }
+                                let previous: Option<bool> = loops.insert(stmt_id, true)
+                                self._non_fallthrough_loops = Some(loops)
+                            }
+                        else: ()
+                    }
+                }
             case LoopIn { name, iterable, body }:
                 let iterable_type: utf8 = self.check_expr(iterable)
                 if self._failed {
@@ -191,12 +212,10 @@ imply ValkyrieAnalyzer {
                     syntax: type_table_display(self._hir_types, binding.item_type), identity: Some(binding.item_type)
                 }
                 self.bind_statement_local(stmt_id, name, element, false)
-                self._current_loop_depth = self._current_loop_depth + 1
-                let ignored_loop_body: ValkyrieCheckedType = self.check_block(body, "")
-                self._current_loop_depth = self._current_loop_depth - 1
+                let ignored_break: bool = self.check_loop_body(body)
                 self._current_locals.truncate(saved_locals)
             case Break:
-                if self._current_loop_depth <= 0 {
+                if self._loop_has_break.is_none() {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.break",
@@ -206,8 +225,9 @@ imply ValkyrieAnalyzer {
                         stmt.span
                     )
                 }
+                else { self._loop_has_break = Some(true) }
             case Continue:
-                if self._current_loop_depth <= 0 {
+                if self._loop_has_break.is_none() {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.continue",

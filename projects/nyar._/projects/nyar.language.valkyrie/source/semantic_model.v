@@ -98,6 +98,7 @@ structure ValkyrieModuleAnnotation {
     constructions: Option<HashMap<i32, BoundConstruction>>
     pattern_variants: [Option<BoundVariantPattern>]
     exhaustive_matches: Option<HashMap<i32, bool>>
+    non_fallthrough_loops: Option<HashMap<i32, bool>>
     pattern_literals: [Option<HirPatternValue>]
     method_receivers: [i32]
 }

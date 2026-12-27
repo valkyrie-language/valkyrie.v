@@ -900,7 +900,11 @@ imply ValkyrieAnalyzer {
             case If { condition, then_block, has_else, else_block }:
                 return hir_stmt_if(condition, then_block, has_else, else_block)
             case While { condition, body }:
-                return hir_stmt_while(condition, body)
+                let falls_through: bool = match annotation.non_fallthrough_loops {
+                    case Some(loops): loops.get(statement_index as i32).is_none()
+                    case None: true
+                }
+                return hir_stmt_while(condition, body, falls_through)
             case LoopIn { name, iterable, body }:
                 # Unchecked generic template bodies have no selected protocol.
                 if statement_index >= annotation.loop_bindings.length() {
