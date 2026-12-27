@@ -99,7 +99,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
     }
 }
 
-micro node_call_arguments(table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+micro node_call_arguments(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
     parameters: [TypeId]
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("call arity mismatch") }
@@ -111,7 +111,7 @@ micro node_call_arguments(table: TypeTable, values: HashMap<u64, NodeValue>, arg
             case Fail(error): return Fail(error)
         }
         let ty: TypeId = parameters⁅a⁆
-        let expected: usize = match node_value_width(table, ty) {
+        let expected: usize = match node_value_width(records, table, ty) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -212,7 +212,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
             if instruction.ty.value != function.return_type.value || !node_word_result(table, instruction.ty) { return Fail("unsupported call result") }
-            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, declaration) {
+            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -223,7 +223,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(params⁅p⁆.ty)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_call_arguments(table, values, arguments, parameters.to_array()) {
+            let args: [X64ValueId] = match node_call_arguments(records, table, values, arguments, parameters.to_array()) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -235,7 +235,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
         case Closure { declaration, captures }:
             if captures.length() != 0 { return Fail("unsupported closure environment") }
             if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
-            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, declaration) {
+            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration) {
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
@@ -264,7 +264,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_call_arguments(table, values, arguments, parameters.to_array()) {
+            let args: [X64ValueId] = match node_call_arguments(records, table, values, arguments, parameters.to_array()) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -310,7 +310,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
     }
     if !blocks.get(first.index as u64).is_some() { return Fail("unreachable entry") }
     let mut locals: HashMap<u64, NodeLocal> = HashMap::new(function.local_count)
-    match node_enter(builder, target, entry, function, table, locals) {
+    match node_enter(builder, target, entry, function, table, records, locals) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }

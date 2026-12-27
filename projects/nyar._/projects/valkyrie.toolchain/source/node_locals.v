@@ -40,11 +40,16 @@ micro node_function_value(table: TypeTable, ty: TypeId) -> bool {
     }
 }
 
-micro node_value_width(table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
     if type_table_is_utf8(table, ty) { return Fine(2) }
     if node_word_result(table, ty) { return Fine(1) }
-    return Fail("unsupported value layout")
+    if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported value layout") }
+    let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
+    match node_record_layout(records, table, ty, owner) {
+        case Fine(record): return Fine(record.layout.words)
+        case Fail(error): return Fail(error)
+    }
 }
 
 micro node_store_local(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
@@ -105,14 +110,14 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
 }
 
 micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
-    function: MirFunction, table: TypeTable, mut locals: HashMap<u64, NodeLocal>
+    function: MirFunction, table: TypeTable, records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>
 ) -> Result<bool, utf8> {
     let mut inputs: ArrayList<NodeValue> = ArrayList::new(function.params.length())
     let mut p: usize = 0
     let mut physical: u32 = 0
     while p < function.params.length() {
         let ty: TypeId = function.params⁅p⁆.ty
-        let width: usize = match node_value_width(table, ty) {
+        let width: usize = match node_value_width(records, table, ty) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }

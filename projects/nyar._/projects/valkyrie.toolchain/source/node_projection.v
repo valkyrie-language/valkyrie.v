@@ -98,7 +98,7 @@ micro index_node_bodies(modules: [MirModule], linked: Win64Link) -> Result<HashM
 }
 
 # Reserve a target identity before projecting the body so recursive calls share it.
-micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
+micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: HashMap<u64, NodeRecordBinding>, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
     let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
         case None: return Fail("missing closed body or target provider")
@@ -118,7 +118,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     let mut parameters: ArrayList<X64Scalar> = ArrayList::new(function.params.length())
     let mut i: usize = 0
     while i < function.params.length() {
-        let width: usize = match node_value_width(table, function.params⁅i⁆.ty) {
+        let width: usize = match node_value_width(records, table, function.params⁅i⁆.ty) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -160,7 +160,7 @@ micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, r
                 let function: MirFunction = functions⁅i⁆
                 if checked.is_root(function.declaration) {
                     if !node_i64_carrier(modules⁅m⁆.type_table, function.return_type) { return Fail("unsupported Node export result") }
-                    let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, function.declaration) {
+                    let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, function.declaration) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)
                     }

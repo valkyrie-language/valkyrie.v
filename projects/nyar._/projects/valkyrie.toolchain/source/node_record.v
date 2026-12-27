@@ -39,9 +39,8 @@ micro node_record_bindings(modules: [MirModule]) -> Result<HashMap<u64, NodeReco
 }
 
 structure NodeRecord {
-    fields: [X64Scalar]
     declarations: [MirField]
-    layout: X64RecordLayout
+    layout: X64WordRecord
 }
 
 micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<NodeRecord, utf8> {
@@ -66,29 +65,25 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
         case Structure: ()
         else: return Fail("expected value record")
     }
-    let mut scalars: ArrayList<X64Scalar> = ArrayList::new(item.fields.length())
-    let mut fields: ArrayList<X64FieldLayout> = ArrayList::new(item.fields.length())
+    let mut widths: ArrayList<usize> = ArrayList::new(item.fields.length())
     let mut i: usize = 0
     while i < item.fields.length() {
         let field: TypeId = item.fields⁅i⁆.ty
-        if !type_table_is_closed(table, field) { return Fail("invalid scalar field") }
-        if node_i64_carrier(table, field) {
-            scalars.push(I64)
-            fields.push(X64FieldLayout { size: 8, alignment: 8, managed: false })
+        if !type_table_is_closed(table, field) { return Fail("open record field") }
+        if type_table_is_bool(table, field) { widths.push(1) }
+        else {
+            match x64_word_domain(table, field) {
+                case Fine(domain): widths.push(domain.width)
+                case Fail(error): return Fail(error)
+            }
         }
-        else if type_table_is_bool(table, field) {
-            scalars.push(Bool)
-            fields.push(X64FieldLayout { size: 1, alignment: 1, managed: false })
-        }
-        else { return Fail("unsupported field layout") }
         i = i + 1
     }
-    let layout: X64RecordLayout = match x64_layout_record(fields.to_array()) {
+    let layout: X64WordRecord = match x64_word_record(widths.to_array()) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    if layout.size == 0 || layout.size > 4088 { return Fail("record does not fit an x64 stack area") }
-    let result: NodeRecord = NodeRecord { fields: scalars.to_array(), declarations: item.fields, layout: layout }
+    let result: NodeRecord = NodeRecord { declarations: item.fields, layout: layout }
     binding.computed = Some(result)
     return Fine(result)
 }
@@ -101,63 +96,36 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    if ids.length() != shape.fields.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
-    let width: usize = ((shape.layout.size as usize) + 7) / 8
-    let base: X64ValueId = match builder.stack_area(target, current, width as u32) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
-    }
-    # Define padding bytes before copying the completed value, including tail padding.
-    let zero: X64ValueId = match builder.integer_constant(target, current, 0) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
-    }
+    if ids.length() != shape.declarations.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
+    # Operand values are already evaluated. Reorder only the resulting SSA
+    # references, never the source expressions that produced them.
+    let mut assigned: HashMap<u64, X64ValueId> = HashMap::new(ids.length())
     let mut i: usize = 0
-    while i < width {
-        let displacement: i32 = match x64_word_offset(i) {
-            case Fine(value): value
-            case Fail(error): return Fail(error)
-        }
-        match builder.store(target, current, base, displacement, I64, zero) {
-            case Fine(_): ()
-            case Fail(error): return Fail(error)
-        }
-        i = i + 1
-    }
-    let mut seen: HashMap<u64, bool> = HashMap::new(ids.length())
-    i = 0
     while i < ids.length() {
         let field: TypeFieldId = ids⁅i⁆
         let index: usize = field.index as usize
-        if field.declaration.value != owner.value || index >= shape.fields.length() { return Fail("invalid record field owner") }
-        if seen.insert(field.index as u64, true).is_some() { return Fail("duplicate record field") }
+        if field.declaration.value != owner.value || index >= shape.declarations.length() { return Fail("invalid record field owner") }
         let source: NodeValue = match node_value(values, sources⁅i⁆) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
         if shape.declarations⁅index⁆.ty.value != source.ty.value || source.words.length() != 1 { return Fail("record field type mismatch") }
-        let scalar: X64Scalar = shape.fields⁅index⁆
-        match builder.store(target, current, base, shape.layout.offsets⁅index⁆ as i32, scalar, source.words⁅0⁆) {
-            case Fine(_): ()
-            case Fail(error): return Fail(error)
-        }
+        if assigned.insert(field.index as u64, source.words⁅0⁆).is_some() { return Fail("duplicate record field") }
         i = i + 1
     }
-    let mut words: ArrayList<X64ValueId> = ArrayList::new(width)
+    let mut ordered: ArrayList<X64ValueId> = ArrayList::new(ids.length())
     i = 0
-    while i < width {
-        let offset: i32 = match x64_word_offset(i) {
-            case Fine(value): value
-            case Fail(error): return Fail(error)
+    while i < ids.length() {
+        match assigned.get(i as u64) {
+            case Some(value): ordered.push(value)
+            case None: return Fail("unassigned record field")
         }
-        let word: X64ValueId = match builder.load(target, current, base, offset, I64) {
-            case Fine(value): value
-            case Fail(error): return Fail(error)
-        }
-        words.push(word)
         i = i + 1
     }
-    return Fine(NodeValue { ty: ty, words: words.to_array() })
+    match x64_pack_words(builder, target, current, shape.layout, ordered.to_array()) {
+        case Fine(words): return Fine(NodeValue { ty: ty, words: words })
+        case Fail(error): return Fail(error)
+    }
 }
 
 micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
@@ -168,26 +136,9 @@ micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
         case Fail(error): return Fail(error)
     }
     let index: usize = field.index as usize
-    if index >= shape.fields.length() || shape.declarations⁅index⁆.ty.value != ty.value { return Fail("record field type mismatch") }
-    let offset: usize = shape.layout.offsets⁅index⁆ as usize
-    if offset / 8 >= source.words.length() { return Fail("missing record field storage") }
-    let word: X64ValueId = source.words⁅offset / 8⁆
-    if node_i64_carrier(table, ty) { return Fine(NodeValue { ty: ty, words: [word] }) }
-    let shift: X64ValueId = match builder.integer_constant(target, current, ((offset % 8) * 8) as i64) {
-        case Fine(value): value
+    if index >= shape.declarations.length() || shape.declarations⁅index⁆.ty.value != ty.value { return Fail("record field type mismatch") }
+    match x64_unpack_field(builder, target, current, shape.layout, source.words, index) {
+        case Fine(word): return Fine(NodeValue { ty: ty, words: [word] })
         case Fail(error): return Fail(error)
     }
-    let shifted: X64ValueId = match builder.integer_binary(target, current, ShiftRightUnsigned, I64, word, shift, Wrap) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
-    }
-    let mask: X64ValueId = match builder.integer_constant(target, current, 255) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
-    }
-    let flag: X64ValueId = match builder.integer_binary(target, current, BitAnd, I64, shifted, mask, Wrap) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
-    }
-    return Fine(NodeValue { ty: ty, words: [flag] })
 }
