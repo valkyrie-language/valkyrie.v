@@ -616,7 +616,7 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
 
 # Evaluating an assignment target lowers its field path in the same block.
 # Check the defining instructions, rather than trusting a flag on FieldSet.
-private micro mir_writable_receiver(function: MirFunction, block: MirBlock, before: usize, receiver: u32) -> bool {
+micro mir_writable_receiver(function: MirFunction, block: MirBlock, before: usize, receiver: u32) -> bool {
     let mut value: u32 = receiver
     let mut i: usize = before
     while i > 0 {

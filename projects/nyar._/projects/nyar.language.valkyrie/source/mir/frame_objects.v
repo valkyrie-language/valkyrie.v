@@ -7,6 +7,26 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 
 structure MirFrameObjects {
     constructors: [u32]
+    parameters: [usize]
+    calls: HashMap<u32, [MirFrameArgument]>
+}
+
+structure MirFrameArgument {
+    position: usize
+    ty: TypeId
+    writable: bool
+}
+
+private structure MirFrameSlot {
+    ty: TypeId
+    read_only: bool
+}
+
+private structure MirFrameProof {
+    constructors: ArrayList<u32>
+    parameters: [usize]
+    calls: HashMap<u32, [MirFrameArgument]>
+    locals: HashMap<u64, MirFrameSlot>
 }
 
 # Constructors and reference-slot writes are limited to a non-reentered
@@ -14,9 +34,18 @@ structure MirFrameObjects {
 # reference values defined earlier in their own block.
 micro mir_frame_objects(function: MirFunction, table: TypeTable) -> Result<MirFrameObjects, utf8> {
     if type_table_is_class(table, function.return_type) { return Fail("class result needs a lifetime beyond the frame") }
+    let mut incoming: ArrayList<usize> = ArrayList::new(0)
+    let mut locals: HashMap<u64, MirFrameSlot> = HashMap::new(0)
     let mut i: usize = 0
     while i < function.params.length() {
-        if type_table_is_class(table, function.params⁅i⁆.ty) { return Fail("class parameter needs an incoming lifetime") }
+        let param: MirParam = function.params⁅i⁆
+        if type_table_is_class(table, param.ty) {
+            if !type_table_is_closed(table, param.ty) || !function.implementation.has_body() || function.captures.length() != 0 {
+                return Fail("class parameter needs a closed source body")
+            }
+            incoming.push(i)
+            locals.insert(param.local.index as u64, MirFrameSlot {ty: param.ty, read_only: !param.is_mutable})
+        }
         i = i + 1
     }
     let mut references: Option<HashMap<u64, TypeId>> = None
@@ -35,14 +64,20 @@ micro mir_frame_objects(function: MirFunction, table: TypeTable) -> Result<MirFr
         }
         b = b + 1
     }
-    if references.is_none() { return Fine(MirFrameObjects { constructors: [] }) }
+    let parameters: [usize] = incoming.to_array()
+    let proof: MirFrameProof = MirFrameProof {constructors: ArrayList::new(0), parameters: parameters,
+        calls: HashMap::new(0), locals: locals}
+    if references.is_none() && parameters.length() == 0 {
+        return Fine(MirFrameObjects {constructors: [], parameters: [], calls: proof.calls})
+    }
     if function.entry_block.is_none() { return Fail("missing class frame entry") }
-    return mir_frame_object_uses(function, table, references.unwrap(), function.entry_block.unwrap())
+    if references.is_none() { references = Some(HashMap::new(0)) }
+    return mir_frame_object_uses(function, table, references.unwrap(), function.entry_block.unwrap(), proof)
 }
 
-private micro mir_frame_object_uses(function: MirFunction, table: TypeTable, references: HashMap<u64, TypeId>, entry: MirBlockId) -> Result<MirFrameObjects, utf8> {
-    let mut constructors: ArrayList<u32> = ArrayList::new(0)
-    let mut locals: HashMap<u64, TypeId> = HashMap::new(0)
+private micro mir_frame_object_uses(function: MirFunction, table: TypeTable, references: HashMap<u64, TypeId>,
+    entry: MirBlockId, proof: MirFrameProof
+) -> Result<MirFrameObjects, utf8> {
     let mut first: Option<usize> = None
     let mut b: usize = 0
     while b < function.blocks.length() {
@@ -56,41 +91,40 @@ private micro mir_frame_object_uses(function: MirFunction, table: TypeTable, ref
         b = b + 1
     }
     if first.is_none() { return Fail("missing class frame entry") }
-    match mir_frame_visit_block(function.blocks⁅first.unwrap()⁆, true, table, references, constructors, locals) {
+    match mir_frame_visit_block(function, function.blocks⁅first.unwrap()⁆, true, table, references, proof) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
     b = 0
     while b < function.blocks.length() {
         if b != first.unwrap() {
-            match mir_frame_visit_block(function.blocks⁅b⁆, false, table, references, constructors, locals) {
+            match mir_frame_visit_block(function, function.blocks⁅b⁆, false, table, references, proof) {
                 case Fine(_): ()
                 case Fail(error): return Fail(error)
             }
         }
         b = b + 1
     }
-    return Fine(MirFrameObjects { constructors: constructors.to_array() })
+    return Fine(MirFrameObjects {constructors: proof.constructors.to_array(), parameters: proof.parameters, calls: proof.calls})
 }
 
-private micro mir_frame_visit_block(block: MirBlock, in_entry: bool, table: TypeTable, references: HashMap<u64, TypeId>,
-    mut constructors: ArrayList<u32>, mut locals: HashMap<u64, TypeId>
+private micro mir_frame_visit_block(function: MirFunction, block: MirBlock, in_entry: bool, table: TypeTable,
+    references: HashMap<u64, TypeId>, proof: MirFrameProof
 ) -> Result<bool, utf8> {
     let mut available: HashMap<u64, bool> = HashMap::new(0)
     let mut i: usize = 0
     while i < block.instructions.length() {
         let instruction: MirInstruction = block.instructions⁅i⁆
-        if !mir_frame_instruction(instruction, in_entry, table, references, constructors, locals, available) {
+        if !mir_frame_instruction(function, block, i, instruction, in_entry, table, references, proof, available) {
             return Fail("class reference escapes frame operations or lacks initialization")
         }
-        if references.contains_key(instruction.result as u64) { available.insert(instruction.result as u64, true) }
         i = i + 1
     }
     return Fine(true)
 }
 
-private micro mir_frame_instruction(instruction: MirInstruction, in_entry: bool, table: TypeTable, references: HashMap<u64, TypeId>,
-    mut constructors: ArrayList<u32>, mut locals: HashMap<u64, TypeId>, available: HashMap<u64, bool>
+private micro mir_frame_instruction(function: MirFunction, block: MirBlock, before: usize, instruction: MirInstruction,
+    in_entry: bool, table: TypeTable, references: HashMap<u64, TypeId>, proof: MirFrameProof, mut available: HashMap<u64, bool>
 ) -> bool {
     let reference: bool = references.contains_key(instruction.result as u64)
     match instruction.kind {
@@ -98,31 +132,60 @@ private micro mir_frame_instruction(instruction: MirInstruction, in_entry: bool,
             if mir_frame_uses_any(references, field_values) { return false }
             if reference {
                 if !in_entry { return false }
-                constructors.push(instruction.result)
+                proof.constructors.push(instruction.result)
+                available.insert(instruction.result as u64, false)
             }
             return true
         case LoadLocal { local, ty }:
-            if !reference { return !locals.contains_key(local.index as u64) }
-            let bound: Option<TypeId> = locals.get(local.index as u64)
-            if bound.is_none() { return false }
-            return bound.unwrap().value == ty.value
+            let slot: Option<MirFrameSlot> = proof.locals.get(local.index as u64)
+            if !reference { return slot.is_none() }
+            if slot.is_none() || slot.unwrap().ty.value != ty.value { return false }
+            available.insert(instruction.result as u64, slot.unwrap().read_only)
+            return true
         case StoreLocal { local, value, ty }:
-            if !reference { return !references.contains_key(value as u64) && !locals.contains_key(local.index as u64) }
-            if !in_entry || !available.contains_key(value as u64) { return false }
+            if !reference { return !references.contains_key(value as u64) && !proof.locals.contains_key(local.index as u64) }
+            let permission: Option<bool> = available.get(value as u64)
+            if !in_entry || permission.is_none() { return false }
             if references.get(value as u64).unwrap().value != ty.value { return false }
-            match locals.get(local.index as u64) {
+            match proof.locals.get(local.index as u64) {
                 case Some(bound):
-                    if bound.value != ty.value { return false }
+                    if bound.ty.value != ty.value { return false }
                 case None: ()
             }
-            locals.insert(local.index as u64, ty)
+            proof.locals.insert(local.index as u64, MirFrameSlot {ty: ty, read_only: permission.unwrap()})
+            available.insert(instruction.result as u64, permission.unwrap())
             return true
         case FieldGet { object, field }:
             return !reference && mir_frame_receiver_available(references, available, object)
         case FieldSet { object, field, value }:
-            return !reference && !references.contains_key(value as u64) && mir_frame_receiver_available(references, available, object)
+            if reference || references.contains_key(value as u64) { return false }
+            if !references.contains_key(object as u64) { return true }
+            match available.get(object as u64) {
+                case Some(read_only): return !read_only
+                case None: return false
+            }
+        case InvokeDirect { declaration, arguments }:
+            if reference { return false }
+            if !mir_frame_uses_any(references, arguments) { return true }
+            if proof.parameters.length() != 0 { return false }
+            let mut borrowed: ArrayList<MirFrameArgument> = ArrayList::new(0)
+            let mut i: usize = 0
+            while i < arguments.length() {
+                let value: u32 = arguments⁅i⁆
+                match references.get(value as u64) {
+                    case Some(ty):
+                        let permission: Option<bool> = available.get(value as u64)
+                        if permission.is_none() { return false }
+                        let writable: bool = !permission.unwrap() && mir_writable_receiver(function, block, before, value)
+                        borrowed.push(MirFrameArgument {position: i, ty: ty, writable: writable})
+                    case None: ()
+                }
+                i = i + 1
+            }
+            proof.calls.insert(instruction.result, borrowed.to_array())
+            return true
         case Closure { declaration, captures }:
-            return !reference && !mir_frame_captures_class(table, locals, captures)
+            return !reference && !mir_frame_captures_class(table, proof.locals, captures)
         else:
             return !reference && !mir_frame_other_use(instruction.kind, references)
     }
@@ -132,7 +195,7 @@ private micro mir_frame_receiver_available(references: HashMap<u64, TypeId>, ava
     return !references.contains_key(object as u64) || available.contains_key(object as u64)
 }
 
-private micro mir_frame_captures_class(table: TypeTable, locals: HashMap<u64, TypeId>, captures: [MirCapture]) -> bool {
+private micro mir_frame_captures_class(table: TypeTable, locals: HashMap<u64, MirFrameSlot>, captures: [MirCapture]) -> bool {
     let mut i: usize = 0
     while i < captures.length() {
         let capture: MirCapture = captures⁅i⁆

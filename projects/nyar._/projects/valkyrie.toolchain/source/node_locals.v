@@ -143,16 +143,28 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     return Fine(NodeValue { ty: ty, words: words.to_array() })
 }
 
+micro node_parameter_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId, loans: [usize], position: usize) -> Result<usize, utf8> {
+    if type_table_is_class(table, ty) {
+        let mut i: usize = 0
+        while i < loans.length() {
+            if loans⁅i⁆ == position { return Fine(1) }
+            i = i + 1
+        }
+        return Fail("class parameter needs a proven frame call")
+    }
+    return node_value_width(records, table, ty)
+}
+
 micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
     function: MirFunction, table: TypeTable, records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>,
-    first_parameter: u32
+    first_parameter: u32, loans: [usize]
 ) -> Result<bool, utf8> {
     let mut inputs: ArrayList<NodeValue> = ArrayList::new(function.params.length())
     let mut p: usize = 0
     let mut physical: u32 = first_parameter
     while p < function.params.length() {
         let ty: TypeId = function.params⁅p⁆.ty
-        let width: usize = match node_value_width(records, table, ty) {
+        let width: usize = match node_parameter_width(records, table, ty, loans, p) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }

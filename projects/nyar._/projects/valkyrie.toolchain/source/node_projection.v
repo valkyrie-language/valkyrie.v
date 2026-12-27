@@ -19,6 +19,7 @@ class NodeBodyBinding {
     external_import: Option<Win64Import>
     ambiguous: bool
     target: Option<X64FunctionId>
+    frame_proof: Option<MirFrameObjects>
 }
 
 structure NodeBody {
@@ -26,6 +27,7 @@ structure NodeBody {
     function_index: usize
     target: X64FunctionId
     return_transport: X64InternalReturn
+    frame: MirFrameObjects
 }
 
 structure NodeProviderEdge {
@@ -115,7 +117,7 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
                         entry.ambiguous = true
                     case None:
                         let previous: Option<NodeBodyBinding> = bodies.insert(key, NodeBodyBinding {
-                            module_index: m, function_index: f, external_import: planned, ambiguous: false, target: None
+                            module_index: m, function_index: f, external_import: planned, ambiguous: false, target: None, frame_proof: None
                         })
                 }
             }
@@ -138,20 +140,58 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
     return Fine(bodies)
 }
 
+private micro node_verify_frame_call(declaration: DeclarationId, function: MirFunction, frame: MirFrameObjects,
+    loans: [MirFrameArgument], records: NodeRecordLayouts, table: TypeTable
+) -> Result<bool, utf8> {
+    if frame.parameters.length() != loans.length() || (loans.length() != 0 && declaration.index != function.declaration.index) {
+        return Fail("frame reference requires a proven direct source call")
+    }
+    let mut i: usize = 0
+    while i < loans.length() {
+        let loan: MirFrameArgument = loans⁅i⁆
+        if loan.position != frame.parameters⁅i⁆ || loan.position >= function.params.length() {
+            return Fail("unproven frame argument position")
+        }
+        let parameter: MirParam = function.params⁅loan.position⁆
+        if loan.ty.value != parameter.ty.value { return Fail("different frame reference type") }
+        if parameter.is_mutable && !loan.writable { return Fail("mutable frame parameter requires a writable argument") }
+        let owner: TypeDeclId = table.records⁅loan.ty.value as usize⁆.declaration
+        match node_class_fields(records, table, loan.ty, owner) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        i = i + 1
+    }
+    return Fine(true)
+}
+
 # Reserve a target identity before projecting the body so recursive calls share it.
-micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId) -> Result<X64FunctionId, utf8> {
+# Validate each reference edge even when a prior edge reserved the same target.
+micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId, loans: [MirFrameArgument]) -> Result<X64FunctionId, utf8> {
     let mut binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
         case None: return Fail("missing closed body or target provider")
     }
     if binding.ambiguous { return Fail("ambiguous callable instance") }
+    let function: MirFunction = modules⁅binding.module_index⁆.functions⁅binding.function_index⁆
+    if function.implementation.c_import().is_some() { return Fail("C import requires a direct bound call") }
+    let table: TypeTable = modules⁅binding.module_index⁆.type_table
+    let frame: MirFrameObjects = match binding.frame_proof {
+        case Some(found): found
+        case None:
+            match mir_frame_objects(function, table) {
+                case Fine(found): found
+                case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+            }
+    }
+    match node_verify_frame_call(declaration, function, frame, loans, records, table) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+    }
     match binding.target {
         case Some(assigned): return Fine(assigned)
         case None: ()
     }
-    let function: MirFunction = modules⁅binding.module_index⁆.functions⁅binding.function_index⁆
-    if function.implementation.c_import().is_some() { return Fail("C import requires a direct bound call") }
-    let table: TypeTable = modules⁅binding.module_index⁆.type_table
     let transport: X64InternalReturn = match node_return_transport(records, table, function.return_type) {
         case Fine(value): value
         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
@@ -163,7 +203,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     if transport.result_parameter_count() != 0 { parameters.push(I64) }
     let mut i: usize = 0
     while i < function.params.length() {
-        let width: usize = match node_value_width(records, table, function.params⁅i⁆.ty) {
+        let width: usize = match node_parameter_width(records, table, function.params⁅i⁆.ty, frame.parameters, i) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -176,8 +216,9 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     }
     let target: X64FunctionId = builder.declare_function(X64Signature { parameters: parameters.to_array(), returns: transport.register_result() })
     binding.target = Some(target)
+    binding.frame_proof = Some(frame)
     pending.push(NodeBody { module_index: binding.module_index, function_index: binding.function_index,
-        target: target, return_transport: transport })
+        target: target, return_transport: transport, frame: frame })
     return Fine(target)
 }
 
@@ -215,7 +256,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
                 let function: MirFunction = functions⁅i⁆
                 if checked.is_root(function.declaration) {
                     if !node_i64_carrier(modules⁅m⁆.type_table, function.return_type) { return Fail("unsupported Node export result") }
-                    let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, function.declaration) {
+                    let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, function.declaration, []) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)
                     }

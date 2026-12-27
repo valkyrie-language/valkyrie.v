@@ -105,7 +105,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
 }
 
 micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
-    parameters: [TypeId]
+    parameters: [TypeId], loans: [usize]
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
     let mut args: ArrayList<X64ValueId> = ArrayList::new(arguments.length())
@@ -116,7 +116,7 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
             case Fail(error): return Fail(error)
         }
         let ty: TypeId = parameters⁅a⁆
-        let expected: usize = match node_value_width(records, table, ty) {
+        let expected: usize = match node_parameter_width(records, table, ty, loans, a) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -201,7 +201,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 children.push(TypeId { value: tuple.child_ids⁅i⁆ })
                 i = i + 1
             }
-            match node_operand_words(records, table, values, elements, children.to_array()) {
+            match node_operand_words(records, table, values, elements, children.to_array(), []) {
                 case Fine(words): return Fine(NodeValue { ty: instruction.ty, words: words })
                 case Fail(error): return Fail(error)
             }
@@ -308,6 +308,10 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             if node_data_pointer(table, input.ty, false).is_some() { return node_pointer_cast(table, input, ty) }
             return x64_word_cast(builder, target, current, table, input, ty)
         case InvokeDirect { declaration, arguments }:
+            let loans: [MirFrameArgument] = match frame.calls.get(instruction.result) {
+                case Some(found): found
+                case None: []
+            }
             let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
                 case Some(bound): bound
                 case None: return Fail("missing call binding")
@@ -317,6 +321,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             let function: MirFunction = module.functions⁅binding.function_index⁆
             match binding.external_import {
                 case Some(entry):
+                    if loans.length() != 0 { return Fail("frame reference cannot cross an external call") }
                     let word: X64ValueId = match win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)
@@ -325,7 +330,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
             if instruction.ty.value != function.return_type.value { return Fail("inconsistent call result type") }
-            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration) {
+            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, loans) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -344,7 +349,13 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(params⁅p⁆.ty)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array()) {
+            let mut positions: ArrayList<usize> = ArrayList::new(loans.length())
+            p = 0
+            while p < loans.length() {
+                positions.push(loans⁅p⁆.position)
+                p = p + 1
+            }
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions.to_array()) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -364,7 +375,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
         case Closure { declaration, captures }:
             if captures.length() != 0 { return Fail("unsupported closure environment") }
             if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
-            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration) {
+            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, []) {
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
@@ -397,7 +408,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array()) {
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), []) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -426,10 +437,7 @@ private micro node_receive_call(mut builder: X64ModuleBuilder, target: X64Functi
 micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: NodeRecordLayouts, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
     let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
     let table: TypeTable = modules⁅item.module_index⁆.type_table
-    let frame: MirFrameObjects = match mir_frame_objects(function, table) {
-        case Fine(found): found
-        case Fail(error): return Fail(error ++ ": " ++ function.symbol)
-    }
+    let frame: MirFrameObjects = item.frame
     let target: X64FunctionId = item.target
     let first: MirBlockId = match function.entry_block {
         case Some(id): id
@@ -466,7 +474,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         }
     }
     let mut locals: HashMap<u64, NodeLocal> = HashMap::new(function.local_count)
-    match node_enter(builder, target, entry, function, table, records, locals, first_parameter) {
+    match node_enter(builder, target, entry, function, table, records, locals, first_parameter, frame.parameters) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }

@@ -9,7 +9,7 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 
 # A class payload is distinct from both its reference and a by-value record.
 # This layout accepts only contiguous full-width integer fields.
-private micro node_class_fields(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<[TypeId], utf8> {
+micro node_class_fields(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<[TypeId], utf8> {
     if !type_table_is_class(table, ty) || !type_table_is_closed(table, ty) { return Fail("expected closed class") }
     let record: TypeRecord = table.records⁅ty.value as usize⁆
     if record.declaration.value != owner.value { return Fail("different class field owner") }
