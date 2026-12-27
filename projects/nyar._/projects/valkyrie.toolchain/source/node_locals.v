@@ -113,7 +113,7 @@ micro node_store_local(mut builder: X64ModuleBuilder, target: X64FunctionId, ent
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        match builder.store(target, current, slot.base.unwrap(), displacement, I64, assigned.words⁅i⁆) {
+        match builder.store(target, current, slot.base.unwrap(), displacement, Mem64, assigned.words⁅i⁆) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
@@ -138,7 +138,7 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        let loaded: X64ValueId = match builder.load(target, current, slot.base.unwrap(), displacement, I64) {
+        let loaded: X64ValueId = match builder.load(target, current, slot.base.unwrap(), displacement, Mem64) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }

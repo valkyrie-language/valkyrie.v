@@ -575,7 +575,7 @@ imply X64ModuleBuilder {
         block: X64BlockId,
         base: X64ValueId,
         offset: i32,
-        scalar: X64Scalar
+        width: X64MemoryWidth
     ) -> Result<X64ValueId, utf8> {
         let function_index: i32 = x64_builder_function_index(self, function)
         if function_index < 0 {
@@ -590,7 +590,7 @@ imply X64ModuleBuilder {
         draft.blocks⁅block_index as usize⁆.instructions.push(Load {
             base: base,
             offset: offset,
-            scalar: scalar,
+            width: width,
             result: result
         })
         return Fine(result)
@@ -602,7 +602,7 @@ imply X64ModuleBuilder {
         block: X64BlockId,
         base: X64ValueId,
         offset: i32,
-        scalar: X64Scalar,
+        width: X64MemoryWidth,
         value: X64ValueId
     ) -> Result<bool, utf8> {
         let function_index: i32 = x64_builder_function_index(self, function)
@@ -617,7 +617,7 @@ imply X64ModuleBuilder {
         draft.blocks⁅block_index as usize⁆.instructions.push(Store {
             base: base,
             offset: offset,
-            scalar: scalar,
+            width: width,
             value: value
         })
         return Fine(true)

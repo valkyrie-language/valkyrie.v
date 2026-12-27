@@ -26,7 +26,7 @@ micro node_read_utf8(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let length: X64ValueId = match builder.load(function, measured, output, 0, I64) {
+    let length: X64ValueId = match builder.load(function, measured, output, 0, Mem64) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
@@ -55,7 +55,7 @@ micro node_read_utf8(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let data: X64ValueId = match builder.load(function, allocated, output, 0, I64) {
+    let data: X64ValueId = match builder.load(function, allocated, output, 0, Mem64) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
@@ -64,7 +64,7 @@ micro node_read_utf8(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let actual: X64ValueId = match builder.load(function, copied, output, 0, I64) {
+    let actual: X64ValueId = match builder.load(function, copied, output, 0, Mem64) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

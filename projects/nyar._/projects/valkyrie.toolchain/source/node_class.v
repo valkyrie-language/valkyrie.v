@@ -77,7 +77,7 @@ micro node_class_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
         let index: usize = field.index as usize
         if field.declaration.value != owner.value || index >= fields.length() || fields⁅index⁆.value != source.ty.value
             || source.words.length() != 1 { return Fail("invalid class initializer field") }
-        match builder.store(target, current, base, x64_word_offset(index).unwrap(), I64, source.words⁅0⁆) {
+        match builder.store(target, current, base, x64_word_offset(index).unwrap(), Mem64, source.words⁅0⁆) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
@@ -100,12 +100,12 @@ micro node_class_access(mut builder: X64ModuleBuilder, target: X64FunctionId, cu
     match write {
         case Some(value):
             if value.ty.value != ty.value || value.words.length() != 1 { return Fail("invalid class field value") }
-            match builder.store(target, current, base, offset, I64, value.words⁅0⁆) {
+            match builder.store(target, current, base, offset, Mem64, value.words⁅0⁆) {
                 case Fine(_): return Fine(value)
                 case Fail(error): return Fail(error)
             }
         case None:
-            match builder.load(target, current, base, offset, I64) {
+            match builder.load(target, current, base, offset, Mem64) {
                 case Fine(word): return Fine(NodeValue { ty: ty, words: [word] })
                 case Fail(error): return Fail(error)
             }

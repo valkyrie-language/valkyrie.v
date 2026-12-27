@@ -28,12 +28,14 @@ private micro node_checked_memory_pointee(table: TypeTable, pointer: NodeValue, 
     return Fine(pointee)
 }
 
-private micro node_pointer_scalar(table: TypeTable, ty: TypeId) -> Option<X64Scalar> {
-    if node_data_pointer(table, ty, false).is_some() { return Some(I64) }
+private micro node_pointee_memory_width(table: TypeTable, ty: TypeId) -> Option<X64MemoryWidth> {
+    if node_data_pointer(table, ty, false).is_some() { return Some(Mem64) }
     match x64_word_domain(table, ty) {
         case Fine(domain):
-            if domain.width == 32 { return Some(I32) }
-            if domain.width == 64 { return Some(I64) }
+            if domain.width == 8 { return Some(Mem8) }
+            if domain.width == 16 { return Some(Mem16) }
+            if domain.width == 32 { return Some(Mem32) }
+            if domain.width == 64 { return Some(Mem64) }
         case Fail(_): ()
     }
     return None
@@ -68,9 +70,9 @@ micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, bl
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
-    match node_pointer_scalar(table, ty) {
-        case Some(scalar):
-            match builder.load(target, block, pointer.words⁅0⁆, 0, scalar) {
+    match node_pointee_memory_width(table, ty) {
+        case Some(width):
+            match builder.load(target, block, pointer.words⁅0⁆, 0, width) {
                 case Fine(value): return Fine(NodeValue { ty: ty, words: [value] })
                 case Fail(error): return Fail(error)
             }
@@ -83,7 +85,7 @@ micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, bl
     let mut words: ArrayList<X64ValueId> = ArrayList::new(count)
     while words.length() < count {
         let offset: i32 = x64_word_offset(words.length()).unwrap()
-        match builder.load(target, block, pointer.words⁅0⁆, offset, I64) {
+        match builder.load(target, block, pointer.words⁅0⁆, offset, Mem64) {
             case Fine(value): words.push(value)
             case Fail(error): return Fail(error)
         }
@@ -99,10 +101,10 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
-    match node_pointer_scalar(table, ty) {
-        case Some(scalar):
+    match node_pointee_memory_width(table, ty) {
+        case Some(width):
             if input.words.length() != 1 { return Fail("invalid scalar store carrier") }
-            match builder.store(target, block, pointer.words⁅0⁆, 0, scalar, input.words⁅0⁆) {
+            match builder.store(target, block, pointer.words⁅0⁆, 0, width, input.words⁅0⁆) {
                 case Fine(_): return Fine(input)
                 case Fail(error): return Fail(error)
             }
@@ -116,7 +118,7 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
     let mut index: usize = 0
     while index < count {
         let offset: i32 = x64_word_offset(index).unwrap()
-        match builder.store(target, block, pointer.words⁅0⁆, offset, I64, input.words⁅index⁆) {
+        match builder.store(target, block, pointer.words⁅0⁆, offset, Mem64, input.words⁅index⁆) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }

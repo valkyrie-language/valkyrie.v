@@ -91,7 +91,7 @@ unite X64Operation {
     [constructor]
     DataAddress { data: X64DataId, offset: u32, result: X64ValueId }
     [constructor]
-    Load { base: X64ValueId, offset: i32, scalar: X64Scalar, result: X64ValueId }
+    Load { base: X64ValueId, offset: i32, width: X64MemoryWidth, result: X64ValueId }
     [constructor]
     IntegerCast {
         value: X64ValueId,
@@ -101,5 +101,5 @@ unite X64Operation {
         result: X64ValueId
     }
     [constructor]
-    Store { base: X64ValueId, offset: i32, scalar: X64Scalar, value: X64ValueId }
+    Store { base: X64ValueId, offset: i32, width: X64MemoryWidth, value: X64ValueId }
 }

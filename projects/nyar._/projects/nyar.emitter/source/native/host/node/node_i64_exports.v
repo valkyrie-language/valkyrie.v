@@ -144,7 +144,7 @@ micro node_wrap_exports(
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        let handle: X64ValueId = match builder.load(function, created, output, 0, I64) {
+        let handle: X64ValueId = match builder.load(function, created, output, 0, Mem64) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }

@@ -46,7 +46,7 @@ micro node_export_callback(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    match builder.store(function, start, argc, 0, I64, capacity) {
+    match builder.store(function, start, argc, 0, Mem64, capacity) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
@@ -63,7 +63,7 @@ micro node_export_callback(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let actual: X64ValueId = match builder.load(function, check, argc, 0, I64) {
+    let actual: X64ValueId = match builder.load(function, check, argc, 0, Mem64) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
@@ -92,7 +92,7 @@ micro node_export_callback(
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        let argument: X64ValueId = match builder.load(function, current, argv, displacement, I64) {
+        let argument: X64ValueId = match builder.load(function, current, argv, displacement, Mem64) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -107,7 +107,7 @@ micro node_export_callback(
                     case Fine(value): value
                     case Fail(error): return Fail(error)
                 }
-                let fits: X64ValueId = match builder.load(function, converted, lossless, 0, Bool) {
+                let fits: X64ValueId = match builder.load(function, converted, lossless, 0, Mem8) {
                     case Fine(value): value
                     case Fail(error): return Fail(error)
                 }
@@ -119,7 +119,7 @@ micro node_export_callback(
                     case Fine(_): ()
                     case Fail(error): return Fail(error)
                 }
-                let integer: X64ValueId = match builder.load(function, next, output, 0, I64) {
+                let integer: X64ValueId = match builder.load(function, next, output, 0, Mem64) {
                     case Fine(value): value
                     case Fail(error): return Fail(error)
                 }
@@ -143,7 +143,7 @@ micro node_export_callback(
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let handle: X64ValueId = match builder.load(function, finish, output, 0, I64) {
+    let handle: X64ValueId = match builder.load(function, finish, output, 0, Mem64) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

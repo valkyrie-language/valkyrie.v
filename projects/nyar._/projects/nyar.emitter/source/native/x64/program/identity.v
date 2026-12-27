@@ -19,3 +19,10 @@ enums X64Scalar {
     I32
     Bool
 }
+
+enums X64MemoryWidth {
+    Mem8
+    Mem16
+    Mem32
+    Mem64
+}
