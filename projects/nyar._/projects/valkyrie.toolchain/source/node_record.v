@@ -59,7 +59,7 @@ micro node_enum_size(records: HashMap<u64, NodeRecordBinding>, table: TypeTable,
 micro node_word_result(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
     return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
-        || node_enum_size(records, table, ty) > 0
+        || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 
 micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,

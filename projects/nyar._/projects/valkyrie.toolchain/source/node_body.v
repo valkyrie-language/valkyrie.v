@@ -249,12 +249,29 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             return Fine(assigned)
+        case PointerLoad { pointer }:
+            let address: NodeValue = match node_value(values, pointer) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return node_pointer_load(builder, target, current, table, address, instruction.ty)
+        case PointerStore { pointer, value }:
+            let address: NodeValue = match node_value(values, pointer) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            let input: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return node_pointer_store(builder, target, current, table, address, input, instruction.ty)
         case Cast { value, ty }:
             if instruction.ty.value != ty.value { return Fail("inconsistent cast destination") }
             let input: NodeValue = match node_value(values, value) {
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
+            if node_data_pointer(table, input.ty, false).is_some() { return node_pointer_address(table, input, ty) }
             return x64_word_cast(builder, target, current, table, input, ty)
         case InvokeDirect { declaration, arguments }:
             let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {

@@ -15,6 +15,7 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 unite Win64CScalar {
     CBoolean
     [constructor] CInteger { domain: IntegerDomain }
+    [constructor] CDataPointer { ty: TypeId }
 }
 
 structure Win64Import {
@@ -45,6 +46,7 @@ micro win64_library_name(name: utf8) -> utf8 {
 }
 
 micro win64_c_scalar(table: TypeTable, ty: TypeId) -> Option<Win64CScalar> {
+    if node_data_pointer(table, ty, false).is_some() { return Some(CDataPointer { ty: ty }) }
     if !type_table_is_closed(table, ty) || type_table_child_count(table, ty) != 0 { return None }
     if x64_word_boolean(table, ty) { return Some(CBoolean) }
     match x64_word_domain(table, ty) {
@@ -85,12 +87,18 @@ micro win64_same_scalar(a: Win64CScalar, b: Win64CScalar) -> bool {
         case CBoolean:
             match b {
                 case CBoolean: return true
-                case CInteger { domain }: return false
+                else: return false
             }
         case CInteger { domain: left }:
             match b {
-                case CBoolean: return false
                 case CInteger { domain: right }: return left.width == right.width && left.signed == right.signed
+                else: return false
+            }
+        case CDataPointer { ty: left }:
+            match b {
+                # All linked MIR modules share the final closed type table.
+                case CDataPointer { ty: right }: return left.value == right.value
+                else: return false
             }
     }
 }

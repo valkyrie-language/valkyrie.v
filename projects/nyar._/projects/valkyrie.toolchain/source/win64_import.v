@@ -40,6 +40,7 @@ private micro win64_c_result(mut builder: X64ModuleBuilder, target: X64FunctionI
                     case Fail(error): return Fail(error)
                 }
             }
+        case CDataPointer { ty }: ()
     }
     return Fine(result)
 }
@@ -66,6 +67,7 @@ micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current
         let word: X64ValueId = argument.words⁅0⁆
         match entry.parameters⁅p⁆ {
             case CInteger { domain }: args.push(word)
+            case CDataPointer { ty }: args.push(word)
             case CBoolean:
                 match win64_c_bool(builder, target, current, word) {
                     case Fine(value): args.push(value)

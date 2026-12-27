@@ -120,6 +120,33 @@ structure bool {}
     return 42
 }
 
+micro win64_pointer_probe() -> i64 {
+    let header: utf8 = r"""namespace app;
+[primitive(integer.signed(64))] structure Word {}
+structure Opaque {}
+[host_contract] micro call(x:◇Opaque):◇Opaque
+[host_provider(app::call)] [c("Sample.DLL","transfer")] private micro perform(x:◇Opaque):◇Opaque
+"""
+    let conflict: utf8 = "valkyrie.target.conflicting_c_prototype"
+    let invalid: utf8 = "valkyrie.target.invalid_c_import"
+    if check_external_link(header ++ r"[export] micro run(x:◇Opaque):◇Opaque { return call(x) }") != "ok" { return -1 }
+    if check_external_link(header ++ r"""[c("sample.dll","transfer")] private micro next(x:◇Opaque):◇Opaque
+[export] micro run(x:◇Opaque):◇Opaque { return next(call(x)) }""") != "ok" { return -2 }
+    if check_external_link(header ++ r"""[c("sample.dll","transfer")] private micro next(x:◆Opaque):◇Opaque
+[export] micro run(x:◇Opaque,y:◆Opaque):◇Opaque { let used:◇Opaque = call(x); return next(y) }""") != conflict { return -3 }
+    if check_external_link(header ++ r"""[c("sample.dll","transfer")] private micro next(x:◇Word):◇Opaque
+[export] micro run(x:◇Opaque,y:◇Word):◇Opaque { let used:◇Opaque = call(x); return next(y) }""") != conflict { return -4 }
+    if check_external_link(header ++ r"""[c("sample.dll","other")] private micro next(x:&Opaque):◇Opaque
+[export] micro run(x:◇Opaque,y:&Opaque):◇Opaque { let used:◇Opaque = call(x); return next(y) }""") != invalid { return -5 }
+    return 42
+}
+
+[test]
+micro test_win64_preserves_c_data_pointer_prototypes() {
+    let result: i64 = win64_pointer_probe()
+    if result != 42 { panic("Win64 data pointer link failed: {result}") }
+}
+
 [test]
 micro `Win64 accepts only the boolean model for C bool`() {
     let result: i64 = win64_bool_probe()

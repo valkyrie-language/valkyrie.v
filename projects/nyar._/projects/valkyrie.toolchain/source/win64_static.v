@@ -50,6 +50,7 @@ micro win64_archive(sources: [SessionLinkSource]) -> Result<[Win64ArchiveMember]
 private micro win64_leaf_scalar(scalar: Win64CScalar, abi_type: utf8) -> bool {
     match scalar {
         case CBoolean: return abi_type == "_Bool"
+        case CDataPointer { ty }: return false
         case CInteger { domain }:
             if domain.width != 64 { return false }
             if domain.signed { return abi_type == "int64_t" }
@@ -78,6 +79,7 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
     while i < entry.parameters.length() {
         match entry.parameters⁅i⁆ {
             case CBoolean: return Fail(invalid)
+            case CDataPointer { ty }: return Fail(invalid)
             case CInteger { domain }:
                 if !win64_leaf_scalar(entry.parameters⁅i⁆, signature⁅i + 1⁆) { return Fail(invalid) }
         }
