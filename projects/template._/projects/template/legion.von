@@ -5,6 +5,7 @@
     type: "library",
     dependencies: {
         "std": { version: "workspace" },
+        "unicode.case": { version: "workspace" },
         "std.data.text.template": { version: "workspace" }
     },
     build: [

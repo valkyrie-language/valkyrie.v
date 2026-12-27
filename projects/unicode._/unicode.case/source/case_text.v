@@ -4,14 +4,8 @@ using unicode.case;
 
 # 文本级大小写映射：Unicode 默认全映射、locale 无关（不做土耳其语 `I→ı`）。
 # 顺序：Final_Sigma 上下文 → `SpecialCasing` 1→多 → `UnicodeData` simple → 原样。
-# 非 BMP（UTF-8 4 字节、超出 u16 `char`）原样拷贝，不参与映射，也不参与上下文判定。
-# `std` 只保留 `Utf8Text::to_lower` / `to_upper` 的签名，实现经 `[host_provider]`
-# 委托到本包，因此 UCD 版本固定在 `unicode.case`，std 语义不随版本漂移。
-#
-# 输出用 `ArrayList<u8>` 逐码点编码追加：变长输出，语义与 `Utf8Builder` 等价。
-# `char` 是 u16，最多编码 3 个字节。
-
-# 把一个码点按 UTF-8 规则追加到字节缓冲：`char` 上界 U+FFFF，故最多 3 字节。
+# 当前映射表仅覆盖 BMP；非 BMP 字节序列原样复制。
+# 下列编码函数只接收 BMP 表中的标量。
 private micro push_code_point(bytes: ArrayList<u8>, code: u32) {
     if code <= 0x7F {
         bytes.push(code as u8)
@@ -39,7 +33,7 @@ private micro push_special(bytes: ArrayList<u8>, entries: [char], index: usize) 
     }
 }
 
-# 原样拷贝 4 字节序列（非 BMP，`char` 无法表达）。
+# 原样拷贝表外的 4 字节序列。
 private micro push_raw(value: std.text.Utf8Text, bytes: ArrayList<u8>, cursor: usize) {
     bytes.push(value.byte_at(cursor))
     bytes.push(value.byte_at(cursor + 1))
@@ -62,7 +56,7 @@ private micro previous_code_point_start(value: std.text.Utf8Text, cursor: usize)
 #   「后面不是（Case_Ignorable* Cased）」。
 # 判定逐码点进行：向前跳过 Case_Ignorable 后必须遇到 Cased；
 # 向后跳过 Case_Ignorable 后遇到的下一个码点不得是 Cased（到串尾视为满足）。
-# 非 BMP 码点按 `char` 无法表达，不参与上下文判定（记为缺口）。
+# 当前属性表不含非 BMP 码点，相关上下文判定尚不完整。
 private micro is_final_sigma(value: std.text.Utf8Text, cursor: usize) -> bool {
     let size: usize = value.byte_length()
 

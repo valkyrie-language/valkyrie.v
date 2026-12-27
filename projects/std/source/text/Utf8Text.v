@@ -180,7 +180,7 @@ imply Utf8Text {
         return self.index_of_repr(value)
     }
 
-    # 按 Unicode `White_Space` 属性删去首尾连续空白，内部空白原样保留。
+    # 按固定空白集合删去首尾连续空白，内部空白原样保留。
     # 空白集合即 `is_whitespace_code_point` 的 25 个码点：U+0009–U+000D、U+0020、
     # U+0085、U+00A0、U+1680、U+2000–U+200A、U+2028、U+2029、U+202F、U+205F、U+3000。
     # U+200B（零宽空格）与 U+FEFF（BOM）不是空白，不删。空串与全空白串返回空串。
@@ -223,15 +223,24 @@ imply Utf8Text {
         return Utf8Text::from_bytes_unchecked(bytes.to_array())
     }
 
-    # Unicode 默认全映射、locale 无关（不做土耳其语 `I→ı`）。
-    # std 只声明签名与语义口径；实现由 `unicode.case`（UCD 版本钉死在该包）经宿主
-    # provider 提供，各 target 的 adaptor 负责绑定。未绑定合法 provider 的 target 上，
-    # 可达调用在编译边界的 provider 选择门禁结构化失败——std 侧不以恒等映射冒充大小写。
-    [host_contract]
-    micro to_lower(self) -> utf8
+    # 只替换 ASCII 大写字节，多字节序列原样保留。
+    micro to_ascii_lowercase(self) -> utf8 {
+        let size: usize = self.byte_length()
+        let mut bytes: ArrayList<u8> = ArrayList::new(size)
+        let mut index: usize = 0
+        while index < size {
+            let byte: u8 = self.byte_at(index)
+            if byte >= b'A' && byte <= b'Z' {
+                bytes.push(byte - b'A' + b'a')
+            }
+            else {
+                bytes.push(byte)
+            }
+            index = index + 1
+        }
 
-    [host_contract]
-    micro to_upper(self) -> utf8
+        return Utf8Text::from_bytes_unchecked(bytes.to_array())
+    }
 
     # 从左到右、非重叠、全部替换；`new_value` 可为空，即删除匹配段。
     # `old_value` 为空（0 码点）时返回 `self`，不做任何插入——这是对 Rust
@@ -345,7 +354,7 @@ imply Utf8Text {
         return Some(SplitParts { head: head, tail: tail })
     }
 
-    # 按 Unicode White_Space 切分并丢弃空段；连续空白算一个分隔符。
+    # 按固定空白集合切分并丢弃空段；连续空白算一个分隔符。
     # 空白集合见 `is_whitespace_code_point`。空串或纯空白输入返回空数组。
     micro split_whitespace(self) -> [utf8] {
         let mut result: ArrayList<utf8> = ArrayList::new(0)
@@ -498,35 +507,19 @@ imply Utf8Text {
         return byte_index
     }
 
-    # Unicode `White_Space` 判定。码点数据来自 `unicode.types`（UCD 16.0.0，脚本生成），
-    # `std` 不内嵌随 UCD 版本漂移的属性表，只保留这段稳定查表算法。
-    # 空白集合：U+0009–U+000D、U+0020、U+0085、U+00A0、U+1680、U+2000–U+200A、
-    # U+2028、U+2029、U+202F、U+205F、U+3000；U+200B 与 U+FEFF 不是空白。
+    # 固定的 25 个空白码点；U+200B、U+FEFF 不在集合内。
     private micro is_whitespace_code_point(self, value: char) -> bool {
         let code: u32 = value as u32
-        # ASCII 空白直接按码点判定，避免 trim 等逐码点循环为每个字符重建 UCD 区间表。
         if code < 0x80 {
             return code == 0x20 || (code >= 0x09 && code <= 0x0D)
         }
-        let ranges: [char] = unicode::types::unicode_white_space_ranges()
-        let mut low: usize = 0
-        let mut high: usize = ranges.length() / 2
-        while low < high {
-            let mid: usize = (low + high) / 2
-            let start: u32 = ranges⁅mid * 2⁆ as u32
-            let end: u32 = ranges⁅mid * 2 + 1⁆ as u32
-            if code < start {
-                high = mid
-            }
-            else if code > end {
-                low = mid + 1
-            }
-            else {
-                return true
-            }
+        if code < 0x2000 {
+            return code == 0x85 || code == 0xA0 || code == 0x1680
         }
-
-        return false
+        if code <= 0x200A {
+            return true
+        }
+        return code == 0x2028 || code == 0x2029 || code == 0x202F || code == 0x205F || code == 0x3000
     }
 
     private micro index_of_repr(self, value: utf8) -> Option<usize> {

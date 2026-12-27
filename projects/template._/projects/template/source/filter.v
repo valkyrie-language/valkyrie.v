@@ -1,6 +1,7 @@
 namespace template;
 
 using std.diagnostic::{Diagnostic, new_span};
+using unicode.case::{text_to_lower, text_to_upper};
 
 # 内置过滤器 / 函数 / 测试注册表与实现（纯计算，不读上下文、不访问宿主）。
 #
@@ -205,10 +206,10 @@ micro template_apply_filter(name: utf8, value: TemplateValue, arguments: [Templa
     }
 
     if name == "uppercase" || name == "upper" {
-        return template_filter_result(TextValue { value: template_stringify(value).to_upper() })
+        return template_filter_result(TextValue { value: text_to_upper(template_stringify(value)) })
     }
     if name == "lowercase" || name == "lower" {
-        return template_filter_result(TextValue { value: template_stringify(value).to_lower() })
+        return template_filter_result(TextValue { value: text_to_lower(template_stringify(value)) })
     }
     if name == "trim" {
         return template_filter_result(TextValue { value: template_stringify(value).trim() })

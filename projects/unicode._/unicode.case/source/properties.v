@@ -3,7 +3,7 @@ namespace unicode.case;
 using unicode.case;
 
 # 码点属性判定所需的区间查找。数据本身在 `unicode.types`（UCD 16.0.0，脚本生成），
-# 这里只放算法：该包依赖 std 才能用数组方法，底包 `unicode.types` 只提供纯数据。
+# 两包都依赖 std；本包负责大小写映射中的属性查询。
 # 区间表布局：偶数下标起点、奇数下标终点（含端点），按起点严格递增。
 
 micro range_contains(ranges: [char], code: u32) -> bool {

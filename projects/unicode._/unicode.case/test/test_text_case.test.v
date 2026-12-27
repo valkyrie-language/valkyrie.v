@@ -1,21 +1,22 @@
-# `to_lower` / `to_upper`：Unicode 默认全映射、locale 无关，逐码点映射。
-# 非 BMP 字符没有大小写映射，原样保留。
+using unicode.case::{text_to_lower, text_to_upper};
+
+# 版本化表覆盖 BMP，非 BMP 码点原样保留。
 
 [test]
 micro `test utf8 case ascii`() {
     # "HeLLo123" → "hello123"
     let text: utf8 = "HeLLo123"
 
-    if !text.to_lower().equals("hello123") {
+    if !text_to_lower(text).equals("hello123") {
         panic("utf8 to_lower ascii failed")
     }
 
-    if text.to_lower().byte_length() != 8 {
+    if text_to_lower(text).byte_length() != 8 {
         panic("utf8 to_lower ascii byte length failed")
     }
 
     let lower: utf8 = "hello"
-    if !lower.to_upper().equals("HELLO") {
+    if !text_to_upper(lower).equals("HELLO") {
         panic("utf8 to_upper ascii failed")
     }
 }
@@ -25,11 +26,11 @@ micro `test utf8 case all uppercase to lowercase`() {
     # "ÄÖÜ"（C3 84 / C3 96 / C3 9C）→ "äöü"（C3 A4 / C3 B6 / C3 BC）。
     let text: utf8 = "ÄÖÜ"
 
-    if !text.to_lower().equals("äöü") {
+    if !text_to_lower(text).equals("äöü") {
         panic("utf8 to_lower uppercase pairs failed")
     }
 
-    if text.to_lower().length() != 3 {
+    if text_to_lower(text).length() != 3 {
         panic("utf8 to_lower uppercase pairs count failed")
     }
 }
@@ -38,15 +39,15 @@ micro `test utf8 case all uppercase to lowercase`() {
 micro `test utf8 case empty string`() {
     let empty: utf8 = ""
 
-    if empty.to_lower().byte_length() != 0 {
+    if text_to_lower(empty).byte_length() != 0 {
         panic("utf8 to_lower empty must be empty")
     }
 
-    if empty.to_upper().byte_length() != 0 {
+    if text_to_upper(empty).byte_length() != 0 {
         panic("utf8 to_upper empty must be empty")
     }
 
-    if empty.to_lower().length() != 0 {
+    if text_to_lower(empty).length() != 0 {
         panic("utf8 to_lower empty length failed")
     }
 }
@@ -56,19 +57,19 @@ micro `test utf8 case non bmp preserved`() {
     # U+1F600（F0 9F 98 80）没有大小写映射：原样保留。
     let text: utf8 = "😀"
 
-    if !text.to_lower().equals(text) {
+    if !text_to_lower(text).equals(text) {
         panic("utf8 to_lower non bmp must stay unchanged")
     }
 
-    if !text.to_upper().equals(text) {
+    if !text_to_upper(text).equals(text) {
         panic("utf8 to_upper non bmp must stay unchanged")
     }
 
-    if text.to_lower().byte_length() != 4 {
+    if text_to_lower(text).byte_length() != 4 {
         panic("utf8 to_lower non bmp byte length failed")
     }
 
-    if text.to_lower().length() != 1 {
+    if text_to_lower(text).length() != 1 {
         panic("utf8 to_lower non bmp code point count failed")
     }
 }
@@ -78,19 +79,19 @@ micro `test utf8 case sharp s expands`() {
     # "ß"（U+00DF，C3 9F）大写是 1→多："SS"（53 53），长度从 1 变 2。
     let text: utf8 = "ß"
 
-    if text.to_upper().byte_length() != 2 {
+    if text_to_upper(text).byte_length() != 2 {
         panic("utf8 to_upper sharp s byte length failed")
     }
 
-    if text.to_upper().length() != 2 {
+    if text_to_upper(text).length() != 2 {
         panic("utf8 to_upper sharp s code point count failed")
     }
 
-    if text.to_upper().byte_at(0) != b'S' {
+    if text_to_upper(text).byte_at(0) != b'S' {
         panic("utf8 to_upper sharp s first byte failed")
     }
 
-    if text.to_upper().byte_at(1) != b'S' {
+    if text_to_upper(text).byte_at(1) != b'S' {
         panic("utf8 to_upper sharp s second byte failed")
     }
 }
@@ -99,7 +100,7 @@ micro `test utf8 case sharp s expands`() {
 micro `test utf8 case dotted capital i expands`() {
     # "İ"（U+0130，C4 B0）小写是 1→多："i" + U+0307（69 CC 87）。
     let text: utf8 = "İ"
-    let lowered: utf8 = text.to_lower()
+    let lowered: utf8 = text_to_lower(text)
 
     if lowered.byte_length() != 3 {
         panic("utf8 to_lower dotted i byte length failed")
@@ -126,29 +127,29 @@ micro `test utf8 case dotted capital i expands`() {
 micro `test utf8 case n apostrophe and j caron expand`() {
     # "ŉ"（U+0149，C5 89）大写是 "ʼN"（U+02BC + N）。
     let napostrophe: utf8 = "ŉ"
-    if napostrophe.to_upper().byte_length() != 3 {
+    if text_to_upper(napostrophe).byte_length() != 3 {
         panic("utf8 to_upper napostrophe byte length failed")
     }
 
-    if napostrophe.to_upper().length() != 2 {
+    if text_to_upper(napostrophe).length() != 2 {
         panic("utf8 to_upper napostrophe code point count failed")
     }
 
-    if napostrophe.to_upper().byte_at(2) != b'N' {
+    if text_to_upper(napostrophe).byte_at(2) != b'N' {
         panic("utf8 to_upper napostrophe trailing N failed")
     }
 
     # "ǰ"（U+01F0，C7 B0）大写是 "J" + U+030C（4A CC 8C）。
     let jcaron: utf8 = "ǰ"
-    if jcaron.to_upper().byte_length() != 3 {
+    if text_to_upper(jcaron).byte_length() != 3 {
         panic("utf8 to_upper j caron byte length failed")
     }
 
-    if jcaron.to_upper().byte_at(0) != b'J' {
+    if text_to_upper(jcaron).byte_at(0) != b'J' {
         panic("utf8 to_upper j caron leading J failed")
     }
 
-    if jcaron.to_upper().byte_at(1) != 0xCC as u8 {
+    if text_to_upper(jcaron).byte_at(1) != 0xCC as u8 {
         panic("utf8 to_upper j caron combining mark first byte failed")
     }
 }
@@ -157,7 +158,7 @@ micro `test utf8 case n apostrophe and j caron expand`() {
 micro `test utf8 case final sigma at word end`() {
     # "ΑΣ" 小写是 "ας"：词尾 Σ 变成 ς（U+03C2，CE C2）。
     let text: utf8 = "ΑΣ"
-    let lowered: utf8 = text.to_lower()
+    let lowered: utf8 = text_to_lower(text)
 
     if lowered.byte_length() != 4 {
         panic("utf8 to_lower final sigma byte length failed")
@@ -176,7 +177,7 @@ micro `test utf8 case final sigma at word end`() {
 micro `test utf8 case sigma not final`() {
     # "ΣΑ" 小写是 "σα"：Σ 后面还有字母，不是词尾。
     let text: utf8 = "ΣΑ"
-    let lowered: utf8 = text.to_lower()
+    let lowered: utf8 = text_to_lower(text)
 
     if lowered.byte_at(1) != 0xC3 as u8 {
         panic("utf8 to_lower non final sigma must be U+03C3")
@@ -184,7 +185,7 @@ micro `test utf8 case sigma not final`() {
 
     # 单独的 "Σ" 前面没有 Cased，也不构成词尾 Sigma，保持 σ。
     let lone: utf8 = "Σ"
-    if lone.to_lower().byte_at(1) != 0xC3 as u8 {
+    if text_to_lower(lone).byte_at(1) != 0xC3 as u8 {
         panic("utf8 to_lower lone sigma must be U+03C3")
     }
 }

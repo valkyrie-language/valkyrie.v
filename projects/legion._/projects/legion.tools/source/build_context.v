@@ -63,7 +63,8 @@ micro legion_manifest_target_matches(candidate: utf8, requested: CanonicalTarget
 }
 
 micro legion_requested_targets(value: utf8) -> [utf8] {
-    if value.trim().length() == 0 || value.trim().to_lower() == "all" {
+    let requested: utf8 = value.trim()
+    if requested.length() == 0 || requested.to_ascii_lowercase() == "all" {
         return []
     }
 

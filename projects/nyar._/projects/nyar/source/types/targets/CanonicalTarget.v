@@ -308,7 +308,7 @@ micro host_build_facts_invalid(text: utf8) -> HostBuildFacts {
 }
 
 micro host_build_facts_from_text(text: utf8) -> HostBuildFacts {
-    let value: utf8 = text.trim().to_lower()
+    let value: utf8 = text.trim().to_ascii_lowercase()
     if value.length() == 0 {
         return host_build_facts_unknown()
     }
@@ -434,7 +434,7 @@ micro target_fixed_alias_platform(value: utf8) -> Option<utf8> {
 
 # 结构化目标请求解析：平台约束、交付形式、宿主合同分别产出；简写只解析一次。
 micro resolve_target_plan(input: utf8, host: HostBuildFacts) -> TargetPlanResolution {
-    let value: utf8 = input.trim().to_lower()
+    let value: utf8 = input.trim().to_ascii_lowercase()
     if value.length() == 0 {
         return SyntaxError { detail: "目标为空" }
     }
@@ -509,7 +509,7 @@ micro resolve_target_plan(input: utf8, host: HostBuildFacts) -> TargetPlanResolu
 
 # 宿主合同作为独立维度附加到已解析目标；Node-API 不绑定 Windows/x64。
 micro target_plan_with_host_contract(plan: TargetPlan, host_abi: utf8) -> TargetPlanResolution {
-    let value: utf8 = host_abi.trim().to_lower()
+    let value: utf8 = host_abi.trim().to_ascii_lowercase()
     if value.length() == 0 {
         return Plan { plan: plan }
     }

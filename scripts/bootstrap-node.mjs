@@ -15,7 +15,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Intentional workspace dependencies for a source-produced compiler. A plan
 // that silently selects no profile for one of these is not a source closure.
 const requiredGroups = [
-    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language.valkyrie',
+    'legion.tools', 'std', 'nyar', 'nyar.language.valkyrie',
     'valkyrie.toolchain', 'nyar.emitter', 'nyar.package_manager', 'nyar.package_registry',
     'std.data.text', 'std.data.text.valkyrie', 'std.data.text.von',
 ];
@@ -94,6 +94,8 @@ try {
     report.platform = plan.target;
     const plannedKeys = new Set(plan.groups.filter(group => group.fileCount > 0).map(group => group.dependencyKey));
     const required = [...requiredGroups, sdk, native ? 'legion.node' : 'legion.cli'];
+    // Windows glob matching uses the versioned case tables.
+    if (sdk === 'std.adaptor.windows') required.push('unicode.case', 'unicode.types');
     const missing = required.filter(key => !plannedKeys.has(key));
     if (missing.length) throw new Error('Plan excluded required source groups: ' + missing.join(', '));
     report.steps.plan = {status: 0, groups: plan.groups, sourceFileCount: plan.sourceCount};

@@ -11,6 +11,7 @@
 namespace std.adaptor.windows.io;
 
 using std.adaptor.windows.io;
+using unicode.case::{text_to_lower};
 using std.adaptor.windows::{Win32Handle, win_get_std_handle, win_get_console_mode, win_write_console, win_local_alloc, win_release_local};
 
 using std.io::{
@@ -389,8 +390,8 @@ private micro sort_paths(paths: [utf8]) -> [utf8] {
 }
 
 private micro glob_pattern_matches(pattern: utf8, name: utf8) -> bool {
-    let lowered_pattern: utf8 = pattern.to_lower()
-    let lowered_name: utf8 = name.to_lower()
+    let lowered_pattern: utf8 = text_to_lower(pattern)
+    let lowered_name: utf8 = text_to_lower(name)
     let pattern_length: usize = lowered_pattern.length()
     let name_length: usize = lowered_name.length()
     let mut pattern_index: usize = 0

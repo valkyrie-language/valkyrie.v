@@ -4,6 +4,7 @@
     description: "Unicode 16.0.0 显示宽度（East Asian Width）：未实现骨架，不要调用",
     artifact: "library",
     dependencies: {
+        "std": "workspace",
         "unicode.types": "workspace"
     },
     build: [
