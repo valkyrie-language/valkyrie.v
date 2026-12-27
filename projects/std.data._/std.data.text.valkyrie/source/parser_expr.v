@@ -815,7 +815,7 @@ imply ValkyrieParser {
             if self.is_symbol("\}") {
                 running = false
             }
-            else if self.is_word("else") || self.is_default_arm_keyword() {
+            else if self.is_word("else") || self.is_default_arm_keyword(0) {
                 let else_tok: ValkyrieToken = self.current()
                 self.advance()
                 if !self.expect_symbol(":", "valkyrie.parse.match_else_colon") {
@@ -900,11 +900,18 @@ imply ValkyrieParser {
     }
 
     # `default` 只有紧随 `:` / `->` 时才是分支标记；否则是分支体里的普通标识符表达式。
-    micro is_default_arm_keyword(self) -> bool {
-        if !self.is_word("default") {
-            return false
-        }
-        return self.is_symbol_at(1, ":") || self.is_symbol_at(1, "->") || self.is_symbol_at(1, "=>")
+    micro is_default_arm_keyword(self, offset: usize) -> bool {
+        let token: ValkyrieToken = self.peek_at(offset)
+        if !valkyrie_token_is_identifier(token) || token.text != "default" { return false }
+        let next: usize = offset + 1
+        return self.is_symbol_at(next, ":") || self.is_symbol_at(next, "->") || self.is_symbol_at(next, "=>")
+    }
+
+    micro at_arm_boundary(self, offset: usize) -> bool {
+        if self.is_symbol_at(offset, "\}") { return true }
+        let token: ValkyrieToken = self.peek_at(offset)
+        if !valkyrie_token_is_identifier(token) { return false }
+        return token.text == "case" || token.text == "else" || self.is_default_arm_keyword(offset)
     }
 
     # match 分支体按语句序列解析，直到下一个 case/else 或 match 的右大括号。
@@ -918,7 +925,7 @@ imply ValkyrieParser {
         let mut has_tail: bool = false
         let mut tail: i32 = -1
         while !self._failed && !self.at_end() {
-            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") || self.is_default_arm_keyword() {
+            if self.at_arm_boundary(0) {
                 break
             }
             if self.consume_symbol(";") {
@@ -938,7 +945,7 @@ imply ValkyrieParser {
                 }
                 continue
             }
-            if self.is_word("if") {
+            if self.is_word("if") && !self.if_construct_is_tail(true) {
                 let stmt_id: i32 = self.parse_if_statement()
                 if stmt_id >= 0 {
                     stmt_ids.push(stmt_id)
@@ -1001,7 +1008,7 @@ imply ValkyrieParser {
                 stmt_ids.push(sid)
                 continue
             }
-            if self.is_symbol("\}") || self.is_word("case") || self.is_word("else") || self.is_default_arm_keyword() {
+            if self.at_arm_boundary(0) {
                 tail = lhs
                 has_tail = true
                 continue

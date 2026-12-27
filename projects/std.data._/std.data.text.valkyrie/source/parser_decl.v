@@ -633,9 +633,8 @@ imply ValkyrieParser {
         return self.parse_block_after_open()
     }
 
-    # 判断当前位置的 `if` 构造（含 else-if/else 链）是否正好结束于外层块右大括号之前，
-    # 用于把尾位置的 if 解析为表达式而非语句。
-    micro if_construct_is_block_tail(self) -> bool {
+    # 带完整 else 的条件构造，只有紧接当前语句序列的边界才提供尾值。
+    micro if_construct_is_tail(self, in_arm: bool) -> bool {
         let mut pos: usize = self._cursor
         let mut running: bool = true
         while running && pos < self._tokens.length() {
@@ -724,7 +723,9 @@ imply ValkyrieParser {
                 return false
             }
         }
-        return pos < self._tokens.length() && valkyrie_token_is_symbol(self._tokens⁅pos⁆) && self._tokens⁅pos⁆.text == "\}"
+        if pos >= self._tokens.length() { return false }
+        if in_arm { return self.at_arm_boundary(pos - self._cursor) }
+        return self.is_symbol_at(pos - self._cursor, "\}")
     }
 
     micro parse_block_after_open(mut self) -> i32 {
@@ -766,7 +767,7 @@ imply ValkyrieParser {
                 continue
             }
             if self.is_word("if") {
-                if self.if_construct_is_block_tail() {
+                if self.if_construct_is_tail(false) {
                     let tail_expr: i32 = self.parse_if_expression()
                     if self._failed {
                         return -1
