@@ -17,6 +17,9 @@ imply ValkyrieAnalyzer {
                 case Return { has_value, value }: return true
                 # The current statement form lowers to a terminating MIR edge.
                 case Raise { value }: return true
+                # Both jump away from this join. The loop owns its own exit edges.
+                case Break: return true
+                case Continue: return true
                 case While { condition, body }:
                     match self._non_fallthrough_loops {
                         case Some(loops): if loops.get(block.statements⁅i⁆).is_some() { return true }
