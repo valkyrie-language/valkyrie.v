@@ -22,7 +22,7 @@ micro provider_function(id: DeclarationId, input: TypeId, output: TypeId, body: 
     let empty: utf8 = ""
     let mut item: MirFunction = MirFunction {
         implementation: if body.is_some() { SourceBody } else { ContractSource }, declaration: id, symbol: "same", name: "same",
-        package_name: "sample", namespace_name: "sample", local_count: 1, captures: [],
+        package_name: "sample", namespace_name: "sample", local_count: 1, writable_locals: [], captures: [],
         params: [MirParam { local: local, ty: input, is_mutable: false, is_self: false }],
         return_type: output, entry_block: None, value_count: 0, is_exported: false, export_case: empty, blocks: []
     }

@@ -318,7 +318,17 @@ imply ValkyrieAnalyzer {
                 self.set_checked_type(target_id, local.ty)
                 return local.ty.syntax
             case Field { object, field }:
-                return self.check_expr(target_id)
+                let result: utf8 = self.check_expr(target_id)
+                if self._failed { return result }
+                let receiver: Option<TypeId> = self._expr_types⁅object as usize⁆.identity
+                match receiver {
+                    case Some(ty):
+                        if type_table_is_class(self._hir_types, ty) && !self.writable_field_receiver(object) {
+                            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.immutable_field_receiver", "", [], self._current_module, expr.span)
+                        }
+                    case None: ()
+                }
+                return result
             case Deref { value, mutable }:
                 return self.check_expr(target_id)
             else:
@@ -331,6 +341,24 @@ imply ValkyrieAnalyzer {
                     expr.span
                 )
                 return ""
+        }
+    }
+
+    micro writable_field_receiver(self, expression: i32) -> bool {
+        if expression < 0 || expression as usize >= self._body.expressions.length() { return false }
+        match self._body.expressions⁅expression as usize⁆.kind {
+            case Name { path, applied_types }:
+                let index: i32 = self.find_local(path)
+                return index >= 0 && self._current_locals⁅index as usize⁆.is_mutable
+            case Field { object, field }:
+                if object >= expression || self._field_projections.is_none() { return false }
+                let projection: Option<ValkyrieProjection> = self._field_projections.unwrap().get(expression)
+                if projection.is_none() { return false }
+                match projection.unwrap() {
+                    case NominalField { field }: return self.writable_field_receiver(object)
+                    else: return false
+                }
+            else: return false
         }
     }
 

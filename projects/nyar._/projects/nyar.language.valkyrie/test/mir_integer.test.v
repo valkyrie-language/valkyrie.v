@@ -23,7 +23,7 @@ micro integer_fixture_function(ty: TypeId, kind: MirInstructionKind) -> MirFunct
     return MirFunction {
         implementation: SourceBody, declaration: DeclarationId { index: 7 },
         name: "f", symbol: "f", package_name: "sample", namespace_name: "sample", params: [], captures: [],
-        local_count: 0, value_count: 1, entry_block: Some(entry), return_type: ty, is_exported: false, export_case: empty,
+        local_count: 0, writable_locals: [], value_count: 1, entry_block: Some(entry), return_type: ty, is_exported: false, export_case: empty,
         blocks: [MirBlock { id: entry, label: "entry", span: span, terminator: Return { value: 0 }, instructions: [
             MirInstruction { result: 0, ty: ty, kind: kind, span: span }
         ] }]

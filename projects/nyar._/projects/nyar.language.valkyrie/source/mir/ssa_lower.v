@@ -20,6 +20,7 @@ class MirLowerer {
     _next_block: u32
     _next_value: u32
     _next_local: usize
+    _writable_locals: ArrayList<LocalId>
     _function: Option<DeclarationId>
     _terminated: bool
     _failed: bool
@@ -41,6 +42,7 @@ imply MirLowerer {
             _next_block: 1,
             _next_value: 0,
             _next_local: 0,
+            _writable_locals: ArrayList::new(0),
             _function: None,
             _terminated: false,
             _failed: false,
@@ -351,6 +353,7 @@ imply MirLowerer {
                 namespace_name: function.namespace_name,
                 params: params,
                 local_count: self._next_local,
+                writable_locals: [],
                 captures: captures,
                 return_type: mir_return_type,
                 entry_block: None,
@@ -361,6 +364,7 @@ imply MirLowerer {
             }
         }
         self._blocks = ArrayList::new(0)
+        self._writable_locals = ArrayList::new(0)
         self._instructions = ArrayList::new(0)
         self._next_block = 1
         self._next_value = 0
@@ -407,6 +411,7 @@ imply MirLowerer {
             namespace_name: function.namespace_name,
             params: params,
             local_count: self._next_local,
+            writable_locals: self._writable_locals.to_array(),
             captures: captures,
             return_type: mir_return_type,
             entry_block: Some(MirBlockId { index: 0 }),
@@ -450,6 +455,7 @@ imply MirLowerer {
         let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
         match stmt.kind {
             case Let { is_mutable, local, ty, has_init, init }:
+                if is_mutable { self._writable_locals.push(local) }
                 let lowered_ty: TypeId = self.lower_type(ty)
                 let mut value: u32 = 0
                 if has_init && init >= 0 {

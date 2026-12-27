@@ -246,6 +246,16 @@ imply TypeRemap {
     }
 }
 
+micro type_table_is_class(table: TypeTable, id: TypeId) -> bool {
+    if id.value as usize >= table.records.length() || !type_table_kind_is_nominal(table, id) { return false }
+    let slot: usize = table.records⁅id.value as usize⁆.declaration.value as usize
+    if slot >= table.products.length() { return false }
+    match table.products⁅slot⁆ {
+        case Some(shape): return shape.is_class
+        case None: return false
+    }
+}
+
 micro type_table_fieldless_value(table: TypeTable, id: TypeId) -> bool {
     if id.value as usize >= table.records.length() || !type_table_kind_is_nominal(table, id) { return false }
     let record: TypeRecord = table.records⁅id.value as usize⁆

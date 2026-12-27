@@ -40,6 +40,7 @@ micro verify_pointer_fixture(table: TypeTable, pointer_ty: TypeId, value_ty: Typ
         package_name: "fixture",
         namespace_name: "fixture",
         local_count: 2,
+        writable_locals: [],
         captures: [],
         params: [
             MirParam { local: LocalId { owner: DeclarationId { index: 0 }, index: 0 }, ty: pointer_ty, is_mutable: false, is_self: false },

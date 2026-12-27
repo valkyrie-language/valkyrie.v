@@ -166,6 +166,7 @@ structure MirFunction {
     params: [MirParam]
     captures: [MirCapture]
     local_count: usize
+    writable_locals: [LocalId]
     return_type: TypeId
     entry_block: Option<MirBlockId>
     blocks: [MirBlock]
@@ -475,6 +476,9 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
                         return mir_instruction_failure("valkyrie.mir.field_owner_invalid", function.symbol, instruction)
                     }
                     let owner: MirTypeDecl = types⁅field.declaration.value as usize⁆
+                    if type_table_is_class(table, receiver) && !mir_writable_receiver(function, block, instruction_index, object) {
+                        return mir_instruction_failure("valkyrie.mir.field_write_permission", function.symbol, instruction)
+                    }
                     let declared: TypeId = owner.fields⁅field.index as usize⁆.ty
                     if !type_table_field_matches(table, receiver, declared, instruction.ty) {
                         return mir_instruction_failure("valkyrie.mir.field_type_mismatch", function.symbol, instruction)
@@ -610,6 +614,32 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
     return mir_verify_ok()
 }
 
+# Evaluating an assignment target lowers its field path in the same block.
+# Check the defining instructions, rather than trusting a flag on FieldSet.
+private micro mir_writable_receiver(function: MirFunction, block: MirBlock, before: usize, receiver: u32) -> bool {
+    let mut value: u32 = receiver
+    let mut i: usize = before
+    while i > 0 {
+        i = i - 1
+        let definition: MirInstruction = block.instructions⁅i⁆
+        if definition.result != value { continue }
+        match definition.kind {
+            case LoadLocal { local, ty }:
+                if local.owner.index != function.declaration.index { return false }
+                if local.index < function.params.length() { return function.params⁅local.index⁆.is_mutable }
+                let mut j: usize = 0
+                while j < function.writable_locals.length() {
+                    if function.writable_locals⁅j⁆.index == local.index { return true }
+                    j = j + 1
+                }
+                return false
+            case FieldGet { object, field }: value = object
+            else: return false
+        }
+    }
+    return false
+}
+
 private micro mir_pointer_pointee(table: TypeTable, value_types: [Option<TypeId>], pointer: u32, write: bool) -> Option<TypeId> {
     match value_types⁅pointer as usize⁆ {
         case Some(ty):
@@ -673,6 +703,14 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
         return mir_verify_function_failure("valkyrie.mir.open_return_type", function.symbol)
     }
     let mut param: usize = 0
+    let mut writable: usize = 0
+    while writable < function.writable_locals.length() {
+        let local: LocalId = function.writable_locals⁅writable⁆
+        if local.owner.index != function.declaration.index || local.index < function.params.length() || local.index >= function.local_count {
+            return mir_verify_function_failure("valkyrie.mir.invalid_writable_local", function.symbol)
+        }
+        writable = writable + 1
+    }
     while param < function.params.length() {
         if !type_table_is_closed(table, function.params⁅param⁆.ty) {
             return mir_verify_function_failure("valkyrie.mir.open_parameter_type", function.symbol)

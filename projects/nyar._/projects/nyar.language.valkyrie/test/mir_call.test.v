@@ -21,7 +21,7 @@ micro call_fixture(id: DeclarationId, input: TypeId, output: TypeId, body: MirIn
     let entry: MirBlockId = MirBlockId { index: 0 }
     return MirFunction {
         implementation: SourceBody, declaration: id, symbol: "same", name: "same", package_name: "sample", namespace_name: "sample",
-        local_count: 1, captures: [], params: [MirParam { local: local, ty: input, is_mutable: false, is_self: false }],
+        local_count: 1, writable_locals: [], captures: [], params: [MirParam { local: local, ty: input, is_mutable: false, is_self: false }],
         return_type: output, entry_block: Some(entry), value_count: 3, is_exported: false, export_case: empty,
         blocks: [MirBlock { id: entry, label: "entry", span: span, terminator: Return { value: 2 }, instructions: [
             MirInstruction { result: 0, ty: input, kind: LoadLocal { local: local, ty: input }, span: span },

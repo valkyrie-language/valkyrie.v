@@ -139,7 +139,7 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
 micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
     mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
     records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
-    edges: HashMap<u64, NodeProviderEdge>
+    edges: HashMap<u64, NodeProviderEdge>, frame: MirFrameObjects
 ) -> Result<NodeValue, utf8> {
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let target: X64FunctionId = item.target
@@ -236,13 +236,37 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             }
             return Fail("invalid tuple position")
         case StructNew { declaration, field_ids, field_values }:
+            if type_table_is_class(table, instruction.ty) {
+                let mut i: usize = 0
+                while i < frame.constructors.length() {
+                    if frame.constructors⁅i⁆ == instruction.result {
+                        return node_class_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
+                    }
+                    i = i + 1
+                }
+                return Fail("uncertified class construction")
+            }
             return node_record_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
         case FieldGet { object, field }:
             let source: NodeValue = match node_value(values, object) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
+            if type_table_is_class(table, source.ty) {
+                return node_class_access(builder, target, current, records, table, source, field, instruction.ty, None)
+            }
             return node_record_get(builder, target, current, records, table, source, field, instruction.ty)
+        case FieldSet { object, field, value }:
+            let receiver: NodeValue = match node_value(values, object) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if !type_table_is_class(table, receiver.ty) { return Fail("unsupported value field write") }
+            let assigned: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return node_class_access(builder, target, current, records, table, receiver, field, instruction.ty, Some(assigned))
         case ConstBool { value: literal }:
             if !x64_word_boolean(table, instruction.ty) { return Fail("invalid bool carrier") }
             let mut bits_bool: i64 = 0
@@ -387,6 +411,10 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
 micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: NodeRecordLayouts, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
     let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
     let table: TypeTable = modules⁅item.module_index⁆.type_table
+    let frame: MirFrameObjects = match mir_frame_objects(function, table) {
+        case Fine(found): found
+        case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+    }
     let target: X64FunctionId = item.target
     let first: MirBlockId = match function.entry_block {
         case Some(id): id
@@ -426,7 +454,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                 let mut i: usize = 0
                 while i < body.instructions.length() {
                     let instruction: MirInstruction = body.instructions⁅i⁆
-                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction, edges) {
+                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction, edges, frame) {
                         case Fine(value): value
                         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
                     }
