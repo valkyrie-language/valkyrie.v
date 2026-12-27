@@ -4,20 +4,20 @@
 # （`kernel32`）。UTF-8/UTF-16 转换、路径拆分、递归目录创建、glob 匹配、错误
 # 映射、缓冲读写与句柄所有权全部在本标准库实现，不经独立运行时文件桥。
 # 指针与访问权限使用 Valkyrie 原生符号：◇u8 只读字节，◆u8 可写字节，
-# ◆u16/◇u16 为 UTF-16 码元缓冲，◆(◆NativeFileHandle) 为句柄；不在 provider
+# ◆u16/◇u16 为 UTF-16 码元缓冲，◆Win32Handle 为句柄；不在 provider
 # 边界用 u64 模拟地址，也不手写八字节槽布局。
 # 句柄所有权：open 成功返回新句柄；close 消费句柄；其余入口只借用。
 
 namespace std.adaptor.windows.io;
 
 using std.adaptor.windows.io;
+using std.adaptor.windows::{Win32Handle, win_get_std_handle, win_get_console_mode, win_write_console, win_local_alloc, win_release_local};
 
 using std.io::{
     FileHandle,
     FileOpenMode,
     IoError,
     WriteFailure,
-    file_handle,
     io_failed,
     io_invalid_encoding,
     io_invalid_input,
@@ -36,9 +36,6 @@ using std.text::{
     encode_utf16,
 };
 
-# 外部不透明原生文件对象占位：仅作为指针被指类型，不构造、不解引用。
-structure NativeFileHandle { }
-
 # ── Win32 文件系统绑定（直接访问系统接口）──────────────────────────────
 
 [c("kernel32", "CreateFileW")]
@@ -49,12 +46,12 @@ private micro __create_file_w(
     security: ◇u8,
     disposition: u32,
     flags: u32,
-    template: ◆NativeFileHandle
-): ◆NativeFileHandle
+    template: ◆Win32Handle
+): ◆Win32Handle
 
 [c("kernel32", "ReadFile")]
 private micro __read_file(
-    handle: ◆NativeFileHandle,
+    handle: ◆Win32Handle,
     buffer: ◆u8,
     length: u32,
     written: ◆u32,
@@ -63,7 +60,7 @@ private micro __read_file(
 
 [c("kernel32", "WriteFile")]
 private micro __write_file(
-    handle: ◆NativeFileHandle,
+    handle: ◆Win32Handle,
     buffer: ◇u8,
     length: u32,
     written: ◆u32,
@@ -71,10 +68,10 @@ private micro __write_file(
 ): i32
 
 [c("kernel32", "FlushFileBuffers")]
-private micro __flush_file_buffers(handle: ◆NativeFileHandle): i32
+private micro __flush_file_buffers(handle: ◆Win32Handle): i32
 
 [c("kernel32", "CloseHandle")]
-private micro __close_handle(handle: ◆NativeFileHandle): i32
+private micro __close_handle(handle: ◆Win32Handle): i32
 
 [c("kernel32", "GetFileAttributesW")]
 private micro __get_file_attributes_w(path: ◇u16): u32
@@ -98,54 +95,34 @@ private micro __get_current_thread_id(): u32
 private micro __get_current_directory_w(length: u32, buffer: ◆u16): u32
 
 [c("kernel32", "FindFirstFileW")]
-private micro __find_first_file_w(path: ◇u16, data: ◆u8): ◆NativeFileHandle
+private micro __find_first_file_w(path: ◇u16, data: ◆u8): ◆Win32Handle
 
 [c("kernel32", "FindNextFileW")]
-private micro __find_next_file_w(handle: ◆NativeFileHandle, data: ◆u8): i32
+private micro __find_next_file_w(handle: ◆Win32Handle, data: ◆u8): i32
 
 [c("kernel32", "FindClose")]
-private micro __find_close(handle: ◆NativeFileHandle): i32
+private micro __find_close(handle: ◆Win32Handle): i32
 
 [c("kernel32", "GetLastError")]
 private micro __get_last_error(): u32
 
-# ── 目标适配器私有类型化桥（x86-64 机器 lane 的物理访存/分配/数组视图）──
+# The caller owns every native buffer. Copy operations borrow only for the call.
+# Byte offsets are measured in bytes, UTF-16 counts in code units. Unpack
+# must return independent arrays before the caller releases the native block.
+[host_contract]
+private micro __offset_const_u16(pointer: ◇u16, byte_offset: usize): ◇u16
 
-[x86_64_operator("slot.address")]
-private micro __usize_slot(): ◆usize { }
+[host_contract]
+private micro __bytes_pack_range(data: [u8], offset: usize, length: usize, destination: ◆u8): unit
 
-[x86_64_operator("slot.address")]
-private micro __u32_slot(): ◆u32 { }
+[host_contract]
+private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8]
 
-[x86_64_operator("memory.alloc")]
-private micro __memory_alloc(size: usize): ◆u8 { }
+[host_contract]
+private micro __u16_pack(values: [u16], destination: ◆u16): unit
 
-[x86_64_operator("memory.release")]
-private micro __memory_release(pointer: ◆u8): unit { }
-
-[x86_64_operator("pointer.null")]
-private micro __null_const_u8(): ◇u8 { }
-
-[x86_64_operator("pointer.null")]
-private micro __null_mut_u16(): ◆u16 { }
-
-[x86_64_operator("pointer.null")]
-private micro __null_handle(): ◆NativeFileHandle { }
-
-[x86_64_operator("pointer.byte_offset")]
-private micro __offset_const_u16(pointer: ◇u16, offset: usize): ◇u16 { }
-
-[x86_64_operator("bytes.pack_range")]
-private micro __bytes_pack_range(data: [u8], offset: usize, length: usize): ◆u8 { }
-
-[x86_64_operator("bytes.unpack")]
-private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8] { }
-
-[x86_64_operator("u16.pack")]
-private micro __u16_pack(values: [u16]): ◆u16 { }
-
-[x86_64_operator("u16.unpack")]
-private micro __u16_unpack(pointer: ◇u16, length: usize): [u16] { }
+[host_contract]
+private micro __u16_unpack(pointer: ◇u16, length: usize): [u16]
 
 # ── 错误映射 ───────────────────────────────────────────────────────────
 
@@ -159,13 +136,16 @@ private micro map_last_error(code: u32) -> IoError {
     return io_failed()
 }
 
-private micro is_invalid_handle(handle: ◆NativeFileHandle) -> bool {
+private micro is_invalid_handle(handle: ◆Win32Handle) -> bool {
     return (handle as i64) == (-1 as i64)
 }
 
-private micro handle_of(handle: FileHandle) -> ◆NativeFileHandle {
-    return handle._host as ◆NativeFileHandle
-}
+# The runtime must preserve the concrete handle type and its ownership.
+[host_contract]
+private micro file_handle_from_native(handle: ◆Win32Handle) -> FileHandle
+
+[host_contract]
+private micro handle_of(handle: FileHandle) -> ◆Win32Handle
 
 # ── UTF-8 / UTF-16 转换（全部在本标准库实现）──────────────────────────
 
@@ -233,10 +213,21 @@ private micro utf16_units_to_utf8(units: [u16]) -> Result<utf8, IoError> {
     }
 }
 
-# 把 UTF-8 路径编码成 NUL 终止 UTF-16 缓冲；调用方负责释放。
+# One zeroed WCHAR after the payload terminates paths. The same buffer is
+# usable for counted writes; the extra terminator is never included in them.
+private micro pack_wide(units: [u16]) -> ◆u16 {
+    let count: usize = units.length()
+    # Win32 APIs accept DWORD counts. Keep (count + 1) * 2 representable.
+    if count >= 2147483647 { return 0 as ◆u16 }
+    let block: ◆u8 = win_local_alloc(64 as u32, (count + 1) * 2)
+    if (block as usize) == 0 { return 0 as ◆u16 }
+    let buffer: ◆u16 = block as ◆u16
+    if count > 0 { __u16_pack(units, buffer) }
+    return buffer
+}
+
 private micro pack_path(text: utf8) -> ◆u16 {
-    let units: [u16] = utf8_to_utf16_units(text)
-    return __u16_pack(units)
+    return pack_wide(utf8_to_utf16_units(text))
 }
 
 # 从 NUL 终止 UTF-16 缓冲读取最多 capacity 个码元（不含 NUL）。
@@ -293,16 +284,18 @@ private micro is_drive_only_prefix(bytes: [u8], end: usize) -> bool {
 
 private micro file_attributes_of(path: utf8) -> u32 {
     let wide: ◆u16 = pack_path(path)
+    if (wide as usize) == 0 { return 4294967295 as u32 }
     let attributes: u32 = __get_file_attributes_w(wide as ◇u16)
-    __memory_release(wide as ◆u8)
+    win_release_local(wide as ◆u8)
     return attributes
 }
 
 private micro create_single_directory(path: utf8) -> Option<IoError> {
     let wide: ◆u16 = pack_path(path)
-    let created: i32 = __create_directory_w(wide as ◇u16, __null_const_u8())
+    if (wide as usize) == 0 { return Some(io_failed()) }
+    let created: i32 = __create_directory_w(wide as ◇u16, 0 as ◇u8)
     let error_code: u32 = __get_last_error()
-    __memory_release(wide as ◆u8)
+    win_release_local(wide as ◆u8)
     if created != 0 as i32 {
         return None
     }
@@ -460,27 +453,29 @@ micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError> {
 
 private micro open_with(path: utf8, access: u32, disposition: u32) -> Result<FileHandle, IoError> {
     let wide: ◆u16 = pack_path(path)
-    let native: ◆NativeFileHandle = __create_file_w(
+    if (wide as usize) == 0 { return Fail { error: io_failed() } }
+    let native: ◆Win32Handle = __create_file_w(
         wide as ◇u16,
         access,
         7 as u32,
-        __null_const_u8(),
+        0 as ◇u8,
         disposition,
         128 as u32,
-        __null_handle()
+        0 as ◆Win32Handle
     )
     let error_code: u32 = __get_last_error()
-    __memory_release(wide as ◆u8)
+    win_release_local(wide as ◆u8)
     if is_invalid_handle(native) {
         return Fail { error: map_last_error(error_code) }
     }
-    return Fine { value: file_handle(native as any) }
+    return Fine { value: file_handle_from_native(native) }
 }
 
 private micro delete_staging_file(path: utf8) -> unit {
     let wide: ◆u16 = pack_path(path)
+    if (wide as usize) == 0 { return }
     __delete_file_w(wide as ◇u16)
-    __memory_release(wide as ◆u8)
+    win_release_local(wide as ◆u8)
 }
 
 private micro verify_staging_file(path: utf8, bytes: [u8]) -> bool {
@@ -533,18 +528,12 @@ micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError>
                 delete_staging_file(staging)
                 return Fail { error: io_failed() }
             }
-            let old_path: ◆u16 = pack_path(staging)
-            let new_path: ◆u16 = pack_path(path)
-            # MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH; no cross-volume copy.
-            let moved: i32 = __move_file_ex_w(old_path as ◇u16, new_path as ◇u16, 9 as u32)
-            let error_code: u32 = __get_last_error()
-            __memory_release(old_path as ◆u8)
-            __memory_release(new_path as ◆u8)
-            if moved == 0 {
-                delete_staging_file(staging)
-                return Fail { error: map_last_error(error_code) }
+            match move_file_checked(staging, path) {
+                case Some(error):
+                    delete_staging_file(staging)
+                    return Fail { error: error }
+                case None: return Fine { value: offset }
             }
-            return Fine { value: offset }
     }
 }
 
@@ -577,14 +566,25 @@ private micro write_verified_staging(staging: utf8, bytes: [u8]) -> bool {
     }
 }
 
-private micro move_file_overwrite(from: utf8, to: utf8) -> bool {
+private micro move_file_checked(from: utf8, to: utf8) -> Option<IoError> {
     let old_path: ◆u16 = pack_path(from)
+    if (old_path as usize) == 0 { return Some(io_failed()) }
     let new_path: ◆u16 = pack_path(to)
+    if (new_path as usize) == 0 {
+        win_release_local(old_path as ◆u8)
+        return Some(io_failed())
+    }
     # MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH; no cross-volume copy.
     let moved: i32 = __move_file_ex_w(old_path as ◇u16, new_path as ◇u16, 9 as u32)
-    __memory_release(old_path as ◆u8)
-    __memory_release(new_path as ◆u8)
-    return moved != 0
+    let error_code: u32 = __get_last_error()
+    win_release_local(old_path as ◆u8)
+    win_release_local(new_path as ◆u8)
+    if moved == 0 as i32 { return Some(map_last_error(error_code)) }
+    return None
+}
+
+private micro move_file_overwrite(from: utf8, to: utf8) -> bool {
+    return move_file_checked(from, to).is_none()
 }
 
 [host_provider(std::io::fs_commit_verified_generation)]
@@ -679,13 +679,21 @@ micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
         let empty: [u8] = []
         return Fine { value: empty }
     }
-    let buffer: ◆u8 = __memory_alloc(max)
-    let written: ◆u32 = __u32_slot()
     let request: u32 = if max > 4294967295 { 4294967295 as u32 } else { max as u32 }
-    let read_ok: i32 = __read_file(handle_of(handle), buffer, request, written, __null_const_u8())
+    let buffer: ◆u8 = win_local_alloc(64 as u32, request as usize)
+    if (buffer as usize) == 0 { return Fail { error: io_failed() } }
+    # ReadFile takes the address of a DWORD. Read only after a successful call.
+    let output: ◆u8 = win_local_alloc(64 as u32, 4)
+    if (output as usize) == 0 {
+        win_release_local(buffer)
+        return Fail { error: io_failed() }
+    }
+    let written: ◆u32 = output as ◆u32
+    let read_ok: i32 = __read_file(handle_of(handle), buffer, request, written, 0 as ◇u8)
     let error_code: u32 = __get_last_error()
     if read_ok == 0 as i32 {
-        __memory_release(buffer)
+        win_release_local(output)
+        win_release_local(buffer)
         if error_code == 38 as u32 {
             let empty: [u8] = []
             return Fine { value: empty }
@@ -693,36 +701,98 @@ micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
         return Fail { error: map_last_error(error_code) }
     }
     let count: usize = written.◇ as usize
+    win_release_local(output)
+    if count > (request as usize) {
+        win_release_local(buffer)
+        return Fail { error: io_failed() }
+    }
     if count == 0 {
-        __memory_release(buffer)
+        win_release_local(buffer)
         let empty: [u8] = []
         return Fine { value: empty }
     }
     let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
-    __memory_release(buffer)
+    win_release_local(buffer)
     return Fine { value: data }
 }
 
 [host_provider(std::io::fs_write)]
 micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteFailure> {
+    return write_handle(handle_of(handle), bytes)
+}
+
+private micro write_handle(handle: ◆Win32Handle, bytes: ArrayView<u8>) -> Result<usize, WriteFailure> {
     let count: usize = bytes._length
     let offset: usize = bytes._offset
     let source: [u8] = bytes._source
-    if count == 0 {
-        return Fine { value: 0 }
+    if count == 0 { return Fine { value: 0 } }
+    if offset > source.length() || count > source.length() - offset {
+        return Fail { error: WriteFailure { absorbed: 0, error: io_invalid_input() } }
     }
-    let packed: ◆u8 = __bytes_pack_range(source, offset, count)
-    let written: ◆u32 = __u32_slot()
     let request: u32 = if count > 4294967295 { 4294967295 as u32 } else { count as u32 }
-    let write_ok: i32 = __write_file(handle_of(handle), packed as ◇u8, request, written, __null_const_u8())
+    let packed: ◆u8 = win_local_alloc(64 as u32, request as usize)
+    if (packed as usize) == 0 {
+        return Fail { error: WriteFailure { absorbed: 0, error: io_failed() } }
+    }
+    let output: ◆u8 = win_local_alloc(64 as u32, 4)
+    if (output as usize) == 0 {
+        win_release_local(packed)
+        return Fail { error: WriteFailure { absorbed: 0, error: io_failed() } }
+    }
+    __bytes_pack_range(source, offset, request as usize, packed)
+    let written: ◆u32 = output as ◆u32
+    let write_ok: i32 = __write_file(handle, packed as ◇u8, request, written, 0 as ◇u8)
     let error_code: u32 = __get_last_error()
+    # Synchronous WriteFile zeroes the DWORD before attempting the transfer.
     let absorbed: usize = written.◇ as usize
-    __memory_release(packed)
+    win_release_local(output)
+    win_release_local(packed)
     if write_ok == 0 as i32 {
-        # Win32 WriteFile 失败不吸收任何前缀字节。
-        return Fail { error: WriteFailure { absorbed: 0, error: map_last_error(error_code) } }
+        return Fail { error: WriteFailure { absorbed: absorbed, error: map_last_error(error_code) } }
     }
     return Fine { value: absorbed }
+}
+
+# GetStdHandle returns a borrowed handle. GetConsoleMode and WriteConsoleW
+# each require one DWORD of synchronous output, so they can share storage.
+micro write_standard_stream(selector: u32, message: utf8) -> unit {
+    if message.byte_length() == 0 { return }
+    let stream: ◆Win32Handle = win_get_std_handle(selector)
+    let output: ◆u8 = win_local_alloc(64 as u32, 4)
+    if (output as usize) == 0 { std::types::panic("LocalAlloc failed for console output") }
+    let written: ◆u32 = output as ◆u32
+    if win_get_console_mode(stream, written) != 0 as i32 {
+        let units: [u16] = utf8_to_utf16_units(message)
+        let buffer: ◆u16 = pack_wide(units)
+        if (buffer as usize) == 0 {
+            win_release_local(output)
+            std::types::panic("Failed to allocate console text")
+        }
+        let mut offset: usize = 0
+        while offset < units.length() {
+            let remaining: usize = units.length() - offset
+            let cursor: ◇u16 = __offset_const_u16(buffer as ◇u16, offset + offset)
+            if win_write_console(stream, cursor, remaining as u32, written, 0 as ◇u8) == 0 as i32 { break }
+            let transferred: usize = written.◇ as usize
+            if transferred == 0 || transferred > remaining { break }
+            offset = offset + transferred
+        }
+        win_release_local(buffer as ◆u8)
+        win_release_local(output)
+        return
+    }
+    win_release_local(output)
+    let bytes: [u8] = message.bytes()
+    let mut position: usize = 0
+    while position < bytes.length() {
+        let remaining: usize = bytes.length() - position
+        match write_handle(stream, array_view(bytes, position, remaining)) {
+            case Fine(count):
+                if count == 0 || count > remaining { return }
+                position = position + count
+            case Fail(error): return
+        }
+    }
 }
 
 [host_provider(std::io::fs_flush)]
@@ -779,40 +849,49 @@ micro fs_create_directory(path: utf8) -> Option<IoError> {
 
 [host_provider(std::io::fs_current_directory)]
 micro fs_current_directory() -> Result<utf8, IoError> {
-    let probe: u32 = __get_current_directory_w(0 as u32, __null_mut_u16())
+    let probe: u32 = __get_current_directory_w(0 as u32, 0 as ◆u16)
     let probe_error: u32 = __get_last_error()
     if probe == 0 as u32 {
         return Fail { error: map_last_error(probe_error) }
     }
     let mut capacity: u32 = probe
-    let mut raw: ◆u8 = __memory_alloc((capacity as usize) + (capacity as usize))
-    let mut written: u32 = __get_current_directory_w(capacity, raw as ◆u16)
-    let mut last_error: u32 = __get_last_error()
-    while written > capacity {
-        __memory_release(raw)
+    while capacity <= 2147483647 as u32 {
+        # GetCurrentDirectoryW counts WCHARs, LocalAlloc takes bytes.
+        let raw: ◆u8 = win_local_alloc(64 as u32, (capacity as usize) * 2)
+        if (raw as usize) == 0 { return Fail { error: io_failed() } }
+        let written: u32 = __get_current_directory_w(capacity, raw as ◆u16)
+        let last_error: u32 = __get_last_error()
+        if written == 0 as u32 {
+            win_release_local(raw)
+            return Fail { error: map_last_error(last_error) }
+        }
+        if written < capacity {
+            let units: [u16] = __u16_unpack(raw as ◇u16, written as usize)
+            win_release_local(raw)
+            return utf16_units_to_utf8(units)
+        }
+        win_release_local(raw)
+        if written == capacity { return Fail { error: io_failed() } }
         capacity = written
-        raw = __memory_alloc((capacity as usize) + (capacity as usize))
-        written = __get_current_directory_w(capacity, raw as ◆u16)
-        last_error = __get_last_error()
     }
-    if written == 0 as u32 {
-        __memory_release(raw)
-        return Fail { error: map_last_error(last_error) }
-    }
-    let units: [u16] = __u16_unpack(raw as ◇u16, written as usize)
-    __memory_release(raw)
-    return utf16_units_to_utf8(units)
+    return Fail { error: io_failed() }
 }
 
 private micro collect_files(directory: utf8, pattern: utf8, recursive: bool) -> Result<[utf8], IoError> {
-    let find_data: ◆u8 = __memory_alloc(592)
     let search: utf8 = join_path(directory, "*")
     let wide: ◆u16 = pack_path(search)
-    let handle: ◆NativeFileHandle = __find_first_file_w(wide as ◇u16, find_data)
+    if (wide as usize) == 0 { return Fail { error: io_failed() } }
+    # WIN32_FIND_DATAW is 592 bytes, cFileName begins at byte 44.
+    let find_data: ◆u8 = win_local_alloc(64 as u32, 592)
+    if (find_data as usize) == 0 {
+        win_release_local(wide as ◆u8)
+        return Fail { error: io_failed() }
+    }
+    let handle: ◆Win32Handle = __find_first_file_w(wide as ◇u16, find_data)
     let first_error: u32 = __get_last_error()
-    __memory_release(wide as ◆u8)
+    win_release_local(wide as ◆u8)
     if is_invalid_handle(handle) {
-        __memory_release(find_data)
+        win_release_local(find_data)
         return Fail { error: map_last_error(first_error) }
     }
     let mut paths: ArrayList<utf8> = ArrayList::new(0)
@@ -825,7 +904,7 @@ private micro collect_files(directory: utf8, pattern: utf8, recursive: bool) -> 
         match name_result {
             case Fail(error):
                 __find_close(handle)
-                __memory_release(find_data)
+                win_release_local(find_data)
                 return Fail { error: error }
             case Fine(name):
                 if name != "." && name != ".." {
@@ -842,7 +921,7 @@ private micro collect_files(directory: utf8, pattern: utf8, recursive: bool) -> 
                                     }
                                 case Fail(error):
                                     __find_close(handle)
-                                    __memory_release(find_data)
+                                    win_release_local(find_data)
                                     return Fail { error: error }
                             }
                         }
@@ -859,14 +938,14 @@ private micro collect_files(directory: utf8, pattern: utf8, recursive: bool) -> 
             let next_error: u32 = __get_last_error()
             if next_error != 18 as u32 && next_error != 0 as u32 {
                 __find_close(handle)
-                __memory_release(find_data)
+                win_release_local(find_data)
                 return Fail { error: map_last_error(next_error) }
             }
             keep_going = false
         }
     }
     __find_close(handle)
-    __memory_release(find_data)
+    win_release_local(find_data)
     let collected: [utf8] = paths.to_array()
     return Fine { value: sort_paths(collected) }
 }

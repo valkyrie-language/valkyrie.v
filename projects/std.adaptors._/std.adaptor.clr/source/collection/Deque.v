@@ -1,52 +1,47 @@
 namespace std.adaptor.clr.collections;
 
 using std.collection;
+using std.adaptor.clr.collections.{LinkedListNodeHandle};
 
-[host_provider(std::collection::Deque::new)]
 [inline(always)]
 private micro deque_new<T>(): Deque<T> {
     return __deque_clr_new::<T>()
 }
 
-[host_provider(std::collection::Deque::push_front)]
 [inline(always)]
 private micro deque_push_front<T>(deque: Deque<T>, value: T): unit {
     __deque_clr_add_first(deque, value)
 }
 
-[host_provider(std::collection::Deque::push_back)]
 [inline(always)]
 private micro deque_push_back<T>(deque: Deque<T>, value: T): unit {
     __deque_clr_add_last(deque, value)
 }
 
-[host_provider(std::collection::Deque::pop_front)]
 [inline(always)]
 private micro deque_pop_front<T>(deque: Deque<T>): Option<T> {
     if __deque_clr_length(deque) == 0 {
         return None
     }
 
-    let node: any = __deque_clr_first_node::<T>(deque)
+    let node: LinkedListNodeHandle<T> = __deque_clr_first_node::<T>(deque)
     let value: T = __deque_clr_node_value::<T>(node)
     __deque_clr_remove_first(deque)
     return Some(value)
 }
 
-[host_provider(std::collection::Deque::pop_back)]
 [inline(always)]
 private micro deque_pop_back<T>(deque: Deque<T>): Option<T> {
     if __deque_clr_length(deque) == 0 {
         return None
     }
 
-    let node: any = __deque_clr_last_node::<T>(deque)
+    let node: LinkedListNodeHandle<T> = __deque_clr_last_node::<T>(deque)
     let value: T = __deque_clr_node_value::<T>(node)
     __deque_clr_remove_last(deque)
     return Some(value)
 }
 
-[host_provider(std::collection::Deque::peek_front)]
 [inline(always)]
 private micro deque_peek_front<T>(deque: Deque<T>): Option<T> {
     if __deque_clr_length(deque) == 0 {
@@ -56,7 +51,6 @@ private micro deque_peek_front<T>(deque: Deque<T>): Option<T> {
     return Some(__deque_clr_node_value::<T>(__deque_clr_first_node::<T>(deque)))
 }
 
-[host_provider(std::collection::Deque::peek_back)]
 [inline(always)]
 private micro deque_peek_back<T>(deque: Deque<T>): Option<T> {
     if __deque_clr_length(deque) == 0 {
@@ -66,44 +60,42 @@ private micro deque_peek_back<T>(deque: Deque<T>): Option<T> {
     return Some(__deque_clr_node_value::<T>(__deque_clr_last_node::<T>(deque)))
 }
 
-[host_provider(std::collection::Deque::length)]
 [inline(always)]
 private micro deque_length<T>(deque: Deque<T>): usize {
-    return __deque_clr_length(deque)
+    return __deque_clr_length(deque) as usize
 }
 
-[host_provider(std::collection::Deque::clear)]
 [inline(always)]
 private micro deque_clear<T>(deque: Deque<T>): unit {
     __deque_clr_clear(deque)
 }
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", ".ctor")]
-private micro __deque_clr_new<T>(): Deque<T> { }
+private micro __deque_clr_new<T>(): Deque<T>
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "AddFirst")]
-private micro __deque_clr_add_first<T>(deque: Deque<T>, value: T): any { }
+private micro __deque_clr_add_first<T>(deque: Deque<T>, value: T): LinkedListNodeHandle<T>
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "AddLast")]
-private micro __deque_clr_add_last<T>(deque: Deque<T>, value: T): any { }
+private micro __deque_clr_add_last<T>(deque: Deque<T>, value: T): LinkedListNodeHandle<T>
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "RemoveFirst")]
-private micro __deque_clr_remove_first<T>(deque: Deque<T>): unit { }
+private micro __deque_clr_remove_first<T>(deque: Deque<T>): unit
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "RemoveLast")]
-private micro __deque_clr_remove_last<T>(deque: Deque<T>): unit { }
+private micro __deque_clr_remove_last<T>(deque: Deque<T>): unit
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "get_First"), pure]
-private micro __deque_clr_first_node<T>(deque: Deque<T>): any { }
+private micro __deque_clr_first_node<T>(deque: Deque<T>): LinkedListNodeHandle<T>
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "get_Last"), pure]
-private micro __deque_clr_last_node<T>(deque: Deque<T>): any { }
+private micro __deque_clr_last_node<T>(deque: Deque<T>): LinkedListNodeHandle<T>
 
 [clr("System.Collections", "System.Collections.Generic.LinkedListNode`1", "get_Value"), pure]
-private micro __deque_clr_node_value<T>(node: any): T { }
+private micro __deque_clr_node_value<T>(node: LinkedListNodeHandle<T>): T
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "get_Count"), pure]
-private micro __deque_clr_length<T>(deque: Deque<T>): usize { }
+private micro __deque_clr_length<T>(deque: Deque<T>): i32
 
 [clr("System.Collections", "System.Collections.Generic.LinkedList`1", "Clear")]
-private micro __deque_clr_clear<T>(deque: Deque<T>): unit { }
+private micro __deque_clr_clear<T>(deque: Deque<T>): unit

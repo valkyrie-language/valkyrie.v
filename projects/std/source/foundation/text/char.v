@@ -1,6 +1,4 @@
 namespace std.text;
 
-[primitive(std::text::char)]
-structure char {
-
-}
+[primitive(text.character())]
+structure char { }

@@ -9,7 +9,6 @@ class Array<T> {
 }
 
 imply Array<T> {
-    [host_contract]
     micro length(self): usize {
         return std::collection::array::length(self)
     }

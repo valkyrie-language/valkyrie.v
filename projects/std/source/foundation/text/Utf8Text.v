@@ -1,6 +1,6 @@
 namespace std.text;
 
-[primitive(std::text::utf8)]
+[primitive(text.utf8_value())]
 class Utf8Text {
     _repr: [u8]
 }

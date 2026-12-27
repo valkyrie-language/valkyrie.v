@@ -19,7 +19,3 @@ micro print_err(msg: utf8): unit {
     let msg16: utf16 = utf8_to_utf16(msg)
     console_error(msg16)
 }
-
-micro read_line(): utf8 {
-    return ""
-}

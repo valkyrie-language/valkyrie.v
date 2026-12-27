@@ -1,7 +1,14 @@
 namespace std.adaptor.clr.io;
 
+using std.collection::{ArrayView, ArrayList};
 using std.io::{FileHandle, FileOpenMode, IoError, WriteFailure, io_invalid_input};
 using std.types::{Result, Option, Some, None, Fine, Fail};
+
+[opaque]
+structure BinaryReaderHandle { }
+
+[opaque]
+structure DirectoryInfoHandle { }
 
 # std.adaptor.clr.io: `std.io` 字节流文件合同的 CLR lane 绑定。
 #
@@ -31,7 +38,7 @@ micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError> {
 [host_provider(std::io::fs_read)]
 micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
     let want: i32 = if max > 2147483647 { 2147483647 } else { max as i32 }
-    let reader: any = __binary_reader_new(handle)
+    let reader: BinaryReaderHandle = __binary_reader_new(handle)
     return Fine(__binary_reader_read(reader, want))
 }
 
@@ -112,22 +119,22 @@ private micro file_mode_code(mode: FileOpenMode) -> i32 {
 }
 
 [clr("System.IO.FileSystem", "System.IO.FileStream", ".ctor")]
-private micro __fs_stream_open(path: utf8, mode: i32): FileHandle { }
+private micro __fs_stream_open(path: utf8, mode: i32): FileHandle
 
 [clr("System.Runtime", "System.IO.BinaryReader", ".ctor")]
-private micro __binary_reader_new(stream: FileHandle): any { }
+private micro __binary_reader_new(stream: FileHandle): BinaryReaderHandle
 
 [clr("System.Runtime", "System.IO.BinaryReader", "ReadBytes")]
-private micro __binary_reader_read(reader: any, count: i32): [u8] { }
+private micro __binary_reader_read(reader: BinaryReaderHandle, count: i32): [u8]
 
 [clr("System.IO.FileSystem", "System.IO.FileStream", "Write")]
-private micro __fs_stream_write(stream: FileHandle, buffer: [u8], offset: i32, count: i32): unit { }
+private micro __fs_stream_write(stream: FileHandle, buffer: [u8], offset: i32, count: i32): unit
 
 [clr("System.IO.FileSystem", "System.IO.FileStream", "Flush")]
-private micro __fs_stream_flush(stream: FileHandle): unit { }
+private micro __fs_stream_flush(stream: FileHandle): unit
 
 [clr("System.IO.FileSystem", "System.IO.FileStream", "Close")]
-private micro __fs_stream_close(stream: FileHandle): unit { }
+private micro __fs_stream_close(stream: FileHandle): unit
 
 [clr("System.IO.FileSystem", "System.IO.File", "Exists")]
 private micro __file_exists(path: utf8): bool
@@ -136,7 +143,7 @@ private micro __file_exists(path: utf8): bool
 private micro __directory_exists(path: utf8): bool
 
 [clr("System.IO.FileSystem", "System.IO.Directory", "CreateDirectory")]
-private micro __create_directory(path: utf8): any
+private micro __create_directory(path: utf8): DirectoryInfoHandle
 
 [clr("System.IO.FileSystem", "System.IO.Directory", "GetCurrentDirectory")]
 private micro __get_current_directory(): utf8

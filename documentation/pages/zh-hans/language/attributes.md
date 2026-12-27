@@ -81,8 +81,7 @@ Valkyrie 的 FFI 注解按**调用约定语义**精确分类，抵制模糊的 `
 | 注解 | 语义 | 适用平台 | 示例 |
 |:---|:---|:---|:---|
 | `[c("lib", "func")]` | C 调用约定（cdecl/stdcall），动态链接库函数 | Windows / Linux / macOS | `[c("libc", "write")]` |
-| `[com("Interface", "Method")]` | COM vtable 调用（Windows FFI，非 Valkyrie witness table） | Windows | `[com("IUnknown", "Release")]` |
-| `[syscall(number)]` | 直接系统调用（绕过 libc/Win32） | Windows / Linux / macOS | `[syscall(1)]` |
+| `[syscall(number)]` | 直接系统调用 | Linux / macOS | `[syscall(1)]` |
 | `[clr("Type", "Method")]` | CLR 宿主静态方法/属性 | CLR | `[clr("System.Console", "WriteLine")]` |
 | `[dlr]` | DLR 动态调用（运行时解析成员） | CLR | `[dlr]` |
 | `[jvm("class", "method")]` | JVM 类方法/字段（invokestatic/getstatic） | JVM | `[jvm("java/lang/Math", "sin")]` |
@@ -100,7 +99,7 @@ micro posix_write(fd: i32, buf: c_str, length: i32): i32
 
 # Windows DLL
 [c("user32", "MessageBoxW")]
-micro win_message_box(title: utf16, text: utf16): i32
+micro win_message_box(owner: ◆Win32Handle, text: ◇u16, title: ◇u16, flags: u32): i32
 
 # macOS Framework
 [c("Foundation", "NSLog")]
@@ -109,27 +108,7 @@ micro darwin_ns_log(format: utf8): i32
 
 字符串编码通过参数类型标注：`c_str`（C 字符串，UTF-8）、`utf16`（UTF-16）、`utf8`（显式 UTF-8）。
 
-#### `[com("Interface", "Method")]` — COM vtable 调用
-
-绑定 Windows COM 接口方法，通过 vtable 偏移调用。第一个参数为接口名，第二个为方法名。
-
-```v
-[com("IUnknown", "QueryInterface")]
-micro com_query_interface(this: i32, riid: i32, out: i32): i32
-
-[com("IUnknown", "AddRef")]
-micro com_add_ref(this: i32): i32
-
-[com("IUnknown", "Release")]
-micro com_release(this: i32): i32
-
-[com("IDispatch", "Invoke")]
-micro com_invoke(this: i32, id: i32, riid: i32, lcid: i32, flags: i16, params: i32, result: i32, excep: i32, arg_err: i32): i32
-```
-
-COM 初始化/工厂函数仍使用 `[c]`（如 `CoCreateInstance`、`CoInitializeEx`），因为它们是普通 DLL 导出函数。
-
-> **术语区分**：此处的 **COM vtable** 是 Windows ABI 专有概念——COM 接口指针首槽为虚函数表，通过槽位偏移调用。它与 Valkyrie 语言内部的 **witness table**（`trait` / `imply` 动态派发）完全无关。文档与编译器讨论 Valkyrie 多态时默认指 witness table；仅在 `[com]` FFI 或 Windows 互操作章节使用 “COM vtable”。
+Windows 的 `CoInitializeEx`、`CoCreateInstance` 等 DLL 导出使用 `[c]`。COM 接口方法需要按接口虚表调用，当前 Windows 适配包不支持，不能当作 DLL 导出声明。
 
 #### `[syscall(number)]` — 直接系统调用
 
@@ -140,9 +119,6 @@ COM 初始化/工厂函数仍使用 `[c]`（如 `CoCreateInstance`、`CoInitiali
 [syscall(1)]
 micro sys_write(fd: i32, buf: c_str, length: i32): i64
 
-# Windows NT
-[syscall("NtClose")]
-micro nt_close(handle: i32): i32
 
 # Darwin/Mach（负数表示 Mach trap）
 [syscall(-26)]
@@ -150,7 +126,7 @@ micro sys_darwin_mach_reply_port(): i32
 ```
 
 - Linux：使用 x86_64 syscall 编号（整数）
-- Windows：使用 NT 函数名（字符串，编译器映射为 syscall 编号）
+- Windows：不支持把 NT 函数名作为系统调用号。
 - macOS：正数为 BSD syscall，负数为 Mach trap
 
 #### `[clr("Type", "Method")]` — CLR 方法

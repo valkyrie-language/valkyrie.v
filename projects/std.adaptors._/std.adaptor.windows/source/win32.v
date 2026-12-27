@@ -1,12 +1,14 @@
 # std.adaptor.windows: Win32 API
 # [c] 绑定 Windows 平台 C 约定原生 API（本质上是 cdecl/stdcall 调用约定）
-# [com] 绑定 Windows COM 接口方法（vtable 调用）
-# [syscall] 绑定 Windows NT 系统调用（Nt* 系列函数）
 # Win32 API 使用 UTF-16 (wchar_t)，字符串参数使用 ◇u16/◆u16 原始指针；
 # 句柄使用 ◆Win32Handle，不在 ABI 边界用 i32 模拟地址。
-# 占坑：待实现
 
-# 外部不透明 Win32 句柄占位：仅作为指针被指类型，不构造、不解引用。
+namespace std.adaptor.windows;
+
+using std.adaptor.windows;
+
+# An external handle is only used behind a pointer.
+[opaque]
 structure Win32Handle { }
 
 #region 窗口
@@ -40,13 +42,16 @@ micro win_post_quit_message(exit_code: i32): unit
 #region 控制台
 
 [c("kernel32", "GetStdHandle")]
-micro win_get_std_handle(nstd: i32): ◆Win32Handle
+micro win_get_std_handle(nstd: u32): ◆Win32Handle
+
+[c("kernel32", "GetConsoleMode")]
+micro win_get_console_mode(handle: ◆Win32Handle, mode: ◆u32): i32
 
 [c("kernel32", "WriteConsoleW")]
-micro win_write_console(handle: ◆Win32Handle, buf: ◇u16, length: u32, written: ◆u32): i32
+micro win_write_console(handle: ◆Win32Handle, buf: ◇u16, length: u32, written: ◆u32, reserved: ◇u8): i32
 
 [c("kernel32", "ReadConsoleW")]
-micro win_read_console(handle: ◆Win32Handle, buf: ◆u16, length: u32, read: ◆u32): i32
+micro win_read_console(handle: ◆Win32Handle, buf: ◆u16, length: u32, read: ◆u32, control: ◆u8): i32
 
 [c("kernel32", "AllocConsole")]
 micro win_alloc_console(): i32
@@ -57,6 +62,19 @@ micro win_free_console(): i32
 #endregion
 
 #region 内存
+
+# LPTR (LMEM_FIXED | LMEM_ZEROINIT, 0x40) returns a stable pointer or NULL.
+# Only LocalFree may release the base returned by LocalAlloc.
+[c("kernel32", "LocalAlloc")]
+micro win_local_alloc(flags: u32, bytes: usize): ◆u8
+
+[c("kernel32", "LocalFree")]
+private micro win_local_free(block: ◆u8): ◆u8
+
+micro win_release_local(block: ◆u8) -> unit {
+    let retained: ◆u8 = win_local_free(block)
+    if (retained as usize) != 0 { std::types::panic("LocalFree failed") }
+}
 
 [c("kernel32", "VirtualAlloc")]
 micro win_virtual_alloc(addr: ◇u8, size: usize, alloc_type: u32, protect: u32): ◆u8
@@ -94,31 +112,6 @@ micro win_get_system_time_as_file_time(file_time: ◆i64): unit
 
 #endregion
 
-#region COM 接口
-
-[com("IUnknown", "QueryInterface")]
-micro com_query_interface(this: ◆Win32Handle, riid: ◇u8, out: ◆u8): i32
-
-[com("IUnknown", "AddRef")]
-micro com_add_ref(this: ◆Win32Handle): u32
-
-[com("IUnknown", "Release")]
-micro com_release(this: ◆Win32Handle): u32
-
-[com("IDispatch", "GetTypeInfoCount")]
-micro com_get_type_info_count(this: ◆Win32Handle, count: ◆u32): i32
-
-[com("IDispatch", "GetTypeInfo")]
-micro com_get_type_info(this: ◆Win32Handle, index: u32, lcid: u32, out: ◆u8): i32
-
-[com("IDispatch", "GetIDsOfNames")]
-micro com_get_ids_of_names(this: ◆Win32Handle, riid: ◇u8, names: ◇u8, count: u32, lcid: u32, ids: ◆u8): i32
-
-[com("IDispatch", "Invoke")]
-micro com_invoke(this: ◆Win32Handle, id: u32, riid: ◇u8, lcid: u32, flags: u16, params: ◇u8, result: ◆u8, excep: ◆u8, arg_err: ◆u32): i32
-
-#endregion
-
 #region COM 初始化
 
 [c("ole32", "CoInitializeEx")]
@@ -129,21 +122,5 @@ micro co_uninitialize(): unit
 
 [c("ole32", "CoCreateInstance")]
 micro co_create_instance(clsid: ◇u8, outer: ◆Win32Handle, cls_ctx: u32, iid: ◇u8, out: ◆u8): i32
-
-#endregion
-
-#region NT 系统调用
-
-[syscall("NtCreateFile")]
-micro nt_create_file(handle: ◆Win32Handle, access: u32, obj_attr: ◆u8, io_status: ◆u8, alloc_size: ◆i64, file_attr: u32, share_access: u32, disposition: u32, options: u32, ea: ◇u8, ea_length: u32): i32
-
-[syscall("NtClose")]
-micro nt_close(handle: ◆Win32Handle): i32
-
-[syscall("NtReadFile")]
-micro nt_read_file(handle: ◆Win32Handle, event: ◆Win32Handle, apc: ◇u8, apc_ctx: ◆u8, io_status: ◆u8, buf: ◆u8, length: u32, offset: ◇i64, key: ◇u32): i32
-
-[syscall("NtWriteFile")]
-micro nt_write_file(handle: ◆Win32Handle, event: ◆Win32Handle, apc: ◇u8, apc_ctx: ◆u8, io_status: ◆u8, buf: ◇u8, length: u32, offset: ◇i64, key: ◇u32): i32
 
 #endregion

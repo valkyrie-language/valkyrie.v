@@ -7,17 +7,14 @@ namespace std.adaptor.clr.text;
 #   scalar ↔ code-unit conversion.
 # - `Utf16Text` owns the raw UTF-16 code-unit surface (`get_Length` / `Substring` OK).
 
-[host_provider(std::text::Utf8Text::length)]
 micro host_length(value: std.text.utf8): usize {
     return utf8_scalar_length(value) as usize
 }
 
-[host_provider(std::text::Utf8Text::slice)]
 micro host_slice(value: std.text.utf8, start: usize, count: usize): std.text.utf8 {
     return utf8_scalar_slice(value, start as i32, count as i32)
 }
 
-[host_provider(std::text::Utf8Text::index_of)]
 micro host_index_of(value: std.text.utf8, other: std.text.utf8): Option<usize> {
     let index: i32 = utf8_scalar_index_of(value, other)
     if index < 0 {
@@ -27,7 +24,7 @@ micro host_index_of(value: std.text.utf8, other: std.text.utf8): Option<usize> {
 }
 
 private micro utf8_scalar_length(value: std.text.utf8): i32 {
-    let units: i32 = __clr_host_string_code_unit_length(value) as i32
+    let units: i32 = __clr_host_string_code_unit_length(value)
     let mut i: i32 = 0
     let mut count: i32 = 0
     while i < units {
@@ -98,13 +95,13 @@ private micro utf8_scalar_index_of(value: std.text.utf8, other: std.text.utf8): 
 
 # Walk / convert primitives only — not the public Utf8Text.length/slice surface.
 [clr("System.Runtime", "System.String", "get_Length"), pure]
-private micro __clr_host_string_code_unit_length(value: std.text.utf8): isize { }
+private micro __clr_host_string_code_unit_length(value: std.text.utf8): i32
 
 [clr("System.Runtime", "System.String", "get_Chars"), pure]
-private micro __clr_host_string_char_at(value: std.text.utf8, index: i32): char { }
+private micro __clr_host_string_char_at(value: std.text.utf8, index: i32): char
 
 [clr("System.Runtime", "System.String", "Substring"), pure]
-private micro __clr_host_string_substring(value: std.text.utf8, start: i32, count: i32): std.text.utf8 { }
+private micro __clr_host_string_substring(value: std.text.utf8, start: i32, count: i32): std.text.utf8
 
 [clr("System.Runtime", "System.String", "Equals"), pure]
-private micro __clr_host_string_equals(value: std.text.utf8, other: std.text.utf8): bool { }
+private micro __clr_host_string_equals(value: std.text.utf8, other: std.text.utf8): bool

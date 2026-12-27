@@ -3,9 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply i16 {
-    # `i16` 与无符号窄整数同族：后端只承认 Integer32/Integer64/Character 载体，
-    # 不提供 Integer16。算术与比较一律在 i32 载体上计算，结果窄化回 i16；
-    # `as i32` 是符号扩展，`as i16` 是按位截断，两者合起来即模 65536 的环运算。
     infix `+`(self, rhs: Self): Self {
         return ((self as i32) + (rhs as i32)) as i16
     }

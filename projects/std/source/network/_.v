@@ -64,15 +64,8 @@ micro net_error_kind(error: NetError) -> NetErrorKind {
 }
 
 # 不透明传输句柄：平台描述符的载体，std 只保存与移交。
-structure NetHandle {
-    _host: any
-}
-
-# 句柄载体构造入口：仅供 adaptor provider 把宿主描述符装入不透明句柄；
-# 作者面不经手宿主 `any`，std 不读取、不比较、不以特定值作哨兵。
-micro net_handle(host: any) -> NetHandle {
-    return NetHandle { _host: host }
-}
+[opaque]
+structure NetHandle { }
 
 structure TcpStream {
     _handle: NetHandle

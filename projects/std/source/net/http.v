@@ -204,8 +204,8 @@ micro ascii_lower(byte: u8) -> u8 {
 }
 
 micro ascii_equal_ignore_case(left: utf8, right: utf8) -> bool {
-    let a: [u8] = Utf8Text::bytes(left)
-    let b: [u8] = Utf8Text::bytes(right)
+    let a: [u8] = left.bytes()
+    let b: [u8] = right.bytes()
     if a.length != b.length {
         return false
     }
@@ -245,7 +245,7 @@ micro parse_digits_u64(digits: [u8]) -> Option<u64> {
 
 # 头部名/值含 CR 或 LF 即换行注入：报文边界被伪造，一律拒绝。
 micro contains_line_break(value: utf8) -> bool {
-    let bytes: [u8] = Utf8Text::bytes(value)
+    let bytes: [u8] = value.bytes()
     let mut index: usize = 0
     while index < bytes.length {
         if bytes⁅index⁆ == b'\r' || bytes⁅index⁆ == b'\n' {
@@ -289,7 +289,7 @@ micro validate_request_line(method: HttpMethod, host: utf8, target: utf8) -> Opt
     if target.length == 0 {
         return Some(Malformed { detail: "请求 target 为空" })
     }
-    let target_bytes: [u8] = Utf8Text::bytes(target)
+    let target_bytes: [u8] = target.bytes()
     if target_bytes⁅0⁆ != b'/' {
         return Some(Malformed { detail: "请求 target 不是 origin-form（必须以 `/` 开头）" })
     }
@@ -318,10 +318,10 @@ micro validate_status_line(status: u16, reason: utf8) -> Option<HttpError> {
 # 实体规则由方法与状态唯一决定（本层唯一的判定点，调用点不维护平行特判）：
 # HEAD 请求与 1xx/204/304 响应不得携带实体。
 micro method_allows_body(method: HttpMethod) -> bool {
-    if method == HttpMethod::Head {
-        return false
+    match method {
+        case Head: return false
+        else: return true
     }
-    return true
 }
 
 micro status_allows_body(status: u16) -> bool {
@@ -336,7 +336,7 @@ micro status_allows_body(status: u16) -> bool {
 
 # 字段含空格即请求行/头边界被伪造（RFC 5234 可见字符域之外的分帧噪音）。
 micro contains_space(value: utf8) -> bool {
-    let bytes: [u8] = Utf8Text::bytes(value)
+    let bytes: [u8] = value.bytes()
     let mut index: usize = 0
     while index < bytes.length {
         if bytes⁅index⁆ == b' ' {
@@ -348,7 +348,7 @@ micro contains_space(value: utf8) -> bool {
 }
 
 micro push_text(out: ArrayList<u8>, text: utf8) -> unit {
-    let bytes: [u8] = Utf8Text::bytes(text)
+    let bytes: [u8] = text.bytes()
     let mut index: usize = 0
     while index < bytes.length {
         out.push(bytes⁅index⁆)
@@ -780,7 +780,7 @@ micro frame_body<R>(mut reader: R, headers: [HttpHeader], want_body: bool) -> Re
         case None:
             return Fine { value: [] }
         case Some(text):
-            let length_value: Option<u64> = parse_digits_u64(Utf8Text::bytes(text))
+            let length_value: Option<u64> = parse_digits_u64(text.bytes())
             match length_value {
                 case None:
                     return Fail { error: InvalidContentLength }

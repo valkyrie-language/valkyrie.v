@@ -7,7 +7,6 @@ class OrderedSet<T> {
 }
 
 imply OrderedSet<T>: Set<T> {
-    [host_contract]
     micro insert(mut self, value: T): bool
         where T: Equal & Hash
     {
@@ -19,21 +18,18 @@ imply OrderedSet<T>: Set<T> {
         return true
     }
 
-    [host_contract]
     micro remove(mut self, value: T): bool
         where T: Equal & Hash
     {
         return self.map.remove(value).is_some()
     }
 
-    [host_contract]
     micro contains(self, value: T): bool
         where T: Equal & Hash
     {
         return self.map.contains_key(value)
     }
 
-    [host_contract]
     micro length(self): usize {
         return self.map.length()
     }
@@ -42,7 +38,6 @@ imply OrderedSet<T>: Set<T> {
         return self.length() == 0
     }
 
-    [host_contract]
     micro clear(mut self) -> unit {
         self.map.clear()
     }
@@ -54,7 +49,6 @@ imply OrderedSet<T>: Set<T> {
         }
     }
 
-    [host_contract]
     micro to_list(self): ArrayList<T> {
         return self.map.keys()
     }
@@ -69,7 +63,6 @@ imply OrderedSet<T>: Set<T> {
 }
 
 imply OrderedSet<T> {
-    [host_contract]
     micro new(): Self {
         return Self { map: OrderedMap::new(16) }
     }

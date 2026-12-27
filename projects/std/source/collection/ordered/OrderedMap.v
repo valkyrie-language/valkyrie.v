@@ -15,7 +15,6 @@ class OrderedMap<K, V> {
 }
 
 imply OrderedMap<K, V>: Map<K, V> {
-    [host_contract]
     micro `get`(self, key: K): Option<V>
         where K: Equal & Hash
     {
@@ -32,7 +31,6 @@ imply OrderedMap<K, V>: Map<K, V> {
         return Some(entry.value)
     }
 
-    [host_contract]
     micro insert(mut self, key: K, value: V): Option<V>
         where K: Equal & Hash
     {
@@ -59,7 +57,6 @@ imply OrderedMap<K, V>: Map<K, V> {
         return None
     }
 
-    [host_contract]
     micro remove(mut self, key: K): Option<V>
         where K: Equal & Hash
     {
@@ -83,14 +80,12 @@ imply OrderedMap<K, V>: Map<K, V> {
         return Some(entry.value)
     }
 
-    [host_contract]
     micro contains_key(self, key: K): bool
         where K: Equal & Hash
     {
         return self.find_slot(key).is_some()
     }
 
-    [host_contract]
     micro keys(self): ArrayList<K> {
         return self._entries
             .into_iterator()
@@ -103,7 +98,6 @@ imply OrderedMap<K, V>: Map<K, V> {
             .collect_array_list()
     }
 
-    [host_contract]
     micro values(self): ArrayList<V> {
         return self._entries
             .into_iterator()
@@ -116,7 +110,6 @@ imply OrderedMap<K, V>: Map<K, V> {
             .collect_array_list()
     }
 
-    [host_contract]
     micro length(self): usize {
         return self._count
     }
@@ -125,7 +118,6 @@ imply OrderedMap<K, V>: Map<K, V> {
         return self.length() == 0
     }
 
-    [host_contract]
     micro clear(mut self) -> unit {
         self._indices.clear()
         self._entries.clear()
@@ -146,7 +138,6 @@ imply OrderedMap<K, V>: Map<K, V> {
 }
 
 imply OrderedMap<K, V> {
-    [host_contract]
     micro new(capacity: usize): Self {
         return Self {
             _indices: HashMap::new(capacity),

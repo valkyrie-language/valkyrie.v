@@ -1,13 +1,12 @@
 namespace std.adaptor.clr.text;
 
-[host_provider(std::text::Utf16Text::length)]
 micro host_length(value: std.text.utf16): usize {
     return __utf16_clr_length(value) as usize
 }
 
 [host_provider(std::text::Utf16Text::slice)]
 micro host_slice(value: std.text.utf16, start: usize, count: usize): std.text.utf16 {
-    return __utf16_clr_substring(value, start as isize, count as isize)
+    return __utf16_clr_substring(value, start as i32, count as i32)
 }
 
 [host_provider(std::text::Utf16Text::concat)]
@@ -32,7 +31,7 @@ micro host_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool {
 
 [host_provider(std::text::Utf16Text::index_of)]
 micro host_index_of(value: std.text.utf16, other: std.text.utf16): Option<usize> {
-    let index: isize = __utf16_clr_index_of(value, other)
+    let index: i32 = __utf16_clr_index_of(value, other)
     if index < 0 {
         return None
     }
@@ -66,37 +65,37 @@ micro host_equals(value: std.text.utf16, other: std.text.utf16): bool {
 
 
 [clr("System.Runtime", "System.String", "get_Length"), pure]
-private micro __utf16_clr_length(value: std.text.utf16): isize { }
+private micro __utf16_clr_length(value: std.text.utf16): i32
 
 [clr("System.Runtime", "System.String", "Substring"), pure]
-private micro __utf16_clr_substring(value: std.text.utf16, start: isize, count: isize): std.text.utf16 { }
+private micro __utf16_clr_substring(value: std.text.utf16, start: i32, count: i32): std.text.utf16
 
 [clr("System.Runtime", "System.String", "Concat"), pure]
-private micro __utf16_clr_concat(lhs: std.text.utf16, rhs: std.text.utf16): std.text.utf16 { }
+private micro __utf16_clr_concat(lhs: std.text.utf16, rhs: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "Contains"), pure]
-private micro __utf16_clr_contains(value: std.text.utf16, other: std.text.utf16): bool { }
+private micro __utf16_clr_contains(value: std.text.utf16, other: std.text.utf16): bool
 
 [clr("System.Runtime", "System.String", "StartsWith"), pure]
-private micro __utf16_clr_starts_with(value: std.text.utf16, prefix: std.text.utf16): bool { }
+private micro __utf16_clr_starts_with(value: std.text.utf16, prefix: std.text.utf16): bool
 
 [clr("System.Runtime", "System.String", "EndsWith"), pure]
-private micro __utf16_clr_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool { }
+private micro __utf16_clr_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool
 
 [clr("System.Runtime", "System.String", "IndexOf"), pure]
-private micro __utf16_clr_index_of(value: std.text.utf16, other: std.text.utf16): isize { }
+private micro __utf16_clr_index_of(value: std.text.utf16, other: std.text.utf16): i32
 
 [clr("System.Runtime", "System.String", "Trim"), pure]
-private micro __utf16_clr_trim(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_clr_trim(value: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "ToLower"), pure]
-private micro __utf16_clr_to_lower(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_clr_to_lower(value: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "ToUpper"), pure]
-private micro __utf16_clr_to_upper(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_clr_to_upper(value: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "Replace"), pure]
-private micro __utf16_clr_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_clr_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "Equals"), pure]
-private micro __utf16_clr_equals(value: std.text.utf16, other: std.text.utf16): bool { }
+private micro __utf16_clr_equals(value: std.text.utf16, other: std.text.utf16): bool

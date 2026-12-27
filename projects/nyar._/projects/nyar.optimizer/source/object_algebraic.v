@@ -1,6 +1,7 @@
 namespace nyar.optimizer;
 
 using nyar.optimizer;
+using std.collection.{ArrayList};
 
 # Isomorphic to Rust `nyar-optimizer` Object Algebraic boundary.
 # E-Graph / rewrite theory land later; this round is the program shell only.
@@ -48,6 +49,13 @@ micro empty_object_algebraic_program() -> ObjectAlgebraicProgram {
 
 micro register_dimension(program: ObjectAlgebraicProgram, dimension: ObjectAlgebraicDimension) -> ObjectAlgebraicProgram {
     let mut out: ObjectAlgebraicProgram = program
-    out.dimensions = push(out.dimensions, dimension)
+    let mut dimensions: ArrayList<ObjectAlgebraicDimension> = ArrayList::new(program.dimensions.length() + 1)
+    let mut index: usize = 0
+    while index < program.dimensions.length() {
+        dimensions.push(program.dimensions⁅index⁆)
+        index = index + 1
+    }
+    dimensions.push(dimension)
+    out.dimensions = dimensions.to_array()
     return out
 }

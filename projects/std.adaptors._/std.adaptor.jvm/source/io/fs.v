@@ -1,7 +1,11 @@
 namespace std.adaptor.jvm.io;
 
+using std.collection::{ArrayView, ArrayList};
 using std.io::{FileHandle, FileOpenMode, IoError, WriteFailure, io_invalid_input, io_failed};
 using std.types::{Result, Option, Some, None, Fine, Fail};
+
+[opaque]
+structure FilePathHandle { }
 
 # std.adaptor.jvm.io: `std.io` 字节流文件合同的 JVM lane 绑定。
 #
@@ -9,7 +13,7 @@ using std.types::{Result, Option, Some, None, Fine, Fail};
 # - 句柄载体：`FileHandle` 的 JVM 表示即 `java.io.RandomAccessFile` 对象，
 #   经 `[jvm]` 绑定的 `FileHandle` 形参/返回直接流转。
 # - 打开模式：`Read`→"r"（缺失即 `FileNotFoundException`，入口以
-#   `File.exists` 预检并结构化拒绝）；`Write`→"rw" + `setLength(0)`（截断
+#   `File.isFile` 预检并结构化拒绝）；`Write`→"rw" + `setLength(0)`（截断
 #   并创建）；`Append`→"rw" + `seek(length())`；`ReadWrite`→"rw"。
 # - 读：`RandomAccessFile.read()` 单字节返回，-1 即流尽——逐字节收集到
 #   `max` 或流尽；不跨边界传可变 `byte[]` 缓冲（吸收语义只在写出方向）。
@@ -23,7 +27,7 @@ using std.types::{Result, Option, Some, None, Fine, Fail};
 [host_provider(std::io::fs_open)]
 micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError> {
     if mode == FileOpenMode::Read {
-        if !__file_exists(path) {
+        if !__file_exists(__file_path(path)) {
             return Fail { error: io_invalid_input() }
         }
     }
@@ -66,13 +70,6 @@ micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteF
     return Fine(count)
 }
 
-# `RandomAccessFile` 无内部缓冲：写出即落底，`flush` 恒为成功（合同事实，
-# 02 §4.3——零滞留由该 JVM 原语保证并在此写明）。
-[host_provider(std::io::fs_flush)]
-micro fs_flush(handle: FileHandle) -> Option<IoError> {
-    return None
-}
-
 [host_provider(std::io::fs_close)]
 micro fs_close(handle: FileHandle) -> Option<IoError> {
     __raf_close(handle)
@@ -81,17 +78,18 @@ micro fs_close(handle: FileHandle) -> Option<IoError> {
 
 [host_provider(std::io::fs_file_exists)]
 micro fs_file_exists(path: utf8) -> bool {
-    return __file_exists(path)
+    return __file_exists(__file_path(path))
 }
 
 [host_provider(std::io::fs_directory_exists)]
 micro fs_directory_exists(path: utf8) -> bool {
-    return __is_directory(path)
+    return __is_directory(__file_path(path))
 }
 
 [host_provider(std::io::fs_create_directory)]
 micro fs_create_directory(path: utf8) -> Option<IoError> {
-    if __mkdirs(path) {
+    let directory: FilePathHandle = __file_path(path)
+    if __is_directory(directory) || __mkdirs(directory) {
         return None
     }
     return Some(io_failed())
@@ -117,34 +115,37 @@ micro raf_mode_string(mode: FileOpenMode) -> utf8 {
 }
 
 [jvm("java.io.RandomAccessFile", "<init>")]
-private micro __raf_new(path: utf8, mode: utf8): FileHandle { }
+private micro __raf_new(path: utf8, mode: utf8): FileHandle
 
 [jvm("java.io.RandomAccessFile", "read")]
-private micro __raf_read_byte(handle: FileHandle): i32 { }
+private micro __raf_read_byte(handle: FileHandle): i32
 
 [jvm("java.io.RandomAccessFile", "write")]
-private micro __raf_write_bytes(handle: FileHandle, bytes: [u8]): unit { }
+private micro __raf_write_bytes(handle: FileHandle, bytes: [u8]): unit
 
 [jvm("java.io.RandomAccessFile", "setLength")]
-private micro __raf_set_length(handle: FileHandle, length: i64): unit { }
+private micro __raf_set_length(handle: FileHandle, length: i64): unit
 
 [jvm("java.io.RandomAccessFile", "seek")]
-private micro __raf_seek(handle: FileHandle, pos: i64): unit { }
+private micro __raf_seek(handle: FileHandle, pos: i64): unit
 
 [jvm("java.io.RandomAccessFile", "length"), pure]
-private micro __raf_length(handle: FileHandle): i64 { }
+private micro __raf_length(handle: FileHandle): i64
 
 [jvm("java.io.RandomAccessFile", "close")]
-private micro __raf_close(handle: FileHandle): unit { }
+private micro __raf_close(handle: FileHandle): unit
 
-[jvm("java.io.File", "exists")]
-private micro __file_exists(path: utf8): bool
+[jvm("java.io.File", "<init>")]
+private micro __file_path(path: utf8): FilePathHandle
+
+[jvm("java.io.File", "isFile")]
+private micro __file_exists(file: FilePathHandle): bool
 
 [jvm("java.io.File", "mkdirs")]
-private micro __mkdirs(path: utf8): bool
+private micro __mkdirs(file: FilePathHandle): bool
 
 [jvm("java.io.File", "isDirectory")]
-private micro __is_directory(path: utf8): bool
+private micro __is_directory(file: FilePathHandle): bool
 
 [jvm("java.lang.System", "getProperty")]
 private micro __system_get_property(key: utf8): utf8

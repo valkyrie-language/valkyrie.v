@@ -41,48 +41,24 @@ std.adaptor.windows/
 
 | 文件      | 绑定类型                      | 覆盖 API                                                               |
 |:----------|:------------------------------|:-----------------------------------------------------------------------|
-| `win32.v` | `[c]` / `[com]` / `[syscall]` | 窗口（MessageBox）、控制台（StdHandle/WriteConsole）、COM、NT 系统调用 |
+| `win32.v` | `[c]` | 窗口、控制台、内存、进程与线程、COM 初始化及实例创建 |
 
 ### Win32 API
 
 通过 `[c]` 属性绑定 Windows 系统 DLL 导出函数（C 调用约定）：
 
 ```v
-# 窗口
 [c("user32", "MessageBoxW")]
-micro win_message_box(title: utf16, text: utf16): i32
+micro win_message_box(owner: ◆Win32Handle, text: ◇u16, title: ◇u16, flags: u32): i32
 
-# 控制台
 [c("kernel32", "GetStdHandle")]
-micro win_get_std_handle(nstd: i32): i32
+micro win_get_std_handle(nstd: u32): ◆Win32Handle
 
 [c("kernel32", "WriteConsoleW")]
-micro win_write_console(handle: i32, buf: utf16, length: i32): i32
+micro win_write_console(handle: ◆Win32Handle, buf: ◇u16, length: u32, written: ◆u32, reserved: ◇u8): i32
 ```
 
-通过 `[com]` 属性绑定 COM 接口方法（**COM vtable** 调用，Windows ABI 专用，与 Valkyrie witness table 无关）：
-
-```v
-[com("IUnknown", "Release")]
-micro com_release(this: i32): i32
-```
-
-通过 `[syscall]` 属性绑定 NT 系统调用（绕过 Win32 子系统）：
-
-```v
-[syscall("NtClose")]
-micro nt_close(handle: i32): i32
-```
-
-### 注解说明
-
-本 SDK 使用以下注解（完整 FFI 注解体系参见 [attributes.md](../../documentation/language/attributes.md)）：
-
-| 注解                           | 语义                                           |
-|:-------------------------------|:-----------------------------------------------|
-| `[c("lib", "func")]`           | C 调用约定（cdecl/stdcall），绑定 DLL 导出函数 |
-| `[com("Interface", "Method")]` | COM vtable 调用（Windows FFI，非 Valkyrie witness table） |
-| `[syscall(number)]`            | 直接 NT 系统调用，绕过 Win32 子系统            |
+`CoInitializeEx`、`CoUninitialize` 和 `CoCreateInstance` 是 `ole32` 的 DLL 导出。此包不提供 COM 虚表调用或 NT 直接系统调用。
 
 ## 🎯 使用场景
 

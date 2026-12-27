@@ -3,30 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply i64 {
-    infix `+`(self, rhs: Self): Self {
-        __i64_add(self, rhs)
-    }
-
-    infix `-`(self, rhs: Self): Self {
-        __i64_sub(self, rhs)
-    }
-
-    infix `*`(self, rhs: Self): Self {
-        __i64_mul(self, rhs)
-    }
-
-    infix `/`(self, rhs: Self): Self {
-        __i64_div(self, rhs)
-    }
-
-    infix `%`(self, rhs: Self): Self {
-        __i64_rem(self, rhs)
-    }
-
-    infix `<`(self, rhs: Self): bool {
-        __i64_lt(self, rhs)
-    }
-
     infix `<=`(self, rhs: Self): bool {
         !(rhs < self)
     }
@@ -49,52 +25,8 @@ imply i64 {
         return std::types::inclusive_range(self, rhs)
     }
 
-    prefix `-`(self): Self {
-        __i64_neg(self)
-    }
-
-    bit_and(self, rhs: Self): Self {
-        __i64_and(self, rhs)
-    }
-
-    bit_or(self, rhs: Self): Self {
-        __i64_or(self, rhs)
-    }
-
-    bit_xor(self, rhs: Self): Self {
-        __i64_xor(self, rhs)
-    }
-
-    bit_shift_left(self, rhs: Self): Self {
-        __i64_shl(self, rhs)
-    }
-
-    bit_shift_right(self, rhs: Self): Self {
-        __i64_shr(self, rhs)
-    }
-
-    infix `&`(self, rhs: Self): Self {
-        self.bit_and(rhs)
-    }
-
-    infix `|`(self, rhs: Self): Self {
-        self.bit_or(rhs)
-    }
-
-    infix `^`(self, rhs: Self): Self {
-        self.bit_xor(rhs)
-    }
-
-    infix `<<`(self, rhs: Self): Self {
-        self.bit_shift_left(rhs)
-    }
-
-    infix `>>`(self, rhs: Self): Self {
-        self.bit_shift_right(rhs)
-    }
-
     bit_not(self): Self {
-        self.bit_xor(-1)
+        self ^ -1
     }
 
     # 位元查询按位模式解释 `i64`：负数的最高位为 1，前导零为 0。
@@ -154,55 +86,6 @@ imply i64 {
         return result
     }
 }
-
-imply i64: Equal {
-    infix `==`(self, rhs: Self): bool {
-        return __i64_eq(self, rhs)
-    }
-
-    infix `!=`(self, rhs: Self): bool {
-        return !(self == rhs)
-    }
-}
-
-[host_contract]
-private micro __i64_add(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_sub(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_neg(self: i64): i64
-
-[host_contract]
-private micro __i64_mul(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_div(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_rem(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_eq(lhs: i64, rhs: i64): bool
-
-[host_contract]
-private micro __i64_lt(lhs: i64, rhs: i64): bool
-
-[host_contract]
-private micro __i64_and(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_or(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_xor(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_shl(lhs: i64, rhs: i64): i64
-
-[host_contract]
-private micro __i64_shr(lhs: i64, rhs: i64): i64
 
 imply i64: Identical {
     infix `===`(self, rhs: Self): bool {

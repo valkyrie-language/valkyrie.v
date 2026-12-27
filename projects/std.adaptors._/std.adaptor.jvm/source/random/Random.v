@@ -6,13 +6,16 @@ namespace std.adaptor.jvm.random;
 # 时钟不是熵：旧 `System.nanoTime` 绑定已删除，纳秒计时把时钟冒充成
 # 熵源，违反 `std.random` 熵合同（02 §4.3）。
 
+[opaque]
+structure SecureRandomHandle { }
+
 [host_provider(std::random::entropy)]
 micro host_entropy() -> u64 {
     return __secure_random_next_long(__secure_random_new()) as u64
 }
 
 [jvm("java.security.SecureRandom", "<init>")]
-private micro __secure_random_new(): any { }
+private micro __secure_random_new(): SecureRandomHandle
 
 [jvm("java.security.SecureRandom", "nextLong")]
-private micro __secure_random_next_long(source: any): i64 { }
+private micro __secure_random_next_long(source: SecureRandomHandle): i64

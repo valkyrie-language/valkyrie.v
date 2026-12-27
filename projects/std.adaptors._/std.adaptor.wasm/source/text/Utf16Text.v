@@ -3,7 +3,6 @@
 
 namespace std.adaptor.wasm.text;
 
-[host_provider(std::text::Utf16Text::length)]
 micro host_length(value: std.text.utf16): usize {
     return __js_utf16_length(value) as usize
 }

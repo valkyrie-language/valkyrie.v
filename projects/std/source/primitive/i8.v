@@ -3,10 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply i8 {
-    # `i8` 与无符号窄整数同族：后端只承认 Integer32/Integer64/Character 载体，
-    # 不提供 Integer8。算术与比较一律在 i32 载体上计算，结果窄化回 i8；
-    # `as i32` 是符号扩展，`as i8` 是按位截断，两者合起来即模 256 的环运算，
-    # 有符号比较因符号扩展而精确。
     infix `+`(self, rhs: Self): Self {
         return ((self as i32) + (rhs as i32)) as i8
     }

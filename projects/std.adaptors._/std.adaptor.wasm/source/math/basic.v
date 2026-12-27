@@ -16,17 +16,17 @@ micro pow(base: f64, exp: f64): f64 {
 
 [host_provider(std::math::floor)]
 micro floor(value: f64): f64 {
-    return f64(math_floor(value))
+    return math_floor(value)
 }
 
 [host_provider(std::math::ceil)]
 micro ceil(value: f64): f64 {
-    return f64(math_ceil(value))
+    return math_ceil(value)
 }
 
 [host_provider(std::math::round)]
 micro round(value: f64): f64 {
-    return f64(math_round(value))
+    return math_round(value)
 }
 
 [host_provider(std::math::sin)]
@@ -74,16 +74,16 @@ micro math_sqrt2(): f64
 # 取整
 
 [js_builtin("Math.floor"), pure]
-micro math_floor(x: f64): i32
+micro math_floor(x: f64): f64
 
 [js_builtin("Math.ceil"), pure]
-micro math_ceil(x: f64): i32
+micro math_ceil(x: f64): f64
 
 [js_builtin("Math.round"), pure]
-micro math_round(x: f64): i32
+micro math_round(x: f64): f64
 
 [js_builtin("Math.trunc"), pure]
-micro math_trunc(x: f64): i32
+micro math_trunc(x: f64): f64
 
 # 绝对值与符号
 
@@ -91,7 +91,7 @@ micro math_trunc(x: f64): i32
 micro math_abs(x: f64): f64
 
 [js_builtin("Math.sign"), pure]
-micro math_sign(x: f64): i32
+micro math_sign(x: f64): f64
 
 # 极值
 

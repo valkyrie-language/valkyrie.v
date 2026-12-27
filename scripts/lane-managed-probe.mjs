@@ -11,8 +11,8 @@
  *   node scripts/lane-managed-probe.mjs [--valkyrie-addon <path>]
  *
  * 退出码：
- *   0 — 基线两 lane 实跑退出码 42 通过；容器探针编译状态按文档记录（预期阻塞于原语层）。
- *   1 — 基线任一 lane 失败或容器探针状态偏离文档。
+ *   0 — 基线两 lane 实跑退出码 42 通过，容器探针编译通过。
+ *   1 — 基线或容器构建失败，或基线返回值错误。
  */
 
 import fs from 'node:fs';
@@ -126,30 +126,15 @@ function main() {
         }
     }
 
-    // ── 容器探针（std HashMap/ArrayList 默认体；预期阻塞于原语/emitter 层）────
-    // 基线 harness 提交时容器探针尚未加入；存在才检查，保证每个提交自洽。
+    // The container build must succeed; a particular missing operation is not a pass.
     if (fs.existsSync(containerProject)) {
         console.log('\n════ 容器探针（lane-managed-container-probe）════');
-        const expectedContainerBlockers = {
-            clr: '__u64_rem',
-            jvm: '__u64_rem',
-        };
         for (const lane of ['clr', 'jvm']) {
             const outputDir = path.join(outRoot, `container-${lane}`);
             const result = buildProject(binding, containerProject, lane, outputDir);
-            if (result.ok) {
-                console.error(`  [${lane}] 意外成功 — 文档预期阻塞于原语层，请更新 harness`);
+            if (!result.ok) {
+                console.error(`  [${lane}] container build failed: ${result.error}`);
                 failures++;
-                continue;
-            }
-            const expected = expectedContainerBlockers[lane];
-            if (result.error.includes(expected)) {
-                console.log(`  [${lane}] 文档预期阻塞: ${expected}（managed lane 原语层未绑定）`);
-            } else if (result.error.includes('List') || result.error.includes('hash_map_keys') || result.error.includes('hash_map_values') || result.error.includes('to_list')) {
-                console.error(`  [${lane}] 回归: 冒充 provider 类型错误重现 — ${result.error}`);
-                failures++;
-            } else {
-                console.log(`  [${lane}] 阻塞于其它原语/emitter 缺口: ${result.error}`);
             }
         }
     }

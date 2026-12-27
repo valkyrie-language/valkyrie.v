@@ -2,9 +2,7 @@ namespace std.text;
 
 using std.text;
 
-# Utf8Text 的可移植语义合同：[host_contract] 面在 std 声明签名与口径，
-# 实现体由各 target 的 adaptor provider 绑定；未绑定 provider 的 target
-# 在 provider 选择门禁处结构化失败，std 侧不以近似实现冒充。
+# Utf8Text 的标量操作由 std 实现。大小写映射由平台适配器提供。
 
 # `split_once` 的结果：分隔符首次出现处的头部与尾部（分隔符本身被丢弃）。
 structure SplitParts {
@@ -104,9 +102,7 @@ imply Utf8Text {
         return self.character_at_byte(self.byte_offset(index))
     }
 
-    # Unicode scalar count (std). CLR host_provider must not flatten to String.get_Length.
     # 已验证的 UTF-8 中，码点数等于非续字节（`10xxxxxx` 之外）的字节数，单趟按字节计数。
-    [host_contract]
     micro length(self) -> usize {
         let bytes: [u8] = self._repr
         let mut index: usize = 0
@@ -125,7 +121,6 @@ imply Utf8Text {
         return self.byte_length() == 0
     }
 
-    [host_contract]
     micro equals(self, other: utf8) -> bool {
         return self == other
     }
@@ -139,17 +134,14 @@ imply Utf8Text {
         return self.concat(other)
     }
 
-    [host_contract]
     micro concat(self, other: utf8) -> utf8 {
         return self.concat_repr(other)
     }
 
-    [host_contract]
     micro contains(self, value: utf8) -> bool {
         return self.index_of(value).is_some()
     }
 
-    [host_contract]
     micro starts_with(self, prefix: utf8) -> bool {
         let prefix_bytes: [u8] = prefix._repr
         if prefix_bytes.length() > self._repr.length() {
@@ -165,7 +157,6 @@ imply Utf8Text {
         return true
     }
 
-    [host_contract]
     micro ends_with(self, suffix: utf8) -> bool {
         let suffix_bytes: [u8] = suffix._repr
         let self_bytes: usize = self._repr.length()
@@ -184,8 +175,7 @@ imply Utf8Text {
         return true
     }
 
-    # Scalar index of `value` (std). CLR host_provider converts via UTF-16 walk — not String.IndexOf alone.
-    [host_contract]
+    # 返回首次匹配的码点索引。
     micro index_of(self, value: utf8) -> Option<usize> {
         return self.index_of_repr(value)
     }
@@ -195,8 +185,6 @@ imply Utf8Text {
     # U+0085、U+00A0、U+1680、U+2000–U+200A、U+2028、U+2029、U+202F、U+205F、U+3000。
     # U+200B（零宽空格）与 U+FEFF（BOM）不是空白，不删。空串与全空白串返回空串。
     # 不做 ASCII-only 近似，也不提供 TrimStart/TrimEnd 变体——单侧裁剪用显式 `slice`。
-    # 宿主 provider 只能是等价加速，语义以本实现为准。
-    [host_contract]
     micro trim(self) -> utf8 {
         let size: usize = self.byte_length()
         let mut start_byte: usize = 0
@@ -249,7 +237,6 @@ imply Utf8Text {
     # `old_value` 为空（0 码点）时返回 `self`，不做任何插入——这是对 Rust
     # `str::replace`（空模式按字符间插值）的明确偏离。不做正则、不做 Unicode 规范化。
     # 匹配按 UTF-8 字节序列进行：起点始终落在码点边界，整段命中即码点序列相同。
-    [host_contract]
     micro replace(self, old_value: utf8, new_value: utf8) -> utf8 {
         let needle: [u8] = old_value._repr
         if needle.length() == 0 {
@@ -387,11 +374,7 @@ imply Utf8Text {
         return result.to_array()
     }
 
-    # 严格宿主切片：越界区间由宿主结构化失败，不做任何截断。
-    # 索引单位是标量（码点）计数，载体为 `usize`：索引空间由 std 合同定义，
-    # 目标 VM 的槽位宽度只在 adaptor provider 内部窄化，不回流到作者面。
-    # 各 lane 用自身宿主实现覆盖；默认实现按标量边界逐字节拷贝，越界显式失败。
-    [host_contract]
+    # 严格切片：按标量边界逐字节拷贝，越界显式失败。
     micro host_slice(self, start: usize, count: usize) -> utf8 {
         # 单趟扫描同时定位起止字节并校验码点边界，替代重复的 length/byte_offset 全量扫描。
         let total_bytes: usize = self._repr.length()
@@ -457,9 +440,7 @@ imply Utf8Text {
     }
 
     # 总函数（total）：`start` / `count` 越界时静默截断，绝不向调用方暴露失败。
-    # 这里显式 clamp 成有效标量区间后再调严格宿主切片——
-    # 宿主对越界区间结构化失败，兜底责任在本函数，不在宿主。
-    [host_contract]
+    # 先将请求裁剪到有效标量区间，再调用严格切片。
     micro slice(self, start: usize, count: usize) -> utf8 {
         if count == 0 {
             return ""

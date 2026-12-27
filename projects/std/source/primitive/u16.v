@@ -3,10 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply u16 {
-    # `u16` 与 `u8` 同族：后端只承认 Integer32/Integer64/Character 载体，
-    # 不提供 Integer16。算术与比较一律在 u32 载体上计算，结果窄化回 u16；
-    # 窄化按位截断（实测 `65536 as u16 == 0`），等价于模 65536 的环运算，
-    # 语义由「值域完整落在 u32 低 16 位」保证。
     infix `+`(self, rhs: Self): Self {
         return ((self as u32) + (rhs as u32)) as u16
     }
@@ -68,9 +64,7 @@ imply u16 {
         if rhs >= 16 as u16 {
             return 0 as u16
         }
-        # u32 载体的 `>>` 在 wasm 上仍被 lower 成左旋（见 06 卡点），
-        # 逻辑右移改写成除以 2^n，两个 lane 都精确。
-        return ((self as u32) / ((1 as u32) << (rhs as u32))) as u16
+        return ((self as u32) >> (rhs as u32)) as u16
     }
 
     infix `&`(self, rhs: Self): Self {
@@ -137,8 +131,7 @@ imply u16 {
         return count
     }
 
-    # 位序反转：16 位宽内最低位成为最高位。只用 `&` / `<<` / `|` 逐位搬移，
-    # 不依赖右移（wasm 上 `>>` 仍被 lower 成左旋）。
+    # 位序反转：16 位宽内最低位成为最高位。
     micro reverse_bits(self): Self {
         let mut result: u16 = 0 as u16
         let mut source_mask: u16 = 1 as u16

@@ -2,19 +2,16 @@ namespace std.adaptor.clr.collections;
 
 using std.collection;
 
-[host_provider(std::collection::PriorityQueue::new)]
 [inline(always)]
 private micro priority_queue_new<T>(): PriorityQueue<T> {
     return __priority_queue_clr_new::<T>()
 }
 
-[host_provider(std::collection::PriorityQueue::push)]
 [inline(always)]
 private micro priority_queue_push<T>(queue: PriorityQueue<T>, value: T): unit {
     __priority_queue_clr_enqueue(queue, value, value)
 }
 
-[host_provider(std::collection::PriorityQueue::pop)]
 [inline(always)]
 private micro priority_queue_pop<T>(queue: PriorityQueue<T>): Option<T> {
     if __priority_queue_clr_length(queue) == 0 {
@@ -24,7 +21,6 @@ private micro priority_queue_pop<T>(queue: PriorityQueue<T>): Option<T> {
     return Some(__priority_queue_clr_dequeue(queue))
 }
 
-[host_provider(std::collection::PriorityQueue::peek)]
 [inline(always)]
 private micro priority_queue_peek<T>(queue: PriorityQueue<T>): Option<T> {
     if __priority_queue_clr_length(queue) == 0 {
@@ -34,32 +30,30 @@ private micro priority_queue_peek<T>(queue: PriorityQueue<T>): Option<T> {
     return Some(__priority_queue_clr_peek(queue))
 }
 
-[host_provider(std::collection::PriorityQueue::length)]
 [inline(always)]
 private micro priority_queue_length<T>(queue: PriorityQueue<T>): usize {
-    return __priority_queue_clr_length(queue)
+    return __priority_queue_clr_length(queue) as usize
 }
 
-[host_provider(std::collection::PriorityQueue::clear)]
 [inline(always)]
 private micro priority_queue_clear<T>(queue: PriorityQueue<T>): unit {
     __priority_queue_clr_clear(queue)
 }
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", ".ctor")]
-private micro __priority_queue_clr_new<T>(): PriorityQueue<T> { }
+private micro __priority_queue_clr_new<T>(): PriorityQueue<T>
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", "Enqueue")]
-private micro __priority_queue_clr_enqueue<T>(queue: PriorityQueue<T>, element: T, priority: T): unit { }
+private micro __priority_queue_clr_enqueue<T>(queue: PriorityQueue<T>, element: T, priority: T): unit
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", "Dequeue")]
-private micro __priority_queue_clr_dequeue<T>(queue: PriorityQueue<T>): T { }
+private micro __priority_queue_clr_dequeue<T>(queue: PriorityQueue<T>): T
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", "Peek"), pure]
-private micro __priority_queue_clr_peek<T>(queue: PriorityQueue<T>): T { }
+private micro __priority_queue_clr_peek<T>(queue: PriorityQueue<T>): T
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", "get_Count"), pure]
-private micro __priority_queue_clr_length<T>(queue: PriorityQueue<T>): usize { }
+private micro __priority_queue_clr_length<T>(queue: PriorityQueue<T>): i32
 
 [clr("System.Collections", "System.Collections.Generic.PriorityQueue`2", "Clear")]
-private micro __priority_queue_clr_clear<T>(queue: PriorityQueue<T>): unit { }
+private micro __priority_queue_clr_clear<T>(queue: PriorityQueue<T>): unit

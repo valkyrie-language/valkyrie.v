@@ -10,16 +10,9 @@ Valkyrie `WASI` 平台 `SDK`，统一承接 `WASI Component Model` 下的宿主�
 
 ## 当前范围
 
-- `std.io.now` / `std.io.monotonic`
-- `std.console.write` / `write_line` / `error_line`
-- `wasi:cli/environment#get-arguments`
-- `std.io` FS contract 的 host_provider 骨架（底层仍待完整 cabi）
-
-后续会继续补齐：
-
-- `std.io.fs` 与 `wasi:filesystem/*` 的精确 Canonical ABI
-- `std.net` 相关 provider
-- 基于真实 `wasi` bind 的 provider 落地
+- `std.io.monotonic` / `std.io.monotonic_ns` 使用 `wasi:clocks/monotonic-clock#now`。
+- `wasi:cli/environment#get-arguments` 提供命令行参数绑定。
+- 控制台写入需要流和异步结果支持；文件系统、网络和墙钟尚无提供者。
 
 ## 编译命令
 
@@ -31,5 +24,4 @@ vcc build --target wasip3
 ## 说明
 
 - `host_provider` 从源码属性收集
-- 底层 `bind` 继续由 `nyar` 收集
 - 字符串稳定 contract 继续优先使用 `utf8`

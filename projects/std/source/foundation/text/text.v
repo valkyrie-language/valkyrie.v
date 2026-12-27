@@ -1,6 +1,4 @@
 namespace std.text;
 
-[primitive(std::text::text)]
-structure text {
-
-}
+[primitive(text.text_value())]
+structure text { }

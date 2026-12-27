@@ -30,9 +30,8 @@ enums FileOpenMode {
 }
 
 # 不透明文件句柄：宿主侧描述符的载体，std 只保存与移交。
-structure FileHandle {
-    _host: any
-}
+[opaque]
+structure FileHandle { }
 
 structure File {
     _handle: FileHandle
@@ -40,12 +39,6 @@ structure File {
 }
 
 # ── 宿主合同（adaptor 绑定；缺绑定的目标计划阶段结构化失败，无内建兜底）──
-
-# 句柄载体构造入口：仅供 adaptor provider 把宿主描述符装入不透明句柄；
-# 作者面不经手宿主 `any`，std 不读取、不比较、不以特定值作哨兵。
-micro file_handle(host: any) -> FileHandle {
-    return FileHandle { _host: host }
-}
 
 [host_contract]
 micro fs_open(path: utf8, mode: FileOpenMode) -> Result<FileHandle, IoError>

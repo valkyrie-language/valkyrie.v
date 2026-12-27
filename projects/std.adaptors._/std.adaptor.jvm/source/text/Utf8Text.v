@@ -7,17 +7,14 @@ namespace std.adaptor.jvm.text;
 #   scalar ↔ code-unit conversion (`codePointCount` / `offsetByCodePoints`).
 # - `Utf16Text` owns the raw UTF-16 code-unit surface (`length` / `substring` OK).
 
-[host_provider(std::text::Utf8Text::length)]
 micro host_length(value: std.text.utf8): usize {
     return utf8_scalar_length(value) as usize
 }
 
-[host_provider(std::text::Utf8Text::slice)]
 micro host_slice(value: std.text.utf8, start: usize, count: usize): std.text.utf8 {
     return utf8_scalar_slice(value, start as i32, count as i32)
 }
 
-[host_provider(std::text::Utf8Text::index_of)]
 micro host_index_of(value: std.text.utf8, other: std.text.utf8): Option<usize> {
     let index: i32 = utf8_scalar_index_of(value, other)
     if index < 0 {
@@ -65,17 +62,17 @@ private micro utf8_scalar_index_of(value: std.text.utf8, other: std.text.utf8): 
 
 # Walk / convert primitives only — not the public Utf8Text.length/slice surface.
 [jvm("java.lang.String", "length"), pure]
-private micro __jvm_host_string_code_unit_length(value: std.text.utf8): i32 { }
+private micro __jvm_host_string_code_unit_length(value: std.text.utf8): i32
 
 [jvm("java.lang.String", "codePointCount"), pure]
-private micro __jvm_string_code_point_count(value: std.text.utf8, begin: i32, end: i32): i32 { }
+private micro __jvm_string_code_point_count(value: std.text.utf8, begin: i32, end: i32): i32
 
 [jvm("java.lang.String", "offsetByCodePoints"), pure]
-private micro __jvm_string_offset_by_code_points(value: std.text.utf8, index: i32, code_point_offset: i32): i32 { }
+private micro __jvm_string_offset_by_code_points(value: std.text.utf8, index: i32, code_point_offset: i32): i32
 
 # JVM substring(begin, end) — end exclusive (unlike CLR Substring(start, count)).
 [jvm("java.lang.String", "substring"), pure]
-private micro __jvm_host_string_substring(value: std.text.utf8, begin: i32, end: i32): std.text.utf8 { }
+private micro __jvm_host_string_substring(value: std.text.utf8, begin: i32, end: i32): std.text.utf8
 
 [jvm("java.lang.String", "equals"), pure]
-private micro __jvm_host_string_equals(value: std.text.utf8, other: std.text.utf8): bool { }
+private micro __jvm_host_string_equals(value: std.text.utf8, other: std.text.utf8): bool

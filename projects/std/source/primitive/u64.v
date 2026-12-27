@@ -3,30 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply u64 {
-    infix `+`(self, rhs: Self): Self {
-        __u64_add(self, rhs)
-    }
-
-    infix `-`(self, rhs: Self): Self {
-        __u64_sub(self, rhs)
-    }
-
-    infix `*`(self, rhs: Self): Self {
-        __u64_mul(self, rhs)
-    }
-
-    infix `/`(self, rhs: Self): Self {
-        __u64_div(self, rhs)
-    }
-
-    infix `%`(self, rhs: Self): Self {
-        __u64_rem(self, rhs)
-    }
-
-    infix `<`(self, rhs: Self): bool {
-        __u64_lt(self, rhs)
-    }
-
     infix `<=`(self, rhs: Self): bool {
         !(rhs < self)
     }
@@ -49,48 +25,8 @@ imply u64 {
         return std::types::inclusive_range(self, rhs)
     }
 
-    bit_and(self, rhs: Self): Self {
-        __u64_and(self, rhs)
-    }
-
-    bit_or(self, rhs: Self): Self {
-        __u64_or(self, rhs)
-    }
-
-    bit_xor(self, rhs: Self): Self {
-        __u64_xor(self, rhs)
-    }
-
-    bit_shift_left(self, rhs: Self): Self {
-        __u64_shl(self, rhs)
-    }
-
-    bit_shift_right(self, rhs: Self): Self {
-        __u64_shr(self, rhs)
-    }
-
-    infix `&`(self, rhs: Self): Self {
-        self.bit_and(rhs)
-    }
-
-    infix `|`(self, rhs: Self): Self {
-        self.bit_or(rhs)
-    }
-
-    infix `^`(self, rhs: Self): Self {
-        self.bit_xor(rhs)
-    }
-
-    infix `<<`(self, rhs: Self): Self {
-        self.bit_shift_left(rhs)
-    }
-
-    infix `>>`(self, rhs: Self): Self {
-        self.bit_shift_right(rhs)
-    }
-
     bit_not(self): Self {
-        self.bit_xor(0xFFFFFFFFFFFFFFFF as u64)
+        self ^ (0xFFFFFFFFFFFFFFFF as u64)
     }
 
     # 位元查询：位宽由 `u64` 的 64 位定义，全 0 的前导/尾随零均为 64。
@@ -148,52 +84,6 @@ imply u64 {
             index = index + 1
         }
         return result
-    }
-}
-
-[host_contract]
-private micro __u64_add(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_sub(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_mul(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_div(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_rem(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_eq(lhs: u64, rhs: u64): bool
-
-[host_contract]
-private micro __u64_lt(lhs: u64, rhs: u64): bool
-
-[host_contract]
-private micro __u64_and(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_or(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_xor(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_shl(lhs: u64, rhs: u64): u64
-
-[host_contract]
-private micro __u64_shr(lhs: u64, rhs: u64): u64
-
-imply u64: Equal {
-    infix `==`(self, rhs: Self): bool {
-        return __u64_eq(self, rhs)
-    }
-
-    infix `!=`(self, rhs: Self): bool {
-        return !(self == rhs)
     }
 }
 

@@ -21,7 +21,6 @@ class ArrayList<T> {
 }
 
 imply ArrayList<T> {
-    [host_contract]
     micro new(capacity: usize): Self {
         return ArrayList { _storage: ArrayStorage::with_capacity(capacity), _length: 0 }
     }
@@ -47,13 +46,11 @@ imply ArrayList<T> {
     }
 
     # 容量（存储槽位总数）。
-    [host_contract]
     micro capacity(self): usize {
         return self._storage.capacity()
     }
 
     # 原地追加：容量内前沿落子，满时倍增扩容。O(1) 摊还。
-    [host_contract]
     micro push(mut self, value: T): unit {
         if self._length >= self._storage.capacity() {
             self.reserve_grow()
@@ -74,9 +71,15 @@ imply ArrayList<T> {
     }
 
     # 清空逻辑内容，保留存储（后续 push 复用既有容量）。
-    [host_contract]
     micro clear(mut self): unit {
         self._length = 0
+    }
+
+    # Keep the requested prefix; never expose a slot past the logical length.
+    micro truncate(mut self, length: usize): unit {
+        if length < self._length {
+            self._length = length
+        }
     }
 
     micro pop(mut self): Option<T> {
@@ -92,7 +95,6 @@ imply ArrayList<T> {
 
     # 序数 1 基插入：`ordinal == 1` 即插到最前。越界（`ordinal == 0` 或
     # `ordinal > length + 1`）为无操作。
-    [host_contract]
     micro insert(mut self, ordinal: usize, value: T): unit {
         let size: usize = self._length
         if ordinal == 0 || ordinal > size + 1 {
@@ -116,7 +118,6 @@ imply ArrayList<T> {
     }
 
     # 序数 1 基移除：返回被移除元素，后续元素左移一格。越界返回 `None`。
-    [host_contract]
     micro remove(mut self, ordinal: usize): Option<T> {
         let size: usize = self._length
         if ordinal == 0 || ordinal > size {
@@ -135,7 +136,6 @@ imply ArrayList<T> {
         return Some(removed)
     }
 
-    [host_contract]
     micro length(self): usize {
         return self._length
     }
@@ -181,13 +181,11 @@ imply ArrayList<T> {
     }
 
     # 下标 `[ ]` 即裸值读取，1 基序数，越界结构化失败。
-    [host_contract]
     micro at(self, ordinal: usize): T {
         # 与 `get` 同口径：1 基序数，越界结构化失败（位置缺失在调用点不可恢复）。
         return self[ordinal as isize]
     }
 
-    [host_contract]
     micro contains(self, value: T): bool
         where T: Equal
     {
@@ -255,7 +253,7 @@ imply ArrayList<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆ 越界：offset 超出元素个数")
         }
 
-        return self._storage.get(offset).unwrap()
+        return self._storage.read_initialized(offset)
     }
 
     # 0 基索引写入，只改元素不改元素个数；越界结构化失败，不许静默丢弃写入。

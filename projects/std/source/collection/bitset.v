@@ -9,12 +9,10 @@ class BitSet {
 }
 
 imply BitSet {
-    [host_contract]
     micro new(): Self {
         return Self { words: ArrayList::new(0) }
     }
 
-    [host_contract]
     micro with_capacity(bits: usize): Self {
         let words_needed: usize = (bits + 63) / 64
         let mut words: ArrayList<u64> = ArrayList::new(0)
@@ -26,7 +24,6 @@ imply BitSet {
         return Self { words: words }
     }
 
-    [host_contract]
     micro `set`(mut self, index: usize): unit {
         let word_idx: usize = index / 64
         let bit_idx: usize = index % 64
@@ -35,7 +32,6 @@ imply BitSet {
         self.words.set((word_idx + 1) as isize, word | ((1 as u64) << (bit_idx as u64)))
     }
 
-    [host_contract]
     micro clear_bit(mut self, index: usize): unit {
         let word_idx: usize = index / 64
         let bit_idx: usize = index % 64
@@ -46,7 +42,6 @@ imply BitSet {
         self.words.set((word_idx + 1) as isize, word ^ (word & ((1 as u64) << (bit_idx as u64))))
     }
 
-    [host_contract]
     micro `get`(self, index: usize): bool {
         let word_idx: usize = index / 64
         let bit_idx: usize = index % 64
@@ -57,7 +52,6 @@ imply BitSet {
         return (word & ((1 as u64) << (bit_idx as u64))) != 0
     }
 
-    [host_contract]
     micro toggle(mut self, index: usize): unit {
         if self.get(index) {
             self.clear_bit(index)
@@ -67,7 +61,6 @@ imply BitSet {
         }
     }
 
-    [host_contract]
     micro intersect(mut self, other: BitSet): unit {
         let minimum_length: usize = if self.words.length() < other.words.length() { self.words.length() } else { other.words.length() }
         let mut i: usize = 0
@@ -83,7 +76,6 @@ imply BitSet {
         }
     }
 
-    [host_contract]
     micro union(mut self, other: BitSet): unit {
         self.ensure_capacity(other.words.length())
         let mut i: usize = 0
@@ -95,7 +87,6 @@ imply BitSet {
         }
     }
 
-    [host_contract]
     micro difference(mut self, other: BitSet): unit {
         let minimum_length: usize = if self.words.length() < other.words.length() { self.words.length() } else { other.words.length() }
         let mut i: usize = 0
@@ -107,7 +98,6 @@ imply BitSet {
         }
     }
 
-    [host_contract]
     micro xor(mut self, other: BitSet): unit {
         self.ensure_capacity(other.words.length())
         let minimum_length: usize = if self.words.length() < other.words.length() { self.words.length() } else { other.words.length() }
@@ -124,7 +114,6 @@ imply BitSet {
         }
     }
 
-    [host_contract]
     micro is_empty(self): bool {
         let mut i: usize = 0
         while i < self.words.length() {
@@ -136,7 +125,6 @@ imply BitSet {
         return true
     }
 
-    [host_contract]
     micro clear_all(mut self): unit {
         let mut i: usize = 0
         while i < self.words.length() {

@@ -11,6 +11,15 @@ imply bool {
         return true
     }
 
+    infix `&&`(self, rhs: micro() -> bool): bool {
+        if self { return rhs() }
+        return false
+    }
+
+    infix `||`(self, rhs: micro() -> bool): bool {
+        if self { return true }
+        return rhs()
+    }
 }
 
 imply bool: Equal {

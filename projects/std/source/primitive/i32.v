@@ -3,30 +3,6 @@ namespace std.primitive;
 using std.primitive;
 
 imply i32 {
-    infix `+`(self, rhs: Self): Self {
-        __i32_add(self, rhs)
-    }
-
-    infix `-`(self, rhs: Self): Self {
-        __i32_sub(self, rhs)
-    }
-
-    infix `*`(self, rhs: Self): Self {
-        __i32_mul(self, rhs)
-    }
-
-    infix `/`(self, rhs: Self): Self {
-        __i32_div(self, rhs)
-    }
-
-    infix `%`(self, rhs: Self): Self {
-        __i32_rem(self, rhs)
-    }
-
-    infix `<`(self, rhs: Self): bool {
-        __i32_lt(self, rhs)
-    }
-
     infix `<=`(self, rhs: Self): bool {
         !(rhs < self)
     }
@@ -49,52 +25,8 @@ imply i32 {
         return std::types::inclusive_range(self, rhs)
     }
 
-    prefix `-`(self): Self {
-        __i32_neg(self)
-    }
-
-    bit_and(self, rhs: Self): Self {
-        __i32_and(self, rhs)
-    }
-
-    bit_or(self, rhs: Self): Self {
-        __i32_or(self, rhs)
-    }
-
-    bit_xor(self, rhs: Self): Self {
-        __i32_xor(self, rhs)
-    }
-
-    bit_shift_left(self, rhs: Self): Self {
-        __i32_shl(self, rhs)
-    }
-
-    bit_shift_right(self, rhs: Self): Self {
-        __i32_shr(self, rhs)
-    }
-
-    infix `&`(self, rhs: Self): Self {
-        self.bit_and(rhs)
-    }
-
-    infix `|`(self, rhs: Self): Self {
-        self.bit_or(rhs)
-    }
-
-    infix `^`(self, rhs: Self): Self {
-        self.bit_xor(rhs)
-    }
-
-    infix `<<`(self, rhs: Self): Self {
-        self.bit_shift_left(rhs)
-    }
-
-    infix `>>`(self, rhs: Self): Self {
-        self.bit_shift_right(rhs)
-    }
-
     bit_not(self): Self {
-        self.bit_xor(-1)
+        self ^ -1
     }
 
     # 位元查询按位模式解释 `i32`：负数的最高位为 1，前导零为 0。
@@ -152,77 +84,6 @@ imply i32 {
             index = index + 1
         }
         return result
-    }
-}
-
-# region i32 内部指令映射
-[host_contract]
-private micro __i32_add(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_sub(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_neg(self: i32): i32
-
-[host_contract]
-private micro __i32_mul(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_div(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_rem(lhs: i32, rhs: i32): i32
-
-private micro __i32_pow(lhs: i32, rhs: i32): i32 {
-    if rhs < 0 {
-        return 0
-    }
-
-    let mut base: i32 = lhs
-    let mut exp: i32 = rhs
-    let mut acc: i32 = 1
-
-    while exp > 0 {
-        if exp % 2 == 1 {
-            acc = acc * base
-        }
-        base = base * base
-        exp = exp / 2
-    }
-
-    return acc
-}
-
-[host_contract]
-private micro __i32_eq(lhs: i32, rhs: i32): bool
-
-[host_contract]
-private micro __i32_lt(lhs: i32, rhs: i32): bool
-
-[host_contract]
-private micro __i32_and(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_or(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_xor(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_shl(lhs: i32, rhs: i32): i32
-
-[host_contract]
-private micro __i32_shr(lhs: i32, rhs: i32): i32
-# end region
-
-imply i32: Equal {
-    infix `==`(self, rhs: Self): bool {
-        return __i32_eq(self, rhs)
-    }
-
-    infix `!=`(self, rhs: Self): bool {
-        return !(self == rhs)
     }
 }
 

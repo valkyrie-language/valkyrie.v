@@ -15,7 +15,6 @@ class LinkedList<T> {
 }
 
 imply LinkedList<T> {
-    [host_contract]
     micro new() -> Self {
         return Self {
             _head: None,
@@ -24,7 +23,6 @@ imply LinkedList<T> {
         }
     }
 
-    [host_contract]
     micro length(self) -> usize {
         return self._length
     }
@@ -33,7 +31,6 @@ imply LinkedList<T> {
         return self.length() == 0
     }
 
-    [host_contract]
     micro push_front(mut self, value: T): unit {
         let node: LinkedListNode<T> = LinkedListNode {
             value: value,
@@ -52,7 +49,6 @@ imply LinkedList<T> {
         self._length = self._length + 1
     }
 
-    [host_contract]
     micro push_back(mut self, value: T): unit {
         let node: LinkedListNode<T> = LinkedListNode {
             value: value,
@@ -71,7 +67,6 @@ imply LinkedList<T> {
         self._length = self._length + 1
     }
 
-    [host_contract]
     micro pop_front(mut self) -> Option<T> {
         if self.is_empty() {
             return None
@@ -91,7 +86,6 @@ imply LinkedList<T> {
         return Some(node.value)
     }
 
-    [host_contract]
     micro pop_back(mut self) -> Option<T> {
         if self.is_empty() {
             return None
@@ -111,7 +105,6 @@ imply LinkedList<T> {
         return Some(node.value)
     }
 
-    [host_contract]
     micro peek_front(self) -> Option<T> {
         if self.is_empty() {
             return None
@@ -120,7 +113,6 @@ imply LinkedList<T> {
         return Some(self._head.unwrap().value)
     }
 
-    [host_contract]
     micro peek_back(self) -> Option<T> {
         if self.is_empty() {
             return None
@@ -137,14 +129,12 @@ imply LinkedList<T> {
         return self.peek_back()
     }
 
-    [host_contract]
     micro clear(mut self): unit {
         self._head = None
         self._tail = None
         self._length = 0
     }
 
-    [host_contract]
     micro contains(self, value: T) -> bool
         where T: Equal
     {
@@ -161,7 +151,6 @@ imply LinkedList<T> {
         return false
     }
 
-    [host_contract]
     micro iter(self, f: micro(T) -> unit): unit {
         let mut current: Option<LinkedListNode<T>> = self._head
         while current.is_some() {
@@ -171,7 +160,6 @@ imply LinkedList<T> {
         }
     }
 
-    [host_contract]
     micro iter_reverse(self, f: micro(T) -> unit): unit {
         let mut current: Option<LinkedListNode<T>> = self._tail
         while current.is_some() {

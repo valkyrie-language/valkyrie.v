@@ -72,7 +72,16 @@ imply ArrayStorage<T> {
             return None
         }
 
-        return Some(self._slots⁅offset⁆)
+        return Some(self.read_initialized(offset))
+    }
+
+    # 读取已初始化区域。调用方需要可恢复失败时使用 get；已检查的位置直接读槽。
+    micro read_initialized(self, offset: usize): T {
+        if offset >= self._initialized {
+            std::types::panic("ArrayStorage read：读取未初始化槽位")
+        }
+
+        return self._slots⁅offset⁆
     }
 
     # 按偏移落子：前沿处即初始化，区域内即覆写，其余是跳写（合同违例）。

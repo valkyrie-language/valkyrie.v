@@ -11,16 +11,11 @@ namespace std.adaptor.clr.random;
 
 [host_provider(std::random::entropy)]
 micro host_entropy() -> u64 {
-    let bytes: [u8] = [0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8]
-    let generator: any = __rng_create()
-    __rng_get_bytes(generator, bytes)
+    let bytes: [u8] = __rng_get_bytes(8)
     let low: u64 = (bytes⁅0⁆ as u64) | ((bytes⁅1⁆ as u64) << 8) | ((bytes⁅2⁆ as u64) << 16) | ((bytes⁅3⁆ as u64) << 24)
     let high: u64 = (bytes⁅4⁆ as u64) | ((bytes⁅5⁆ as u64) << 8) | ((bytes⁅6⁆ as u64) << 16) | ((bytes⁅7⁆ as u64) << 24)
     return (high << 32) | low
 }
 
-[clr("System.Security.Cryptography", "System.Security.Cryptography.RandomNumberGenerator", "Create")]
-private micro __rng_create(): any { }
-
 [clr("System.Security.Cryptography", "System.Security.Cryptography.RandomNumberGenerator", "GetBytes")]
-private micro __rng_get_bytes(generator: any, buffer: [u8]): unit { }
+private micro __rng_get_bytes(count: i32): [u8]

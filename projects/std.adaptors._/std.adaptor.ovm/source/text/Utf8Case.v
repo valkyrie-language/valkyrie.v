@@ -1,4 +1,4 @@
-# std.adaptor.ovm：UTF-8 大小写映射的 [ovm] 宿主绑定。
+# std.adaptor.ovm：UTF-8 大小写映射的 Unicode 实现。
 # std 只保留 `to_lower` / `to_upper` 签名；语义固定在 `unicode.case`（UCD 16.0.0），
 # 不随 std 版本漂移。这里只做转发，不在 adaptor 内重复实现映射逻辑。
 # `case` 是语言保留字，`unicode::case::…` 表达式路径不可解析，按仓内既有约定用 `using`。

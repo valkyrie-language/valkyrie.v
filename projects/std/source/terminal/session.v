@@ -638,11 +638,13 @@ imply TuiSession {
                 let mut take: bool = best < 0
                 if !take {
                     let mut order: std::operator::Ordering = primary.compare(best_primary)
-                    if order == std::operator::Ordering.Equal {
-                        order = secondary.compare(best_secondary)
+                    match order {
+                        case Equal: order = secondary.compare(best_secondary)
+                        else: ()
                     }
-                    if order == std::operator::Ordering.Less {
-                        take = true
+                    match order {
+                        case Less: take = true
+                        else: ()
                     }
                 }
                 if take {

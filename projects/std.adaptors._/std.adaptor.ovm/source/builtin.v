@@ -1,5 +1,4 @@
 # std.adaptor.ovm: VM 内置函数 [ovm] 宿主绑定
-# 将 valkyrie-core 的运行时函数映射为 OVM opcode
 # 无函数体 = [ovm] 声明式宿主绑定，编译器发射对 OVM runtime 宿主函数的调用
 
 namespace std.adaptor.ovm.builtin;
@@ -25,11 +24,6 @@ micro write(message: utf8): unit {
 
 [host_provider(std::console::write_line)]
 micro write_line(message: utf8): unit {
-    println_utf8(message)
-}
-
-[host_provider(std::console::error_line)]
-micro error_line(message: utf8): unit {
     println_utf8(message)
 }
 

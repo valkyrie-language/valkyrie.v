@@ -1,6 +1,7 @@
 namespace std.operator;
 
 using std.operator;
+using std.types.{Option};
 
 # Ordinal: 序数合同 —— "第几个位置" 的读写，即 `a[ordinal]` 与 `a[ordinal] = value`。
 #

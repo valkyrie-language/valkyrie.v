@@ -9,22 +9,18 @@ class Deque<T> {
 }
 
 imply Deque<T> {
-    [host_contract]
     micro new(): Self {
         return Self { data: ArrayList::new(0) }
     }
 
-    [host_contract]
     micro push_front(mut self, value: T): unit {
         self.data.insert(1, value)
     }
 
-    [host_contract]
     micro push_back(mut self, value: T): unit {
         self.data.push(value)
     }
 
-    [host_contract]
     micro pop_front(mut self): Option<T> {
         if self.is_empty() {
             return None
@@ -33,7 +29,6 @@ imply Deque<T> {
         return self.data.remove(1)
     }
 
-    [host_contract]
     micro pop_back(mut self): Option<T> {
         if self.is_empty() {
             return None
@@ -42,7 +37,6 @@ imply Deque<T> {
         return self.data.pop()
     }
 
-    [host_contract]
     micro peek_front(self): Option<T> {
         if self.is_empty() {
             return None
@@ -51,7 +45,6 @@ imply Deque<T> {
         return self.data.first()
     }
 
-    [host_contract]
     micro peek_back(self): Option<T> {
         if self.is_empty() {
             return None
@@ -60,7 +53,6 @@ imply Deque<T> {
         return self.data.last()
     }
 
-    [host_contract]
     micro length(self): usize {
         return self.data.length()
     }
@@ -69,7 +61,6 @@ imply Deque<T> {
         return self.length() == 0
     }
 
-    [host_contract]
     micro clear(mut self): unit {
         self.data.clear()
     }

@@ -7,47 +7,38 @@
 
 namespace std.adaptor.wasm.text;
 
-[host_provider(std::text::Utf8Text::concat)]
 micro host_concat(value: std.text.utf8, other: std.text.utf8): std.text.utf8 {
     return __js_utf8_concat(value, other)
 }
 
-[host_provider(std::text::Utf8Text::length)]
 micro host_length(value: std.text.utf8): usize {
     return __js_utf8_length(value) as usize
 }
 
-[host_provider(std::text::Utf8Text::trim)]
 micro host_trim(value: std.text.utf8): std.text.utf8 {
     return __js_utf8_trim(value)
 }
 
-[host_provider(std::text::Utf8Text::replace)]
 micro host_replace(value: std.text.utf8, old_value: std.text.utf8, new_value: std.text.utf8): std.text.utf8 {
     return __js_utf8_replace(value, old_value, new_value)
 }
 
-[host_provider(std::text::Utf8Text::starts_with)]
 micro host_starts_with(value: std.text.utf8, prefix: std.text.utf8): bool {
     return __js_utf8_starts_with(value, prefix)
 }
 
-[host_provider(std::text::Utf8Text::ends_with)]
 micro host_ends_with(value: std.text.utf8, suffix: std.text.utf8): bool {
     return __js_utf8_ends_with(value, suffix)
 }
 
-[host_provider(std::text::Utf8Text::contains)]
 micro host_contains(value: std.text.utf8, other: std.text.utf8): bool {
     return __js_utf8_contains(value, other)
 }
 
-[host_provider(std::text::Utf8Text::equals)]
 micro host_equals(value: std.text.utf8, other: std.text.utf8): bool {
     return __js_utf8_equals(value, other)
 }
 
-[host_provider(std::text::Utf8Text::index_of)]
 micro host_index_of(value: std.text.utf8, other: std.text.utf8): Option<usize> {
     let index: i32 = __js_utf8_index_of(value, other)
     if index < 0 {
@@ -56,7 +47,6 @@ micro host_index_of(value: std.text.utf8, other: std.text.utf8): Option<usize> {
     return Some(index as usize)
 }
 
-[host_provider(std::text::Utf8Text::slice)]
 micro host_slice(value: std.text.utf8, start: usize, count: usize): std.text.utf8 {
     return __js_utf8_slice(value, start as i32, count as i32)
 }

@@ -9,28 +9,24 @@ class HashSet<T> {
 }
 
 imply HashSet<T>: Set<T> {
-    [host_contract]
     micro insert(mut self, value: T): bool
         where T: Equal & Hash
     {
         return self._impl.insert(value)
     }
 
-    [host_contract]
     micro remove(mut self, value: T): bool
         where T: Equal & Hash
     {
         return self._impl.remove(value)
     }
 
-    [host_contract]
     micro contains(self, value: T): bool
         where T: Equal & Hash
     {
         return self._impl.contains(value)
     }
 
-    [host_contract]
     micro length(self): usize {
         return self._impl.length()
     }
@@ -39,7 +35,6 @@ imply HashSet<T>: Set<T> {
         return self.length() == 0
     }
 
-    [host_contract]
     micro clear(mut self) -> unit {
         self._impl.clear()
     }
@@ -51,7 +46,6 @@ imply HashSet<T>: Set<T> {
         }
     }
 
-    [host_contract]
     micro to_list(self): ArrayList<T> {
         return self._impl.to_list()
     }
@@ -66,13 +60,11 @@ imply HashSet<T>: Set<T> {
 }
 
 imply HashSet<T> {
-    [host_contract]
     micro new(): Self {
         return Self { _impl: SwissSet::new(16) }
     }
 
     # 预分配构造：与 `new()` 同源，只把容量交给存储层。
-    [host_contract]
     micro new(capacity: usize): Self {
         return Self { _impl: SwissSet::new(capacity) }
     }

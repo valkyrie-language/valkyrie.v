@@ -17,7 +17,6 @@ imply Utf16Text {
         return self._repr
     }
 
-    [host_contract]
     micro length(self) -> usize {
         return self._repr.length()
     }

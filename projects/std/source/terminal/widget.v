@@ -1,6 +1,7 @@
 namespace std.terminal;
 
 using std.terminal;
+using std.collection.{ArrayList};
 
 # ────────── 控件模型 ──────────
 ⍝ 每个控件变体只持有所需字段：容器持子节点、文本持内容、

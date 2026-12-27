@@ -1,13 +1,12 @@
 namespace std.adaptor.jvm.text;
 
-[host_provider(std::text::Utf16Text::length)]
 micro host_length(value: std.text.utf16): usize {
     return __utf16_jvm_length(value) as usize
 }
 
 [host_provider(std::text::Utf16Text::slice)]
 micro host_slice(value: std.text.utf16, start: usize, count: usize): std.text.utf16 {
-    return __utf16_jvm_substring(value, start as isize, (start + count) as isize)
+    return __utf16_jvm_substring(value, start as i32, (start + count) as i32)
 }
 
 [host_provider(std::text::Utf16Text::concat)]
@@ -32,7 +31,7 @@ micro host_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool {
 
 [host_provider(std::text::Utf16Text::index_of)]
 micro host_index_of(value: std.text.utf16, other: std.text.utf16): Option<usize> {
-    let index: isize = __utf16_jvm_index_of(value, other)
+    let index: i32 = __utf16_jvm_index_of(value, other)
     if index < 0 {
         return None
     }
@@ -66,37 +65,37 @@ micro host_equals(value: std.text.utf16, other: std.text.utf16): bool {
 
 
 [jvm("java.lang.String", "length"), pure]
-private micro __utf16_jvm_length(value: std.text.utf16): isize { }
+private micro __utf16_jvm_length(value: std.text.utf16): i32
 
 [jvm("java.lang.String", "substring"), pure]
-private micro __utf16_jvm_substring(value: std.text.utf16, start: isize, end: isize): std.text.utf16 { }
+private micro __utf16_jvm_substring(value: std.text.utf16, start: i32, end: i32): std.text.utf16
 
 [jvm("java.lang.String", "concat"), pure]
-private micro __utf16_jvm_concat(value: std.text.utf16, other: std.text.utf16): std.text.utf16 { }
+private micro __utf16_jvm_concat(value: std.text.utf16, other: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "contains"), pure]
-private micro __utf16_jvm_contains(value: std.text.utf16, other: std.text.utf16): bool { }
+private micro __utf16_jvm_contains(value: std.text.utf16, other: std.text.utf16): bool
 
 [jvm("java.lang.String", "startsWith"), pure]
-private micro __utf16_jvm_starts_with(value: std.text.utf16, prefix: std.text.utf16): bool { }
+private micro __utf16_jvm_starts_with(value: std.text.utf16, prefix: std.text.utf16): bool
 
 [jvm("java.lang.String", "endsWith"), pure]
-private micro __utf16_jvm_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool { }
+private micro __utf16_jvm_ends_with(value: std.text.utf16, suffix: std.text.utf16): bool
 
 [jvm("java.lang.String", "indexOf"), pure]
-private micro __utf16_jvm_index_of(value: std.text.utf16, other: std.text.utf16): isize { }
+private micro __utf16_jvm_index_of(value: std.text.utf16, other: std.text.utf16): i32
 
 [jvm("java.lang.String", "trim"), pure]
-private micro __utf16_jvm_trim(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_jvm_trim(value: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "toLowerCase"), pure]
-private micro __utf16_jvm_to_lower(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_jvm_to_lower(value: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "toUpperCase"), pure]
-private micro __utf16_jvm_to_upper(value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_jvm_to_upper(value: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "replace"), pure]
-private micro __utf16_jvm_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16 { }
+private micro __utf16_jvm_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "equals"), pure]
-private micro __utf16_jvm_equals(value: std.text.utf16, other: std.text.utf16): bool { }
+private micro __utf16_jvm_equals(value: std.text.utf16, other: std.text.utf16): bool
