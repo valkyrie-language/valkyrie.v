@@ -61,49 +61,58 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    # Read already bound operands and nonliteral arguments before defaulting
-    # pending numbers. Argument order in HIR remains the original source order.
-    micro check_call_arguments(mut self, ids: [i32], checked: [ValkyrieCheckedType], patterns: [utf8],
-        params: [utf8], explicit: [utf8], result: utf8, projections: [Option<TypeId>]) -> [utf8] {
+    # Use the same open signature for hints and final candidate matching.
+    # Source order stays intact; only unsuffixed numbers wait for siblings.
+    micro check_call_arguments(mut self, ids: [i32], checked: [ValkyrieCheckedType], symbol: ValkyrieFunctionSymbol,
+        signature: OpenSignature, receiver: Option<TypeId>, explicit: [utf8], expected: Option<TypeId>) -> [utf8] {
         let mut types: [utf8] = valkan_empty_strings(ids.length())
-        let mut slots: [utf8] = valkan_empty_strings(params.length())
+        let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
         let mut i: usize = 0
-        while i < explicit.length() && i < params.length() {
-            slots⁅i⁆ = explicit⁅i⁆
+        while i < explicit.length() && i < slots.length() {
+            let supplied: TypeId = self.hir_type_id(explicit⁅i⁆)
+            if type_table_is_closed(self._hir_types, supplied) { slots⁅i⁆ = Some(supplied) }
             i = i + 1
         }
-        if result.length() > 0 && params.length() > 0 && self._expected_type_hint.length() > 0 {
-            let constraint: ValkyrieBindOutcome = self.bind_generic_pattern(result, self._expected_type_hint, params, slots)
-            if constraint.ok { slots = constraint.bindings }
+        let mut offset: usize = 0
+        match receiver {
+            case Some(owner):
+                offset = 1
+                slots = self.refine_argument_slots(signature.parameters⁅0⁆, owner, slots)
+            case None: ()
         }
-        let mut pass: usize = 0
-        while pass < 2 {
-            i = 0
-            while i < ids.length() && !self._failed {
-                let id: i32 = ids⁅i⁆
-                if i < checked.length() && (checked⁅i⁆.identity.is_some() || checked⁅i⁆.syntax.length() > 0) {
-                    types⁅i⁆ = checked⁅i⁆.syntax
+        match expected {
+            case Some(result): slots = self.refine_argument_slots(signature.result, result, slots)
+            case None: ()
+        }
+        let mut deferred: ArrayList<usize> = ArrayList::new(0)
+        i = 0
+        while i < ids.length() && !self._failed {
+            let id: i32 = ids⁅i⁆
+            let pattern: TypeId = signature.parameters⁅i + offset⁆
+            let mut actual: ValkyrieCheckedType = valkyrie_type_syntax("")
+            if i < checked.length() { actual = checked⁅i⁆ }
+            if actual.identity.is_none() && actual.syntax.length() == 0 {
+                if self.pending_number(id) {
+                    deferred.push(i)
+                    i = i + 1
+                    continue
                 }
-                else if types⁅i⁆.length() == 0 && (pass > 0 || !self.pending_number(id)) {
-                    let mut hint: utf8 = ""
-                    if i < patterns.length() {
-                        hint = patterns⁅i⁆
-                        let mut j: usize = 0
-                        while j < params.length() {
-                            if slots⁅j⁆.length() > 0 { hint = self.valkyrie_substitute_type(hint, [params⁅j⁆], [slots⁅j⁆]) }
-                            j = j + 1
-                        }
-                    }
-                    let identity: Option<TypeId> = if i < projections.length() { projections⁅i⁆ } else { None }
-                    types⁅i⁆ = self.check_bound_argument(id, hint, identity)
-                }
-                if pass == 0 && params.length() > 0 && i < patterns.length() && types⁅i⁆.length() > 0 {
-                    let constraint: ValkyrieBindOutcome = self.bind_generic_pattern(patterns⁅i⁆, types⁅i⁆, params, slots)
-                    if constraint.ok { slots = constraint.bindings }
-                }
-                i = i + 1
+                let projected: Option<TypeId> = self.project_argument(pattern, symbol.declaration_id as u32, slots)
+                let syntax: utf8 = self.check_bound_argument(id, "", projected)
+                if self._failed { return types }
+                actual = self.checked_result(id, syntax)
             }
-            pass = pass + 1
+            types⁅i⁆ = actual.syntax
+            if slots.length() > 0 { slots = self.refine_argument_slots(pattern, self.checked_id(actual), slots) }
+            i = i + 1
+        }
+        i = 0
+        while i < deferred.length() && !self._failed {
+            let position: usize = deferred⁅i⁆
+            let pattern: TypeId = signature.parameters⁅position + offset⁆
+            let projected: Option<TypeId> = self.project_argument(pattern, symbol.declaration_id as u32, slots)
+            types⁅position⁆ = self.check_bound_argument(ids⁅position⁆, "", projected)
+            i = i + 1
         }
         return types
     }
@@ -119,18 +128,15 @@ imply ValkyrieAnalyzer {
         return types
     }
 
-    micro check_named_arguments(mut self, candidates: ArrayList<i32>, ids: [i32], explicit: [utf8]) -> [utf8] {
+    micro check_named_arguments(mut self, candidates: ArrayList<i32>, ids: [i32], explicit: [utf8], projected: Option<TypeId>) -> [utf8] {
         if candidates.length() != 1 { return self.check_overload_inputs(ids, []) }
         let symbol: ValkyrieFunctionSymbol = self._symbols⁅candidates⁅0⁆ as usize⁆
         let signature: OpenSignature = self.candidate_signature(symbol, None)
-        let mut projections: [Option<TypeId>] = valkyrie_empty_type_slots(ids.length())
-        let mut i: usize = 0
-        while i < ids.length() {
-            let pattern: TypeId = signature.parameters⁅i⁆
-            if type_table_is_closed(self._hir_types, pattern) { projections⁅i⁆ = Some(pattern) }
-            i = i + 1
+        let mut expected: Option<TypeId> = projected
+        if expected.is_none() && symbol.type_parameters.length() > 0 && self._expected_type_hint.length() > 0 {
+            expected = Some(self.hir_type_id(self._expected_type_hint))
         }
-        return self.check_call_arguments(ids, [], symbol.param_types, symbol.type_parameters, explicit, symbol.return_type, projections)
+        return self.check_call_arguments(ids, [], symbol, signature, None, explicit, expected)
     }
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32], projected: Option<TypeId>) -> utf8 {
@@ -254,7 +260,7 @@ imply ValkyrieAnalyzer {
             return ""
         }
 
-        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_type_args)
+        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_type_args, projected)
         if self._failed { return "" }
         let mut selected_operands: [TypeId] = []
         let mut selected: i32 = -1
@@ -354,43 +360,6 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    micro bind_generic_pattern(self, declared: utf8, actual: utf8, type_params: [utf8], bindings: [utf8]) -> ValkyrieBindOutcome {
-        return self.bind_pattern_in(declared, actual, type_params, bindings, self._current_module)
-    }
-
-    micro bind_pattern_in(self, declared: utf8, actual: utf8, type_params: [utf8], bindings: [utf8], scope: usize) -> ValkyrieBindOutcome {
-        let rejected: ValkyrieBindOutcome = ValkyrieBindOutcome { ok: false, bindings: bindings }
-        if type_params.length() == 0 {
-            if !self.same_bound_type(declared, actual, scope, self._current_module, [], self._current_type_parameters,
-                "", self._current_owner_type) { return rejected }
-            return ValkyrieBindOutcome { ok: true, bindings: bindings }
-        }
-        let mut updated: [utf8] = bindings
-        let slot: i32 = valkan_string_list_index(type_params, declared)
-        if slot >= 0 {
-            let bound: utf8 = updated⁅slot as usize⁆
-            if bound.length() == 0 { updated⁅slot as usize⁆ = actual }
-            else if !self.types_compatible(bound, actual) { return rejected }
-            return ValkyrieBindOutcome { ok: true, bindings: updated }
-        }
-        let left: utf8 = self.canonical_bound_type(declared, scope)
-        let right: utf8 = self.canonical_bound_type(actual, self._current_module)
-        let a: ValkyrieTypeRecord = self._type_store.records⁅self.type_id_of(self.array_sugar_in(left, scope)) as usize⁆
-        let b: ValkyrieTypeRecord = self._type_store.records⁅self.type_id_of(self.canonical_array_sugar(right)) as usize⁆
-        if a.children.length() != b.children.length() || !self.same_type_head(a, b, scope, self._current_module) {
-            return rejected
-        }
-        let mut i: usize = 0
-        while i < a.children.length() {
-            let pattern: utf8 = valkyrie_type_store_display(self._type_store, a.children⁅i⁆)
-            let value: utf8 = valkyrie_type_store_display(self._type_store, b.children⁅i⁆)
-            let child: ValkyrieBindOutcome = self.bind_pattern_in(pattern, value, type_params, updated, scope)
-            if !child.ok { return rejected }
-            updated = child.bindings
-            i = i + 1
-        }
-        return ValkyrieBindOutcome { ok: true, bindings: updated }
-    }
 
     micro candidate_environment(mut self, symbol: ValkyrieFunctionSymbol, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieInstanceBindings {
         let open: ValkyrieInstanceBindings = self.open_type_parameters(symbol.type_parameters, FunctionDeclaration, symbol.declaration_id as u32)

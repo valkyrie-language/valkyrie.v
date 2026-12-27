@@ -22,6 +22,13 @@ imply ValkyrieAnalyzer {
         return Fail("模块声明未绑定：{key}")
     }
 
+    micro optional_collapses(self, child: TypeId) -> bool {
+        match self._hir_types.records⁅child.value as usize⁆.kind {
+            case Optional: return true
+            else: return self._hir_types.null_values.contains(type_model(self._hir_types, child))
+        }
+    }
+
     micro hir_type_id(mut self, ty: utf8) -> TypeId {
         return self.bind_type_syntax(ty, self._current_module, self._substitution)
     }
@@ -127,12 +134,7 @@ imply ValkyrieAnalyzer {
         else if valkyrie_node_is_optional(node) {
             kind = Optional
             let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
-            let inner: TypeRecord = self._hir_types.records⁅child.value as usize⁆
-            match inner.kind {
-                case Optional: return child
-                else: ()
-            }
-            if self._hir_types.null_values.contains(type_model(self._hir_types, child)) { return child }
+            if self.optional_collapses(child) { return child }
             children.push(child.value)
         }
         else if valkyrie_node_is_function(node) {

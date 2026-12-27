@@ -197,6 +197,52 @@ imply ValkyrieAnalyzer {
         return true
     }
 
+    # A failed partial match must not seed a later literal or sibling.
+    micro refine_argument_slots(self, pattern: TypeId, actual: TypeId, slots: [Option<TypeId>]) -> [Option<TypeId>] {
+        if slots.length() == 0 || !type_table_is_closed(self._hir_types, actual) { return slots }
+        let mut trial: [Option<TypeId>] = valkyrie_empty_type_slots(slots.length())
+        let mut i: usize = 0
+        while i < slots.length() {
+            trial⁅i⁆ = slots⁅i⁆
+            i = i + 1
+        }
+        if self.unify_signature(pattern, actual, trial) { return trial }
+        return slots
+    }
+
+    # Project a declaration pattern into the current analysis table. An open
+    # child leaves the entire hint unresolved; it never supplies a default.
+    micro project_argument(mut self, pattern: TypeId, binder: u32, slots: [Option<TypeId>]) -> Option<TypeId> {
+        if type_table_is_closed(self._hir_types, pattern) { return Some(pattern) }
+        let mut record: TypeRecord = self._hir_types.records⁅pattern.value as usize⁆
+        match record.kind {
+            case Parameter:
+                let i: usize = record.parameter_index as usize
+                if !type_binder_kind_equal(record.binder_kind, FunctionDeclaration) || record.binder_id != binder || i >= slots.length() { return None }
+                return slots⁅i⁆
+            case Unknown | Error | AssociatedProjection: return None
+            else: ()
+        }
+        let mut children: ArrayList<u32> = ArrayList::new(record.child_ids.length())
+        let mut index: usize = 0
+        while index < record.child_ids.length() {
+            let child: TypeId = TypeId { value: record.child_ids⁅index⁆ }
+            match self.project_argument(child, binder, slots) {
+                case Some(id): children.push(id.value)
+                case None: return None
+            }
+            index = index + 1
+        }
+        record.child_ids = children.to_array()
+        match record.kind {
+            case Optional:
+                let child: TypeId = TypeId { value: record.child_ids⁅0⁆ }
+                if self.optional_collapses(child) { return Some(child) }
+            else: ()
+        }
+        return Some(type_table_intern(self._hir_types, record))
+    }
+
     micro check_bound_argument(mut self, expression: i32, hint: utf8, expected: Option<TypeId>) -> utf8 {
         if expected.is_none() { return self.check_with_hint(expression, hint) }
         if !self.pending_number(expression) {

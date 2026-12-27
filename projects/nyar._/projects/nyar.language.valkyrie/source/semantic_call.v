@@ -545,42 +545,10 @@ imply ValkyrieAnalyzer {
             )
             return None
         }
-        let mut patterns: ArrayList<utf8> = ArrayList::new(argument_ids.length())
-        let mut params: [utf8] = []
-        let mut projections: ArrayList<Option<TypeId>> = ArrayList::new(argument_ids.length())
-        if candidates.length() == 1 && argument_ids.length() > 0 {
-            let hint: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
-            params = hint.type_parameters
-            let signature: OpenSignature = self.candidate_signature(hint, candidates⁅0⁆.inherited)
-            let mut bound_hints: [Option<TypeId>] = valkyrie_empty_type_slots(params.length())
-            let pattern: TypeId = signature.parameters⁅0⁆
-            if self.unify_signature(pattern, identity, bound_hints) {
-                # Apply the receiver's bindings to the entire parameter type in
-                # declaration scope. Unsolved method slots stay open.
-                let mut env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
-                env.receiver = Some(identity)
-                let mut slot: usize = 0
-                while slot < bound_hints.length() {
-                    match bound_hints⁅slot⁆ {
-                        case Some(bound): env.arguments⁅slot⁆ = bound
-                        case None: ()
-                    }
-                    slot = slot + 1
-                }
-                let mut i: usize = 1
-                while i < hint.param_types.length() {
-                    patterns.push(hint.param_types⁅i⁆)
-                    let mut ty: TypeId = signature.parameters⁅i⁆
-                    if !type_table_is_closed(self._hir_types, ty) {
-                        ty = self.bind_type_syntax(hint.param_types⁅i⁆, hint.module_index, Some(env))
-                    }
-                    if type_table_is_closed(self._hir_types, ty) { projections.push(Some(ty)) } else { projections.push(None) }
-                    i = i + 1
-                }
-            }
-        }
         if candidates.length() == 1 {
-            self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", projections.to_array())
+            let hint: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
+            let signature: OpenSignature = self.candidate_signature(hint, candidates⁅0⁆.inherited)
+            self.check_call_arguments(argument_ids, checked_types, hint, signature, Some(identity), [], None)
         } else { self.check_overload_inputs(argument_ids, checked_types) }
         if self._failed { return None }
         let mut selected_operands: [TypeId] = []
@@ -693,7 +661,7 @@ imply ValkyrieAnalyzer {
         if candidate_indices.length() == 0 {
             return ""
         }
-        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_types)
+        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_types, projected)
         if self._failed { return "" }
         let mut expected: Option<TypeId> = projected
         if expected.is_none() && self._expected_type_hint.length() > 0 {
