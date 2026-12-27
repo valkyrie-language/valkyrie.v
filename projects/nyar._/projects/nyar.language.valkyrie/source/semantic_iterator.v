@@ -20,7 +20,6 @@ imply ValkyrieAnalyzer {
         if slot < 0 || !type_declaration_is_trait(self._type_entries⁅slot as usize⁆.kind) { return Fail("iterator protocol declaration is missing") }
         let actual: TypeId = self.checked_id(receiver)
         if !type_table_is_closed(self._hir_types, actual) { return Fail("iterator receiver did not close") }
-        let resolved: utf8 = self.canonical_array_sugar(self.resolve_receiver_type(receiver.syntax))
         let mut candidates: ArrayList<ValkyrieMemberCandidate> = ArrayList::new(2)
         let mut chosen_proof: Option<BoundImplementation> = None
         let mut cursor: i64 = self.impl_head(actual)
@@ -41,7 +40,7 @@ imply ValkyrieAnalyzer {
         let matched: ValkyrieCandidateMatch = self.match_candidate(candidate.signature, [actual], None, [], false, candidate.inherited)
         if !matched.ok || matched.result_identity.is_none() { return Fail("iterator protocol signature mismatch") }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅candidate.signature.declaration_id as usize⁆
-        let declaration: i32 = self.close_member(chosen, resolved, Some(actual), candidate.inherited, matched)
+        let declaration: i32 = self.close_member(chosen, actual, candidate.inherited, matched)
         if declaration < 0 { return Fail("iterator protocol implementation did not close") }
         return Fine(ValkyrieIteratorMethod {
             declaration: DeclarationId { index: declaration as usize }, result: matched.result_identity.unwrap(),

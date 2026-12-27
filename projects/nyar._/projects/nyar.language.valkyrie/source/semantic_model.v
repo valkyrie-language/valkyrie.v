@@ -116,10 +116,10 @@ structure ValkyrieMemberBinding {
 
 structure ValkyrieCandidateMatch {
     ok: bool
-    bound_types: [Option<TypeId>]
+    arguments: [TypeId]
     result_identity: Option<TypeId>
     owner_identity: Option<TypeId>
-    bindings: [utf8]
+    proofs: [ValkyrieConstraintEvidence]
     return_type: utf8
 }
 

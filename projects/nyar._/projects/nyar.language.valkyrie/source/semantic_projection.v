@@ -36,7 +36,7 @@ micro valkyrie_empty_type_slots(count: usize) -> [Option<TypeId>] {
 
 micro valkyrie_no_candidate() -> ValkyrieCandidateMatch {
     let empty: utf8 = ""
-    return ValkyrieCandidateMatch { ok: false, bindings: [], return_type: empty, bound_types: [], result_identity: None, owner_identity: None }
+    return ValkyrieCandidateMatch { ok: false, proofs: [], return_type: empty, arguments: [], result_identity: None, owner_identity: None }
 }
 
 imply ValkyrieAnalyzer {

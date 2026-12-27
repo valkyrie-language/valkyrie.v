@@ -494,129 +494,30 @@ imply ValkyrieAnalyzer {
         })
     }
 
-    # 给定带约束泛型函数与已解出的类型实参，取得或生成具体化符号；不适用时返回空串。
-    micro ensure_specialized_function(
-        mut self,
-        chosen: ValkyrieFunctionSymbol,
-        owner_params: [utf8],
-        owner_args: [utf8],
-        receiver_type: utf8,
-        receiver_evidence: Option<ValkyrieConstraintEvidence>,
-        resolved_receiver: Option<TypeId>,
-        resolved_arguments: [Option<TypeId>]
-    ) -> ValkyrieSpecializedTarget {
-        if !self._body_costs.active { return self.ensure_specialized_function_inner(chosen, owner_params, owner_args, receiver_type, receiver_evidence, resolved_receiver, resolved_arguments) }
+    # Candidate matching owns inference and constraint selection. Only closed identities enter the instance table.
+    micro ensure_specialized_function(mut self, chosen: ValkyrieFunctionSymbol, params: [utf8],
+        instance_key: SpecializationInstanceKey) -> ValkyrieSpecializedTarget {
+        if !self._body_costs.active { return self.ensure_specialized_function_inner(chosen, params, instance_key) }
         let started: i64 = self._body_costs.start()
-        let value: ValkyrieSpecializedTarget = self.ensure_specialized_function_inner(chosen, owner_params, owner_args, receiver_type, receiver_evidence, resolved_receiver, resolved_arguments)
+        let value: ValkyrieSpecializedTarget = self.ensure_specialized_function_inner(chosen, params, instance_key)
         let elapsed: i64 = self._body_costs.finish(started)
         self._body_costs.specialization = self._body_costs.specialization + elapsed
         return value
     }
 
-    micro ensure_specialized_function_inner(
-        mut self,
-        chosen: ValkyrieFunctionSymbol,
-        owner_params: [utf8],
-        owner_args: [utf8],
-        receiver_type: utf8,
-        receiver_evidence: Option<ValkyrieConstraintEvidence>,
-        resolved_receiver: Option<TypeId>,
-        resolved_arguments: [Option<TypeId>]
-    ) -> ValkyrieSpecializedTarget {
-        if chosen.module_index >= self._modules.length() {
+    micro ensure_specialized_function_inner(mut self, chosen: ValkyrieFunctionSymbol, params: [utf8],
+        instance_key: SpecializationInstanceKey) -> ValkyrieSpecializedTarget {
+        if chosen.module_index >= self._modules.length() || chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length()
+            || chosen.implementation.is_none() || params.length() == 0 { return valkyrie_no_specialized_target() }
+        if instance_key.receiver_type.is_some() && !type_table_is_closed(self._hir_types, instance_key.receiver_type.unwrap()) {
             return valkyrie_no_specialized_target()
         }
-        if chosen.function_index >= self._modules⁅chosen.module_index⁆.functions.length() {
-            return valkyrie_no_specialized_target()
+        let mut i: usize = 0
+        while i < instance_key.argument_types.length() {
+            if !type_table_is_closed(self._hir_types, instance_key.argument_types⁅i⁆) { return valkyrie_no_specialized_target() }
+            i = i + 1
         }
-        let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
-        # A generic host contract has a signature instance even without a body.
-        if chosen.implementation.is_none() { return valkyrie_no_specialized_target() }
         let contract: bool = chosen.implementation.unwrap().is_contract()
-        let mut params_list: ArrayList<utf8> = ArrayList::new(owner_params.length())
-        let mut args_list: ArrayList<utf8> = ArrayList::new(owner_args.length())
-        let mut index: usize = 0
-        while index < owner_params.length() {
-            params_list.push(owner_params⁅index⁆)
-            index = index + 1
-        }
-        index = 0
-        while index < owner_args.length() {
-            args_list.push(valkyrie_type_canonical(owner_args⁅index⁆))
-            index = index + 1
-        }
-        let params: [utf8] = params_list.to_array()
-        let args: [utf8] = args_list.to_array()
-        if params.length() != args.length() || params.length() == 0 {
-            return valkyrie_no_specialized_target()
-        }
-        # Open substitutions require neither evidence solving nor a closed-instance slot.
-        let mut remaining_index: usize = 0
-        while remaining_index < self._current_type_parameters.length() {
-            let candidate: utf8 = self._current_type_parameters⁅remaining_index⁆
-            let mut referenced: bool = resolved_receiver.is_none() && valkyrie_type_references_name(receiver_type, candidate)
-            if !referenced {
-                let mut arg_index: usize = 0
-                while arg_index < args.length() {
-                    if (arg_index >= resolved_arguments.length() || resolved_arguments⁅arg_index⁆.is_none()) && valkyrie_type_references_name(args⁅arg_index⁆, candidate) {
-                        referenced = true
-                    }
-                    arg_index = arg_index + 1
-                }
-            }
-            if referenced {
-                return valkyrie_no_specialized_target()
-            }
-            remaining_index = remaining_index + 1
-        }
-        # Bind the substitution in the caller's scope. This uses the same structural
-        # constructors and declaration index as HIR, including reference permissions.
-        let mut receiver_identity: Option<TypeId> = None
-        if receiver_type.length() > 0 {
-            let receiver_id: TypeId = match resolved_receiver {
-                case Some(id): id
-                case None: self.hir_type_id(receiver_type)
-            }
-            if !type_table_is_closed(self._hir_types, receiver_id) {
-                return valkyrie_no_specialized_target()
-            }
-            receiver_identity = Some(receiver_id)
-        }
-        let mut argument_identities: ArrayList<TypeId> = ArrayList::new(args.length())
-        let mut bound: ArrayList<Option<TypeId>> = ArrayList::new(args.length())
-        let mut argument_index: usize = 0
-        while argument_index < args.length() {
-            let identity: TypeId = if argument_index < resolved_arguments.length() && resolved_arguments⁅argument_index⁆.is_some() {
-                resolved_arguments⁅argument_index⁆.unwrap()
-            } else { self.hir_type_id(args⁅argument_index⁆) }
-            if !type_table_is_closed(self._hir_types, identity) {
-                return valkyrie_no_specialized_target()
-            }
-            argument_identities.push(identity)
-            bound.push(Some(identity))
-            argument_index = argument_index + 1
-        }
-        # 证据身份包含规范 trait 与匹配到的实现声明坐标；不同实际实现不得合并同一特化实例。
-        let mut constraint_evidence: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
-        match receiver_evidence {
-            case Some(proof): constraint_evidence.push(proof)
-            case None: ()
-        }
-        let evidence: ValkyrieBoundEvidence = match self.solve_call_bounds(chosen, params, bound.to_array(), true) {
-            case Some(result): result
-            case None: return valkyrie_no_specialized_target()
-        }
-        let mut evidence_index: usize = 0
-        while evidence_index < evidence.proofs.length() {
-            constraint_evidence.push(evidence.proofs⁅evidence_index⁆)
-            evidence_index = evidence_index + 1
-        }
-        let instance_key: SpecializationInstanceKey = SpecializationInstanceKey {
-            declaration: DeclarationId { index: chosen.declaration_id as usize },
-            receiver_type: receiver_identity,
-            argument_types: argument_identities.to_array(),
-            evidence: constraint_evidence.to_array()
-        }
         let target: ValkyrieSpecializedTarget = self.intern_closed_function(chosen, params, instance_key)
         if contract && target.created {
             self.publish_provider_candidates(DeclarationId { index: target.declaration as usize }, target.instance)
@@ -671,79 +572,49 @@ imply ValkyrieAnalyzer {
         return ValkyrieSpecializedTarget { declaration: symbol.declaration_id, instance: Some(instance), created: true }
     }
 
-    # The winning candidate supplies method arguments. Receiver arguments are
-    # interleaved in declaration order so bound constraints use the same slots.
-    micro specialize_default_target(self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>, inherited: ValkyrieDefaultCandidate, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
-        let bindings: [utf8] = selected.bindings
-        let mut resolved: ArrayList<Option<TypeId>> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
-        let mut params: ArrayList<utf8> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
-        let mut args: ArrayList<utf8> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
-        let mut index: usize = 0
-        while index < inherited.environment.parameters.length() {
-            let parameter: utf8 = inherited.environment.parameters⁅index⁆
-            resolved.push(Some(inherited.environment.arguments⁅index⁆))
-            params.push(parameter)
-            args.push("")
-            index = index + 1
-        }
-        let method_params: [utf8] = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆.type_parameters
-        if method_params.length() != bindings.length() { return valkyrie_no_specialized_target() }
-        index = 0
-        while index < method_params.length() {
-            if bindings⁅index⁆.length() == 0 && (index >= selected.bound_types.length() || selected.bound_types⁅index⁆.is_none()) { return valkyrie_no_specialized_target() }
-            if index < selected.bound_types.length() { resolved.push(selected.bound_types⁅index⁆) } else { resolved.push(None) }
-            params.push(method_params⁅index⁆)
-            args.push(bindings⁅index⁆)
-            index = index + 1
-        }
-        let proof: Option<ValkyrieConstraintEvidence> = Some(inherited.proof)
-        return self.ensure_specialized_function(chosen, params.to_array(), args.to_array(), receiver, proof, identity, resolved.to_array())
+    micro specialize_target(mut self, chosen: ValkyrieFunctionSymbol, receiver: Option<TypeId>, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
+        return self.ensure_specialized_function(chosen, chosen.type_parameters, SpecializationInstanceKey {
+            declaration: DeclarationId { index: chosen.declaration_id as usize }, receiver_type: receiver,
+            argument_types: selected.arguments, evidence: selected.proofs
+        })
     }
 
-    micro specialize_member_target(self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>, selected_match: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
-        let bindings: [utf8] = selected_match.bindings
-        if selected_match.bound_types.length() > 0 {
-            return self.ensure_specialized_function(chosen, chosen.type_parameters, bindings, receiver, None, identity, selected_match.bound_types)
+    micro specialize_default_target(mut self, chosen: ValkyrieFunctionSymbol, receiver: TypeId,
+        inherited: ValkyrieDefaultCandidate, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
+        let method: [utf8] = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆.type_parameters
+        if method.length() != selected.arguments.length() { return valkyrie_no_specialized_target() }
+        let outer: ValkyrieInstanceBindings = inherited.environment
+        let offset: usize = outer.parameters.length()
+        if offset != outer.arguments.length() { return valkyrie_no_specialized_target() }
+        let mut params: ArrayList<utf8> = ArrayList::new(offset + method.length())
+        let mut args: ArrayList<TypeId> = ArrayList::new(offset + method.length())
+        let mut i: usize = 0
+        while i < offset {
+            params.push(outer.parameters⁅i⁆)
+            args.push(outer.arguments⁅i⁆)
+            i = i + 1
         }
-        let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
-        let canonical: utf8 = self.canonical_array_sugar(self.resolve_transparent_alias(receiver))
-        let owner_args: [utf8] = valkyrie_type_arguments(canonical)
-        let mut arguments: ArrayList<utf8> = ArrayList::new(chosen.type_parameters.length())
-        let mut index: usize = 0
-        let mut method_index: usize = 0
-        while index < chosen.type_parameters.length() {
-            let parameter: utf8 = chosen.type_parameters⁅index⁆
-            let owner_slot: i32 = valkan_string_list_index(owner_params, parameter)
-            let mut selected: utf8 = ""
-            if owner_slot >= 0 && (owner_slot as usize) < owner_args.length() {
-                selected = owner_args⁅owner_slot as usize⁆
-            }
-            else if bindings.length() == chosen.type_parameters.length() {
-                selected = bindings⁅index⁆
-            }
-            else if owner_slot < 0 && method_index < bindings.length() {
-                selected = bindings⁅method_index⁆
-                method_index = method_index + 1
-            }
-            if selected.length() == 0 {
-                return valkyrie_no_specialized_target()
-            }
-            arguments.push(selected)
-            index = index + 1
+        i = 0
+        while i < method.length() {
+            params.push(method⁅i⁆)
+            args.push(selected.arguments⁅i⁆)
+            i = i + 1
         }
-        return self.ensure_specialized_function(chosen, chosen.type_parameters, arguments.to_array(), canonical, None, identity, [])
-    }
-
-    micro specialize_free_target(self, chosen: ValkyrieFunctionSymbol, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
-        let substitutions: [utf8] = selected.bindings
-        if chosen.type_parameters.length() == 0 || substitutions.length() != chosen.type_parameters.length() {
-            return valkyrie_no_specialized_target()
+        # Self occupies the first slot. Method proofs refer to the trailing method binders.
+        let mut proofs: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(selected.proofs.length() + 1)
+        proofs.push(inherited.proof)
+        i = 0
+        while i < selected.proofs.length() {
+            let proof: ValkyrieConstraintEvidence = selected.proofs⁅i⁆
+            proofs.push(ValkyrieConstraintEvidence {
+                parameter_index: proof.parameter_index + (offset as i32),
+                trait_declaration: proof.trait_declaration, implementation: proof.implementation
+            })
+            i = i + 1
         }
-        let mut index: usize = 0
-        while index < substitutions.length() {
-            if substitutions⁅index⁆.length() == 0 && (index >= selected.bound_types.length() || selected.bound_types⁅index⁆.is_none()) { return valkyrie_no_specialized_target() }
-            index = index + 1
-        }
-        return self.ensure_specialized_function(chosen, chosen.type_parameters, substitutions, "", None, None, selected.bound_types)
+        return self.ensure_specialized_function(chosen, params.to_array(), SpecializationInstanceKey {
+            declaration: DeclarationId { index: chosen.declaration_id as usize }, receiver_type: Some(receiver),
+            argument_types: args.to_array(), evidence: proofs.to_array()
+        })
     }
 }

@@ -539,7 +539,6 @@ imply ValkyrieAnalyzer {
     ) -> Option<ValkyrieMemberBinding> {
         let receiver_type: utf8 = operand.syntax
         let identity: TypeId = self.checked_id(operand)
-        let resolved_receiver: utf8 = self.canonical_array_sugar(receiver_type)
         let candidates: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods(identity, method_name, argument_ids.length(), required_form)
         if candidates.length() == 0 {
             self.fail_at_with_arguments(
@@ -607,7 +606,7 @@ imply ValkyrieAnalyzer {
         self.commit_numbers(argument_ids, selected_operands)
         if self._failed { return None }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        let method_declaration: i32 = self.close_member(chosen, resolved_receiver, Some(identity), selected_default, selected_match)
+        let method_declaration: i32 = self.close_member(chosen, identity, selected_default, selected_match)
         if method_declaration < 0 {
             self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unresolved_method", "", [
                 DiagnosticArgument { name: "receiver", value: receiver_type },
@@ -621,15 +620,15 @@ imply ValkyrieAnalyzer {
         })
     }
 
-    micro close_member(mut self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>,
+    micro close_member(mut self, chosen: ValkyrieFunctionSymbol, identity: TypeId,
         inherited: Option<ValkyrieDefaultCandidate>, selected: ValkyrieCandidateMatch) -> i32 {
         match inherited {
             case Some(proof):
-                let instance: ValkyrieSpecializedTarget = self.specialize_default_target(chosen, receiver, identity, proof, selected)
+                let instance: ValkyrieSpecializedTarget = self.specialize_default_target(chosen, identity, proof, selected)
                 return instance.declaration
             case None:
                 if chosen.type_parameters.length() == 0 { return chosen.declaration_id }
-                let instance: ValkyrieSpecializedTarget = self.specialize_member_target(chosen, receiver, identity, selected)
+                let instance: ValkyrieSpecializedTarget = self.specialize_target(chosen, Some(identity), selected)
                 return instance.declaration
         }
     }
@@ -735,7 +734,7 @@ imply ValkyrieAnalyzer {
         let resolved_prefix: utf8 = effective_prefix
         let mut target_declaration: i32 = chosen.declaration_id
         if chosen.type_parameters.length() > 0 {
-            let instance: ValkyrieSpecializedTarget = self.specialize_member_target(chosen, resolved_prefix, selected_match.owner_identity, selected_match)
+            let instance: ValkyrieSpecializedTarget = self.specialize_target(chosen, selected_match.owner_identity, selected_match)
             if instance.declaration < 0 {
                 self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.generic_specialization_failed", "",
                     [DiagnosticArgument { name: "callee", value: chosen.symbol }], self._current_module, span)

@@ -327,19 +327,19 @@ imply ValkyrieAnalyzer {
         if self._failed { return "" }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
         let mut free_declaration: i32 = chosen.declaration_id
-        let specialized_free: ValkyrieSpecializedTarget = self.specialize_free_target(chosen, selected_match)
-        if specialized_free.declaration < 0 && (chosen.type_parameters.length() > 0 || explicit_type_args.length() > 0) {
-            self.fail_at_with_arguments(
-                Typecheck,
-                "valkyrie.typecheck.generic_specialization_failed",
-                "",
-                [DiagnosticArgument { name: "callee", value: chosen.symbol }],
-                self._current_module,
-                self.span_of_expr(call_expr_id)
-            )
-            return ""
-        }
-        if specialized_free.declaration >= 0 {
+        if chosen.type_parameters.length() > 0 {
+            let specialized_free: ValkyrieSpecializedTarget = self.specialize_target(chosen, None, selected_match)
+            if specialized_free.declaration < 0 {
+                self.fail_at_with_arguments(
+                    Typecheck,
+                    "valkyrie.typecheck.generic_specialization_failed",
+                    "",
+                    [DiagnosticArgument { name: "callee", value: chosen.symbol }],
+                    self._current_module,
+                    self.span_of_expr(call_expr_id)
+                )
+                return ""
+            }
             free_declaration = specialized_free.declaration
         }
         self.bind_call_declaration(call_expr_id as usize, free_declaration)
@@ -390,14 +390,8 @@ imply ValkyrieAnalyzer {
         if explicit_types.length() > 0 && explicit_types.length() != symbol.type_parameters.length() {
             return valkyrie_no_candidate()
         }
-        let mut bindings: [utf8] = valkan_empty_strings(symbol.type_parameters.length())
-        let mut explicit_index: usize = 0
-        while explicit_index < explicit_types.length() {
-            bindings⁅explicit_index⁆ = explicit_types⁅explicit_index⁆
-            explicit_index = explicit_index + 1
-        }
         let mut bound_types: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
-        let mut typed: bool = associated.is_some()
+        let mut typed: bool = associated.is_some() || symbol.type_parameters.length() > 0
         match associated {
             case Some(context):
                 let owner: TypeId = context.owner
@@ -427,24 +421,28 @@ imply ValkyrieAnalyzer {
             }
         }
         let mut supplied: usize = 0
-        while supplied < bindings.length() {
-            if bindings⁅supplied⁆.length() > 0 {
-                let source: TypeId = self.hir_type_id(bindings⁅supplied⁆)
+        while supplied < explicit_types.length() {
+            if explicit_types⁅supplied⁆.length() > 0 {
+                let source: TypeId = self.hir_type_id(explicit_types⁅supplied⁆)
                 let previous: Option<TypeId> = bound_types⁅supplied⁆
                 if previous.is_some() && source.value != previous.unwrap().value { return valkyrie_no_candidate() }
                 bound_types⁅supplied⁆ = Some(source)
             }
             supplied = supplied + 1
         }
+        let mut proofs: [ValkyrieConstraintEvidence] = []
         if self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆.bounds.length() > 0 {
             match self.solve_call_bounds(symbol, symbol.type_parameters, bound_types, diagnose) {
-                case Some(evidence): bound_types = evidence.bindings
+                case Some(evidence):
+                    bound_types = evidence.bindings
+                    proofs = evidence.proofs
                 case None: return valkyrie_no_candidate()
             }
             typed = true
         }
         let mut owner_identity: Option<TypeId> = None
         let mut result_identity: Option<TypeId> = None
+        let mut arguments: [TypeId] = []
         if typed {
             let mut ids: ArrayList<TypeId> = ArrayList::new(symbol.type_parameters.length())
             let mut slot: usize = 0
@@ -454,9 +452,10 @@ imply ValkyrieAnalyzer {
                 ids.push(bound.unwrap())
                 slot = slot + 1
             }
+            arguments = ids.to_array()
             let receiver: Option<TypeId> = if symbol.has_self && identities.length() > 0 { Some(identities⁅0⁆) } else { None }
             let mut substitution: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
-                parameters: symbol.type_parameters, arguments: ids.to_array(), projection_owner: None, receiver: receiver
+                parameters: symbol.type_parameters, arguments: arguments, projection_owner: None, receiver: receiver
             }
             match inherited {
                 case Some(candidate): substitution = self.extend_method_scope(substitution, candidate.environment)
@@ -473,37 +472,14 @@ imply ValkyrieAnalyzer {
             } else { self.bind_type_syntax(symbol.return_type, scope, Some(substitution)) }
             if !type_table_is_closed(self._hir_types, result) { return valkyrie_no_candidate() }
             result_identity = Some(result)
-        } else { bound_types = [] }
-        # Preserve the instantiated source signature for enclosing constraint
-        # environments. The closed result identity remains authoritative.
-        let mut return_type: utf8 = symbol.return_type
-        let generic_return: i32 = valkan_string_list_index(symbol.type_parameters, return_type)
-        if generic_return >= 0 {
-            let bound_return: utf8 = bindings⁅generic_return as usize⁆
-            if bound_return.length() > 0 { return_type = bound_return }
-            else if result_identity.is_none() { return valkyrie_no_candidate() }
         }
-        else {
-            let mut used_params: ArrayList<utf8> = ArrayList::new(symbol.type_parameters.length())
-            let mut used_args: ArrayList<utf8> = ArrayList::new(symbol.type_parameters.length())
-            let mut tp_index: usize = 0
-            while tp_index < symbol.type_parameters.length() {
-                let bound: utf8 = bindings⁅tp_index⁆
-                if bound.length() > 0 {
-                    used_params.push(symbol.type_parameters⁅tp_index⁆)
-                    used_args.push(bound)
-                }
-                tp_index = tp_index + 1
-            }
-            if used_params.length() > 0 {
-                return_type = self.valkyrie_substitute_type(return_type, used_params.to_array(), used_args.to_array())
-            }
+        let mut return_type: utf8 = symbol.return_type
+        if explicit_types.length() > 0 {
+            return_type = self.valkyrie_substitute_type(return_type, symbol.type_parameters, explicit_types)
         }
         return ValkyrieCandidateMatch {
-            ok: true,
-            return_type: return_type,
-            bound_types: bound_types, result_identity: result_identity, owner_identity: owner_identity,
-            bindings: bindings
+            ok: true, return_type: return_type,
+            arguments: arguments, proofs: proofs, result_identity: result_identity, owner_identity: owner_identity
         }
     }
 }
