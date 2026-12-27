@@ -72,7 +72,7 @@ imply ValkyrieAnalyzer {
     # obligations that are not present on its expanded target.
     micro body_annotation(mut self, syntax: utf8, span: ValkyrieSpan) -> ValkyrieCheckedType {
         if self._applications.constrained && syntax.length() > 0 {
-            self.check_alias_uses(syntax, self._current_module, self._substitution, span)
+            self.check_alias_uses(syntax, self._current_module, self._substitution, DeclarationSite { source: self._current_module, span: span })
         }
         return ValkyrieCheckedType { syntax: syntax, identity: Some(self.hir_type_id(syntax)) }
     }

@@ -64,6 +64,20 @@ micro type_application_probe() -> i64 {
     let visible: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(units, ids, [use_api, impl_api, use_impl], false)
     if !visible.success || visible.type_applications.length() != 1 { return -28 }
     if visible.type_applications⁅0⁆.proofs⁅0⁆.implementation.module_index != 2 { return -29 }
+    let fields: ValkyrieSourceUnit = ValkyrieSourceUnit { package_name: "api", path: "fields.v", source: r"""namespace api;
+structure Value{}
+trait Mark{}
+structure Guard<T:Mark> { value: T }
+structure Holder<T> {
+    field: Guard<T>
+}
+""" }
+    let nested: [ValkyrieSourceUnit] = [app, fields, impl_unit]
+    let hidden: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(nested, ids, [use_api, impl_api], false)
+    if hidden.error.code != missing || hidden.error.package_id != "api" || hidden.error.path != "fields.v" || hidden.error.line != 6 { return -38 }
+    let imported: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(nested, ids, [use_api, impl_api, use_impl], false)
+    if !imported.success || imported.type_applications.length() != 1 { return -39 }
+    if imported.type_applications⁅0⁆.scope != 0 || imported.type_applications⁅0⁆.proofs⁅0⁆.implementation.module_index != 2 { return -40 }
     let projection: utf8 = r"trait Read { type Value; } structure Box<T> {} structure Owner<A:Read> {} trait Write {type Payload;} imply Good:Read { type Value=Bad; } "
     let implementation: utf8 = r"imply Owner<X>:Write {type Payload=Box<X::Value>;} "
     let use_site: utf8 = r"structure Use<T:Write<Payload=Box<Bad>>> {} [host_contract] micro f(x:Use<Owner<Good>>):Good"

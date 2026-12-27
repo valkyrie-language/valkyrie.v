@@ -246,7 +246,7 @@ micro valkyrie_session_check(
 
 micro valkyrie_check_provider(stages: StageQueryService, parses: ValkyrieParseStore, store: ValkyrieCheckStore) -> SessionProvider {
     return SessionProvider {
-        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 19,
+        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 20,
         run: micro(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
             return valkyrie_session_check(reads, request, stages, parses, store)
         }

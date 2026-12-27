@@ -17,12 +17,12 @@ private micro same_application(item: TypeApplicationWork, scope: usize, declarat
 }
 
 imply ValkyrieAnalyzer {
-    micro require_application(mut self, declaration: TypeDeclId, args: [TypeId], span: ValkyrieSpan) -> unit {
+    micro require_application(mut self, declaration: TypeDeclId, args: [TypeId], site: DeclarationSite) -> unit {
         let slot: usize = declaration.value as usize
         let params: TypeParameters = self._applications.declarations⁅slot⁆
         if self._failed { return }
         if args.length() != params.names.length() {
-            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.invalid_type_application", "", [], self._current_module, span)
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.invalid_type_application", "", [], site.source, site.span)
             return
         }
         if args.length() == 0 { return }
@@ -31,7 +31,7 @@ imply ValkyrieAnalyzer {
         while i < args.length() {
             if !type_table_is_closed(self._hir_types, args⁅i⁆) {
                 if !self.valid_open_argument(args⁅i⁆) {
-                    self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.invalid_type_application", "", [], self._current_module, span)
+                    self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.invalid_type_application", "", [], site.source, site.span)
                     return
                 }
                 open = true
@@ -50,10 +50,10 @@ imply ValkyrieAnalyzer {
         if self._applications.work.length() >= self._applications.limit {
             self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.type_application_limit", "", [
                 DiagnosticArgument { name: "symbol", value: self._type_entries⁅slot⁆.name }
-            ], self._current_module, span)
+            ], site.source, site.span)
             return
         }
-        self._applications.work.push(TypeApplicationWork { declaration: declaration, arguments: args, scope: self._current_module, span: span })
+        self._applications.work.push(TypeApplicationWork { declaration: declaration, arguments: args, scope: self._current_module, site: site })
         self._applications.dependencies.push(ArrayList::new(0))
         self.record_application_dependency(self._applications.work.length() - 1)
     }
@@ -64,7 +64,7 @@ imply ValkyrieAnalyzer {
         let mut proofs: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(params.requirements.length())
         let mut i: usize = 0
         while i < params.requirements.length() {
-            match self.prove_type_requirement(params.requirements⁅i⁆, env, origin, item.span) {
+            match self.prove_type_requirement(params.requirements⁅i⁆, env, origin, item.site) {
                 case Some(proof): proofs.push(proof)
                 case None: return
             }
@@ -90,37 +90,37 @@ imply ValkyrieAnalyzer {
         return true
     }
 
-    micro check_applied_identity(mut self, id: TypeId, span: ValkyrieSpan) -> unit {
+    micro check_applied_identity(mut self, id: TypeId, site: DeclarationSite) -> unit {
         if self._failed || !self._applications.constrained { return }
         let record: TypeRecord = self._hir_types.records⁅id.value as usize⁆
         let mut args: ArrayList<TypeId> = ArrayList::new(record.child_ids.length())
         let mut i: usize = 0
         while i < record.child_ids.length() {
             let child: TypeId = TypeId { value: record.child_ids⁅i⁆ }
-            self.check_applied_identity(child, span)
+            self.check_applied_identity(child, site)
             args.push(child)
             i = i + 1
         }
         match record.kind {
-            case Nominal: self.require_application(record.declaration, args.to_array(), span)
+            case Nominal: self.require_application(record.declaration, args.to_array(), site)
             else: ()
         }
     }
 
     # Alias requirements apply even to discarded arguments. Inspect the original
     # syntax before binding the transparent target, in its declaration scope.
-    micro check_alias_uses(mut self, syntax: utf8, scope: usize, env: Option<ValkyrieInstanceBindings>, span: ValkyrieSpan) -> unit {
+    micro check_alias_uses(mut self, syntax: utf8, scope: usize, env: Option<ValkyrieInstanceBindings>, site: DeclarationSite) -> unit {
         if self._failed || syntax.length() == 0 || self._aliases.definitions.length() == 0 { return }
         if env.is_some() && valkan_string_list_index(env.unwrap().parameters, syntax) >= 0 { return }
         let node: ValkyrieTypeNode = valkyrie_type_node(syntax)
         if !valkyrie_node_is_nominal(node) {
-            if node.inner.length() > 0 { self.check_alias_uses(node.inner, scope, env, span) }
+            if node.inner.length() > 0 { self.check_alias_uses(node.inner, scope, env, site) }
             let mut i: usize = 0
             while i < node.parameters.length() {
-                self.check_alias_uses(valkyrie_type_element_type(node.parameters⁅i⁆), scope, env, span)
+                self.check_alias_uses(valkyrie_type_element_type(node.parameters⁅i⁆), scope, env, site)
                 i = i + 1
             }
-            if node.return_type.length() > 0 { self.check_alias_uses(node.return_type, scope, env, span) }
+            if node.return_type.length() > 0 { self.check_alias_uses(node.return_type, scope, env, site) }
             return
         }
         let parts: [utf8] = valkyrie_type_arguments(syntax)
@@ -128,10 +128,10 @@ imply ValkyrieAnalyzer {
         let mut ids: ArrayList<TypeId> = ArrayList::new(parts.length())
         let mut i: usize = 0
         while i < parts.length() {
-            self.check_alias_uses(parts⁅i⁆, scope, env, span)
+            self.check_alias_uses(parts⁅i⁆, scope, env, site)
             if alias >= 0 {
                 let id: TypeId = self.bind_type_syntax(parts⁅i⁆, scope, env)
-                self.check_applied_identity(id, span)
+                self.check_applied_identity(id, site)
                 ids.push(id)
             }
             i = i + 1
@@ -139,26 +139,27 @@ imply ValkyrieAnalyzer {
         if alias < 0 || self._failed { return }
         let def: AliasDefinition = self._aliases.definitions⁅alias as usize⁆
         let args: [TypeId] = ids.to_array()
-        self.require_application(def.identity, args, span)
+        self.require_application(def.identity, args, site)
         if args.length() != def.declaration.type_parameters.length() || self._failed { return }
         let applied: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
             parameters: def.declaration.type_parameters, arguments: args, projection_owner: None, receiver: None
         }
-        self.check_alias_uses(def.target, def.module_index, Some(applied), span)
+        self.check_alias_uses(def.target, def.module_index, Some(applied), site)
     }
 
     micro check_application_syntax(mut self, raw: utf8, scope: usize, env: Option<ValkyrieInstanceBindings>, span: ValkyrieSpan) -> unit {
         if self._failed || !self._applications.constrained || raw.length() == 0 { return }
         let syntax: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(raw))
-        self.check_alias_uses(syntax, scope, env, span)
+        let site: DeclarationSite = DeclarationSite { source: scope, span: span }
+        self.check_alias_uses(syntax, scope, env, site)
         let id: TypeId = self.bind_type_syntax(syntax, scope, env)
-        self.check_applied_identity(id, span)
+        self.check_applied_identity(id, site)
     }
 
     micro check_value_application(mut self, value: ValkyrieCheckedType, span: ValkyrieSpan) -> unit {
         if self._failed || !self._applications.constrained { return }
         match value.identity {
-            case Some(id): self.check_applied_identity(id, span)
+            case Some(id): self.check_applied_identity(id, DeclarationSite { source: self._current_module, span: span })
             case None: self.check_application_syntax(value.syntax, self._current_module, self._substitution, span)
         }
     }

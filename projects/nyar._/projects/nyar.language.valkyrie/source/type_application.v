@@ -28,7 +28,8 @@ structure TypeParameters {
 }
 
 structure TypeApplicationWork {
-    span: ValkyrieSpan
+    # Diagnostics follow the syntax; proof lookup follows the use environment.
+    site: DeclarationSite
     declaration: TypeDeclId
     arguments: [TypeId]
     scope: usize
@@ -126,7 +127,7 @@ imply ValkyrieAnalyzer {
             i = i + 1
         }
         self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.constraint_cycle", "",
-            [DiagnosticArgument { name: "path", value: path }], start.scope, start.span)
+            [DiagnosticArgument { name: "path", value: path }], start.site.source, start.site.span)
     }
 
     micro export_type_applications(mut self, mut mapping: TypeRemap) -> [TypeApplicationEvidence] {

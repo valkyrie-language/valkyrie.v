@@ -85,7 +85,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro prove_type_requirement(mut self, requirement: TypeRequirement, environment: ValkyrieInstanceBindings,
-        origin: usize, span: ValkyrieSpan) -> Option<ValkyrieConstraintEvidence> {
+        origin: usize, site: DeclarationSite) -> Option<ValkyrieConstraintEvidence> {
         let actual: TypeId = environment.arguments⁅requirement.parameter⁆
         let mut args: ArrayList<TypeId> = ArrayList::new(requirement.syntax.arguments.length())
         let mut i: usize = 0
@@ -108,7 +108,7 @@ imply ValkyrieAnalyzer {
             match self.match_type_requirement(i, requirement, actual, expected) {
                 case Some(bound):
                     if selected.is_some() {
-                        self.application_failure("valkyrie.typecheck.ambiguous_constraint", requirement, actual, span)
+                        self.application_failure("valkyrie.typecheck.ambiguous_constraint", requirement, actual, site)
                         return None
                     }
                     selected = Some(self._impl_entries⁅i⁆.origin)
@@ -117,15 +117,15 @@ imply ValkyrieAnalyzer {
             }
         }
         if selected.is_none() {
-            self.application_failure("valkyrie.typecheck.unsatisfied_constraint", requirement, actual, span)
+            self.application_failure("valkyrie.typecheck.unsatisfied_constraint", requirement, actual, site)
             return None
         }
         let entry: ValkyrieTraitImplIndexEntry = selected.unwrap()
         let offered: ValkyrieTraitImpl = self._modules⁅entry.module_index⁆.trait_impls⁅entry.impl_index⁆
-        self.check_application_syntax(offered.trait_name, entry.module_index, chosen, span)
+        self.check_application_syntax(offered.trait_name, entry.module_index, chosen, offered.span)
         i = 0
         while i < offered.assoc_types.length() && !self._failed {
-            self.check_application_syntax(offered.assoc_types⁅i⁆, entry.module_index, chosen, span)
+            self.check_application_syntax(offered.assoc_types⁅i⁆, entry.module_index, chosen, offered.span)
             i = i + 1
         }
         if self._failed { return None }
@@ -134,10 +134,10 @@ imply ValkyrieAnalyzer {
         })
     }
 
-    micro application_failure(mut self, code: utf8, requirement: TypeRequirement, actual: TypeId, span: ValkyrieSpan) -> unit {
+    micro application_failure(mut self, code: utf8, requirement: TypeRequirement, actual: TypeId, site: DeclarationSite) -> unit {
         self.fail_at_with_arguments(Typecheck, code, "", [
             DiagnosticArgument { name: "trait", value: requirement.syntax.trait_name },
             DiagnosticArgument { name: "type", value: type_table_display(self._hir_types, actual) }
-        ], self._current_module, span)
+        ], site.source, site.span)
     }
 }
