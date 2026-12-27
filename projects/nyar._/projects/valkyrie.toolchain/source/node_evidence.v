@@ -7,7 +7,7 @@ using nyar.language.valkyrie.hir.{DeclarationId};
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.type_table;
 using nyar.emitter.native.host.node;
-using nyar.emitter.native.x64.program.{X64WordField};
+using nyar.emitter.native.x64.program.{X64WordField, X64RecordLayout};
 using std.collection.{HashMap};
 using std.text.{Utf8Builder};
 using std.data.digest.{digest_hex_text};
@@ -39,6 +39,29 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
             out.atom("static")
             out.atom(body.file.path)
             out.atom(body.digest)
+            match body.relocation {
+                case Some(relocation):
+                    match relocation.property {
+                        case StorageSize: out.atom("layout_size")
+                        case StorageAlignment: out.atom("layout_alignment")
+                    }
+                    out.number(relocation.position)
+                    ids.encode_type(out, relocation.ty)
+                    match relocation.layout.owner {
+                        case Some(owner): ids.nominal(out, owner)
+                        case None: out.atom("structural")
+                    }
+                    let memory: X64RecordLayout = relocation.layout.memory
+                    out.number(memory.size as usize)
+                    out.number(memory.alignment as usize)
+                    out.number(memory.offsets.length())
+                    let mut j: usize = 0
+                    while j < memory.offsets.length() {
+                        out.number(memory.offsets⁅j⁆ as usize)
+                        j = j + 1
+                    }
+                case None: ()
+            }
         case None: out.atom("dynamic")
     }
     ids.encode_type(out, entry.return_type)

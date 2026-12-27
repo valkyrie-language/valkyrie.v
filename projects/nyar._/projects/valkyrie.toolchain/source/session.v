@@ -18,7 +18,7 @@ micro valkyrie_install_services(mut session: NyarSession, stage_log: bool) -> bo
     if !valkyrie_register_frontend(session, checked) { return false }
     let implementation: utf8 = "valkyrie.toolchain.win64.node"
     let provider: SessionBuildProvider = SessionBuildProvider {
-        language: "valkyrie", dialect: "", version: 6,
+        language: "valkyrie", dialect: "", version: 7,
         target: win64_node_platform(), host_abi: target_host_contract_text(NodeApi),
         implementation: implementation,
         run: micro(request: SessionBuildRequest) -> BuildResult {
@@ -117,12 +117,20 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(value): value
         case Fail(error): return node_type_host_failure(request, checked.unwrap().origins, error)
     }
+    let records: NodeRecordLayouts = match node_record_bindings(checked.unwrap().mir_modules, representations) {
+        case Fine(value): value
+        case Fail(error): return node_projection_failure(request, "link", error)
+    }
+    let layouts: Win64StaticLayouts = Win64StaticLayouts {
+        instances: index_callable_instances(checked.unwrap().instances, checked.unwrap().mir_modules),
+        records: records, hosts: type_link
+    }
     let mut builder: X64ModuleBuilder = x64_builder()
     let members: [Win64ArchiveMember] = match win64_archive(request.snapshot.link_sources) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "link", error)
     }
-    let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, checked.unwrap().module_package_ids, plan, builder, members) {
+    let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, checked.unwrap().module_package_ids, plan, builder, members, layouts) {
         case Fine(value): value
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
     }
@@ -132,7 +140,7 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(reduced): reduced
         case Fail(error): return node_projection_failure(request, "optimize", error)
     }
-    let projection: NodeProjection = match project_node_module(builder, input, linked, representations, request.root_package_id, library) {
+    let projection: NodeProjection = match project_node_module(builder, input, linked, records, request.root_package_id, library) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "projection", error)
     }

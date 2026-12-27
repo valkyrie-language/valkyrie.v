@@ -13,8 +13,7 @@ unite TypeHostChoice {
     [constructor] ProvidedRepresentation { candidate: TypeHostCandidate }
 }
 
-private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64, bool>, table: TypeTable, ty: TypeId) -> Result<bool, TypeHostFailure> {
-    if seen.insert(ty.value as u64, true).is_some() { return Fine(true) }
+micro resolve_node_type_host(mut link: TypeHostLink, table: TypeTable, ty: TypeId) -> Result<TypeHostChoice, TypeHostFailure> {
     match link.resolve(table, ty) {
         case Fail(error): return Fail(error)
         case Fine(choice):
@@ -28,6 +27,15 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
                     }
                 else: ()
             }
+            return Fine(choice)
+    }
+}
+
+private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64, bool>, table: TypeTable, ty: TypeId) -> Result<bool, TypeHostFailure> {
+    if seen.insert(ty.value as u64, true).is_some() { return Fine(true) }
+    match resolve_node_type_host(link, table, ty) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
     }
     # Tuples embed their components. References, data pointers and function values
     # do not embed the representation they refer to. Calls and loads demand it.

@@ -17,16 +17,22 @@ structure X64WordRecord {
     memory: X64RecordLayout
 }
 
+micro x64_scalar_storage(bits: usize) -> Result<X64FieldLayout, utf8> {
+    if bits == 0 || bits > 64 { return Fail("invalid x64 word field width") }
+    let mut bytes: usize = 1
+    while bytes * 8 < bits { bytes = bytes * 2 }
+    return Fine(X64FieldLayout { size: bytes as u32, alignment: bytes as u32, managed: false })
+}
+
 micro x64_word_record(widths: [usize]) -> Result<X64WordRecord, utf8> {
     if widths.length() == 0 { return Fail("empty word record") }
     let mut storage: ArrayList<X64FieldLayout> = ArrayList::new(widths.length())
     let mut i: usize = 0
     while i < widths.length() {
-        let bits: usize = widths⁅i⁆
-        if bits == 0 || bits > 64 { return Fail("invalid x64 word field width") }
-        let mut bytes: usize = 1
-        while bytes * 8 < bits { bytes = bytes * 2 }
-        storage.push(X64FieldLayout { size: bytes as u32, alignment: bytes as u32, managed: false })
+        match x64_scalar_storage(widths⁅i⁆) {
+            case Fine(field): storage.push(field)
+            case Fail(error): return Fail(error)
+        }
         i = i + 1
     }
     let layout: X64RecordLayout = match x64_layout_record(storage.to_array()) {

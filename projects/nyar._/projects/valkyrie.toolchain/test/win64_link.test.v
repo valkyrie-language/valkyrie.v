@@ -29,7 +29,12 @@ micro check_external_link(source: utf8) -> utf8 {
         case Fine(value): value
     }
     let mut builder: X64ModuleBuilder = x64_builder()
-    match link_win64_imports(checked.mir_modules, checked.module_package_ids, plan, builder, []) {
+    let layouts: Win64StaticLayouts = Win64StaticLayouts {
+        instances: index_callable_instances(checked.instances, checked.mir_modules),
+        records: node_record_bindings(checked.mir_modules, empty_node_type_hosts()).unwrap(),
+        hosts: TypeHostLink::new(checked.type_hosts, env)
+    }
+    match link_win64_imports(checked.mir_modules, checked.module_package_ids, plan, builder, [], layouts) {
         case Fail(error):
             if error.origin.is_none() { return "missing location" }
             return error.code
@@ -57,7 +62,7 @@ micro check_external_link(source: utf8) -> utf8 {
                     target: parse_target("x86_64-unknown-linux-gnu").unwrap(), host: NodeApi, features: []
                 }, bindings: plan.bindings, external_uses: plan.external_uses, reachable: plan.reachable
             }
-            match link_win64_imports(checked.mir_modules, checked.module_package_ids, wrong, builder, []) {
+            match link_win64_imports(checked.mir_modules, checked.module_package_ids, wrong, builder, [], layouts) {
                 case Fine(_): return "accepted another platform"
                 case Fail(error): if error.code != "valkyrie.target.invalid_import_environment" { return error.code }
             }

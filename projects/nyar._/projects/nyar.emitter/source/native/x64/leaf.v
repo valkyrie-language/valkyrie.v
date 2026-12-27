@@ -13,6 +13,28 @@ structure Win64Leaf {
     instructions: [utf8]
 }
 
+micro assemble_win64_relocated_leaf(mut builder: X64ModuleBuilder, instructions: [utf8], immediate: u32) -> Result<X64FunctionId, utf8> {
+    let invalid: utf8 = "expected mov rax, 0 and ret in relocated leaf"
+    if instructions.length() != 2 { return Fail(invalid) }
+    let move: [utf8] = instructions⁅0⁆.split_whitespace()
+    let finish: [utf8] = instructions⁅1⁆.split_whitespace()
+    if move.length() != 3 || move⁅0⁆ != "mov" || move⁅1⁆ != "rax," || move⁅2⁆ != "0"
+        || finish.length() != 1 || finish⁅0⁆ != "ret" { return Fail(invalid) }
+    let target: X64FunctionId = builder.declare_function(X64Signature { parameters: [], returns: Some(I64) })
+    let block: X64BlockId = match builder.create_block(target) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let value: X64ValueId = match builder.integer_constant(target, block, immediate as i64) {
+        case Fine(result): result
+        case Fail(error): return Fail(error)
+    }
+    match builder.terminate(target, block, ReturnValue { value: value }) {
+        case Fine(_): return Fine(target)
+        case Fail(error): return Fail(error)
+    }
+}
+
 # Win64 (address, unsigned byte offset) -> address. Verify the actual
 # dataflow from the first parameter before translating its machine words.
 micro assemble_win64_address_leaf(mut builder: X64ModuleBuilder, instructions: [utf8]) -> Result<X64FunctionId, utf8> {

@@ -2,11 +2,12 @@ namespace valkyrie.toolchain;
 
 using valkyrie.toolchain;
 using nyar.{SessionLinkSource, SessionFileId};
-using nyar.language.valkyrie.type_table.{TypeId};
+using nyar.language.valkyrie.{CallableInstances, ItemInstanceId};
+using nyar.language.valkyrie.type_table.{TypeId, TypeTable};
 using std.data.digest.{digest_sha256, digest_hex_text};
 using std.data.text.assembly.{AssemblyUnit, AssemblyDefinition, read_assembly_unit};
 using nyar.emitter.native.x64.program.{X64ModuleBuilder, X64FunctionId};
-using nyar.emitter.native.x64.leaf.{Win64Leaf, assemble_win64_leaf, assemble_win64_address_leaf};
+using nyar.emitter.native.x64.leaf.{Win64Leaf, assemble_win64_leaf, assemble_win64_address_leaf, assemble_win64_relocated_leaf};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.collection.{ArrayList};
 
@@ -14,6 +15,25 @@ structure Win64StaticBody {
     file: SessionFileId
     digest: utf8
     target: X64FunctionId
+    relocation: Option<Win64LayoutRelocation>
+}
+
+enums Win64LayoutProperty {
+    StorageSize
+    StorageAlignment
+}
+
+structure Win64LayoutRelocation {
+    position: usize
+    property: Win64LayoutProperty
+    ty: TypeId
+    layout: NodeStorageLayout
+}
+
+structure Win64StaticLayouts {
+    instances: CallableInstances
+    records: NodeRecordLayouts
+    hosts: TypeHostLink
 }
 
 structure Win64StaticBinding {
@@ -112,8 +132,35 @@ private micro win64_leaf_scalar(scalar: Win64CScalar, abi_type: utf8) -> bool {
     }
 }
 
+private micro win64_layout_relocation(annotation: [utf8], entry: Win64Import, table: TypeTable,
+    context: Win64StaticLayouts) -> Result<Win64LayoutRelocation, utf8> {
+    let invalid: utf8 = "valkyrie.target.invalid_layout_relocation"
+    if annotation.length() != 2 || entry.parameters.length() != 0 || !win64_leaf_scalar(entry.result, "uint64_t") { return Fail(invalid) }
+    let kind: utf8 = annotation⁅0⁆
+    let mut property: Win64LayoutProperty = StorageSize
+    if kind == "layout_alignment" { property = StorageAlignment }
+    else if kind != "layout_size" { return Fail(invalid) }
+    let instance: Option<Option<ItemInstanceId>> = context.instances.bodies.get(entry.declaration.index)
+    if instance.is_none() || instance.unwrap().is_none() { return Fail(invalid) }
+    let arguments: [TypeId] = context.instances.records⁅instance.unwrap().unwrap().index⁆.key.argument_types
+    let mut position: usize = 0
+    while position < arguments.length() && "{position}" != annotation⁅1⁆ { position = position + 1 }
+    if position >= arguments.length() { return Fail(invalid) }
+    let ty: TypeId = arguments⁅position⁆
+    let mut hosts: TypeHostLink = context.hosts
+    match resolve_node_type_host(hosts, table, ty) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error.code)
+    }
+    let layout: NodeStorageLayout = match node_storage_layout(context.records, table, ty) {
+        case Fine(value): value
+        case Fail(_): return Fail("valkyrie.target.unsupported_storage_layout")
+    }
+    return Fine(Win64LayoutRelocation { position: position, property: property, ty: ty, layout: layout })
+}
+
 micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMember], owner: utf8,
-    entry: Win64Import) -> Result<Win64StaticBody, utf8> {
+    entry: Win64Import, table: TypeTable, layouts: Win64StaticLayouts) -> Result<Win64StaticBody, utf8> {
     let mut found: Option<Win64ArchiveMember> = None
     let mut i: usize = 0
     while i < members.length() {
@@ -126,6 +173,28 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
     }
     if found.is_none() { return Fail("valkyrie.target.missing_static_definition") }
     let mut member: Win64ArchiveMember = found.unwrap()
+    if member.definition.relocation.length() != 0 {
+        let signature: [utf8] = member.definition.prototype
+        if signature.length() != 1 || signature⁅0⁆ != "uint64_t" {
+            return Fail("valkyrie.target.invalid_layout_relocation")
+        }
+        let relocation: Win64LayoutRelocation = match win64_layout_relocation(member.definition.relocation, entry, table, layouts) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let mut immediate: u32 = relocation.layout.memory.size
+        match relocation.property {
+            case StorageAlignment: immediate = relocation.layout.memory.alignment
+            case StorageSize: ()
+        }
+        let target: X64FunctionId = match assemble_win64_relocated_leaf(builder, member.definition.lines, immediate) {
+            case Fine(value): value
+            case Fail(_): return Fail("valkyrie.target.invalid_static_body")
+        }
+        # The link table already deduplicates the materialized declaration.
+        # Other instances still have to resolve their own type argument.
+        return Fine(Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: Some(relocation) })
+    }
     match member.binding {
         case Some(bound):
             if !win64_same_prototype(bound.prototype, entry) { return Fail("valkyrie.target.conflicting_c_prototype") }
@@ -136,7 +205,7 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let body: Win64StaticBody = Win64StaticBody { file: member.file, digest: member.digest, target: target }
+    let body: Win64StaticBody = Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: None }
     member.binding = Some(Win64StaticBinding { prototype: entry, body: body })
     return Fine(body)
 }

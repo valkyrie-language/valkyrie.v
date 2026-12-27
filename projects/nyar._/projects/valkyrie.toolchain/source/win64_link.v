@@ -156,7 +156,7 @@ micro win64_node_environment(environment: ProviderEnvironment) -> bool {
 # Only project the external frontier of the original graph. Nominal ids stay
 # distinct even when two declarations can use the same PE import slot.
 micro link_win64_imports(modules: [MirModule], owners: [utf8], plan: ProviderPlan, mut builder: X64ModuleBuilder,
-    members: [Win64ArchiveMember]) -> Result<Win64Link, ProviderFailure> {
+    members: [Win64ArchiveMember], layouts: Win64StaticLayouts) -> Result<Win64Link, ProviderFailure> {
     let mut imports: HashMap<usize, Win64Import> = HashMap::new(0)
     let mut symbols: HashMap<utf8, ArrayList<Win64Import>> = HashMap::new(0)
     if plan.external_uses.length() != 0 && !win64_node_environment(plan.environment) {
@@ -192,7 +192,7 @@ micro link_win64_imports(modules: [MirModule], owners: [utf8], plan: ProviderPla
         if entry.library.ends_with(".lib") {
             if owners.length() != modules.length() { return Fail(win64_import_error(demand, invalid)) }
             let package_id: utf8 = owners⁅reference.location.module_index⁆
-            match bind_win64_static(builder, members, package_id, entry) {
+            match bind_win64_static(builder, members, package_id, entry, table, layouts) {
                 case Fine(body): entry.static_body = Some(body)
                 case Fail(code): return Fail(win64_import_error(demand, code))
             }
