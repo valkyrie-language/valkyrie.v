@@ -74,11 +74,16 @@ micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current
         }
         p = p + 1
     }
-    let symbol: X64ImportId = match builder.declare_import(entry.library, entry.source.symbol) {
-        case Fine(value): value
-        case Fail(error): return Fail(error)
+    let call: Result<X64ValueId, utf8> = match entry.static_body {
+        case Some(body): builder.call(target, current, body.target, args.to_array())
+        case None:
+            let symbol: X64ImportId = match builder.declare_import(entry.library, entry.source.symbol) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            builder.call_import(target, current, symbol, args.to_array())
     }
-    let raw: X64ValueId = match builder.call_import(target, current, symbol, args.to_array()) {
+    let raw: X64ValueId = match call {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

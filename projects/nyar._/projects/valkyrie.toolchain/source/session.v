@@ -17,7 +17,7 @@ micro valkyrie_install_services(mut session: NyarSession) -> bool {
     if !valkyrie_register_frontend(session, checked) { return false }
     let implementation: utf8 = "valkyrie.toolchain.win64.node"
     let provider: SessionBuildProvider = SessionBuildProvider {
-        language: "valkyrie", dialect: "", version: 5,
+        language: "valkyrie", dialect: "", version: 6,
         target: win64_node_platform(), host_abi: target_host_contract_text(NodeApi),
         implementation: implementation,
         run: micro(request: SessionBuildRequest) -> BuildResult {
@@ -92,7 +92,12 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(linked): linked
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
     }
-    let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, plan) {
+    let mut builder: X64ModuleBuilder = x64_builder()
+    let members: [Win64ArchiveMember] = match win64_archive(request.snapshot.link_sources) {
+        case Fine(value): value
+        case Fail(error): return node_projection_failure(request, "link", error)
+    }
+    let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, checked.unwrap().module_package_ids, plan, builder, members) {
         case Fine(value): value
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
     }
@@ -102,7 +107,7 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(reduced): reduced
         case Fail(error): return node_projection_failure(request, "optimize", error)
     }
-    let projection: NodeProjection = match project_node_module(input, linked, request.root_package_id, library) {
+    let projection: NodeProjection = match project_node_module(builder, input, linked, request.root_package_id, library) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "projection", error)
     }

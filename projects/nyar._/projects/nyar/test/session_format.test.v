@@ -5,6 +5,7 @@ using std.types.{Some, None};
 
 micro session_format_test_input(file: SessionFileId, revision: u64, style: utf8) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision, packages: ["pkg"], edges: [],
         sources: [SessionSource { file: file, version: 7, text: "中  b" }],

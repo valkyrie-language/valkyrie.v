@@ -4,6 +4,7 @@ using nyar;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 using valkyrie.toolchain;
+using nyar.emitter.native.x64.program.{X64ModuleBuilder, x64_builder};
 using std.types.{Some, None, Fine, Fail};
 
 micro check_external_link(source: utf8) -> utf8 {
@@ -11,6 +12,7 @@ micro check_external_link(source: utf8) -> utf8 {
     let store: ValkyrieCheckStore = ValkyrieCheckStore::new()
     if !valkyrie_register_frontend(session, store) { return "registration" }
     let input: SessionInput = SessionInput {
+        link_sources: [],
         revision: session.next_revision(), demand: LibraryExports, packages: ["app"], edges: [],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: 1, text: source }],
         options: [SessionOption { name: "package_name.app", value: "app" }]
@@ -26,7 +28,8 @@ micro check_external_link(source: utf8) -> utf8 {
         case Fail(error): return error.code
         case Fine(value): value
     }
-    match link_win64_imports(checked.mir_modules, plan) {
+    let mut builder: X64ModuleBuilder = x64_builder()
+    match link_win64_imports(checked.mir_modules, checked.module_package_ids, plan, builder, []) {
         case Fail(error):
             if error.origin.is_none() { return "missing location" }
             return error.code
@@ -54,7 +57,7 @@ micro check_external_link(source: utf8) -> utf8 {
                     target: parse_target("x86_64-unknown-linux-gnu").unwrap(), host: NodeApi, features: []
                 }, bindings: plan.bindings, external_uses: plan.external_uses
             }
-            match link_win64_imports(checked.mir_modules, wrong) {
+            match link_win64_imports(checked.mir_modules, checked.module_package_ids, wrong, builder, []) {
                 case Fine(_): return "accepted another platform"
                 case Fail(error): if error.code != "valkyrie.target.invalid_import_environment" { return error.code }
             }

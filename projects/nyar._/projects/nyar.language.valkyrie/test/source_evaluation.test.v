@@ -7,6 +7,7 @@ using std.types.{Option, Some, None, Fine, Fail};
 
 micro evaluation_input(revision: u64, body: utf8) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         revision: revision, demand: LibraryExports, packages: ["app", "std"],
         edges: [SessionEdge { from_package: "app", local_name: "std", to_package: "std" }],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: revision, text: body },

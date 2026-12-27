@@ -17,6 +17,7 @@ micro session_test_source(package_id: utf8, version: u64, text: utf8) -> Session
 
 micro session_test_snapshot(revision: u64, dep_version: u64, dep_text: utf8, edges: [SessionEdge]) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision,
         packages: ["app#1", "lib#1", "lib#2", "unrelated#1"],

@@ -27,7 +27,14 @@ structure SessionOption {
     value: utf8
 }
 
+structure SessionLinkSource {
+    file: SessionFileId
+    digest: utf8
+    text: utf8
+}
+
 structure SessionInput {
+    link_sources: [SessionLinkSource]
     demand: SessionDemand
     revision: u64
     packages: [utf8]
@@ -166,6 +173,17 @@ micro session_index_input(input: SessionInput, mut files: SessionSourceIndex) ->
     while source_index < input.sources.length() {
         if !files.insert(input.sources⁅source_index⁆) { return false }
         source_index = source_index + 1
+    }
+    let mut link_index: usize = 0
+    while link_index < input.link_sources.length() {
+        let item: SessionLinkSource = input.link_sources⁅link_index⁆
+        if !files.has_package(item.file.package_id) || item.file.path == "" || item.digest == "" { return false }
+        let mut previous: usize = 0
+        while previous < link_index {
+            if session_same_file(input.link_sources⁅previous⁆.file, item.file) { return false }
+            previous = previous + 1
+        }
+        link_index = link_index + 1
     }
     let mut edge_index: usize = 0
     while edge_index < input.edges.length() {

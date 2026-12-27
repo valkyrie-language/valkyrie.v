@@ -6,6 +6,7 @@ using std.types.{Option, Some, None};
 micro stage_fixture(revision: u64, text: utf8) -> SessionInput {
     let file: SessionFileId = SessionFileId { package_id: "app", path: "lib.v" }
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision, packages: ["app"], edges: [], options: [],
         sources: [SessionSource { file: file, version: 1, text: text }]
@@ -81,13 +82,13 @@ micro stage_invalidation_probe() -> i64 {
     let session: NyarSession = nyar_session_for_workspace(workspace)
     let file: SessionFileId = SessionFileId { package_id: "app", path: "lib.v" }
     let duplicate: SessionSource = SessionSource { file: file, version: 4, text: "replacement" }
-    if workspace.install(SessionInput { demand: FullCheck, revision: 4, packages: ["app"], edges: [], options: [], sources: [duplicate, duplicate] }) { return -22 }
+    if workspace.install(SessionInput { link_sources: [], demand: FullCheck, revision: 4, packages: ["app"], edges: [], options: [], sources: [duplicate, duplicate] }) { return -22 }
     let revision: u64 = session.next_revision()
     if revision != 4 { return -23 }
     let same: SessionSource = session.frozen_source(file, "new declaration", revision)
     let changed: SessionSource = session.frozen_source(file, "replacement", revision)
     if same.version != 1 || changed.version != revision { return -24 }
-    if !workspace.install(SessionInput { demand: FullCheck, revision: revision, packages: ["app"], edges: [], options: [], sources: [] }) { return -25 }
+    if !workspace.install(SessionInput { link_sources: [], demand: FullCheck, revision: revision, packages: ["app"], edges: [], options: [], sources: [] }) { return -25 }
     let restored: SessionSource = session.frozen_source(file, "new declaration", session.next_revision())
     if restored.version != 5 { return -26 }
     let mut graph: InvalidationGraph = InvalidationGraph::new()

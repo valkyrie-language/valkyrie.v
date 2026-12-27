@@ -138,7 +138,7 @@ export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot,
                 const source = /^source: ([0-9a-f]{64}) (.+)$/u.exec(row);
                 assert.ok(source, 'Malformed source receipt: ' + row);
                 const [, sourceDigest, file] = source;
-                assert.ok(/^(?:source|script)\/.+\.(?:v|ggs)$/iu.test(file) && !file.includes('\\')
+                assert.ok(/^(?:source|script)\/.+\.(?:v|ggs|s)$/iu.test(file) && !file.includes('\\')
                     && file.split('/').every(part => part && part !== '..' && part !== '.'), 'Invalid package source path: ' + file);
                 assert.ok(!pkg.sources.has(file), 'Duplicate package source: ' + file);
                 assert.equal(frozenFiles.get(path + '/' + file), sourceDigest, 'Source differs from frozen input: ' + path + '/' + file);
@@ -166,7 +166,7 @@ export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot,
         for (const [file] of frozenFiles) {
             if (!file.startsWith(path + '/')) continue;
             const local = file.slice(path.length + 1);
-            if (/^(?:source|script)\/.+\.(?:v|ggs)$/iu.test(local)) {
+            if (/^(?:source|script)\/.+\.(?:v|ggs|s)$/iu.test(local)) {
                 assert.ok(pkg.sources.has(local), 'Omitted frozen source: ' + file);
             }
         }

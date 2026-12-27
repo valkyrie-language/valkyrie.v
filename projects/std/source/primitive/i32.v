@@ -1,8 +1,23 @@
 namespace std.primitive;
 
 using std.primitive;
+using std.math.{residue_equal, residue_sum};
+
+imply i32: std::operator::Equal {
+    infix `==`(self, rhs: Self): bool {
+        return residue_equal(self as u64, rhs as u64)
+    }
+
+    infix `!=`(self, rhs: Self): bool {
+        return !(self == rhs)
+    }
+}
 
 imply i32 {
+    infix `+`(self, rhs: Self): Self {
+        return residue_sum(self as u64, rhs as u64) as i32
+    }
+
     infix `<=`(self, rhs: Self): bool {
         !(rhs < self)
     }

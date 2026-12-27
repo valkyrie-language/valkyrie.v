@@ -8,6 +8,7 @@ using nyar.language.valkyrie.hir.{DeclarationId, ForeignCImport};
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.type_table;
 using nyar.emitter.native.host.node.{node_valid_c_string};
+using nyar.emitter.native.x64.program.{X64ModuleBuilder};
 using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
@@ -17,6 +18,7 @@ unite Win64CScalar {
 }
 
 structure Win64Import {
+    static_body: Option<Win64StaticBody>
     declaration: DeclarationId
     source: ForeignCImport
     library: utf8
@@ -73,7 +75,7 @@ micro win64_prototype(table: TypeTable, function: MirFunction, foreign: ForeignC
         }
         i = i + 1
     }
-    return Some(Win64Import { declaration: function.declaration, source: foreign, library: win64_library_name(foreign.library),
+    return Some(Win64Import { static_body: None, declaration: function.declaration, source: foreign, library: win64_library_name(foreign.library),
         parameter_types: types.to_array(), return_type: function.return_type,
         parameters: parameters.to_array(), result: result })
 }
@@ -105,6 +107,7 @@ micro win64_same_prototype(a: Win64Import, b: Win64Import) -> bool {
 
 # Equal ABI permits slot sharing but cannot substitute another source signature.
 micro win64_matches_binding(entry: Win64Import, table: TypeTable, function: MirFunction) -> bool {
+    if entry.library.ends_with(".lib") != entry.static_body.is_some() { return false }
     if entry.declaration.index != function.declaration.index || entry.return_type.value != function.return_type.value
         || entry.parameter_types.length() != function.params.length() { return false }
     let mut i: usize = 0
@@ -144,7 +147,8 @@ micro win64_node_environment(environment: ProviderEnvironment) -> bool {
 
 # Only project the external frontier of the original graph. Nominal ids stay
 # distinct even when two declarations can use the same PE import slot.
-micro link_win64_imports(modules: [MirModule], plan: ProviderPlan) -> Result<Win64Link, ProviderFailure> {
+micro link_win64_imports(modules: [MirModule], owners: [utf8], plan: ProviderPlan, mut builder: X64ModuleBuilder,
+    members: [Win64ArchiveMember]) -> Result<Win64Link, ProviderFailure> {
     let mut imports: HashMap<usize, Win64Import> = HashMap::new(0)
     let mut symbols: HashMap<utf8, ArrayList<Win64Import>> = HashMap::new(0)
     if plan.external_uses.length() != 0 && !win64_node_environment(plan.environment) {
@@ -173,9 +177,19 @@ micro link_win64_imports(modules: [MirModule], plan: ProviderPlan) -> Result<Win
         let item: MirFunction = owner.functions⁅reference.location.function_index⁆
         if item.declaration.index != key || item.implementation.c_import().is_none() { return Fail(win64_import_error(demand, invalid)) }
         let table: TypeTable = owner.type_table
-        let entry: Win64Import = match win64_prototype(table, item, item.implementation.c_import().unwrap()) {
+        let mut entry: Win64Import = match win64_prototype(table, item, item.implementation.c_import().unwrap()) {
             case Some(found): found
             case None: return Fail(win64_import_error(demand, invalid))
+        }
+        if entry.library.ends_with(".lib") {
+            if owners.length() != modules.length() { return Fail(win64_import_error(demand, invalid)) }
+            let package_id: utf8 = owners⁅reference.location.module_index⁆
+            match bind_win64_static(builder, members, package_id, entry) {
+                case Fine(body): entry.static_body = Some(body)
+                case Fail(code): return Fail(win64_import_error(demand, code))
+            }
+            imports.insert(key, entry)
+            continue
         }
         match symbols.get(entry.source.symbol) {
             case Some(bucket):

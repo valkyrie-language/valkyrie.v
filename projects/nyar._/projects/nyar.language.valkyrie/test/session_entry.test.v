@@ -5,6 +5,7 @@ using nyar.language.valkyrie;
 
 micro entry_fixture(revision: u64, intent: SessionDemand, source: utf8) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         revision: revision, demand: intent, packages: ["app"], edges: [],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: 1, text: source }],
         options: [SessionOption { name: "package_name.app", value: "app" }]

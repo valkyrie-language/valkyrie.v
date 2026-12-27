@@ -12,9 +12,9 @@ micro session_build_fixture(revision: u64, target_text: utf8, version: u64, thir
     let primary: SessionEdge = SessionEdge { from_package: "app", local_name: "math", to_package: "math#1" }
     let transitive: SessionEdge = SessionEdge { from_package: "math#1", local_name: "helper", to_package: "math#2" }
     if third {
-        return SessionInput { revision: revision, demand: LibraryExports, packages: ["math#2", "math#1", "app"], sources: [namesake, math, app], edges: [transitive, primary], options: [] }
+        return SessionInput { link_sources: [], revision: revision, demand: LibraryExports, packages: ["math#2", "math#1", "app"], sources: [namesake, math, app], edges: [transitive, primary], options: [] }
     }
-    return SessionInput { revision: revision, demand: LibraryExports, packages: ["math#1", "app"], sources: [math, app], edges: [primary], options: [] }
+    return SessionInput { link_sources: [], revision: revision, demand: LibraryExports, packages: ["math#1", "app"], sources: [math, app], edges: [primary], options: [] }
 }
 
 micro session_build_fixture_check(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {

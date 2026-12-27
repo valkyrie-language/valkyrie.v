@@ -18,6 +18,7 @@ structure Value {}
 [export] micro run(x:Value):Value { return pass::<Left>(pass::<Right>(x)) }
 """
     let input: SessionInput = SessionInput {
+        link_sources: [],
         revision: session.next_revision(), demand: LibraryExports, packages: ["app"], edges: [],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: 1, text: source }],
         options: [SessionOption { name: "package_name.app", value: "app" }]

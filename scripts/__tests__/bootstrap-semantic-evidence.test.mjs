@@ -80,6 +80,12 @@ test('package graph accepts only sources present in the frozen package closure',
     ]);
     const verify = (text = request, input = frozen) => verifyBootstrapPackageGraph(text, root, project, input);
     assert.equal(verify().length, 2);
+    const inputs = new Map([...frozen, ['projects/lib/source/leaf.s', sourceHash]]);
+    assert.throws(() => verify(request, inputs), /Omitted frozen source/);
+    const withLeaf = request.replace('package_file_count: 1\nsource: ' + sourceHash + ' script/',
+        'package_file_count: 2\nsource: ' + sourceHash + ' source/leaf.s\nsource: ' + sourceHash + ' script/').replace('\nfile_count: 2', '\nfile_count: 3');
+    assert.equal(verify(withLeaf, inputs).length, 2);
+    assert.throws(() => verify(withLeaf.replace(sourceHash + ' source/leaf.s', libHash + ' source/leaf.s'), inputs), /differs from frozen input/);
     assert.throws(() => verify(request.replace(sourceHash + ' source/main.v', libHash + ' source/main.v')), /differs from frozen input/);
     assert.throws(() => verify(request.replace('package_dependency.lib: ' + lib, 'package_dependency.lib: missing')), /Unbound package dependency/);
     assert.throws(() => verify(request, new Map([...frozen, ['projects/lib/source/omitted.v', sourceHash]])), /Omitted frozen source/);

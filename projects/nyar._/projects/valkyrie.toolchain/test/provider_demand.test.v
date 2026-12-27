@@ -14,6 +14,7 @@ micro gated_input(revision: u64, platform: utf8, extra: SessionOption) -> Sessio
 [export] micro run(x:i64):i64 {return pass(x)}
 """
     return SessionInput {
+        link_sources: [],
         revision: revision, demand: LibraryExports, packages: ["app", "std"],
         edges: [SessionEdge { from_package: "app", local_name: "std", to_package: "std" }],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: 1, text: app },

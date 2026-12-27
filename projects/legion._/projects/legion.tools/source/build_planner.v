@@ -229,7 +229,7 @@ micro workspace_root_dir(workspace_manifest_path: utf8) -> utf8 {
 micro collect_project_source_files(project_dir: utf8, include_test_sources: bool, language: utf8) -> VonParseResult<[utf8]> {
     let mut result: ArrayList<utf8> = ArrayList::new(64)
     let roots: [utf8] = if include_test_sources { ["source", "script", "test"] } else { ["source", "script"] }
-    let patterns: [utf8] = ["*.v", "*.ggs"]
+    let patterns: [utf8] = ["*.v", "*.ggs", "*.s"]
     let mut root_idx: usize = 0
     while root_idx < roots.length() {
         let directory: utf8 = path_join(project_dir, roots⁅root_idx⁆)
@@ -1270,6 +1270,7 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
     let revision: u64 = service.next_revision()
     let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
     let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
+    let mut inputs: ArrayList<SessionLinkSource> = ArrayList::new(0)
     let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
     let mut options: ArrayList<SessionOption> = ArrayList::new(0)
     let mut package_index: usize = 0
@@ -1288,7 +1289,14 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
         while unit_index < package.units.length() {
             let unit: LegionFrozenSource = package.units⁅unit_index⁆
             let file: SessionFileId = SessionFileId { package_id: package.id, path: unit.path }
-            sources.push(service.frozen_source(file, unit.source, revision))
+            if legion_link_source(unit.relative_path) {
+                inputs.push(SessionLinkSource {
+                    file: SessionFileId { package_id: package.id, path: unit.relative_path },
+                    digest: unit.sha256, text: unit.source
+                })
+            } else {
+                sources.push(service.frozen_source(file, unit.source, revision))
+            }
             unit_index = unit_index + 1
         }
         package_index = package_index + 1
@@ -1300,6 +1308,7 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
     options.push(SessionOption { name: "host_abi", value: request.host_abi })
     options.push(SessionOption { name: "product_name", value: request.product_name })
     return SessionInput {
+        link_sources: inputs.to_array(),
         demand: request.demand,
         revision: revision,
         packages: packages.to_array(),
@@ -1326,6 +1335,10 @@ micro legion_session_package_request(request: LegionBackendExecutionRequest) -> 
         dialect: "",
         root_package_id: request.root_package_id
     }
+}
+
+private micro legion_link_source(path: utf8) -> bool {
+    return path.ends_with(".s") || path.ends_with(".S")
 }
 
 micro legion_session_build_options(request: LegionBackendExecutionRequest) -> SessionBuildOptions {

@@ -13,6 +13,7 @@ micro session_project_input(revision: u64, edges: [SessionEdge], extra: [Session
         SessionSource { file: root, version: 2, text: "app" }
     ]
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision, packages: ["lib#2", "lib#1", "app#1"], edges: edges,
         sources: sources ++ extra, options: []

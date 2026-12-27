@@ -737,6 +737,7 @@ micro provider_session_probe() -> i64 {
 [export] micro run(x:i64):i64 { return pass(read(pass(x))) }
 """
     let input: SessionInput = SessionInput {
+        link_sources: [],
         revision: session.next_revision(), demand: LibraryExports, packages: ["app", "std"],
         edges: [SessionEdge { from_package: "app", local_name: "std", to_package: "std" }],
         sources: [SessionSource { file: SessionFileId { package_id: "app", path: "app.v" }, version: 1, text: source },

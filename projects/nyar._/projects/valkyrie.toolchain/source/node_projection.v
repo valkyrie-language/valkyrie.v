@@ -51,7 +51,8 @@ micro node_parameters(table: TypeTable, function: MirFunction) -> Result<[NodePa
     return Fine(parameters.to_array())
 }
 
-micro index_node_bodies(modules: [MirModule], linked: Win64Link) -> Result<HashMap<u64, NodeBodyBinding>, utf8> {
+micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link) -> Result<HashMap<u64, NodeBodyBinding>, utf8> {
+    if modules.length() != owners.length() { return Fail("missing module ownership") }
     let plan: ProviderPlan = linked.providers
     let mut bodies: HashMap<u64, NodeBodyBinding> = HashMap::new(0)
     let mut m: usize = 0
@@ -65,6 +66,11 @@ micro index_node_bodies(modules: [MirModule], linked: Win64Link) -> Result<HashM
                 case Some(entry):
                     if !win64_matches_binding(entry, modules⁅m⁆.type_table, candidate) {
                         return Fail("external binding changed after link")
+                    }
+                    match entry.static_body {
+                        case Some(body):
+                            if body.file.package_id != owners⁅m⁆ { return Fail("static definition changed owner") }
+                        case None: ()
                     }
                 case None: ()
             }
@@ -143,13 +149,11 @@ structure NodeProjection {
     roots: [DeclarationId]
 }
 
-micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
+micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifiedModules, linked: Win64Link, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
     let plan: ProviderPlan = linked.providers
     if !win64_node_environment(plan.environment) { return Fail("wrong Node environment") }
     let modules: [MirModule] = checked.mir_modules
-    if modules.length() != checked.module_package_ids.length() { return Fail("missing module ownership") }
-    let mut builder: X64ModuleBuilder = x64_builder()
-    let bodies: HashMap<u64, NodeBodyBinding> = match index_node_bodies(modules, linked) {
+    let bodies: HashMap<u64, NodeBodyBinding> = match index_node_bodies(modules, checked.module_package_ids, linked) {
         case Fine(entries): entries
         case Fail(reason): return Fail(reason)
     }

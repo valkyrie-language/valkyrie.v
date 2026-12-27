@@ -5,6 +5,7 @@ using std.types.{Some, None};
 
 micro session_lint_snapshot(revision: u64, level: utf8, first: SessionFileId, second: SessionFileId) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision, packages: ["pkg"], edges: [],
         sources: [

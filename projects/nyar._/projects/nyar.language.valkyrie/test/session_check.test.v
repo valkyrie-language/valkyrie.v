@@ -19,6 +19,7 @@ micro run(value: i64) -> i64 { return pick(value) }
         file: SessionFileId { package_id: "math#2", path: "source/main.v" }, version: 5, text: unrelated
     }
     return SessionInput {
+        link_sources: [],
         demand: FullCheck,
         revision: revision, packages: ["app", "math#1", "math#2"], sources: [root, dependency, other],
         edges: [SessionEdge { from_package: "app", local_name: "math", to_package: "math#1" }],
@@ -30,6 +31,7 @@ micro run(value: i64) -> i64 { return pick(value) }
 
 micro session_with_budget(base: SessionInput, revision: u64, budget: utf8) -> SessionInput {
     return SessionInput {
+        link_sources: [],
         demand: base.demand, revision: revision, packages: base.packages, sources: base.sources, edges: base.edges,
         options: [SessionOption { name: "arch_tag", value: "arm" },
                   SessionOption { name: "package_name.app", value: "app" },

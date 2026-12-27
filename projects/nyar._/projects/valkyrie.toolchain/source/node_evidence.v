@@ -32,6 +32,13 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
     out.atom("win64.c")
     out.atom(entry.library)
     out.atom(entry.source.symbol)
+    match entry.static_body {
+        case Some(body):
+            out.atom("static")
+            out.atom(body.file.path)
+            out.atom(body.digest)
+        case None: out.atom("dynamic")
+    }
     ids.encode_type(out, entry.return_type)
     out.number(entry.parameter_types.length())
     let mut i: usize = 0
