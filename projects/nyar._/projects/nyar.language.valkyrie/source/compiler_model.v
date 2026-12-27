@@ -104,6 +104,7 @@ structure ValkyrieCompileResult {
     mir_modules: [MirModule]
     exported_symbols: [utf8]
     provider_candidates: [ValkyrieProviderCandidate]
+    type_hosts: TypeHostDeclarations
     instances: [ValkyrieSpecializationRecord]
     type_applications: [TypeApplicationEvidence]
     stats: ValkyrieCompileStats
@@ -189,6 +190,7 @@ micro failed_compile_result_with_stats(error: ValkyrieCompileError, stats: Valky
         mir_modules: [],
         exported_symbols: [],
         provider_candidates: [],
+        type_hosts: empty_type_host_declarations(),
         instances: [],
         type_applications: [],
         stats: stats

@@ -17,6 +17,7 @@ structure ValkyrieVerifiedModules {
     module_package_ids: [utf8]
     mir_modules: [MirModule]
     provider_candidates: [ValkyrieProviderCandidate]
+    type_hosts: TypeHostDeclarations
     instances: [ValkyrieSpecializationRecord]
     type_applications: [TypeApplicationEvidence]
 }
@@ -238,6 +239,7 @@ micro valkyrie_session_check(
             roots: demand.roots.to_array(),
             module_package_ids: result.module_package_ids, mir_modules: result.mir_modules,
             type_applications: result.type_applications,
+            type_hosts: result.type_hosts,
             instances: result.instances, provider_candidates: result.provider_candidates
         })
     }
@@ -246,7 +248,7 @@ micro valkyrie_session_check(
 
 micro valkyrie_check_provider(stages: StageQueryService, parses: ValkyrieParseStore, store: ValkyrieCheckStore) -> SessionProvider {
     return SessionProvider {
-        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 20,
+        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 21,
         run: micro(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
             return valkyrie_session_check(reads, request, stages, parses, store)
         }
@@ -256,7 +258,7 @@ micro valkyrie_check_provider(stages: StageQueryService, parses: ValkyrieParseSt
 micro valkyrie_register_frontend(mut session: NyarSession, store: ValkyrieCheckStore) -> bool {
     let parses: ValkyrieParseStore = ValkyrieParseStore::new()
     if !session.register_stage(StageProvider {
-        stage: Parse, language: "valkyrie", dialect: "", owner: "nyar.language.valkyrie", version: 8,
+        stage: Parse, language: "valkyrie", dialect: "", owner: "nyar.language.valkyrie", version: 9,
         run: micro(mut reads: SessionReads, query: StageQuery) -> StageQueryResult {
             return valkyrie_parse_source(reads, query.request.file, parses)
         }

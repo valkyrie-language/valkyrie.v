@@ -92,6 +92,7 @@ class ValkyrieAnalyzer {
     # Declaration relations and their closed instances. Selection belongs to the target.
     _provider_candidates: ArrayList<ProviderCandidate>
     _closed_providers: ArrayList<ValkyrieProviderCandidate>
+    _type_hosts: TypeHostDeclarations
     # Name lookup ends at the declaration and member position.
     _variant_entries: [TypeVariantId]
     _variant_index: ValkyrieNameTable
@@ -202,6 +203,7 @@ imply ValkyrieAnalyzer {
             _literal_candidates: ArrayList::new(units.length()),
             _provider_candidates: ArrayList::new(0),
             _closed_providers: ArrayList::new(0),
+            _type_hosts: empty_type_host_declarations(),
             _variant_entries: [],
             _variant_index: ValkyrieNameTable::new(0),
             _variant_next: [],
@@ -677,6 +679,8 @@ imply ValkyrieAnalyzer {
         if self._failed { return false }
         self.collect_trait_impls()
         self.bind_type_requirements()
+        if self._failed { return false }
+        self.collect_type_hosts()
         if self._failed { return false }
         if self._stage_log {
             valkyrie_stage_trace("valkyrie.stage collect_indexes {std.io.monotonic() - t0}ms")

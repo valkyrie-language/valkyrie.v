@@ -1,6 +1,13 @@
 {
     "valkyrie.typecheck.hidden_representation": "不能用结构字面量构造未公开表示的值。",
     "valkyrie.bind.invalid_model": "名义声明需要能唯一绑定的分析构造函数调用。",
+    "valkyrie.bind.invalid_host_type_owner": "宿主属性只能用于函数、结构或类声明。",
+    "valkyrie.bind.duplicate_type_host": "同一类型只能声明一次宿主角色。",
+    "valkyrie.bind.invalid_type_host_condition": "宿主类型的 when 或 gate 条件无效。",
+    "valkyrie.bind.duplicate_type_parameter": "类型形参名称不能重复。",
+    "valkyrie.bind.invalid_type_contract": "宿主类型合同不接受参数，非 opaque 合同必须声明字段。",
+    "valkyrie.bind.invalid_type_provider": "提供类型应指定一个无标签的宿主类型合同路径。",
+    "valkyrie.typecheck.type_provider_signature": "提供类型的类别、形参或约束与宿主类型合同 {0} 不符。",
     "valkyrie.bind.invalid_provider": "提供者需要合同路径及实际函数体或外部导入。",
     "valkyrie.bind.invalid_contract": "宿主合同不得有函数体、属性实参或其他实现来源。",
     "valkyrie.bind.invalid_type_requirement": "类型形参或 trait 要求无效。",

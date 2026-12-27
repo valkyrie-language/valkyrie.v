@@ -52,14 +52,18 @@ private micro read_provider_scope(module: ValkyrieModule, attributes: [ValkyrieA
     return true
 }
 
-micro provider_declaration_conditions(module: ValkyrieModule, slot: usize) -> ProviderConditions {
+micro provider_attribute_conditions(module: ValkyrieModule, attributes: [ValkyrieAttribute]) -> ProviderConditions {
     let mut requirements: ArrayList<ProviderRequirement> = ArrayList::new(0)
-    if slot >= module.functions.length()
-        || !read_provider_scope(module, module.file_attributes, requirements)
-        || !read_provider_scope(module, module.functions⁅slot⁆.attributes, requirements) {
+    if !read_provider_scope(module, module.file_attributes, requirements)
+        || !read_provider_scope(module, attributes, requirements) {
         return ProviderConditions { valid: false, requirements: [] }
     }
     return ProviderConditions { valid: true, requirements: requirements.to_array() }
+}
+
+micro provider_declaration_conditions(module: ValkyrieModule, slot: usize) -> ProviderConditions {
+    if slot >= module.functions.length() { return ProviderConditions { valid: false, requirements: [] } }
+    return provider_attribute_conditions(module, module.functions⁅slot⁆.attributes)
 }
 
 imply ValkyrieAnalyzer {

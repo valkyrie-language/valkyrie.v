@@ -344,10 +344,14 @@ for (const file of walk(plannerRoot, path => path.endsWith('.v'))) {
 }
 if (!existsSync(adapterRoot)) fail('Missing registered language/target adapter');
 const sourceBinder = join(valkyrieRoot, 'source', 'callable_source.v');
+const typeHostBinder = join(valkyrieRoot, 'source', 'type_hosts.v');
+const callableProviderBinder = join(valkyrieRoot, 'source', 'semantic.v');
 for (const file of [...languageFiles, ...walk(adapterRoot, path => path.endsWith('.v'))]) {
     const code = readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, '');
-    if (file !== sourceBinder && /"host_contract"|\.name\s*(?:==|!=)\s*"c"/.test(code)) {
-        fail('Callable source attributes must be bound during declaration collection: ' + relative(repoRoot, file));
+    if ((file !== sourceBinder && /\.name\s*(?:==|!=)\s*"c"/.test(code))
+        || (file !== sourceBinder && file !== typeHostBinder && /"host_contract"/.test(code))
+        || (file !== callableProviderBinder && file !== typeHostBinder && /\.name\s*(?:==|!=)\s*"host_provider"/.test(code))) {
+        fail('Host and C attributes must be bound by their declaration owner: ' + relative(repoRoot, file));
     }
     if (/\bhost_declaration_empty_body\b|\bis_contract\s*:\s*bool\b|\bforeign_import\s*:\s*Option\s*<\s*ForeignCImport\s*>/.test(code)) {
         fail('Callable implementation must have a single source: ' + relative(repoRoot, file));

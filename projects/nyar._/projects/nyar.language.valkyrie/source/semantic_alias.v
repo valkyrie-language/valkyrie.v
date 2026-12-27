@@ -56,6 +56,10 @@ imply ValkyrieAnalyzer {
         let mut prelude: i64 = -1
         while cursor >= 0 {
             let def: AliasDefinition = self._aliases.definitions⁅cursor as usize⁆
+            if def.declaration.is_private && !self.same_package(def.module_index, scope) {
+                cursor = def.previous
+                continue
+            }
             let ns: utf8 = valkyrie_normalize_separators(self.module_namespace(def.module_index))
             if self.type_scope_allowed_in(ns, path, def.module_index, scope) {
                 if self.same_file_scope(def.module_index, scope) { return cursor }

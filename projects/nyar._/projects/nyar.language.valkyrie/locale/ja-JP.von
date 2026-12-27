@@ -1,6 +1,13 @@
 {
     "valkyrie.typecheck.hidden_representation": "非公開の表現から値を構築できません。",
     "valkyrie.bind.invalid_model": "名義型宣言には一意に解決できる解析用コンストラクタ呼び出しが必要です。",
+    "valkyrie.bind.invalid_host_type_owner": "ホスト属性は関数、構造体、クラス宣言でのみ使用できます。",
+    "valkyrie.bind.duplicate_type_host": "型のホストの役割は一度だけ宣言できます。",
+    "valkyrie.bind.invalid_type_host_condition": "ホスト型の when または gate 条件が無効です。",
+    "valkyrie.bind.duplicate_type_parameter": "型パラメーター名は重複できません。",
+    "valkyrie.bind.invalid_type_contract": "ホスト型契約は引数を取らず、opaque でない限りフィールドが必要です。",
+    "valkyrie.bind.invalid_type_provider": "ホスト型契約へのラベルなしのパスを一つ指定してください。",
+    "valkyrie.typecheck.type_provider_signature": "提供型の種類、パラメーター、制約がホスト型契約 {0} と一致しません。",
     "valkyrie.bind.invalid_provider": "プロバイダーには契約パスと関数本体または外部インポートが必要です。",
     "valkyrie.bind.invalid_contract": "ホスト契約には関数本体、属性引数、他の実装元を指定できません。",
     "valkyrie.bind.invalid_type_requirement": "型パラメーターまたはトレイト要件が無効です。",

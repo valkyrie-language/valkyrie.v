@@ -58,7 +58,7 @@ micro empty_pointer() -> ◆Word { return 0 as ◆Word }
     let functions: [MirFunction] = result.mir_modules⁅0⁆.functions
     if functions.length() != 6 { return -2 }
     let checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
-        origins: result.origins, roots: [], module_package_ids: result.module_package_ids,
+        origins: result.origins, type_hosts: result.type_hosts, roots: [], module_package_ids: result.module_package_ids,
         mir_modules: result.mir_modules, provider_candidates: result.provider_candidates,
         instances: result.instances, type_applications: result.type_applications
     }
@@ -115,7 +115,7 @@ micro select(a: ◆Link, b: ◆Other) -> ◆Link { return a }
     }])
     if !result.success || result.mir_modules.length() != 1 { panic("failed to check recursive pointer fixture") }
     let checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
-        origins: result.origins, roots: [], module_package_ids: result.module_package_ids,
+        origins: result.origins, type_hosts: result.type_hosts, roots: [], module_package_ids: result.module_package_ids,
         mir_modules: result.mir_modules, provider_candidates: result.provider_candidates,
         instances: result.instances, type_applications: result.type_applications
     }

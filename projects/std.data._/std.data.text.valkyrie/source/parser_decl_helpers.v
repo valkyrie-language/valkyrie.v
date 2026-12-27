@@ -260,7 +260,7 @@ imply ValkyrieParser {
         })
     }
 
-    micro parse_structure_declaration(mut self, attrs: [ValkyrieAttribute], is_class: bool) -> unit {
+    micro parse_structure_declaration(mut self, attrs: [ValkyrieAttribute], is_class: bool, is_private: bool) -> unit {
         let kw: ValkyrieToken = self.current()
         self.advance()
         let name_tok: ValkyrieToken = self.current()
@@ -381,6 +381,7 @@ imply ValkyrieParser {
         }
         self._structures.push(ValkyrieStructure {
             is_alias: false,
+            is_private: is_private,
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,

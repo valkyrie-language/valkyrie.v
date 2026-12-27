@@ -1,6 +1,13 @@
 {
     "valkyrie.typecheck.hidden_representation": "Cannot construct a value without an exposed representation.",
     "valkyrie.bind.invalid_model": "Expected a unique analysis constructor call on a nominal declaration.",
+    "valkyrie.bind.invalid_host_type_owner": "Host attributes require a function, structure or class declaration.",
+    "valkyrie.bind.duplicate_type_host": "Declare a single host role on this type.",
+    "valkyrie.bind.invalid_type_host_condition": "Expected valid when and gate conditions on the host type.",
+    "valkyrie.bind.duplicate_type_parameter": "Type parameter names must be distinct.",
+    "valkyrie.bind.invalid_type_contract": "A host type contract takes no arguments and requires fields unless opaque.",
+    "valkyrie.bind.invalid_type_provider": "Expected one unlabeled path to a host type contract.",
+    "valkyrie.typecheck.type_provider_signature": "Provider category, parameters or constraints do not match host type contract {0}.",
     "valkyrie.bind.invalid_provider": "A provider requires a contract path and a function body or foreign import.",
     "valkyrie.bind.invalid_contract": "A host contract must have no body, arguments or other implementation source.",
     "valkyrie.bind.invalid_type_requirement": "Invalid type parameter or trait requirement.",

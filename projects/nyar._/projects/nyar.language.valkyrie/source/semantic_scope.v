@@ -12,6 +12,11 @@ structure ImportTarget {
     ambiguous: bool
 }
 
+structure TypeDeclarationLookup {
+    slot: i64
+    ambiguous: bool
+}
+
 # Indexed view of the package instances supplied by the build session. Edges are
 # keyed by their source instance, never by a display name shared across versions.
 structure ValkyriePackageScope {
@@ -181,20 +186,37 @@ imply ValkyrieAnalyzer {
 
     # File declarations cannot see a caller's type parameters.
     micro declaration_slot(self, ty: utf8, scope: usize) -> i64 {
+        return self.lookup_type_declaration(ty, scope).slot
+    }
+
+    micro lookup_type_declaration(self, ty: utf8, scope: usize) -> TypeDeclarationLookup {
         let key: utf8 = valkyrie_normalize_separators(valkyrie_type_base_without_whitespace(ty))
         let name: utf8 = valkyrie_type_last_segment(key)
         let mut cursor: i64 = self._type_index.lookup(name)
+        let mut local: i64 = -1
         let mut found: i64 = -1
         let mut ambiguous: bool = false
         let mut prelude: i64 = -1
         let mut duplicate: bool = false
         while cursor >= 0 {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅cursor as usize⁆
-            let ns: utf8 = self.module_namespace(entry.module_index)
+            let mut ns: utf8 = self.module_namespace(entry.module_index)
+            if type_declaration_is_structure(entry.kind) {
+                let item: ValkyrieStructure = self._modules⁅entry.module_index⁆.structures⁅entry.decl_index⁆
+                if item.is_private && !self.same_package(entry.module_index, scope) {
+                    cursor = self._type_next⁅cursor as usize⁆
+                    continue
+                }
+                if item.namespace_path.length() > 0 { ns = item.namespace_path }
+            }
             if self.type_scope_allowed_in(ns, key, entry.module_index, scope) {
-                if self.same_file_scope(scope, entry.module_index) { return cursor }
-                if found >= 0 { ambiguous = true }
-                found = cursor
+                if self.same_file_scope(scope, entry.module_index) {
+                    if local >= 0 { return TypeDeclarationLookup { slot: -1, ambiguous: true } }
+                    local = cursor
+                } else {
+                    if found >= 0 { ambiguous = true }
+                    found = cursor
+                }
             }
             else if key == name && self.in_type_prelude(scope, entry.module_index) {
                 if prelude >= 0 { duplicate = true }
@@ -202,9 +224,9 @@ imply ValkyrieAnalyzer {
             }
             cursor = self._type_next⁅cursor as usize⁆
         }
-        if ambiguous { return -1 }
-        if found >= 0 { return found }
-        if duplicate { return -1 }
-        return prelude
+        if local >= 0 { return TypeDeclarationLookup { slot: local, ambiguous: false } }
+        if ambiguous || (found < 0 && duplicate) { return TypeDeclarationLookup { slot: -1, ambiguous: true } }
+        if found >= 0 { return TypeDeclarationLookup { slot: found, ambiguous: false } }
+        return TypeDeclarationLookup { slot: prelude, ambiguous: false }
     }
 }

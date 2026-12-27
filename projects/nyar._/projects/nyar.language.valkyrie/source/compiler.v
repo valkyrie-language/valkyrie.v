@@ -292,6 +292,7 @@ micro valkyrie_analyze_modules(
         mir_modules: mir_modules,
         exported_symbols: exported,
         provider_candidates: analyzer._closed_providers.to_array(),
+        type_hosts: analyzer._type_hosts,
         instances: instances,
         type_applications: applications,
         stats: ValkyrieCompileStats {

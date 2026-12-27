@@ -211,6 +211,7 @@ class ValkyrieFunction {
 
 class ValkyrieStructure {
     is_alias: bool
+    is_private: bool
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]

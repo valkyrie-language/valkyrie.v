@@ -326,11 +326,11 @@ imply ValkyrieParser {
                 continue
             }
             if word == "structure" {
-                self.parse_structure_declaration(attrs, false)
+                self.parse_structure_declaration(attrs, false, is_private)
                 continue
             }
             if word == "class" {
-                self.parse_structure_declaration(attrs, true)
+                self.parse_structure_declaration(attrs, true, is_private)
                 continue
             }
             if word == "unite" || word == "union" {
@@ -346,7 +346,7 @@ imply ValkyrieParser {
                 continue
             }
             if word == "type" {
-                self.parse_type_alias_declaration()
+                self.parse_type_alias_declaration(is_private)
                 continue
             }
             if word == "imply" {

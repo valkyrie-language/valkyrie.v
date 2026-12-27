@@ -124,6 +124,7 @@ micro provider_link_probe() -> i64 {
     }
     let mut checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
         origins: empty_declaration_origins(),
+        type_hosts: empty_type_host_declarations(),
         roots: [plain], module_package_ids: ["sample"], mir_modules: [module], instances: [], type_applications: [], provider_candidates: []
     }
     let target: CanonicalTarget = CanonicalTarget {
