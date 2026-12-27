@@ -55,7 +55,7 @@ micro check_external_link(source: utf8) -> utf8 {
             let wrong: ProviderPlan = ProviderPlan {
                 environment: ProviderEnvironment {
                     target: parse_target("x86_64-unknown-linux-gnu").unwrap(), host: NodeApi, features: []
-                }, bindings: plan.bindings, external_uses: plan.external_uses
+                }, bindings: plan.bindings, external_uses: plan.external_uses, reachable: plan.reachable
             }
             match link_win64_imports(checked.mir_modules, checked.module_package_ids, wrong, builder, []) {
                 case Fine(_): return "accepted another platform"

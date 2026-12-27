@@ -40,28 +40,36 @@ imply ValkyrieVerifiedModules {
             while f < module.functions.length() {
                 if module.functions⁅f⁆.declaration.index == declaration.index {
                     let file: SessionFileId = SessionFileId { package_id: self.module_package_ids⁅m⁆, path: module.name }
-                    let mut i: usize = 0
-                    while i < snapshot.sources.length() {
-                        let source: SessionSource = snapshot.sources⁅i⁆
-                        if session_same_file(source.file, file) {
-                            if span.start > span.stop || span.stop > source.text.length() { return None }
-                            let position: TextPosition = valkyrie_position_at(source.text, span.start)
-                            return Some(SessionLocation {
-                                file: file, version: source.version,
-                                start: source.text.slice(0, span.start).byte_length(),
-                                end: source.text.slice(0, span.stop).byte_length(),
-                                line: position.line, column: position.column
-                            })
-                        }
-                        i = i + 1
-                    }
-                    return None
+                    return valkyrie_location_in(snapshot, file, span)
                 }
                 f = f + 1
             }
             m = m + 1
         }
         return None
+    }
+}
+
+private micro valkyrie_location_in(snapshot: SessionInput, file: SessionFileId, span: ValkyrieSpan) -> Option<SessionLocation> {
+    let mut i: usize = 0
+    while i < snapshot.sources.length() {
+        let source: SessionSource = snapshot.sources⁅i⁆
+        if session_same_file(source.file, file) {
+            if span.start > span.stop || span.stop > source.text.length() { return None }
+            let position: TextPosition = valkyrie_position_at(source.text, span.start)
+            return Some(SessionLocation {file: file, version: source.version,
+                start: source.text.slice(0, span.start).byte_length(),
+                end: source.text.slice(0, span.stop).byte_length(), line: position.line, column: position.column})
+        }
+        i = i + 1
+    }
+    return None
+}
+
+imply DeclarationOrigins {
+    micro location(self, snapshot: SessionInput, site: DeclarationSite) -> Option<SessionLocation> {
+        if site.source >= self.files.length() { return None }
+        return valkyrie_location_in(snapshot, self.files⁅site.source⁆, site.span)
     }
 }
 

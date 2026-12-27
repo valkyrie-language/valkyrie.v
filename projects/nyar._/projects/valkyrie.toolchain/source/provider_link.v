@@ -31,6 +31,7 @@ structure ProviderPlan {
     environment: ProviderEnvironment
     bindings: [ProviderBinding]
     external_uses: [ExternalUse]
+    reachable: [ExternalLocation]
 }
 
 structure ProviderUse {
@@ -133,7 +134,7 @@ structure ExternalLocation {
 
 structure ProviderIndex {
     instances: CallableInstances
-    external_locations: HashMap<usize, ExternalLocation>
+    locations: HashMap<usize, ExternalLocation>
     functions: HashMap<usize, MirFunction>
     candidates: HashMap<usize, ArrayList<usize>>
 }
@@ -148,9 +149,7 @@ micro index_provider_inputs(checked: ValkyrieVerifiedModules) -> Result<Provider
         let mut f: usize = 0
         while f < items.length() {
             let item: MirFunction = items⁅f⁆
-            if item.implementation.c_import().is_some() {
-                let prior: Option<ExternalLocation> = locations.insert(item.declaration.index, ExternalLocation { module_index: m, function_index: f })
-            }
+            locations.insert(item.declaration.index, ExternalLocation { module_index: m, function_index: f })
             if functions.insert(item.declaration.index, item).is_some() {
                 return Fail(ProviderFailure { origin: None, code: "valkyrie.mir.duplicate_callable", contract_id: item.declaration, candidates: [] })
             }
@@ -171,7 +170,7 @@ micro index_provider_inputs(checked: ValkyrieVerifiedModules) -> Result<Provider
         i = i + 1
     }
     let instances: CallableInstances = index_callable_instances(checked.instances, checked.mir_modules)
-    return Fine(ProviderIndex { external_locations: locations, functions: functions, candidates: candidates, instances: instances })
+    return Fine(ProviderIndex { locations: locations, functions: functions, candidates: candidates, instances: instances })
 }
 
 micro resolve_provider(index: ProviderIndex, candidates: [ValkyrieProviderCandidate], contract: MirFunction,
@@ -221,6 +220,7 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
     let mut seen: HashMap<usize, bool> = HashMap::new(0)
     let mut selected: HashMap<usize, DeclarationId> = HashMap::new(0)
     let mut external_uses: ArrayList<ExternalUse> = ArrayList::new(0)
+    let mut reachable: ArrayList<ExternalLocation> = ArrayList::new(0)
     let mut pending: ArrayList<ProviderDemand> = ArrayList::new(checked.roots.length())
     let mut bindings: ArrayList<ProviderBinding> = ArrayList::new(0)
     let mut root: usize = 0
@@ -238,9 +238,10 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
             case None: return Fail(ProviderFailure { origin: demand.origin, code: "valkyrie.target.missing_callable", contract_id: id, candidates: [] })
         }
         # Preserve later address demands even after a direct call to the same id.
+        let location: ExternalLocation = index.locations.get(id.index).unwrap()
         if item.implementation.c_import().is_some() {
-            let location: ExternalLocation = index.external_locations.get(id.index).unwrap()
             external_uses.push(ExternalUse { demand: demand, location: location })
+            if seen.insert(id.index, true).is_none() { reachable.push(location) }
             continue
         }
         if seen.insert(id.index, true).is_some() {
@@ -250,6 +251,7 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
             }
             continue
         }
+        reachable.push(location)
         if item.implementation.is_contract() {
             let resolution: ProviderResolution = match resolve_provider(index, checked.provider_candidates, item, environment) {
                 case Fine(result): result
@@ -286,5 +288,6 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
             b = b + 1
         }
     }
-    return Fine(ProviderPlan { environment: environment, bindings: bindings.to_array(), external_uses: external_uses.to_array() })
+    return Fine(ProviderPlan { environment: environment, bindings: bindings.to_array(),
+        external_uses: external_uses.to_array(), reachable: reachable.to_array() })
 }

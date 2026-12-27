@@ -63,6 +63,25 @@ micro node_provider_failure(request: SessionBuildRequest, checked: ValkyrieVerif
     return BuildResult { revision: Some(request.snapshot.revision), diagnostics: [diagnostic], artifacts: [], statistics: [] }
 }
 
+private micro node_type_host_failure(request: SessionBuildRequest, origins: DeclarationOrigins, error: TypeHostFailure) -> BuildResult {
+    let mut related: ArrayList<SessionLocation> = ArrayList::new(error.candidates.length())
+    let mut i: usize = 0
+    while i < error.candidates.length() {
+        match origins.location(request.snapshot, error.candidates⁅i⁆) {
+            case Some(location): related.push(location)
+            case None: ()
+        }
+        i = i + 1
+    }
+    let diagnostic: SessionDiagnostic = SessionDiagnostic {
+        owner: "valkyrie.toolchain.win64.node", code: error.code, stage: "link", severity: Error,
+        location: origins.location(request.snapshot, error.contract), related: related.to_array(),
+        arguments: [SessionOption {name: "target", value: request.options.target},
+            SessionOption {name: "host_abi", value: request.options.host_abi}]
+    }
+    return BuildResult {revision: Some(request.snapshot.revision), diagnostics: [diagnostic], artifacts: [], statistics: []}
+}
+
 micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, library: utf8) -> BuildResult {
     let checked: Option<ValkyrieVerifiedModules> = store.checked(request.snapshot, request.root_package_id)
     if checked.is_none() { return node_projection_failure(request, "check", "missing verified modules") }
@@ -92,6 +111,10 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
     let plan: ProviderPlan = match link_node_providers(checked.unwrap(), environment) {
         case Fine(linked): linked
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
+    }
+    match check_node_type_hosts(checked.unwrap(), plan) {
+        case Fine(_): ()
+        case Fail(error): return node_type_host_failure(request, checked.unwrap().origins, error)
     }
     let mut builder: X64ModuleBuilder = x64_builder()
     let members: [Win64ArchiveMember] = match win64_archive(request.snapshot.link_sources) {

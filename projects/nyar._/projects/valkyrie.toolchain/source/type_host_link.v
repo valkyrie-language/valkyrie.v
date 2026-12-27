@@ -1,0 +1,185 @@
+namespace valkyrie.toolchain;
+
+using valkyrie.toolchain;
+using nyar.language.valkyrie;
+using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.type_table;
+using std.collection.{ArrayList, HashMap};
+using std.types.{Result, Fine, Fail, Option, Some, None};
+
+unite TypeHostChoice {
+    OrdinaryRepresentation
+    DeclaredDefault
+    [constructor] ProvidedRepresentation { candidate: TypeHostCandidate }
+}
+
+private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64, bool>, table: TypeTable, ty: TypeId) -> Result<bool, TypeHostFailure> {
+    if seen.insert(ty.value as u64, true).is_some() { return Fine(true) }
+    match link.resolve(table, ty) {
+        case Fail(error): return Fail(error)
+        case Fine(choice):
+            match choice {
+                case ProvidedRepresentation { candidate }:
+                    let contract: TypeHostContract = link.contracts.get(candidate.contract.value as u64).unwrap()
+                    let related: [DeclarationSite] = [candidate.origin]
+                    return Fail(TypeHostFailure {code: "valkyrie.target.unsupported_type_provider",
+                        contract: contract.origin, candidates: related})
+                else: ()
+            }
+    }
+    # Tuples embed their components. References, data pointers and function values
+    # do not embed the representation they refer to. Calls and loads demand it.
+    let record: TypeRecord = table.records⁅ty.value as usize⁆
+    match record.kind {
+        case Tuple:
+            let mut i: usize = 0
+            while i < record.child_ids.length() {
+                match check_node_type_host(link, seen, table, TypeId {value: record.child_ids⁅i⁆}) {
+                    case Fine(_): ()
+                    case Fail(error): return Fail(error)
+                }
+                i = i + 1
+            }
+        else: ()
+    }
+    return Fine(true)
+}
+
+# Win64 does not yet project any replacement representation. Check the original
+# reachable graph so neither optimization nor the existing record path can hide
+# this missing capability by consuming a contract's default fields.
+micro check_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) -> Result<bool, TypeHostFailure> {
+    if input.type_hosts.contracts.length() == 0 { return Fine(true) }
+    let mut link: TypeHostLink = TypeHostLink::new(input.type_hosts, plan.environment)
+    let mut seen: HashMap<u64, bool> = HashMap::new(0)
+    let mut i: usize = 0
+    while i < plan.reachable.length() {
+        let site: ExternalLocation = plan.reachable⁅i⁆
+        let file: MirModule = input.mir_modules⁅site.module_index⁆
+        let body: MirFunction = file.functions⁅site.function_index⁆
+        match check_node_type_host(link, seen, file.type_table, body.return_type) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        let mut j: usize = 0
+        while j < body.params.length() {
+            match check_node_type_host(link, seen, file.type_table, body.params⁅j⁆.ty) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            j = j + 1
+        }
+        j = 0
+        while j < body.blocks.length() {
+            let block: MirBlock = body.blocks⁅j⁆
+            let mut k: usize = 0
+            while k < block.instructions.length() {
+                match check_node_type_host(link, seen, file.type_table, block.instructions⁅k⁆.ty) {
+                    case Fine(_): ()
+                    case Fail(error): return Fail(error)
+                }
+                k = k + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return Fine(true)
+}
+
+structure TypeHostFailure {
+    code: utf8
+    contract: DeclarationSite
+    candidates: [DeclarationSite]
+}
+
+# This query belongs to a single verified type table and implementation
+# environment. The candidate index by declaration never supplies a layout.
+class TypeHostLink {
+    environment: ProviderEnvironment
+    contracts: HashMap<u64, TypeHostContract>
+    candidates: HashMap<u64, ArrayList<TypeHostCandidate>>
+    resolved: HashMap<u64, TypeHostChoice>
+}
+
+imply TypeHostLink {
+    micro new(declarations: TypeHostDeclarations, environment: ProviderEnvironment) -> Self {
+        let mut contracts: HashMap<u64, TypeHostContract> = HashMap::new(declarations.contracts.length())
+        let mut candidates: HashMap<u64, ArrayList<TypeHostCandidate>> = HashMap::new(declarations.contracts.length())
+        let mut i: usize = 0
+        while i < declarations.contracts.length() {
+            let item: TypeHostContract = declarations.contracts⁅i⁆
+            contracts.insert(item.declaration.value as u64, item)
+            i = i + 1
+        }
+        i = 0
+        while i < declarations.candidates.length() {
+            let item: TypeHostCandidate = declarations.candidates⁅i⁆
+            let key: u64 = item.contract.value as u64
+            match candidates.get(key) {
+                case Some(entries): entries.push(item)
+                case None:
+                    let mut entries: ArrayList<TypeHostCandidate> = ArrayList::new(1)
+                    entries.push(item)
+                    candidates.insert(key, entries)
+            }
+            i = i + 1
+        }
+        return TypeHostLink { environment: environment, contracts: contracts, candidates: candidates, resolved: HashMap::new(0) }
+    }
+
+    # Input is a type demanded by target projection, in its verified table.
+    # Indirection does not demand a pointee layout. Callers demand one at access.
+    micro resolve(mut self, table: TypeTable, ty: TypeId) -> Result<TypeHostChoice, TypeHostFailure> {
+        if self.contracts.length() == 0 || !type_table_kind_is_nominal(table, ty) { return Fine(OrdinaryRepresentation) }
+        let record: TypeRecord = table.records⁅ty.value as usize⁆
+        let key: u64 = record.declaration.value as u64
+        let contract: TypeHostContract = match self.contracts.get(key) {
+            case Some(item): item
+            case None: return Fine(OrdinaryRepresentation)
+        }
+        match self.resolved.get(ty.value as u64) {
+            case Some(choice): return Fine(choice)
+            case None: ()
+        }
+        if record.child_ids.length() != contract.arity || !type_table_is_closed(table, ty) {
+            return Fail(TypeHostFailure {code: "valkyrie.target.open_type_representation", contract: contract.origin, candidates: []})
+        }
+        let mut choice: TypeHostChoice = DeclaredDefault
+        let mut selected: ArrayList<DeclarationSite> = ArrayList::new(0)
+        let mut identities: HashMap<u64, bool> = HashMap::new(0)
+        let environment: ProviderEnvironment = self.environment
+        match provider_conditions_match(contract.conditions, Some(environment.target), environment.features) {
+            case None: return Fail(TypeHostFailure {code: "valkyrie.target.invalid_type_provider_condition", contract: contract.origin, candidates: []})
+            case Some(applies):
+                if !applies { return Fail(TypeHostFailure {code: "valkyrie.target.inactive_type_contract", contract: contract.origin, candidates: []}) }
+        }
+        match self.candidates.get(key) {
+            case Some(entries):
+                let mut i: usize = 0
+                while i < entries.length() {
+                    let item: TypeHostCandidate = entries⁅i⁆
+                    i = i + 1
+                    match provider_conditions_match(item.conditions, Some(environment.target), environment.features) {
+                        case None:
+                            let related: [DeclarationSite] = [item.origin]
+                            return Fail(TypeHostFailure {code: "valkyrie.target.invalid_type_provider_condition", contract: contract.origin, candidates: related})
+                        case Some(applies): if !applies { continue }
+                    }
+                    if identities.insert(item.implementation.value as u64, true).is_none() {
+                        choice = ProvidedRepresentation { candidate: item }
+                        selected.push(item.origin)
+                    }
+                }
+            case None: ()
+        }
+        if selected.length() > 1 {
+            return Fail(TypeHostFailure {code: "valkyrie.target.ambiguous_type_provider", contract: contract.origin, candidates: selected.to_array()})
+        }
+        if selected.length() == 0 && !contract.has_default {
+            return Fail(TypeHostFailure {code: "valkyrie.target.missing_type_provider", contract: contract.origin, candidates: []})
+        }
+        self.resolved.insert(ty.value as u64, choice)
+        return Fine(choice)
+    }
+}
