@@ -48,6 +48,7 @@ micro provider_identity(id: DeclarationId, ty: TypeId) -> MirFunction {
 
 micro provider_candidate(contract: DeclarationId, implementation: DeclarationId, requirements: [ProviderRequirement]) -> ValkyrieProviderCandidate {
     return ValkyrieProviderCandidate {
+        representations: [],
         contract_id: contract, implementation_id: implementation, instances: None, origin: empty_compile_error().span,
         conditions: ProviderConditions { valid: true, requirements: requirements }
     }

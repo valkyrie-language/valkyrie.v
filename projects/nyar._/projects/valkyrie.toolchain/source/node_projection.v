@@ -27,6 +27,38 @@ structure NodeBody {
     target: X64FunctionId
 }
 
+structure NodeProviderEdge {
+    contract: MirFunction
+    implementation: DeclarationId
+    representations: [ProviderParameterRepresentation]
+}
+
+private micro node_provider_edges(modules: [MirModule], plan: ProviderPlan) -> Result<HashMap<u64, NodeProviderEdge>, utf8> {
+    let mut edges: HashMap<u64, NodeProviderEdge> = HashMap::new(0)
+    let mut locations: HashMap<usize, ExternalLocation> = HashMap::new(0)
+    let mut i: usize = 0
+    while i < plan.reachable.length() {
+        let site: ExternalLocation = plan.reachable⁅i⁆
+        let item: MirFunction = modules⁅site.module_index⁆.functions⁅site.function_index⁆
+        if item.implementation.is_contract() { locations.insert(item.declaration.index, site) }
+        i = i + 1
+    }
+    i = 0
+    while i < plan.bindings.length() {
+        let item: ProviderBinding = plan.bindings⁅i⁆
+        i = i + 1
+        if item.representations.length() == 0 { continue }
+        let site: ExternalLocation = match locations.get(item.contract_id.index) {
+            case Some(value): value
+            case None: return Fail("missing representation contract")
+        }
+        let contract: MirFunction = modules⁅site.module_index⁆.functions⁅site.function_index⁆
+        edges.insert(item.contract_id.index as u64, NodeProviderEdge {contract: contract,
+            implementation: item.implementation_id, representations: item.representations})
+    }
+    return Fine(edges)
+}
+
 micro node_i64_carrier(table: TypeTable, ty: TypeId) -> bool {
     match x64_word_domain(table, ty) {
         case Fine(domain): return domain.signed && domain.width == 64
@@ -148,6 +180,8 @@ structure NodeProjection {
     program: X64Module
     projected: [NodeBody]
     bindings: HashMap<u64, NodeBodyBinding>
+    provider_edges: HashMap<u64, NodeProviderEdge>
+    records: HashMap<u64, NodeRecordBinding>
     exports: [NodeExport]
     roots: [DeclarationId]
 }
@@ -156,6 +190,10 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
     let plan: ProviderPlan = linked.providers
     if !win64_node_environment(plan.environment) { return Fail("wrong Node environment") }
     let modules: [MirModule] = checked.mir_modules
+    let edges: HashMap<u64, NodeProviderEdge> = match node_provider_edges(modules, plan) {
+        case Fine(entries): entries
+        case Fail(reason): return Fail(reason)
+    }
     let bodies: HashMap<u64, NodeBodyBinding> = match index_node_bodies(modules, checked.module_package_ids, linked) {
         case Fine(entries): entries
         case Fail(reason): return Fail(reason)
@@ -196,7 +234,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
     let mut next: usize = 0
     while next < pending.length() {
         let item: NodeBody = pending⁅next⁆
-        match project_node_body(builder, modules, bodies, pending, item, records) {
+        match project_node_body(builder, modules, bodies, pending, item, records, edges) {
             case Fail(error): return Fail(error)
             case Fine(_): ()
         }
@@ -210,6 +248,6 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
     match builder.finish() {
         case Fail(error): return Fail(error)
         case Fine(program): return Fine(NodeProjection { program: program, projected: pending.to_array(), bindings: bodies,
-            exports: surface, roots: roots.to_array() })
+            provider_edges: edges, records: records, exports: surface, roots: roots.to_array() })
     }
 }

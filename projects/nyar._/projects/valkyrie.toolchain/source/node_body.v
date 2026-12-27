@@ -138,7 +138,8 @@ micro node_operand_words(records: HashMap<u64, NodeRecordBinding>, table: TypeTa
 
 micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
     mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
-    records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction
+    records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
+    edges: HashMap<u64, NodeProviderEdge>
 ) -> Result<NodeValue, utf8> {
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let target: X64FunctionId = item.target
@@ -310,7 +311,15 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let params: [MirParam] = function.params
+            let params: [MirParam] = match edges.get(declaration.index as u64) {
+                case None: function.params
+                case Some(edge):
+                    if edge.implementation.index != function.declaration.index || edge.contract.params.length() != function.params.length() {
+                        return Fail("changed representation call edge")
+                    }
+                    if !node_provider_records_match(records, table, edge, function) { return Fail("provider representation layout mismatch") }
+                    edge.contract.params
+            }
             let mut parameters: ArrayList<TypeId> = ArrayList::new(params.length())
             let mut p: usize = 0
             while p < params.length() {
@@ -375,7 +384,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     }
 }
 
-micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: HashMap<u64, NodeRecordBinding>) -> Result<bool, utf8> {
+micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: HashMap<u64, NodeRecordBinding>, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
     let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let target: X64FunctionId = item.target
@@ -417,7 +426,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                 let mut i: usize = 0
                 while i < body.instructions.length() {
                     let instruction: MirInstruction = body.instructions⁅i⁆
-                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction) {
+                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction, edges) {
                         case Fine(value): value
                         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
                     }
@@ -435,4 +444,37 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         b = b + 1
     }
     return Fine(true)
+}
+
+private micro node_provider_records_match(records: HashMap<u64, NodeRecordBinding>, table: TypeTable,
+    edge: NodeProviderEdge, implementation: MirFunction) -> bool {
+    let mut i: usize = 0
+    while i < edge.representations.length() {
+        let position: usize = edge.representations⁅i⁆.position
+        if position >= edge.contract.params.length() || position >= implementation.params.length() { return false }
+        let source: TypeId = edge.contract.params⁅position⁆.ty
+        let target: TypeId = implementation.params⁅position⁆.ty
+        let source_owner: TypeDeclId = table.records⁅source.value as usize⁆.declaration
+        let target_owner: TypeDeclId = table.records⁅target.value as usize⁆.declaration
+        let layout: NodeRecord = match node_record_layout(records, table, source, source_owner) {
+            case Fine(value): value
+            case Fail(_): return false
+        }
+        if layout.owner.value != target_owner.value { return false }
+        let offered: NodeRecord = match node_record_layout(records, table, target, target_owner) {
+            case Fine(value): value
+            case Fail(_): return false
+        }
+        if offered.owner.value != layout.owner.value || offered.layout.words != layout.layout.words
+            || offered.layout.fields.length() != layout.layout.fields.length() { return false }
+        let mut field: usize = 0
+        while field < layout.layout.fields.length() {
+            let a: X64WordField = layout.layout.fields⁅field⁆
+            let b: X64WordField = offered.layout.fields⁅field⁆
+            if a.word != b.word || a.shift != b.shift || a.bits != b.bits { return false }
+            field = field + 1
+        }
+        i = i + 1
+    }
+    return true
 }

@@ -56,9 +56,8 @@ micro empty_node_type_hosts() -> NodeTypeHosts {
 }
 
 # Freeze choices from the original reachable graph, before optimization.
-micro link_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) -> Result<NodeTypeHosts, TypeHostFailure> {
+micro link_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan, mut link: TypeHostLink) -> Result<NodeTypeHosts, TypeHostFailure> {
     if input.type_hosts.contracts.length() == 0 { return Fine(empty_node_type_hosts()) }
-    let mut link: TypeHostLink = TypeHostLink::new(input.type_hosts, plan.environment)
     let mut seen: HashMap<u64, bool> = HashMap::new(0)
     let mut i: usize = 0
     while i < plan.reachable.length() {

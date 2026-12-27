@@ -108,11 +108,12 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
     let environment: ProviderEnvironment = ProviderEnvironment {
         target: target, host: NodeApi, features: features.to_array()
     }
-    let plan: ProviderPlan = match link_node_providers(checked.unwrap(), environment) {
+    let mut type_link: TypeHostLink = TypeHostLink::new(checked.unwrap().type_hosts, environment)
+    let plan: ProviderPlan = match link_node_providers_using(checked.unwrap(), type_link) {
         case Fine(linked): linked
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
     }
-    let representations: NodeTypeHosts = match link_node_type_hosts(checked.unwrap(), plan) {
+    let representations: NodeTypeHosts = match link_node_type_hosts(checked.unwrap(), plan, type_link) {
         case Fine(value): value
         case Fail(error): return node_type_host_failure(request, checked.unwrap().origins, error)
     }

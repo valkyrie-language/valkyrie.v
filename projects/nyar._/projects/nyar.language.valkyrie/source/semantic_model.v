@@ -18,6 +18,7 @@ structure ValkyriePackageEdge {
 }
 
 structure ProviderCandidate {
+    representations: [ProviderParameterRepresentation]
     contract: i32
     implementation: i32
     origin: ValkyrieSpan

@@ -74,7 +74,11 @@ export function readBootstrapSemanticEvidence(text) {
             assert.ok(target, 'Missing binding for call: ' + call);
             used.add(call);
             if (/^body:[0-9a-f]{64}$/.test(target)) pending.push(target.slice(5));
-            else assert.match(target, /^import:[0-9a-f]{64}:[0-9a-f]{64}$/, 'Invalid projected binding');
+            else {
+                const representation = /^represented-body:([0-9a-f]{64}):[0-9a-f]{64}$/.exec(target);
+                if (representation) pending.push(representation[1]);
+                else assert.match(target, /^import:[0-9a-f]{64}:[0-9a-f]{64}$/, 'Invalid projected binding');
+            }
         }
     }
     assert.equal(reached.size, functions.size, 'Unreachable body in semantic receipt');

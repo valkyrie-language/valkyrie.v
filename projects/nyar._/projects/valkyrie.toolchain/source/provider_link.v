@@ -5,6 +5,7 @@ using nyar;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir.{DeclarationId};
 using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.type_table;
 using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
@@ -20,6 +21,7 @@ structure ProviderBinding {
     contract_id: DeclarationId
     implementation_id: DeclarationId
     candidate: usize
+    representations: [ProviderParameterRepresentation]
 }
 
 structure ExternalUse {
@@ -111,20 +113,62 @@ micro provider_conditions_match(conditions: ProviderConditions, platform: Option
 }
 
 # Receiver spelling does not affect the explicit parameter list of the
-# implementation. Mutability, type identity and the result must all agree.
-micro provider_signature(contract: MirFunction, body: MirFunction) -> bool {
+# implementation. Only checked provider edges may have different parameter types.
+micro provider_signature(contract: MirFunction, body: MirFunction, table: TypeTable,
+    witnesses: [ProviderParameterRepresentation], types: TypeHostDeclarations) -> bool {
     if body.implementation.is_contract() || !mir_valid_callable_source(body)
         || body.captures.length() != 0 || contract.captures.length() != 0
         || body.params.length() != contract.params.length()
         || body.return_type.value != contract.return_type.value { return false }
     let mut i: usize = 0
+    let mut w: usize = 0
     while i < body.params.length() {
         let required: MirParam = contract.params⁅i⁆
         let offered: MirParam = body.params⁅i⁆
-        if required.ty.value != offered.ty.value || required.is_mutable != offered.is_mutable { return false }
+        if required.is_mutable != offered.is_mutable { return false }
+        if required.ty.value != offered.ty.value {
+            if w >= witnesses.length() || witnesses⁅w⁆.position != i || required.is_mutable
+                || required.is_self || offered.is_self || !body.implementation.has_body() { return false }
+            if witnesses⁅w⁆.type_candidate >= types.candidates.length() { return false }
+            let relation: TypeHostCandidate = types.candidates⁅witnesses⁅w⁆.type_candidate⁆
+            if !type_table_kind_is_nominal(table, offered.ty) { return false }
+            let representation: TypeRecord = table.records⁅offered.ty.value as usize⁆
+            if representation.child_ids.length() != 0 || representation.declaration.value != relation.implementation.value { return false }
+            w = w + 1
+        }
         i = i + 1
     }
-    return true
+    return w == witnesses.length()
+}
+
+private micro provider_representation_applies(mut link: TypeHostLink, declarations: TypeHostDeclarations,
+    table: TypeTable, contract: MirFunction, witnesses: [ProviderParameterRepresentation]) -> Result<bool, utf8> {
+    let mut i: usize = 0
+    while i < witnesses.length() {
+        let witness: ProviderParameterRepresentation = witnesses⁅i⁆
+        if witness.position >= contract.params.length() || witness.type_candidate >= declarations.candidates.length() {
+            return Fail("valkyrie.target.invalid_provider_signature")
+        }
+        let relation: TypeHostCandidate = declarations.candidates⁅witness.type_candidate⁆
+        let ty: TypeId = contract.params⁅witness.position⁆.ty
+        if !type_table_kind_is_nominal(table, ty) { return Fail("valkyrie.target.invalid_provider_signature") }
+        let record: TypeRecord = table.records⁅ty.value as usize⁆
+        if record.child_ids.length() != 0 || record.declaration.value != relation.contract.value {
+            return Fail("valkyrie.target.invalid_provider_signature")
+        }
+        let choice: TypeHostChoice = match link.resolve(table, ty) {
+            case Fine(value): value
+            case Fail(error): return Fail(error.code)
+        }
+        match choice {
+            case ProvidedRepresentation { candidate }:
+                if candidate.implementation.value != relation.implementation.value { return Fine(false) }
+            case DeclaredDefault: return Fine(false)
+            else: return Fail("valkyrie.target.invalid_provider_signature")
+        }
+        i = i + 1
+    }
+    return Fine(true)
 }
 
 structure ExternalLocation {
@@ -173,9 +217,11 @@ micro index_provider_inputs(checked: ValkyrieVerifiedModules) -> Result<Provider
     return Fine(ProviderIndex { locations: locations, functions: functions, candidates: candidates, instances: instances })
 }
 
-micro resolve_provider(index: ProviderIndex, candidates: [ValkyrieProviderCandidate], contract: MirFunction,
-    environment: ProviderEnvironment) -> Result<ProviderResolution, ProviderFailure> {
+micro resolve_provider(index: ProviderIndex, checked: ValkyrieVerifiedModules, contract: MirFunction,
+    table: TypeTable, mut type_link: TypeHostLink) -> Result<ProviderResolution, ProviderFailure> {
     let id: DeclarationId = contract.declaration
+    let environment: ProviderEnvironment = type_link.environment
+    let candidates: [ValkyrieProviderCandidate] = checked.provider_candidates
     let bucket: ArrayList<usize> = match index.candidates.get(id.index) {
         case Some(entries): entries
         case None: return Fine(NoCandidate)
@@ -191,6 +237,10 @@ micro resolve_provider(index: ProviderIndex, candidates: [ValkyrieProviderCandid
             case None: return Fail(ProviderFailure { origin: None, code: "valkyrie.target.invalid_provider_condition", contract_id: id, candidates: [position] })
             case Some(applies): if !applies { continue }
         }
+        match provider_representation_applies(type_link, checked.type_hosts, table, contract, item.representations) {
+            case Fine(applies): if !applies { continue }
+            case Fail(code): return Fail(ProviderFailure { origin: None, code: code, contract_id: id, candidates: [position] })
+        }
         let implementation: usize = item.implementation_id.index
         let body: MirFunction = match index.functions.get(implementation) {
             case Some(found): found
@@ -199,7 +249,7 @@ micro resolve_provider(index: ProviderIndex, candidates: [ValkyrieProviderCandid
         if !index.instances.supports_provider(item) {
             return Fail(ProviderFailure { origin: None, code: "valkyrie.target.invalid_provider_instance", contract_id: id, candidates: [position] })
         }
-        if !provider_signature(contract, body) {
+        if !provider_signature(contract, body, table, item.representations, checked.type_hosts) {
             return Fail(ProviderFailure { origin: None, code: "valkyrie.target.invalid_provider_signature", contract_id: id, candidates: [position] })
         }
         if distinct.insert(implementation, position).is_none() { active.push(position) }
@@ -208,17 +258,24 @@ micro resolve_provider(index: ProviderIndex, candidates: [ValkyrieProviderCandid
     if active.length() > 1 { return Fine(Ambiguous { candidates: active.to_array() }) }
     let selected: usize = active⁅0⁆
     return Fine(Selected { binding: ProviderBinding {
-        contract_id: id, implementation_id: candidates⁅selected⁆.implementation_id, candidate: selected
+        contract_id: id, implementation_id: candidates⁅selected⁆.implementation_id, candidate: selected,
+        representations: candidates⁅selected⁆.representations
     } })
 }
 
 micro link_node_providers(checked: ValkyrieVerifiedModules, environment: ProviderEnvironment) -> Result<ProviderPlan, ProviderFailure> {
+    let mut link: TypeHostLink = TypeHostLink::new(checked.type_hosts, environment)
+    return link_node_providers_using(checked, link)
+}
+
+micro link_node_providers_using(checked: ValkyrieVerifiedModules, mut type_link: TypeHostLink) -> Result<ProviderPlan, ProviderFailure> {
+    let environment: ProviderEnvironment = type_link.environment
     let index: ProviderIndex = match index_provider_inputs(checked) {
         case Fine(built): built
         case Fail(error): return Fail(error)
     }
     let mut seen: HashMap<usize, bool> = HashMap::new(0)
-    let mut selected: HashMap<usize, DeclarationId> = HashMap::new(0)
+    let mut selected: HashMap<usize, ProviderBinding> = HashMap::new(0)
     let mut external_uses: ArrayList<ExternalUse> = ArrayList::new(0)
     let mut reachable: ArrayList<ExternalLocation> = ArrayList::new(0)
     let mut pending: ArrayList<ProviderDemand> = ArrayList::new(checked.roots.length())
@@ -246,14 +303,19 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
         }
         if seen.insert(id.index, true).is_some() {
             match selected.get(id.index) {
-                case Some(provider): pending.push(ProviderDemand { id: provider, origin: demand.origin })
+                case Some(binding):
+                    match check_provider_use(binding, demand) {
+                        case Fine(_): pending.push(ProviderDemand { id: binding.implementation_id, origin: demand.origin })
+                        case Fail(error): return Fail(error)
+                    }
                 case None: ()
             }
             continue
         }
         reachable.push(location)
         if item.implementation.is_contract() {
-            let resolution: ProviderResolution = match resolve_provider(index, checked.provider_candidates, item, environment) {
+            let table: TypeTable = checked.mir_modules⁅location.module_index⁆.type_table
+            let resolution: ProviderResolution = match resolve_provider(index, checked, item, table, type_link) {
                 case Fine(result): result
                 case Fail(error): return Fail(ProviderFailure {
                     origin: demand.origin, code: error.code, contract_id: error.contract_id, candidates: error.candidates
@@ -263,8 +325,12 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
                 case NoCandidate: return Fail(ProviderFailure { origin: demand.origin, code: "valkyrie.target.missing_provider", contract_id: id, candidates: [] })
                 case Ambiguous { candidates }: return Fail(ProviderFailure { origin: demand.origin, code: "valkyrie.target.ambiguous_provider", contract_id: id, candidates: candidates })
                 case Selected { binding }:
+                    match check_provider_use(binding, demand) {
+                        case Fine(_): ()
+                        case Fail(error): return Fail(error)
+                    }
                     bindings.push(binding)
-                    let prior: Option<DeclarationId> = selected.insert(id.index, binding.implementation_id)
+                    selected.insert(id.index, binding)
                     pending.push(ProviderDemand { id: binding.implementation_id, origin: demand.origin })
             }
             continue
@@ -290,4 +356,19 @@ micro link_node_providers(checked: ValkyrieVerifiedModules, environment: Provide
     }
     return Fine(ProviderPlan { environment: environment, bindings: bindings.to_array(),
         external_uses: external_uses.to_array(), reachable: reachable.to_array() })
+}
+
+private micro check_provider_use(binding: ProviderBinding, demand: ProviderDemand) -> Result<bool, ProviderFailure> {
+    if binding.representations.length() == 0 { return Fine(true) }
+    match demand.origin {
+        case Some(site):
+            match site.instruction.kind {
+                case InvokeDirect { declaration, arguments }: return Fine(true)
+                else: ()
+            }
+        case None: ()
+    }
+    let candidates: [usize] = [binding.candidate]
+    return Fail(ProviderFailure { origin: demand.origin, code: "valkyrie.target.unsupported_provider_representation_use",
+        contract_id: demand.id, candidates: candidates })
 }

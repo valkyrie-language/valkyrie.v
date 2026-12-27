@@ -5,7 +5,9 @@ using nyar.{SessionBuildRequest};
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir.{DeclarationId};
 using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.type_table;
 using nyar.emitter.native.host.node;
+using nyar.emitter.native.x64.program.{X64WordField};
 using std.collection.{HashMap};
 using std.text.{Utf8Builder};
 using std.data.digest.{digest_hex_text};
@@ -49,6 +51,46 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
     return out.digest()
 }
 
+private micro representation_signature(mut ids: SemanticIdentities, records: HashMap<u64, NodeRecordBinding>,
+    table: TypeTable, edge: NodeProviderEdge, implementation: MirFunction) -> Result<utf8, utf8> {
+    let mut out: SemanticEncoding = SemanticEncoding::new()
+    out.atom("win64.local.representation")
+    ids.encode_type(out, edge.contract.return_type)
+    out.number(edge.contract.params.length())
+    let mut i: usize = 0
+    let mut w: usize = 0
+    while i < edge.contract.params.length() {
+        let required: MirParam = edge.contract.params⁅i⁆
+        ids.encode_type(out, required.ty)
+        out.flag(required.is_mutable)
+        let adapted: bool = w < edge.representations.length() && edge.representations⁅w⁆.position == i
+        out.flag(adapted)
+        if adapted {
+            let ty: TypeId = implementation.params⁅i⁆.ty
+            ids.encode_type(out, ty)
+            let owner: TypeDeclId = table.records⁅required.ty.value as usize⁆.declaration
+            let layout: NodeRecord = match node_record_layout(records, table, required.ty, owner) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            out.number(layout.layout.words)
+            out.number(layout.layout.fields.length())
+            let mut f: usize = 0
+            while f < layout.layout.fields.length() {
+                let field: X64WordField = layout.layout.fields⁅f⁆
+                out.number(field.word)
+                out.number(field.shift)
+                out.number(field.bits)
+                f = f + 1
+            }
+            w = w + 1
+        }
+        i = i + 1
+    }
+    if w != edge.representations.length() { return Fail("unrecorded provider parameter") }
+    return out.digest()
+}
+
 # The declaration used by MIR and the implementation selected for the machine
 # call need not coincide. Only record uses in successfully projected bodies.
 private micro receipt_target(mut ids: SemanticIdentities, checked: ValkyrieVerifiedModules,
@@ -70,7 +112,15 @@ private micro receipt_target(mut ids: SemanticIdentities, checked: ValkyrieVerif
             }
         case None:
             if binding.target.is_none() { return Fail("unprojected call target") }
-            return Fine("body:" ++ key)
+            match projection.provider_edges.get(source.index as u64) {
+                case None: return Fine("body:" ++ key)
+                case Some(edge):
+                    let table: TypeTable = checked.mir_modules⁅binding.module_index⁆.type_table
+                    match representation_signature(ids, projection.records, table, edge, target) {
+                        case Fine(digest): return Fine("represented-body:" ++ key ++ ":" ++ digest)
+                        case Fail(error): return Fail(error)
+                    }
+            }
     }
 }
 

@@ -71,12 +71,11 @@ imply ValkyrieBodyDemand {
         return ValkyrieBodyDemand { root: Some(root), intent: intent, roots: ArrayList::new(0), selected: ArrayList::new(0), pending: ArrayList::new(0), body_query: None, providers: HashMap::new(0) }
     }
 
-    micro request_provider(mut self, id: DeclarationId, conditions: ProviderConditions) -> unit {
+    micro provider_required(self, conditions: ProviderConditions) -> bool {
         match self.body_query {
-            case Some(query): if !query.required(query.reads, conditions) { return }
-            case None: ()
+            case Some(query): return query.required(query.reads, conditions)
+            case None: return true
         }
-        self.request(id)
     }
 
     micro add_provider(mut self, contract: DeclarationId, relation: usize) -> unit {

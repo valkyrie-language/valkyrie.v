@@ -85,7 +85,13 @@ structure ProviderInstances {
     implementation: ItemInstanceId
 }
 
+structure ProviderParameterRepresentation {
+    position: usize
+    type_candidate: usize
+}
+
 structure ValkyrieProviderCandidate {
+    representations: [ProviderParameterRepresentation]
     instances: Option<ProviderInstances>
     contract_id: DeclarationId
     implementation_id: DeclarationId

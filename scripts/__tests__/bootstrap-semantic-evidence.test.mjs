@@ -30,6 +30,18 @@ test('duplicate or malformed function evidence is rejected', () => {
     assert.throws(() => readBootstrapSemanticEvidence(receipt(...surface, row('function', callee, 'short'))), /function body/);
 });
 
+test('represented calls require reachable bodies and contribute their layout to convergence', () => {
+    const root = body(entry, 'a', contract);
+    const leaf = body(callee, 'b');
+    const adapted = digest => row('binding', contract, 'represented-body:' + callee + ':' + digest);
+    const check = (...rows) => readBootstrapSemanticEvidence(receipt(...surface, ...rows));
+    assert.throws(() => check(root, adapted('c'.repeat(64))), /No body/);
+    assert.throws(() => check(root, adapted('short'), leaf), /Invalid projected binding/);
+    assert.throws(() => check(body(entry, 'a'), adapted('c'.repeat(64))), /Unused binding/);
+    assert.notDeepEqual(check(root, adapted('c'.repeat(64)), leaf).bindings,
+        check(root, adapted('d'.repeat(64)), leaf).bindings);
+});
+
 test('only the projected closure can satisfy a receipt', () => {
     const root = body(entry, 'a', contract);
     const leaf = body(callee, 'b');

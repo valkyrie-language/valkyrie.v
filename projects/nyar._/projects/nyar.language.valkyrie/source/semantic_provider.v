@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir.{DeclarationId};
+using nyar.language.valkyrie.type_table;
 using std.collection.{ArrayList};
 using std.data.text.valkyrie;
 using std.types.{Option, Some, None};
@@ -64,6 +65,7 @@ imply ValkyrieAnalyzer {
         let name: utf8 = parts⁅parts.length() - 1⁆
         let mut cursor: i64 = self._symbol_index.lookup(name)
         let mut selected: Option<i32> = None
+        let mut representations: [ProviderParameterRepresentation] = []
         let mut found: bool = false
         let mut ambiguous: bool = scope.ambiguous
         while cursor >= 0 && !ambiguous {
@@ -72,9 +74,13 @@ imply ValkyrieAnalyzer {
             if item.implementation.is_none() || !item.implementation.unwrap().is_contract()
                 || !self.contract_in_scope(origin, scope, parts, item) { continue }
             found = true
-            if !self.provider_signature_matches(item, provider) { continue }
+            let signature: Option<[ProviderParameterRepresentation]> = self.provider_representation_signature(item, provider)
+            if signature.is_none() { continue }
             if selected.is_some() { ambiguous = true }
-            else { selected = Some(item.declaration_id) }
+            else {
+                selected = Some(item.declaration_id)
+                representations = signature.unwrap()
+            }
         }
         let args: [DiagnosticArgument] = [DiagnosticArgument { name: "callee", value: name }]
         if ambiguous {
@@ -98,8 +104,52 @@ imply ValkyrieAnalyzer {
             }
             let contract: DeclarationId = DeclarationId { index: selected.unwrap() as usize }
             self._demand.add_provider(contract, self._provider_candidates.length())
-            self._provider_candidates.push(ProviderCandidate { contract: selected.unwrap(), implementation: implementation, origin: span })
+            self._provider_candidates.push(ProviderCandidate { contract: selected.unwrap(), implementation: implementation,
+                origin: span, representations: representations })
         }
+    }
+
+    micro provider_representation_signature(mut self, contract: ValkyrieFunctionSymbol,
+        provider: ValkyrieFunctionSymbol) -> Option<[ProviderParameterRepresentation]> {
+        if self.provider_signature_matches(contract, provider) { return Some([]) }
+        if self._type_hosts.candidates.length() == 0 || contract.type_parameters.length() != 0
+            || provider.type_parameters.length() != 0 || contract.owner_type.length() != 0 || provider.owner_type.length() != 0
+            || contract.param_types.length() != provider.param_types.length() { return None }
+        if provider.implementation.is_none() || !provider.implementation.unwrap().has_body() { return None }
+        if !self.same_signature_type(contract.return_type, provider.return_type, contract, provider) { return None }
+        let required: ValkyrieFunction = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆
+        let offered: ValkyrieFunction = self._modules⁅provider.module_index⁆.functions⁅provider.function_index⁆
+        let mut witnesses: ArrayList<ProviderParameterRepresentation> = ArrayList::new(0)
+        let mut i: usize = 0
+        while i < contract.param_types.length() {
+            let left: utf8 = contract.param_types⁅i⁆
+            let right: utf8 = provider.param_types⁅i⁆
+            let mutable: bool = required.parameters⁅i⁆.is_mutable
+            if mutable != offered.parameters⁅i⁆.is_mutable { return None }
+            if !self.same_signature_type(left, right, contract, provider) {
+                if mutable || valkyrie_strip_mut_prefix(left) != valkyrie_trim_type_text(left)
+                    || valkyrie_strip_mut_prefix(right) != valkyrie_trim_type_text(right) { return None }
+                let a: TypeId = self.bind_type_syntax(left, contract.module_index, None)
+                let b: TypeId = self.bind_type_syntax(right, provider.module_index, None)
+                if !type_table_kind_is_nominal(self._hir_types, a) || !type_table_kind_is_nominal(self._hir_types, b) { return None }
+                let left_type: TypeRecord = self._hir_types.records⁅a.value as usize⁆
+                let right_type: TypeRecord = self._hir_types.records⁅b.value as usize⁆
+                if left_type.child_ids.length() != 0 || right_type.child_ids.length() != 0 { return None }
+                let mut j: usize = 0
+                while j < self._type_hosts.candidates.length() {
+                    let item: TypeHostCandidate = self._type_hosts.candidates⁅j⁆
+                    if item.contract.value == left_type.declaration.value && item.implementation.value == right_type.declaration.value { break }
+                    j = j + 1
+                }
+                if j >= self._type_hosts.candidates.length() || self._type_hosts.candidates⁅j⁆.opaque { return None }
+                let shape: Option<ProductShape> = self._hir_types.products⁅right_type.declaration.value as usize⁆
+                if shape.is_none() || shape.unwrap().is_class || shape.unwrap().field_count == 0 { return None }
+                witnesses.push(ProviderParameterRepresentation { position: i, type_candidate: j })
+            }
+            i = i + 1
+        }
+        if witnesses.length() == 0 { return None }
+        return Some(witnesses.to_array())
     }
 
     # FullCheck has no work queue. Each non-generic relation is already closed.
@@ -233,8 +283,25 @@ imply ValkyrieAnalyzer {
         let conditions: ProviderConditions = self.provider_conditions(provider)
         if self._failed { return }
         self._closed_providers.push(ValkyrieProviderCandidate {
-            contract_id: contract, implementation_id: implementation, instances: instances, origin: relation.origin, conditions: conditions
+            contract_id: contract, implementation_id: implementation, instances: instances, origin: relation.origin,
+            conditions: conditions, representations: relation.representations
         })
-        self._demand.request_provider(implementation, conditions)
+        if !self._demand.provider_required(conditions) { return }
+        let mut i: usize = 0
+        while i < relation.representations.length() {
+            let candidate: TypeHostCandidate = self._type_hosts.candidates⁅relation.representations⁅i⁆.type_candidate⁆
+            if !self._demand.provider_required(candidate.conditions) { return }
+            let mut j: usize = 0
+            while j < self._type_hosts.contracts.length() {
+                let item: TypeHostContract = self._type_hosts.contracts⁅j⁆
+                if item.declaration.value == candidate.contract.value {
+                    if !self._demand.provider_required(item.conditions) { return }
+                    break
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        self._demand.request(implementation)
     }
 }
