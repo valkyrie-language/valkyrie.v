@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {isAbsolute, relative, sep} from 'node:path';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {isAbsolute, join, relative, sep} from 'node:path';
 
 const version = 'valkyrie.bootstrap-semantics/v0';
 const identityKey = /^[0-9a-f]{64}$/;
@@ -89,6 +91,85 @@ export function readBootstrapSemanticEvidence(text) {
 
 // Verify the producer's request against the already frozen source bytes. The
 // normalized graph is meaningful only after each stage passed this check.
+// An independent reader for the data-only bootstrap manifests. Never evaluate
+// a manifest as JS or infer dependency names by scanning the source text.
+function readManifest(root, file, digest) {
+    const bytes = readFileSync(join(root, file));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, 'Changed manifest: ' + file);
+    const source = utf8.decode(bytes);
+    const token = /\s*("(?:[^"\\]|\\.)*"|[A-Za-z_][\w.-]*|[{}[\],:])/uy;
+    let next;
+    function advance() {
+        const current = next;
+        if (token.lastIndex === source.length || !source.slice(token.lastIndex).trim()) next = undefined;
+        else {
+            const match = token.exec(source);
+            assert.ok(match, 'Unsupported manifest token in ' + file);
+            next = match[1];
+        }
+        return current;
+    }
+    function value() {
+        const head = advance();
+        if (head === 'true' || head === 'false' || head?.startsWith('"')) return JSON.parse(head);
+        assert.ok(head === '{' || head === '[', 'Unsupported manifest value in ' + file);
+        const object = head === '{';
+        const result = object ? Object.create(null) : [];
+        const end = object ? '}' : ']';
+        while (next !== end) {
+            if (object) {
+                const key = advance();
+                assert.match(key, /^(?:"|[A-Za-z_])/u);
+                const name = key.startsWith('"') ? JSON.parse(key) : key;
+                assert.ok(!Object.hasOwn(result, name), 'Duplicate manifest key: ' + name);
+                assert.equal(advance(), ':');
+                result[name] = value();
+            } else result.push(value());
+            if (next !== end) assert.equal(advance(), ',');
+        }
+        advance();
+        return result;
+    }
+    advance();
+    const result = value();
+    assert.equal(next, undefined, 'Trailing manifest content: ' + file);
+    return result;
+}
+
+function verifyDirectEdges(packages, root, snapshot, files, target) {
+    const expected = new Map();
+    for (const [id, pkg] of packages) {
+        const [path, name, version, digest] = pkg.identity;
+        const manifest = readManifest(snapshot, path + '/legion.von', digest);
+        assert.equal(manifest.name, name, 'Wrong package name: ' + path);
+        assert.equal(manifest.version ?? '', version, 'Wrong package version: ' + path);
+        const edges = new Map();
+        for (const [alias, dep] of Object.entries(manifest.dependencies ?? {})) {
+            const required = typeof dep === 'string' ? dep : dep.version;
+            assert.equal(required, 'workspace', 'Unsupported bootstrap dependency: ' + alias);
+            edges.set(alias, dep.package ?? alias);
+        }
+        expected.set(id, edges);
+    }
+    // Platform defaults are selected at the root, independently of the edges
+    // reported by the candidate. Include candidates absent from its graph.
+    let sdk;
+    for (const [path, digest] of files) {
+        if (!/^projects\/std\.adaptors\._\/[^/]+\/legion\.von$/u.test(path)) continue;
+        const manifest = readManifest(snapshot, path, digest);
+        const vendor = manifest.sdk_vendor;
+        if (vendor?.kind !== 'distribution-default' || (vendor.targets?.length && !vendor.targets.includes(target))) continue;
+        assert.equal(sdk, undefined, 'Ambiguous default SDK');
+        sdk = manifest.name;
+        assert.equal(packages.get(packages.get(root).edges.get(sdk))?.identity[0] + '/legion.von', path, 'Missing or incorrect SDK');
+    }
+    if (sdk) expected.get(root).set(sdk, sdk);
+    for (const [id, pkg] of packages) {
+        const actual = new Map([...pkg.edges].map(([alias, to]) => [alias, packages.get(to).identity[1]]));
+        assert.deepEqual(actual, expected.get(id), 'Wrong direct dependencies: ' + pkg.identity[0]);
+    }
+}
+
 export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot, frozenFiles) {
     const lines = request.split(/\r?\n/);
     const field = (name, rows = lines) => {
@@ -176,6 +257,7 @@ export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot,
         }
     }
     assert.equal([...packages.values()].reduce((n, pkg) => n + pkg.sources.size, 0), count('file_count'));
+    verifyDirectEdges(packages, root, snapshotRoot, frozenFiles, field('canonical_target'));
     return [...packages.values()].map(pkg => JSON.stringify([
         pkg.identity,
         [...pkg.edges].map(([name, to]) => JSON.stringify([name, packages.get(to).identity])).sort(),
