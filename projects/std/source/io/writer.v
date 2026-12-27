@@ -50,7 +50,7 @@ structure PartialWrite {
 
 # 后缀零拷贝窗口：`view` 的 `[offset, length)` 子区间，不复制元素。
 micro view_suffix(view: ArrayView<u8>, offset: usize) -> ArrayView<u8> {
-    return ArrayView { _source: view._source, _offset: view._offset + offset, _length: view._length - offset }
+    return view.suffix_view(offset)
 }
 
 micro write_all<W>(mut writer: W, bytes: ArrayView<u8>) -> Result<usize, PartialWrite>

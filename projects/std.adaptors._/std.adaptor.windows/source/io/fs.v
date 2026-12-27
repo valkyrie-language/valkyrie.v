@@ -114,7 +114,7 @@ private micro __get_last_error(): u32
 private micro __offset_const_u16(pointer: ◇u16, byte_offset: usize): ◇u16
 
 [host_contract]
-private micro __bytes_pack_range(data: [u8], offset: usize, length: usize, destination: ◆u8): unit
+private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination: ◆u8): unit
 
 [host_contract]
 private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8]
@@ -723,13 +723,8 @@ micro fs_write(handle: FileHandle, bytes: ArrayView<u8>) -> Result<usize, WriteF
 }
 
 private micro write_handle(handle: ◆Win32Handle, bytes: ArrayView<u8>) -> Result<usize, WriteFailure> {
-    let count: usize = bytes._length
-    let offset: usize = bytes._offset
-    let source: [u8] = bytes._source
+    let count: usize = bytes.length()
     if count == 0 { return Fine { value: 0 } }
-    if offset > source.length() || count > source.length() - offset {
-        return Fail { error: WriteFailure { absorbed: 0, error: io_invalid_input() } }
-    }
     let request: u32 = if count > 4294967295 { 4294967295 as u32 } else { count as u32 }
     let packed: ◆u8 = win_local_alloc(64 as u32, request as usize)
     if (packed as usize) == 0 {
@@ -740,7 +735,7 @@ private micro write_handle(handle: ◆Win32Handle, bytes: ArrayView<u8>) -> Resu
         win_release_local(packed)
         return Fail { error: WriteFailure { absorbed: 0, error: io_failed() } }
     }
-    __bytes_pack_range(source, offset, request as usize, packed)
+    pack_view_prefix(bytes, request as usize, packed)
     let written: ◆u32 = output as ◆u32
     let write_ok: i32 = __write_file(handle, packed as ◇u8, request, written, 0 as ◇u8)
     let error_code: u32 = __get_last_error()
