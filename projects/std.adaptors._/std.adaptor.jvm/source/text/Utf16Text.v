@@ -38,21 +38,6 @@ micro host_index_of(value: std.text.utf16, other: std.text.utf16): Option<usize>
     return Some(index as usize)
 }
 
-[host_provider(std::text::Utf16Text::trim)]
-micro host_trim(value: std.text.utf16): std.text.utf16 {
-    return __utf16_jvm_trim(value)
-}
-
-[host_provider(std::text::Utf16Text::to_lower)]
-micro host_to_lower(value: std.text.utf16): std.text.utf16 {
-    return __utf16_jvm_to_lower(value)
-}
-
-[host_provider(std::text::Utf16Text::to_upper)]
-micro host_to_upper(value: std.text.utf16): std.text.utf16 {
-    return __utf16_jvm_to_upper(value)
-}
-
 [host_provider(std::text::Utf16Text::replace)]
 micro host_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16 {
     return __utf16_jvm_replace(value, old_value, new_value)
@@ -84,15 +69,6 @@ private micro __utf16_jvm_ends_with(value: std.text.utf16, suffix: std.text.utf1
 
 [jvm("java.lang.String", "indexOf"), pure]
 private micro __utf16_jvm_index_of(value: std.text.utf16, other: std.text.utf16): i32
-
-[jvm("java.lang.String", "trim"), pure]
-private micro __utf16_jvm_trim(value: std.text.utf16): std.text.utf16
-
-[jvm("java.lang.String", "toLowerCase"), pure]
-private micro __utf16_jvm_to_lower(value: std.text.utf16): std.text.utf16
-
-[jvm("java.lang.String", "toUpperCase"), pure]
-private micro __utf16_jvm_to_upper(value: std.text.utf16): std.text.utf16
 
 [jvm("java.lang.String", "replace"), pure]
 private micro __utf16_jvm_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16

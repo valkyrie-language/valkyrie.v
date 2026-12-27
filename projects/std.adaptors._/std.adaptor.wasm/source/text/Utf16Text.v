@@ -41,21 +41,6 @@ micro host_index_of(value: std.text.utf16, other: std.text.utf16): Option<usize>
     return Some(index as usize)
 }
 
-[host_provider(std::text::Utf16Text::trim)]
-micro host_trim(value: std.text.utf16): std.text.utf16 {
-    return __js_utf16_trim(value)
-}
-
-[host_provider(std::text::Utf16Text::to_lower)]
-micro host_to_lower(value: std.text.utf16): std.text.utf16 {
-    return __js_utf16_to_lower(value)
-}
-
-[host_provider(std::text::Utf16Text::to_upper)]
-micro host_to_upper(value: std.text.utf16): std.text.utf16 {
-    return __js_utf16_to_upper(value)
-}
-
 [host_provider(std::text::Utf16Text::replace)]
 micro host_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16 {
     return __js_utf16_replace(value, old_value, new_value)
@@ -87,15 +72,6 @@ private micro __js_utf16_ends_with(s: utf16, suffix: utf16): bool
 
 [wasm("env", "utf16_index_of")]
 private micro __js_utf16_index_of(s: utf16, other: utf16): isize
-
-[wasm("env", "utf16_trim")]
-private micro __js_utf16_trim(s: utf16): utf16
-
-[wasm("env", "utf16_to_lower")]
-private micro __js_utf16_to_lower(s: utf16): utf16
-
-[wasm("env", "utf16_to_upper")]
-private micro __js_utf16_to_upper(s: utf16): utf16
 
 [wasm("env", "utf16_replace")]
 private micro __js_utf16_replace(s: utf16, old_value: utf16, new_value: utf16): utf16

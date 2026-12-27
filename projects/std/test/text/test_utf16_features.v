@@ -1,3 +1,5 @@
+using std.text;
+
 [test]
 micro `test utf16 text features`() {
     let value: utf16 = "hello"
@@ -42,14 +44,16 @@ micro `test utf16 text features`() {
         panic("utf16 trim test failed")
     }
 
-    let upper: utf16 = value.to_upper()
-    if !upper.equals("HELLO") {
-        panic("utf16 to_upper test failed")
+    let edged: utf16 = Utf16Text::from_units([0x3000, 0xD83D, 0xDE00, 0xFEFF, 0x0085])
+    let kept: utf16 = edged.trim()
+    if kept.length() != 3 || kept⁅0⁆ != 0xD83D || kept⁅1⁆ != 0xDE00 || kept⁅2⁆ != 0xFEFF {
+        panic("utf16 trim must preserve the surrogate pair and BOM")
     }
-
-    let lower: utf16 = upper.to_lower()
-    if !lower.equals("hello") {
-        panic("utf16 to_lower test failed")
+    let invalid: utf16 = Utf16Text::from_units([0xD800])
+    match invalid.to_utf8().unwrap_fail() {
+        case LoneHighSurrogate { position }:
+            if position != 0 { panic("wrong surrogate position") }
+        else: panic("wrong surrogate error")
     }
 
     let replaced: utf16 = value.replace("ll", "yy")

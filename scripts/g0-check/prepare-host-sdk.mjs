@@ -11,7 +11,7 @@ const source = realpathSync(process.argv[2]);
 const cache = fileURLToPath(new URL('../../.cache/bootstrap/', import.meta.url));
 const windows = 'std.adaptors._/std.adaptor.windows';
 const baseDigest = '8707bf5a9aaf187cc36576eba6e99d1312ac75b576b36f3872d7f2f854d7fc8b';
-const migratedDigest = '0918d7a00ad4a4942a6673a13d6f5d74f51cf946bd16dafc9b90b06f9fa60d06';
+const migratedDigest = '6786d9f236037ef1feedc4c5bc3e34195082b24954cd4e74588f088e6f3a493a';
 
 // Use the same paths as the checker after it stages these two packages.
 function digest(projects) {
@@ -47,11 +47,11 @@ writeFileSync(join(dir, 'object.v'), provider.replaceAll('\r\n', '\n'), {flag: '
 // Move the locked seed SDK to the same UTF boundary. Only the two reviewed
 // methods are imported; the final digest covers both and all other SDK files.
 const sourceText = readFileSync(new URL('../../projects/std/source/text/Utf8Text.v', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-function method(signature) {
+function method(signature, closing) {
     const start = sourceText.indexOf(signature);
-    const end = sourceText.indexOf('\n    }', start);
+    const end = sourceText.indexOf(closing, start);
     assert(start >= 0 && end > start);
-    return sourceText.slice(start, end + 6);
+    return sourceText.slice(start, end + closing.length);
 }
 function migrate(file, transform) {
     const before = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -61,8 +61,10 @@ function migrate(file, transform) {
 }
 migrate(join(projects, 'std/legion.von'), s => s.replace('{ "unicode.types": "workspace" }', '{}'));
 migrate(join(projects, 'std/source/text/Utf8Text.v'), s => s
-    .replace(/    # Unicode 默认全映射[\s\S]*?    micro to_upper\(self\) -> utf8/, method('    micro to_ascii_lowercase('))
-    .replace(/    # Unicode .White_Space. 判定[\s\S]*?\n    }/, method('    private micro is_whitespace_code_point(')));
+    .replace('using std.text;', 'using std.text;\n\n' + method('micro is_text_whitespace(', '\n}'))
+    .replace(/    # Unicode 默认全映射[\s\S]*?    micro to_upper\(self\) -> utf8/, method('    micro to_ascii_lowercase(', '\n    }'))
+    .replace(/    # Unicode .White_Space. 判定[\s\S]*?\n    }\n\n/, '')
+    .replaceAll(/self\.is_whitespace_code_point\(self\.character_at_byte\((\w+)\)\)/g, 'is_text_whitespace(self.character_at_byte($1) as u32)'));
 migrate(join(dir, 'io/fs.v'), s => s
     .replace('using std.adaptor.windows.io;', 'using std.adaptor.windows.io;\nusing unicode.case::{text_to_lower};')
     .replace('pattern.to_lower()', 'text_to_lower(pattern)')

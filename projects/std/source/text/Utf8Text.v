@@ -2,7 +2,19 @@ namespace std.text;
 
 using std.text;
 
-# Utf8Text 的标量操作由 std 实现。大小写映射由平台适配器提供。
+# 固定的 25 个空白码点；U+200B、U+FEFF 不在集合内。
+micro is_text_whitespace(code: u32) -> bool {
+    if code < 0x80 {
+        return code == 0x20 || (code >= 0x09 && code <= 0x0D)
+    }
+    if code < 0x2000 {
+        return code == 0x85 || code == 0xA0 || code == 0x1680
+    }
+    if code <= 0x200A {
+        return true
+    }
+    return code == 0x2028 || code == 0x2029 || code == 0x202F || code == 0x205F || code == 0x3000
+}
 
 # `split_once` 的结果：分隔符首次出现处的头部与尾部（分隔符本身被丢弃）。
 structure SplitParts {
@@ -181,14 +193,14 @@ imply Utf8Text {
     }
 
     # 按固定空白集合删去首尾连续空白，内部空白原样保留。
-    # 空白集合即 `is_whitespace_code_point` 的 25 个码点：U+0009–U+000D、U+0020、
+    # 空白集合即 `is_text_whitespace` 的 25 个码点：U+0009–U+000D、U+0020、
     # U+0085、U+00A0、U+1680、U+2000–U+200A、U+2028、U+2029、U+202F、U+205F、U+3000。
     # U+200B（零宽空格）与 U+FEFF（BOM）不是空白，不删。空串与全空白串返回空串。
     # 不做 ASCII-only 近似，也不提供 TrimStart/TrimEnd 变体——单侧裁剪用显式 `slice`。
     micro trim(self) -> utf8 {
         let size: usize = self.byte_length()
         let mut start_byte: usize = 0
-        while start_byte < size && self.is_whitespace_code_point(self.character_at_byte(start_byte)) {
+        while start_byte < size && is_text_whitespace(self.character_at_byte(start_byte) as u32) {
             start_byte = start_byte + self.char_width_at(start_byte)
         }
 
@@ -200,7 +212,7 @@ imply Utf8Text {
                 boundary = boundary - 1
             }
 
-            if !self.is_whitespace_code_point(self.character_at_byte(boundary)) {
+            if !is_text_whitespace(self.character_at_byte(boundary) as u32) {
                 break
             }
 
@@ -355,14 +367,14 @@ imply Utf8Text {
     }
 
     # 按固定空白集合切分并丢弃空段；连续空白算一个分隔符。
-    # 空白集合见 `is_whitespace_code_point`。空串或纯空白输入返回空数组。
+    # 空白集合见 `is_text_whitespace`。空串或纯空白输入返回空数组。
     micro split_whitespace(self) -> [utf8] {
         let mut result: ArrayList<utf8> = ArrayList::new(0)
         let size: usize = self.byte_length()
         let mut cursor: usize = 0
         let mut position: usize = 0
         while cursor < size {
-            while cursor < size && self.is_whitespace_code_point(self.character_at_byte(cursor)) {
+            while cursor < size && is_text_whitespace(self.character_at_byte(cursor) as u32) {
                 cursor = cursor + self.char_width_at(cursor)
                 position = position + 1
             }
@@ -372,7 +384,7 @@ imply Utf8Text {
             }
 
             let word_start: usize = position
-            while cursor < size && !self.is_whitespace_code_point(self.character_at_byte(cursor)) {
+            while cursor < size && !is_text_whitespace(self.character_at_byte(cursor) as u32) {
                 cursor = cursor + self.char_width_at(cursor)
                 position = position + 1
             }
@@ -507,19 +519,19 @@ imply Utf8Text {
         return byte_index
     }
 
-    # 固定的 25 个空白码点；U+200B、U+FEFF 不在集合内。
-    private micro is_whitespace_code_point(self, value: char) -> bool {
-        let code: u32 = value as u32
-        if code < 0x80 {
-            return code == 0x20 || (code >= 0x09 && code <= 0x0D)
+    micro to_utf16(self) -> utf16 {
+        let mut units: ArrayList<u16> = ArrayList::new(self.byte_length())
+        let mut offset: usize = 0
+        while offset < self.byte_length() {
+            let encoded: [u16] = encode_utf16(self.character_at_byte(offset))
+            let mut i: usize = 0
+            while i < encoded.length() {
+                units.push(encoded⁅i⁆)
+                i = i + 1
+            }
+            offset = offset + self.char_width_at(offset)
         }
-        if code < 0x2000 {
-            return code == 0x85 || code == 0xA0 || code == 0x1680
-        }
-        if code <= 0x200A {
-            return true
-        }
-        return code == 0x2028 || code == 0x2029 || code == 0x202F || code == 0x205F || code == 0x3000
+        return Utf16Text::from_units(units.to_array())
     }
 
     private micro index_of_repr(self, value: utf8) -> Option<usize> {

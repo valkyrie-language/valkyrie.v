@@ -1,5 +1,19 @@
 using unicode.case::{text_to_lower, text_to_upper};
 
+[test]
+micro `test utf16 case via scalar text`() {
+    let value: utf16 = "hello"
+    let upper: utf16 = text_to_upper(value.to_utf8().unwrap()).to_utf16()
+    if !upper.equals("HELLO") {
+        panic("utf16 to_upper test failed")
+    }
+
+    let lower: utf16 = text_to_lower(upper.to_utf8().unwrap()).to_utf16()
+    if !lower.equals("hello") {
+        panic("utf16 to_lower test failed")
+    }
+}
+
 # 版本化表覆盖 BMP，非 BMP 码点原样保留。
 
 [test]

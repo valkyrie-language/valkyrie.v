@@ -28,6 +28,39 @@ imply Utf16Text {
         return false
     }
 
+    # 固定空白集合只含 BMP 中的非代理码元。裁剪不拆代理对，也不改写落单代理项。
+    micro trim(self) -> utf16 {
+        let mut start: usize = 0
+        let mut end: usize = self.length()
+        while start < end && is_text_whitespace(self._repr⁅start⁆ as u32) {
+            start = start + 1
+        }
+        while end > start && is_text_whitespace(self._repr⁅end - 1⁆ as u32) {
+            end = end - 1
+        }
+        if start == 0 && end == self.length() { return self }
+        let mut units: ArrayList<u16> = ArrayList::new(end - start)
+        while start < end {
+            units.push(self._repr⁅start⁆)
+            start = start + 1
+        }
+        return Utf16Text::from_units(units.to_array())
+    }
+
+    micro to_utf8(self) -> Result<utf8, Utf16DecodeError> {
+        let mut text: Utf8Builder = Utf8Builder::new(self.length())
+        let mut offset: usize = 0
+        while offset < self.length() {
+            match decode_utf16_at(self._repr, offset) {
+                case Fine(pair):
+                    text.append(pair.0)
+                    offset = offset + pair.1
+                case Fail(error): return Fail { error: error }
+            }
+        }
+        return Fine { value: text.build() }
+    }
+
     # 以下方法均为宿主契约：std 只声明签名与语义口径（索引空间为 UTF-16 码元），
     # 不携带实现体。提供真实宿主字符串能力的目标在其 adaptor 绑定 provider；
     # 未绑定合法 provider 的目标上，可达调用在编译边界的 provider 选择门禁
@@ -49,15 +82,6 @@ imply Utf16Text {
 
     [host_contract]
     micro index_of(self, value: utf16) -> Option<usize>
-
-    [host_contract]
-    micro trim(self) -> utf16
-
-    [host_contract]
-    micro to_lower(self) -> utf16
-
-    [host_contract]
-    micro to_upper(self) -> utf16
 
     [host_contract]
     micro replace(self, old_value: utf16, new_value: utf16) -> utf16

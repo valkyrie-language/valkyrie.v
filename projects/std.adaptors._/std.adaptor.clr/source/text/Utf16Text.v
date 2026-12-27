@@ -38,21 +38,6 @@ micro host_index_of(value: std.text.utf16, other: std.text.utf16): Option<usize>
     return Some(index as usize)
 }
 
-[host_provider(std::text::Utf16Text::trim)]
-micro host_trim(value: std.text.utf16): std.text.utf16 {
-    return __utf16_clr_trim(value)
-}
-
-[host_provider(std::text::Utf16Text::to_lower)]
-micro host_to_lower(value: std.text.utf16): std.text.utf16 {
-    return __utf16_clr_to_lower(value)
-}
-
-[host_provider(std::text::Utf16Text::to_upper)]
-micro host_to_upper(value: std.text.utf16): std.text.utf16 {
-    return __utf16_clr_to_upper(value)
-}
-
 [host_provider(std::text::Utf16Text::replace)]
 micro host_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16 {
     return __utf16_clr_replace(value, old_value, new_value)
@@ -84,15 +69,6 @@ private micro __utf16_clr_ends_with(value: std.text.utf16, suffix: std.text.utf1
 
 [clr("System.Runtime", "System.String", "IndexOf"), pure]
 private micro __utf16_clr_index_of(value: std.text.utf16, other: std.text.utf16): i32
-
-[clr("System.Runtime", "System.String", "Trim"), pure]
-private micro __utf16_clr_trim(value: std.text.utf16): std.text.utf16
-
-[clr("System.Runtime", "System.String", "ToLower"), pure]
-private micro __utf16_clr_to_lower(value: std.text.utf16): std.text.utf16
-
-[clr("System.Runtime", "System.String", "ToUpper"), pure]
-private micro __utf16_clr_to_upper(value: std.text.utf16): std.text.utf16
 
 [clr("System.Runtime", "System.String", "Replace"), pure]
 private micro __utf16_clr_replace(value: std.text.utf16, old_value: std.text.utf16, new_value: std.text.utf16): std.text.utf16
