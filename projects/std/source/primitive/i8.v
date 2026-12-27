@@ -23,22 +23,6 @@ imply i8 {
         return ((self as i32) % (rhs as i32)) as i8
     }
 
-    infix `<`(self, rhs: Self): bool {
-        return (self as i32) < (rhs as i32)
-    }
-
-    infix `<=`(self, rhs: Self): bool {
-        !(rhs < self)
-    }
-
-    infix `>`(self, rhs: Self): bool {
-        rhs < self
-    }
-
-    infix `>=`(self, rhs: Self): bool {
-        !(self < rhs)
-    }
-
     prefix `-`(self): Self {
         return ((0 as i32) - (self as i32)) as i8
     }

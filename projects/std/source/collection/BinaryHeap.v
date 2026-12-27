@@ -90,7 +90,6 @@ imply BinaryHeap<T> {
     }
 
     # 堆内唯一的序判定入口：`_cmp` 给出三态序，大顶堆在此翻转；
-    # `Unordered` 消费到即结构化失败，不做静默降级。
     private micro comes_first(self, left: T, right: T): bool {
         match self._cmp(left, right) {
             case Less:
@@ -99,8 +98,6 @@ imply BinaryHeap<T> {
                 false
             case Greater:
                 self._descending
-            case Unordered:
-                std::types::panic("BinaryHeap: 比较消费到 Unordered")
         }
     }
 

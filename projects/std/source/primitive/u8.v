@@ -23,22 +23,6 @@ imply u8 {
         return ((self as u32) % (rhs as u32)) as u8
     }
 
-    infix `<`(self, rhs: Self): bool {
-        return (self as u32) < (rhs as u32)
-    }
-
-    infix `<=`(self, rhs: Self): bool {
-        !(rhs < self)
-    }
-
-    infix `>`(self, rhs: Self): bool {
-        rhs < self
-    }
-
-    infix `>=`(self, rhs: Self): bool {
-        !(self < rhs)
-    }
-
     bit_and(self, rhs: Self): Self {
         return ((self as u32) & (rhs as u32)) as u8
     }

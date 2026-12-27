@@ -15,9 +15,7 @@ using std.operator;
 #   = 插入历史）；BinaryHeap / PriorityQueue（数组布局是插入历史产物，且等键
 #   tie-break 未定义）；f32 / f64（IEEE NaN 与 ±0 与三态序冲突）。
 # - `compare` 是唯一必实现成员。实现方契约：对任意 `(a, b)` 必须返回
-#   `Less` / `Equal` / `Greater` 之一，不许返回 `Unordered`。
-# - `Unordered` 只保留给未来的偏序合同（PartialComparable），本合同的消费者
-#   一旦消费到 `Unordered` 即结构化失败（`std::types::panic`），不许静默降级。
+#   `Less` / `Equal` / `Greater` 之一。偏序的不可比状态不属于本类型。
 # - `<=>` 与四个布尔算子 `<` / `<=` / `>` / `>=` 全部是默认体，由同一个三态
 #   结果派生；实现方一律不重复声明这五个成员。
 # - 稳定性不属于本合同：稳定性是排序入口（`sort` / `sorted`）的属性，
@@ -28,36 +26,15 @@ using std.operator;
 # - `Comparable: Equal`：`compare` 的契约要求 `a == b ⟺ compare(a, b) == Equal`，
 #   所以 `==` 必须是本合同的前置能力，不是可选项。
 #
-# 类型事实：
-# - `enums` 是真关键字，std 现网有 `Severity`（diagnostic/diagnostic.v）与
-#   `IoErrorKind`（io/error.v）两处真实声明；变体按裸名可构造
-#   （`IoError { kind: EndOfStream }`），无标签、无载荷。
-# - `flags` 是独立形态（带值表达式与位组合），不是 `enums` 的开关；三态序
-#   不需要位组合，因此 `Ordering` 用 `enums` 而不是 `flags`。
-# - `enums` 不自带 `==`：std 现网对 `enums` 值的判定全部走 `match`
-#   （`severity_is_error` 的 3 支 match 是唯一现网用法）。因此 `Ordering: Equal`
-#   手写 4 × 4 嵌套 `match`。
-# - 不实现 `Hash`：`Ordering` 只是比较结果，不进哈希容器。
-
-# `Ordering.Equal` 与同命名空间的 `trait Equal` 同名：命名空间内的裸 `Equal`
-#   解析到 trait，引用变体须写成 `Ordering.Equal`。本文件按此形态书写。
-#
-# 四个派生算子直接委托 `compare`，语义等价于 `<=>`；`<=>` 作为表达式糖暂未
-#   开放，调用方使用 `compare` 或四个布尔算子。
-#
-# `imply Ordering` 对 `enums` 目标的写法与其它 impl 相同，实现方无需额外声明。
-
-# 三态序 + 偏序占位：纯标记（无 payload），`enums` 形态。
+# 三态全序。
 enums Ordering {
     Less
     Equal
     Greater
-    Unordered
 }
 
 imply Ordering {
     # 本方法是全库唯一产生 -1 / 0 / 1 的位置，内部一律 Ordering。
-    # `Unordered` 没有数值编码：偏序状态不许被压成有序数值。
     micro to_code(self): i32 {
         match self {
             case Less:
@@ -66,21 +43,6 @@ imply Ordering {
                 0
             case Greater:
                 1
-            case Unordered:
-                std::types::panic("Ordering: Unordered 没有数值编码")
-        }
-    }
-
-    micro is_ordered(self): bool {
-        match self {
-            case Less:
-                true
-            case Equal:
-                true
-            case Greater:
-                true
-            case Unordered:
-                false
         }
     }
 }
@@ -99,8 +61,6 @@ imply Ordering: std::operator::Equal {
                         false
                     case Greater:
                         false
-                    case Unordered:
-                        false
                 }
             case Equal:
                 match other {
@@ -110,8 +70,6 @@ imply Ordering: std::operator::Equal {
                         true
                     case Greater:
                         false
-                    case Unordered:
-                        false
                 }
             case Greater:
                 match other {
@@ -120,19 +78,6 @@ imply Ordering: std::operator::Equal {
                     case Equal:
                         false
                     case Greater:
-                        true
-                    case Unordered:
-                        false
-                }
-            case Unordered:
-                match other {
-                    case Less:
-                        false
-                    case Equal:
-                        false
-                    case Greater:
-                        false
-                    case Unordered:
                         true
                 }
         }
@@ -162,8 +107,6 @@ trait Comparable: Equal {
                 false
             case Greater:
                 false
-            case Unordered:
-                std::types::panic("Comparable: 消费到 Unordered")
         }
     }
 
@@ -175,8 +118,6 @@ trait Comparable: Equal {
                 true
             case Greater:
                 false
-            case Unordered:
-                std::types::panic("Comparable: 消费到 Unordered")
         }
     }
 
@@ -188,8 +129,6 @@ trait Comparable: Equal {
                 false
             case Greater:
                 true
-            case Unordered:
-                std::types::panic("Comparable: 消费到 Unordered")
         }
     }
 
@@ -201,8 +140,6 @@ trait Comparable: Equal {
                 true
             case Greater:
                 true
-            case Unordered:
-                std::types::panic("Comparable: 消费到 Unordered")
         }
     }
 }

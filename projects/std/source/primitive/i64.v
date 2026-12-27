@@ -18,18 +18,6 @@ imply i64 {
         return residue_sum(self as u64, rhs as u64) as i64
     }
 
-    infix `<=`(self, rhs: Self): bool {
-        !(rhs < self)
-    }
-
-    infix `>`(self, rhs: Self): bool {
-        rhs < self
-    }
-
-    infix `>=`(self, rhs: Self): bool {
-        !(self < rhs)
-    }
-
     # 半开区间 `[start, end)`；64 位目标 `isize = i64`，本 impl 同时服务 `isize`。
     infix `..`(self, rhs: Self): std::types::Range<i64> {
         return std::types::range(self, rhs)

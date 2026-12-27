@@ -16,3 +16,17 @@ residue_equal:
     cmp rcx, rdx
     sete al
     ret
+
+# prototype _Bool int64_t int64_t
+.globl residue_precedes_signed
+residue_precedes_signed:
+    cmp rcx, rdx
+    setl al
+    ret
+
+# prototype _Bool uint64_t uint64_t
+.globl residue_precedes_unsigned
+residue_precedes_unsigned:
+    cmp rcx, rdx
+    setb al
+    ret

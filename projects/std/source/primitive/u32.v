@@ -18,18 +18,6 @@ imply u32 {
         return residue_sum(self as u64, rhs as u64) as u32
     }
 
-    infix `<=`(self, rhs: Self): bool {
-        !(rhs < self)
-    }
-
-    infix `>`(self, rhs: Self): bool {
-        rhs < self
-    }
-
-    infix `>=`(self, rhs: Self): bool {
-        !(self < rhs)
-    }
-
     # 半开区间 `[start, end)`；32 位目标 `usize = u32`，本 impl 同时服务 `usize`。
     infix `..`(self, rhs: Self): std::types::Range<u32> {
         return std::types::range(self, rhs)

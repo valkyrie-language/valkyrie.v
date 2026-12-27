@@ -18,18 +18,6 @@ imply i32 {
         return residue_sum(self as u64, rhs as u64) as i32
     }
 
-    infix `<=`(self, rhs: Self): bool {
-        !(rhs < self)
-    }
-
-    infix `>`(self, rhs: Self): bool {
-        rhs < self
-    }
-
-    infix `>=`(self, rhs: Self): bool {
-        !(self < rhs)
-    }
-
     # 半开区间 `[start, end)`；端点不假设顺序，`start > end` 得到零次迭代的空区间。
     infix `..`(self, rhs: Self): std::types::Range<i32> {
         return std::types::range(self, rhs)

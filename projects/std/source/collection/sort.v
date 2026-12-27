@@ -44,7 +44,6 @@ private micro insertion_sort<T>(mut list: ArrayList<T>, left: usize, right: usiz
     }
 }
 
-# 比较器消费：`Unordered` 不在比较器协议里，消费到即结构化失败，不做静默降级。
 private micro is_less<T>(a: T, b: T, cmp: micro(T, T) -> std::operator::Ordering): bool {
     match cmp(a, b) {
         case Less:
@@ -53,8 +52,6 @@ private micro is_less<T>(a: T, b: T, cmp: micro(T, T) -> std::operator::Ordering
             false
         case Greater:
             false
-        case Unordered:
-            std::types::panic("sort: 比较消费到 Unordered")
     }
 }
 
@@ -66,8 +63,6 @@ private micro is_less_or_equal<T>(a: T, b: T, cmp: micro(T, T) -> std::operator:
             true
         case Greater:
             false
-        case Unordered:
-            std::types::panic("sort: 比较消费到 Unordered")
     }
 }
 
