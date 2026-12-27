@@ -5,6 +5,7 @@ using nyar.analysis.integer.{IntegerDomain};
 using nyar.language.valkyrie.type_table;
 using nyar.emitter.native.x64.program;
 using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.collection.{ArrayList, HashMap};
 
 # The address carrier and the layout of the pointed-to value are independent.
 micro node_data_pointer(table: TypeTable, ty: TypeId, write: bool) -> Option<TypeId> {
@@ -18,47 +19,110 @@ micro node_data_pointer(table: TypeTable, ty: TypeId, write: bool) -> Option<Typ
 
 # These are the memory widths this projection currently supports. In
 # particular, single-word calling convention width does not imply stride.
-private micro node_pointer_scalar(table: TypeTable, pointer: NodeValue, ty: TypeId, write: bool) -> Result<X64Scalar, utf8> {
-    let child: TypeId = match node_data_pointer(table, pointer.ty, write) {
+private micro node_checked_memory_pointee(table: TypeTable, pointer: NodeValue, ty: TypeId, write: bool) -> Result<TypeId, utf8> {
+    let pointee: TypeId = match node_data_pointer(table, pointer.ty, write) {
         case Some(value): value
         case None: return Fail("invalid data pointer permission")
     }
-    if pointer.words.length() != 1 || child.value != ty.value { return Fail("invalid data pointer operand") }
-    if node_data_pointer(table, child, false).is_some() { return Fine(I64) }
-    match x64_word_domain(table, child) {
+    if pointer.words.length() != 1 || pointee.value != ty.value { return Fail("invalid data pointer operand") }
+    return Fine(pointee)
+}
+
+private micro node_pointer_scalar(table: TypeTable, ty: TypeId) -> Option<X64Scalar> {
+    if node_data_pointer(table, ty, false).is_some() { return Some(I64) }
+    match x64_word_domain(table, ty) {
         case Fine(domain):
-            if domain.width == 32 { return Fine(I32) }
-            if domain.width == 64 { return Fine(I64) }
+            if domain.width == 32 { return Some(I32) }
+            if domain.width == 64 { return Some(I64) }
         case Fail(_): ()
     }
-    return Fail("unsupported data pointer pointee layout")
+    return None
+}
+
+# The internal packed representation is memory-compatible only if every
+# physical word is one complete field. Never read or write record padding.
+private micro node_memory_word_count(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+    if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported data pointer pointee layout") }
+    let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
+    let record: NodeRecord = match node_record_layout(records, table, ty, owner) {
+        case Fine(shape): shape
+        case Fail(_): return Fail("unsupported data pointer pointee layout")
+    }
+    if record.layout.fields.length() != record.layout.words { return Fail("record is not a dense machine word layout") }
+    let mut index: usize = 0
+    while index < record.layout.words {
+        let field: X64WordField = record.layout.fields⁅index⁆
+        if field.word != index || field.shift != 0 || field.bits != 64 { return Fail("record is not a dense machine word layout") }
+        index = index + 1
+    }
+    match x64_word_offset(record.layout.words - 1) {
+        case Fine(_): return Fine(record.layout.words)
+        case Fail(error): return Fail(error)
+    }
 }
 
 micro node_pointer_load(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
-    table: TypeTable, pointer: NodeValue, ty: TypeId
+    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, pointer: NodeValue, ty: TypeId
 ) -> Result<NodeValue, utf8> {
-    let scalar: X64Scalar = match node_pointer_scalar(table, pointer, ty, false) {
+    match node_checked_memory_pointee(table, pointer, ty, false) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    match node_pointer_scalar(table, ty) {
+        case Some(scalar):
+            match builder.load(target, block, pointer.words⁅0⁆, 0, scalar) {
+                case Fine(value): return Fine(NodeValue { ty: ty, words: [value] })
+                case Fail(error): return Fail(error)
+            }
+        case None: ()
+    }
+    let count: usize = match node_memory_word_count(records, table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    match builder.load(target, block, pointer.words⁅0⁆, 0, scalar) {
-        case Fine(value): return Fine(NodeValue { ty: ty, words: [value] })
-        case Fail(error): return Fail(error)
+    let mut words: ArrayList<X64ValueId> = ArrayList::new(count)
+    while words.length() < count {
+        let offset: i32 = x64_word_offset(words.length()).unwrap()
+        match builder.load(target, block, pointer.words⁅0⁆, offset, I64) {
+            case Fine(value): words.push(value)
+            case Fail(error): return Fail(error)
+        }
     }
+    return Fine(NodeValue { ty: ty, words: words.to_array() })
 }
 
 micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
-    table: TypeTable, pointer: NodeValue, input: NodeValue, ty: TypeId
+    records: HashMap<u64, NodeRecordBinding>, table: TypeTable, pointer: NodeValue, input: NodeValue, ty: TypeId
 ) -> Result<NodeValue, utf8> {
-    if input.ty.value != ty.value || input.words.length() != 1 { return Fail("invalid data pointer store value") }
-    let scalar: X64Scalar = match node_pointer_scalar(table, pointer, ty, true) {
+    if input.ty.value != ty.value { return Fail("invalid data pointer store value") }
+    match node_checked_memory_pointee(table, pointer, ty, true) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    match node_pointer_scalar(table, ty) {
+        case Some(scalar):
+            if input.words.length() != 1 { return Fail("invalid scalar store carrier") }
+            match builder.store(target, block, pointer.words⁅0⁆, 0, scalar, input.words⁅0⁆) {
+                case Fine(_): return Fine(input)
+                case Fail(error): return Fail(error)
+            }
+        case None: ()
+    }
+    let count: usize = match node_memory_word_count(records, table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    match builder.store(target, block, pointer.words⁅0⁆, 0, scalar, input.words⁅0⁆) {
-        case Fine(_): return Fine(input)
-        case Fail(error): return Fail(error)
+    if input.words.length() != count { return Fail("invalid record store carrier") }
+    let mut index: usize = 0
+    while index < count {
+        let offset: i32 = x64_word_offset(index).unwrap()
+        match builder.store(target, block, pointer.words⁅0⁆, offset, I64, input.words⁅index⁆) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        index = index + 1
     }
+    return Fine(input)
 }
 
 # Reinterpretation changes the checked view of the same address. No access to

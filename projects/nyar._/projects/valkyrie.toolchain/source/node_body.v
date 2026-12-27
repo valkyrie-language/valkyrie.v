@@ -260,7 +260,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            return node_pointer_load(builder, target, current, table, address, instruction.ty)
+            return node_pointer_load(builder, target, current, records, table, address, instruction.ty)
         case PointerStore { pointer, value }:
             let address: NodeValue = match node_value(values, pointer) {
                 case Fine(found): found
@@ -270,7 +270,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            return node_pointer_store(builder, target, current, table, address, input, instruction.ty)
+            return node_pointer_store(builder, target, current, records, table, address, input, instruction.ty)
         case Cast { value, ty }:
             if instruction.ty.value != ty.value { return Fail("inconsistent cast destination") }
             let input: NodeValue = match node_value(values, value) {

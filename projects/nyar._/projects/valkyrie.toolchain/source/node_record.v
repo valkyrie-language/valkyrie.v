@@ -101,7 +101,8 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
     while i < item.fields.length() {
         let field: TypeId = item.fields⁅i⁆.ty
         if !type_table_is_closed(table, field) { return Fail("open record field") }
-        if x64_word_boolean(table, field) { widths.push(1) }
+        if node_data_pointer(table, field, false).is_some() { widths.push(64) }
+        else if x64_word_boolean(table, field) { widths.push(1) }
         else {
             match x64_word_domain(table, field) {
                 case Fine(domain): widths.push(domain.width)
