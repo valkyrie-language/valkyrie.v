@@ -28,10 +28,14 @@ imply ValkyrieAnalyzer {
         let mut slot: usize = 0
         while slot < self._type_entries.length() {
             let entry: ValkyrieTypeIndexEntry = self._type_entries⁅slot⁆
+            let mut product: Option<ProductShape> = None
             let mut model: Option<AnalysisModelId> = None
             if type_declaration_is_structure(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
+                if !item.is_alias {
+                    product = Some(ProductShape { is_class: item.is_class, field_count: item.fields.length() })
+                }
                 let mut opaque: bool = false
                 let mut i: usize = 0
                 while i < item.attributes.length() {
@@ -61,6 +65,7 @@ imply ValkyrieAnalyzer {
                     return
                 }
             }
+            self._hir_types.products.push(product)
             self._hir_types.models.push(model)
             slot = slot + 1
         }

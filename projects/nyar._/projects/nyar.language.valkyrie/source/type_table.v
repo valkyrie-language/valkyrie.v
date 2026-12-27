@@ -80,7 +80,15 @@ structure TypeRecord {
     display: utf8
 }
 
+# Declaration shape is independent of model membership. Aliases use their
+# resolved declaration. A missing entry supplies no evidence about a value.
+structure ProductShape {
+    is_class: bool
+    field_count: usize
+}
+
 structure TypeTable {
+    products: ArrayList<Option<ProductShape>>
     models: ArrayList<Option<AnalysisModelId>>
     integers: IntegerFacts
     floating: FloatingFacts
@@ -102,7 +110,7 @@ structure TypeTable {
 
 micro type_table_new() -> TypeTable {
     return TypeTable {
-        models: ArrayList::new(0), integers: IntegerFacts::new(), floating: FloatingFacts::new(),
+        products: ArrayList::new(0), models: ArrayList::new(0), integers: IntegerFacts::new(), floating: FloatingFacts::new(),
         truth: ModelSet::new(),
         unit_values: ModelSet::new(),
         void_values: ModelSet::new(),
@@ -123,7 +131,7 @@ micro type_table_new() -> TypeTable {
 # Module-local interning, shared declaration identities and analysis facts.
 micro type_table_for_module(source: TypeTable) -> TypeTable {
     return TypeTable {
-        models: source.models, integers: source.integers, floating: source.floating,
+        products: source.products, models: source.models, integers: source.integers, floating: source.floating,
         truth: source.truth,
         unit_values: source.unit_values,
         void_values: source.void_values,
@@ -205,6 +213,17 @@ imply TypeRemap {
         let mapped: TypeId = type_table_intern(self.destination, record)
         self._slots⁅slot⁆ = Some(mapped)
         return Some(mapped)
+    }
+}
+
+micro type_table_fieldless_value(table: TypeTable, id: TypeId) -> bool {
+    if id.value as usize >= table.records.length() || !type_table_kind_is_nominal(table, id) { return false }
+    let record: TypeRecord = table.records⁅id.value as usize⁆
+    let slot: usize = record.declaration.value as usize
+    if record.child_ids.length() != 0 || slot >= table.products.length() { return false }
+    match table.products⁅slot⁆ {
+        case Some(shape): return !shape.is_class && shape.field_count == 0
+        case None: return false
     }
 }
 

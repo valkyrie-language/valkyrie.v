@@ -70,7 +70,7 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
     while i < item.fields.length() {
         let field: TypeId = item.fields⁅i⁆.ty
         if !type_table_is_closed(table, field) { return Fail("open record field") }
-        if type_table_is_bool(table, field) { widths.push(1) }
+        if x64_word_boolean(table, field) { widths.push(1) }
         else {
             match x64_word_domain(table, field) {
                 case Fine(domain): widths.push(domain.width)

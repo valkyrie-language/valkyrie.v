@@ -40,9 +40,14 @@ micro node_function_value(table: TypeTable, ty: TypeId) -> bool {
     }
 }
 
+# A borrowed byte span does not construct a managed object or its fields.
+micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
+    return type_table_fieldless_value(table, ty) && type_table_is_utf8(table, ty)
+}
+
 micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
-    if type_table_is_utf8(table, ty) { return Fine(2) }
+    if node_utf8_span(table, ty) { return Fine(2) }
     if node_word_result(table, ty) { return Fine(1) }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported value layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration

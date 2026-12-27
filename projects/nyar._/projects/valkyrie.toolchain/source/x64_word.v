@@ -9,8 +9,7 @@ using std.types.{Result, Fine, Fail, Some, None};
 # Internal integer values are low-bit patterns. A machine word is not an
 # external calling convention or a grant to use any particular operation.
 micro x64_word_domain(table: TypeTable, ty: TypeId) -> Result<IntegerDomain, utf8> {
-    if !type_table_is_closed(table, ty) { return Fail("open integer type") }
-    if table.records⁅ty.value as usize⁆.child_ids.length() != 0 { return Fail("invalid applied integer representation") }
+    if !type_table_fieldless_value(table, ty) { return Fail("missing integer value representation") }
     match table.integers.lookup(type_model(table, ty)) {
         case Some(domain):
             if domain.width > 0 && domain.width <= 64 { return Fine(domain) }
@@ -26,9 +25,13 @@ micro node_word_integer(table: TypeTable, ty: TypeId) -> bool {
     }
 }
 
+micro x64_word_boolean(table: TypeTable, ty: TypeId) -> bool {
+    return type_table_fieldless_value(table, ty) && type_table_is_bool(table, ty)
+}
+
 micro node_word_result(table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
-    return node_word_integer(table, ty) || type_table_is_bool(table, ty) || node_function_value(table, ty)
+    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
 }
 
 # Only called for a checked explicit cast. Never shift by the word width.

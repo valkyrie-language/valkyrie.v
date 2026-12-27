@@ -28,7 +28,7 @@ micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) 
                 case Fail(error): return Fail(error)
             }
         case PatternBool { value }:
-            if !type_table_is_bool(table, ty) { return Fail("invalid bool pattern carrier") }
+            if !x64_word_boolean(table, ty) { return Fail("invalid bool pattern carrier") }
             if value { return Fine(1) }
             return Fine(0)
         else: return Fail("unsupported literal pattern representation")
@@ -58,7 +58,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            if !type_table_is_bool(table, test.ty) { return Fail("branch requires bool") }
+            if test.words.length() != 1 || !x64_word_boolean(table, test.ty) { return Fail("branch requires a boolean word") }
             let yes: X64BlockId = match node_block(blocks, then_target) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
@@ -151,7 +151,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             }
             return Fine(NodeValue { ty: instruction.ty, words: [integer] })
         case ConstString { value: text }:
-            if !type_table_is_utf8(table, instruction.ty) { return Fail("invalid UTF-8 literal carrier") }
+            if !node_utf8_span(table, instruction.ty) { return Fail("invalid UTF-8 literal carrier") }
             let section: X64DataId = node_text_data(builder, text)
             let data: X64ValueId = match builder.address_of_data(target, current, section, 0) {
                 case Fine(value): value
@@ -171,7 +171,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             }
             return node_record_get(builder, target, current, records, table, source, field, instruction.ty)
         case ConstBool { value: literal }:
-            if !type_table_is_bool(table, instruction.ty) { return Fail("invalid bool carrier") }
+            if !x64_word_boolean(table, instruction.ty) { return Fail("invalid bool carrier") }
             let mut bits_bool: i64 = 0
             if literal { bits_bool = 1 }
             let flag: X64ValueId = match builder.integer_constant(target, current, bits_bool) {

@@ -9,6 +9,7 @@ using std.types.{Option, Some, None};
 # A known value keeps its original, already checked constant. No new value
 # encoding and no rule for an operator or a particular nominal declaration.
 private micro copyable_constant(table: TypeTable, item: MirInstruction) -> bool {
+    if !type_table_fieldless_value(table, item.ty) { return false }
     match item.kind {
         case ConstInt { value }: return true
         case ConstFloat { value }: return true

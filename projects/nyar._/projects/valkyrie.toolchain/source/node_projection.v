@@ -42,7 +42,7 @@ micro node_parameters(table: TypeTable, function: MirFunction) -> Result<[NodePa
         if node_i64_carrier(table, ty) {
             parameters.push(SignedBigInt)
         }
-        else if type_table_is_closed(table, ty) && type_table_is_utf8(table, ty) {
+        else if node_utf8_span(table, ty) {
             parameters.push(BorrowedUtf8)
         }
         else { return Fail("unsupported parameter layout: " ++ function.symbol) }

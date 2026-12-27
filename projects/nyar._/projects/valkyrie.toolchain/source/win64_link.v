@@ -44,7 +44,7 @@ micro win64_library_name(name: utf8) -> utf8 {
 
 micro win64_c_scalar(table: TypeTable, ty: TypeId) -> Option<Win64CScalar> {
     if !type_table_is_closed(table, ty) || type_table_child_count(table, ty) != 0 { return None }
-    if type_table_is_bool(table, ty) { return Some(CBoolean) }
+    if x64_word_boolean(table, ty) { return Some(CBoolean) }
     match x64_word_domain(table, ty) {
         case Fine(domain):
             if domain.width == 32 || domain.width == 64 { return Some(CInteger { domain: domain }) }
