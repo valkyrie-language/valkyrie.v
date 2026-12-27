@@ -71,19 +71,6 @@ micro win_local_alloc(flags: u32, bytes: usize): ◆u8
 [c("kernel32", "LocalFree")]
 private micro win_local_free(block: ◆u8): ◆u8
 
-[host_provider(std::native::memory::allocate_zeroed)]
-micro win_allocate_zeroed(bytes: usize) -> ◆u8 {
-    if bytes == 0 { return 0_usize as ◆u8 }
-    return win_local_alloc(0x40_u32, bytes)
-}
-
-[host_provider(std::native::memory::release_block)]
-micro win_release_block(block: ◆u8) -> bool {
-    if (block as usize) == 0 { return false }
-    let retained: ◆u8 = win_local_free(block)
-    return (retained as usize) == 0
-}
-
 micro win_release_local(block: ◆u8) -> unit {
     let retained: ◆u8 = win_local_free(block)
     if (retained as usize) != 0 { std::types::panic("LocalFree failed") }
