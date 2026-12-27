@@ -343,7 +343,7 @@ imply ValkyrieAnalyzer {
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
                 cursor = self._symbol_next⁅cursor as usize⁆
                 if symbol.owner_type.length() > 0 || !self.receiver_form_visible(symbol, arity, form) { continue }
-                let pattern: TypeId = self.signature_pattern(symbol, symbol.module_index, symbol.param_types⁅0⁆)
+                let pattern: TypeId = self.candidate_signature(symbol, None).parameters⁅0⁆
                 if self.match_receiver(symbol, pattern, identity) { candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None }) }
             }
         }
@@ -370,10 +370,8 @@ imply ValkyrieAnalyzer {
         let candidates: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods(actual, method_name, arity, required_form)
         if candidates.length() != 1 { return "" }
         let symbol: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
-        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, candidates⁅0⁆.inherited)
-        let receiver: TypeId = self.bind_type_syntax(symbol.param_types⁅0⁆, symbol.module_index, Some(env))
-        let result: TypeId = self.bind_type_syntax(symbol.return_type, symbol.module_index, Some(env))
-        if receiver.value == result.value { return resolved }
+        let signature: OpenSignature = self.candidate_signature(symbol, candidates⁅0⁆.inherited)
+        if signature.parameters⁅0⁆.value == signature.result.value { return resolved }
         return ""
     }
 
@@ -410,16 +408,17 @@ imply ValkyrieAnalyzer {
             let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
             cursor = self._symbol_next⁅cursor as usize⁆
             if !self.receiver_form_visible(candidate, arguments.length(), form) { continue }
+            let signature: OpenSignature = self.candidate_signature(candidate, None)
             let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(candidate.type_parameters.length())
             if result.is_some() {
-                let output: TypeId = self.signature_pattern(candidate, candidate.module_index, candidate.return_type)
+                let output: TypeId = signature.result
                 if !informed && !type_table_is_closed(self._hir_types, output) { continue }
                 if !self.unify_signature(output, result.unwrap(), slots) { continue }
             }
             let mut i: usize = 0
             while i < arguments.length() {
                 if actual⁅i⁆.is_some() {
-                    let param: TypeId = self.signature_pattern(candidate, candidate.module_index, candidate.param_types⁅i + 1⁆)
+                    let param: TypeId = signature.parameters⁅i + 1⁆
                     if !self.unify_signature(param, actual⁅i⁆.unwrap(), slots) { break }
                 }
                 i = i + 1
@@ -427,7 +426,7 @@ imply ValkyrieAnalyzer {
             if i < arguments.length() { continue }
             let receiver: utf8 = candidate.param_types⁅0⁆
             let binder: i32 = valkan_string_list_index(candidate.type_parameters, receiver)
-            let mut owner: TypeId = self.signature_pattern(candidate, candidate.module_index, receiver)
+            let mut owner: TypeId = signature.parameters⁅0⁆
             if binder >= 0 {
                 if slots⁅binder as usize⁆.is_none() { continue }
                 owner = slots⁅binder as usize⁆.unwrap()
@@ -552,12 +551,13 @@ imply ValkyrieAnalyzer {
         if candidates.length() == 1 && argument_ids.length() > 0 {
             let hint: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
             params = hint.type_parameters
-            let mut env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
+            let signature: OpenSignature = self.candidate_signature(hint, candidates⁅0⁆.inherited)
             let mut bound_hints: [Option<TypeId>] = valkyrie_empty_type_slots(params.length())
-            let pattern: TypeId = self.bind_type_syntax(hint.param_types⁅0⁆, hint.module_index, Some(env))
+            let pattern: TypeId = signature.parameters⁅0⁆
             if self.unify_signature(pattern, identity, bound_hints) {
                 # Apply the receiver's bindings to the entire parameter type in
                 # declaration scope. Unsolved method slots stay open.
+                let mut env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
                 env.receiver = Some(identity)
                 let mut slot: usize = 0
                 while slot < bound_hints.length() {
@@ -570,7 +570,10 @@ imply ValkyrieAnalyzer {
                 let mut i: usize = 1
                 while i < hint.param_types.length() {
                     patterns.push(hint.param_types⁅i⁆)
-                    let ty: TypeId = self.bind_type_syntax(hint.param_types⁅i⁆, hint.module_index, Some(env))
+                    let mut ty: TypeId = signature.parameters⁅i⁆
+                    if !type_table_is_closed(self._hir_types, ty) {
+                        ty = self.bind_type_syntax(hint.param_types⁅i⁆, hint.module_index, Some(env))
+                    }
                     if type_table_is_closed(self._hir_types, ty) { projections.push(Some(ty)) } else { projections.push(None) }
                     i = i + 1
                 }

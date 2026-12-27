@@ -23,6 +23,7 @@ class ValkyrieAnalyzer {
     _substitution: Option<ValkyrieInstanceBindings>
     _instance_bodies: InstanceBodies
     _symbols: ArrayList<ValkyrieFunctionSymbol>
+    _open_signatures: HashMap<usize, OpenSignature>
     _symbol_index: ValkyrieNameTable
     _symbol_next: ArrayList<i64>
     # 符号来源索引：按模块直接索引函数槽位（模块序号 → 函数序号 → 符号下标），
@@ -137,6 +138,7 @@ imply ValkyrieAnalyzer {
             _substitution: None,
             _instance_bodies: InstanceBodies::new(),
             _symbols: ArrayList::new(0),
+            _open_signatures: HashMap::new(0),
             _symbol_index: ValkyrieNameTable::new(0),
             _symbol_next: ArrayList::new(0),
             _module_function_symbols: ArrayList::new(0),

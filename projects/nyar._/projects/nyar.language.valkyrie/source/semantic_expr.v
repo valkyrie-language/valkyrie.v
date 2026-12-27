@@ -18,14 +18,8 @@ private micro explicit_cast_operand(table: TypeTable, id: TypeId) -> bool {
 
 imply ValkyrieAnalyzer {
     micro function_value_signature(mut self, symbol: ValkyrieFunctionSymbol) -> ValkyrieCheckedType {
-        let mut parameters: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
-        let mut index: usize = 0
-        while index < symbol.param_types.length() {
-            parameters.push(self.signature_pattern(symbol, symbol.module_index, symbol.param_types⁅index⁆))
-            index = index + 1
-        }
-        let result: TypeId = self.signature_pattern(symbol, symbol.module_index, symbol.return_type)
-        return self.checked_signature(parameters.to_array(), result)
+        let signature: OpenSignature = self.candidate_signature(symbol, None)
+        return self.checked_signature(signature.parameters, signature.result)
     }
 
     micro bind_named_function_value(mut self, expr_id: i32, path: utf8, expected: Option<TypeId>) -> utf8 {

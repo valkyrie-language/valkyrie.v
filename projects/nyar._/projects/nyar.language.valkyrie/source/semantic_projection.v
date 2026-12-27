@@ -6,6 +6,28 @@ using std.collection::{ArrayList};
 using std.types.{Option, Some, None};
 using std.data.text.valkyrie;
 
+# The analysis type table owns these patterns. Inference slots and implementation
+# evidence are local to the call, never part of a declaration's signature.
+structure OpenSignature {
+    parameters: [TypeId]
+    result: TypeId
+}
+
+private micro reusable_pattern(table: TypeTable, id: TypeId, binder: u32) -> bool {
+    let record: TypeRecord = table.records⁅id.value as usize⁆
+    match record.kind {
+        case Unknown | Error | AssociatedProjection: return false
+        case Parameter: return type_binder_kind_equal(record.binder_kind, FunctionDeclaration) && record.binder_id == binder
+        else: ()
+    }
+    let mut i: usize = 0
+    while i < record.child_ids.length() {
+        if !reusable_pattern(table, TypeId { value: record.child_ids⁅i⁆ }, binder) { return false }
+        i = i + 1
+    }
+    return true
+}
+
 micro valkyrie_empty_type_slots(count: usize) -> [Option<TypeId>] {
     let mut slots: ArrayList<Option<TypeId>> = ArrayList::new(count)
     while slots.length() < count { slots.push(None) }
@@ -18,6 +40,32 @@ micro valkyrie_no_candidate() -> ValkyrieCandidateMatch {
 }
 
 imply ValkyrieAnalyzer {
+    micro candidate_signature(mut self, symbol: ValkyrieFunctionSymbol, inherited: Option<ValkyrieDefaultCandidate>) -> OpenSignature {
+        let key: usize = symbol.declaration_id as usize
+        if inherited.is_none() {
+            match self._open_signatures.get(key) {
+                case Some(found): return found
+                case None: ()
+            }
+        }
+        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
+        let mut parameters: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
+        let mut reusable: bool = inherited.is_none()
+        let mut i: usize = 0
+        while i < symbol.param_types.length() {
+            let parameter: TypeId = self.bind_type_syntax(symbol.param_types⁅i⁆, symbol.module_index, Some(env))
+            parameters.push(parameter)
+            if reusable && !reusable_pattern(self._hir_types, parameter, key as u32) { reusable = false }
+            i = i + 1
+        }
+        let result: TypeId = self.bind_type_syntax(symbol.return_type, symbol.module_index, Some(env))
+        let signature: OpenSignature = OpenSignature { parameters: parameters.to_array(), result: result }
+        if reusable && !self._failed && reusable_pattern(self._hir_types, result, key as u32) {
+            self._open_signatures.insert(key, signature)
+        }
+        return signature
+    }
+
     # Probe each overloaded signature in its declaration scope. Do not put a
     # literal into the expression table until one complete candidate survives.
     micro overload_operands(mut self, symbol: ValkyrieFunctionSymbol, inherited: Option<ValkyrieDefaultCandidate>,
@@ -39,7 +87,7 @@ imply ValkyrieAnalyzer {
             }
             return Some(resolved.to_array())
         }
-        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
+        let signature: OpenSignature = self.candidate_signature(symbol, inherited)
         let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
         if explicit.length() > slots.length() { return None }
         let mut i: usize = 0
@@ -50,7 +98,7 @@ imply ValkyrieAnalyzer {
         let mut operands: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
         match receiver {
             case Some(actual):
-                let owner: TypeId = self.bind_type_syntax(symbol.param_types⁅0⁆, symbol.module_index, Some(env))
+                let owner: TypeId = signature.parameters⁅0⁆
                 if !self.unify_signature(owner, actual, slots) { return None }
                 operands.push(actual)
             case None: ()
@@ -58,7 +106,7 @@ imply ValkyrieAnalyzer {
         let offset: usize = operands.length()
         i = 0
         while i < ids.length() {
-            let pattern: TypeId = self.bind_type_syntax(symbol.param_types⁅i + offset⁆, symbol.module_index, Some(env))
+            let pattern: TypeId = signature.parameters⁅i + offset⁆
             if self.pending_number(ids⁅i⁆) { operands.push(pattern) }
             else {
                 let mut value: ValkyrieCheckedType = self.checked_expr(ids⁅i⁆)

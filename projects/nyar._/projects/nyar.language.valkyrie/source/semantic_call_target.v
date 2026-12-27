@@ -122,11 +122,11 @@ imply ValkyrieAnalyzer {
     micro check_named_arguments(mut self, candidates: ArrayList<i32>, ids: [i32], explicit: [utf8]) -> [utf8] {
         if candidates.length() != 1 { return self.check_overload_inputs(ids, []) }
         let symbol: ValkyrieFunctionSymbol = self._symbols⁅candidates⁅0⁆ as usize⁆
-        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, None)
+        let signature: OpenSignature = self.candidate_signature(symbol, None)
         let mut projections: [Option<TypeId>] = valkyrie_empty_type_slots(ids.length())
         let mut i: usize = 0
         while i < ids.length() {
-            let pattern: TypeId = self.bind_type_syntax(symbol.param_types⁅i⁆, symbol.module_index, Some(env))
+            let pattern: TypeId = signature.parameters⁅i⁆
             if type_table_is_closed(self._hir_types, pattern) { projections⁅i⁆ = Some(pattern) }
             i = i + 1
         }
@@ -403,7 +403,7 @@ imply ValkyrieAnalyzer {
     micro match_candidate(mut self, symbol: ValkyrieFunctionSymbol, identities: [TypeId], associated: Option<AssociatedCallContext>, explicit_types: [utf8], diagnose: bool, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieCandidateMatch {
         if identities.length() != symbol.param_types.length() { return valkyrie_no_candidate() }
         let scope: usize = symbol.module_index
-        let environment: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
+        let signature: OpenSignature = self.candidate_signature(symbol, inherited)
         if explicit_types.length() > 0 && explicit_types.length() != symbol.type_parameters.length() {
             return valkyrie_no_candidate()
         }
@@ -418,6 +418,7 @@ imply ValkyrieAnalyzer {
         match associated {
             case Some(context):
                 let owner: TypeId = context.owner
+                let environment: ValkyrieInstanceBindings = self.candidate_environment(symbol, inherited)
                 let pattern: TypeId = self.bind_type_syntax(symbol.owner_type, scope, Some(environment))
                 let target: TypeRecord = self._hir_types.records⁅owner.value as usize⁆
                 if type_table_kind_is_nominal(self._hir_types, owner) && target.child_ids.length() == 0 {
@@ -428,16 +429,15 @@ imply ValkyrieAnalyzer {
         }
         let mut index: usize = 0
         while index < symbol.param_types.length() {
-            let declared: utf8 = symbol.param_types⁅index⁆
             let identity: TypeId = identities⁅index⁆
-            let pattern: TypeId = self.bind_type_syntax(declared, scope, Some(environment))
+            let pattern: TypeId = signature.parameters⁅index⁆
             if !self.unify_signature(pattern, identity, bound_types) { return valkyrie_no_candidate() }
             typed = true
             index = index + 1
         }
         # The declared result is a pattern, not necessarily the owner or in its parameter order.
         if associated.is_some() && associated.unwrap().expected.is_some() {
-            let output: TypeId = self.bind_type_syntax(symbol.return_type, scope, Some(environment))
+            let output: TypeId = signature.result
             if !type_table_is_closed(self._hir_types, output) {
                 let expected: TypeId = associated.unwrap().expected.unwrap()
                 if !self.unify_signature(output, expected, bound_types) { return valkyrie_no_candidate() }
@@ -485,7 +485,9 @@ imply ValkyrieAnalyzer {
                 owner_identity = Some(owner)
                 substitution.receiver = owner_identity
             }
-            let result: TypeId = self.bind_type_syntax(symbol.return_type, scope, Some(substitution))
+            let result: TypeId = if type_table_is_closed(self._hir_types, signature.result) {
+                signature.result
+            } else { self.bind_type_syntax(symbol.return_type, scope, Some(substitution)) }
             if !type_table_is_closed(self._hir_types, result) { return valkyrie_no_candidate() }
             result_identity = Some(result)
         } else { bound_types = [] }
