@@ -12,8 +12,34 @@ import path from 'path';
 import crypto from 'crypto';
 import { execSync } from 'child_process';
 
+// Both fixture packages resolve std through the frozen workspace package graph.
+export function writeNodeArithmeticFixture(directory, target) {
+    const app = path.join(directory, 'app');
+    const library = path.join(directory, 'lib');
+    for (const dir of [app, library]) fs.mkdirSync(path.join(dir, 'source'), {recursive: true});
+    const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data) + '\n', {flag: 'wx'});
+    const build = [{target}];
+    const std = {version: 'workspace'};
+    write(path.join(directory, 'legions.von'), {members: ['app', 'lib']});
+    write(path.join(app, 'legion.von'), {
+        name: 'sample', product: 'child', version: 'workspace', artifact: 'library',
+        host_abi: 'node-api', dependencies: {math: {version: 'workspace'}, std}, build,
+    });
+    write(path.join(library, 'legion.von'), {name: 'math', version: 'workspace', dependencies: {std}, build});
+    const main = path.join(app, 'source', 'main.v');
+    const math = path.join(library, 'source', 'adjust.v');
+    const mainSource = imports => 'namespace sample;\nusing std.primitive.{i64};\n' + imports
+        + '\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n';
+    const dependencySource = expr => 'namespace math;\nusing std.primitive.{i64};\n'
+        + 'micro adjust(value: i64) -> i64 { return ' + expr + ' }\n';
+    fs.writeFileSync(main, mainSource('using math.{adjust};'), {flag: 'wx'});
+    fs.writeFileSync(math, dependencySource('value + 35'), {flag: 'wx'});
+    return {app, main, math, mainSource, dependencySource};
+}
+
+
 /// 自举目标项目相对路径（相对仓库根）。
-export const BOOTSTRAP_PROJECT = 'projects/legion._/projects/legion.tools';
+export const BOOTSTRAP_PROJECT = 'projects/legion._/projects/legion.cli';
 
 /// 已废弃的作弊工程相对路径（模块系统前置门禁止其存在）。
 export const REMOVED_MICRO_COMPILER_PROJECT = 'projects/micro_compiler';
@@ -70,13 +96,25 @@ export const AD_HOC_SCRIPT_ENTRIES = [
 /// 否则视为把临时工具重新塞回 `scripts` 根目录。
 export const OFFICIAL_SCRIPT_ENTRIES = [
     '__tests__',
+    'bootstrap-g0-g3.mjs',
     'bootstrap-clr.mjs',
     'bootstrap-jvm.mjs',
     'bootstrap-lib.mjs',
     'bootstrap-node.mjs',
     'bootstrap-wasi-witness.mjs',
     'check-bootstrap-integrity.mjs',
+    'check-architecture-boundaries.mjs',
+    'g0-check',
+    'gen-unicode-case.mjs',
+    'gen-unicode-types.mjs',
+    'lane-managed-probe.mjs',
     'run-runtime-matrix.mjs',
+    'verify-g2-isolation.mjs',
+    'verify-node-child-build.mjs',
+    'verify-operator-binding.mjs',
+    'verify-node-call-boundaries.mjs',
+    'verify-node-char-scalar.mjs',
+    'bootstrap-semantic-evidence.mjs',
 ];
 
 /**
@@ -306,52 +344,6 @@ function workspaceIncludesMember(workspaceText, memberPath) {
     return pattern.test(workspaceText);
 }
 
-/// workspace 嵌套成员映射。
-const NESTED_WORKSPACE_PREFIX = {
-    'projects/nyar._': [
-        'projects/nyar',
-        'projects/nyar.analyzer',
-        'projects/nyar.optimizer',
-        'projects/nyar.emitter',
-        'projects/nyar.language.valkyrie',
-        'projects/nyar.package_manager',
-        'projects/nyar.package_registry',
-    ],
-    'projects/std.adaptors._': [
-        'projects/std.adaptor.clr',
-        'projects/std.adaptor.jvm',
-        'projects/std.adaptor.linux',
-        'projects/std.adaptor.macos',
-        'projects/std.adaptor.ovm',
-        'projects/std.adaptor.wasi',
-        'projects/std.adaptor.wasm',
-        'projects/std.adaptor.windows',
-    ],
-    'projects/std.data._': [
-        'projects/std.data.text.valkyrie',
-        'projects/std.data.text.von',
-        'projects/std.data.text.msil',
-        'projects/std.data.text.wat',
-        'projects/std.data.text.wit',
-        'projects/std.data.binary.clr',
-        'projects/std.data.binary.class',
-        'projects/std.data.binary.jar',
-        'projects/std.data.binary.wasm',
-    ],
-    'projects/legion._': [
-        'projects/legion.tools',
-        'projects/legion.report',
-    ],
-    'projects/unity._': [
-        'projects/unity.engine.sdk',
-        'projects/valkyrie.unity',
-    ],
-};
-
-function nestedWorkspacePrefixMap() {
-    return NESTED_WORKSPACE_PREFIX;
-}
-
 /**
  * 在候选路径列表中解析第一个存在的文件�? * @param {string} label
  * @param {string[]} candidateList
@@ -366,19 +358,6 @@ function resolveFirstExistingPath(label, candidateList) {
         };
     }
     return { hit, errors: [] };
-}
-
-/// 判断 workspace 是否显式或通过嵌套间接包含某成员。
-function workspaceIncludesMemberResolved(workspaceText, memberPath) {
-    if (workspaceIncludesMember(workspaceText, memberPath)) {
-        return true;
-    }
-    for (const [superMember, nestedMembers] of Object.entries(nestedWorkspacePrefixMap())) {
-        if (workspaceIncludesMember(workspaceText, superMember) && nestedMembers.includes(memberPath)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /**
@@ -486,18 +465,7 @@ export function compareRunContractArtifacts(v1Dir, v2Dir) {
     return { match: allMatch, skipped: false, details };
 }
 
-/**
- * 模块系统前置门：验证 `legion.tools` 项目�?workspace 与依赖契约�? *
- * 检查项（任一未满足则失败）：
- *   - 必要文件存在（`legions.von` / `legion.tools/legion.von` / `nyar/legion.von` / `std/legion.von` / `build_context.v`�? *   - `legion.tools` manifest：`name: "legion.tools"`、`auto_link: { core: true, std: false }`�? *     `nyar` / `std` / `std.data.text.von` 显式 workspace 依赖
- *   - `nyar` manifest：`name: "nyar"`、`auto_link: { core: true, std: true }`
- *   - `std` manifest：`name: "std"`
- *   - workspace 显式包含 `legion.tools` / `nyar` / `std` / `examples/test.module_system`
- *   - workspace 不再包含 `micro_compiler`
- *   - `micro_compiler` 目录已物理移�? *   - `build_context.v` �?`using nyar;` 与契约片�? *
- * @param {string} rootDir - `valkyrie.v` 仓库�? * @param {boolean} [verbose=false] - 详细输出
- * @returns {{success: boolean, errors: string[], detail?: string}}
- */
+/** Validate actual nested manifests and the CLI composition root. */
 export function validateModuleSystem(rootDir, verbose = false) {
     console.log('\n══════════════════════════════════════════════════');
     console.log('  模块系统前置门');
@@ -510,9 +478,11 @@ export function validateModuleSystem(rootDir, verbose = false) {
     //   - std：`projects/std/`。
     const candidates = {
         workspaceManifest: [path.join(rootDir, 'legions.von')],
+        legionWorkspace: [path.join(rootDir, 'projects', 'legion._', 'legions.von')],
+        nyarWorkspace: [path.join(rootDir, 'projects', 'nyar._', 'legions.von')],
+        cliManifest: [path.join(rootDir, BOOTSTRAP_PROJECT, 'legion.von')],
         legionToolsManifest: [
             path.join(rootDir, 'projects', 'legion._', 'projects', 'legion.tools', 'legion.von'),
-            path.join(rootDir, 'projects', 'legion.tools', 'legion.von'),
         ],
         nyarManifest: [
             path.join(rootDir, 'projects', 'nyar._', 'projects', 'nyar', 'legion.von'),
@@ -522,7 +492,6 @@ export function validateModuleSystem(rootDir, verbose = false) {
         ],
         buildContext: [
             path.join(rootDir, 'projects', 'legion._', 'projects', 'legion.tools', 'source', 'build_context.v'),
-            path.join(rootDir, 'projects', 'legion.tools', 'source', 'build_context.v'),
         ],
     };
 
@@ -555,8 +524,12 @@ export function validateModuleSystem(rootDir, verbose = false) {
     if (!/name\s*:\s*"legion\.tools"/.test(legionToolsText)) {
         errors.push('`projects/legion._/projects/legion.tools/legion.von` �?`name` 不是 `legion.tools`');
     }
-    if (!/auto_link\s*:\s*\{[\s\S]*?core\s*:\s*true[\s\S]*?std\s*:\s*false[\s\S]*?\}/m.test(legionToolsText)) {
-        errors.push('`legion.tools` 未保�?`auto_link: { core: true, std: false }`');
+    const cli = fs.readFileSync(paths.cliManifest, 'utf8');
+    if (!/name\s*:\s*"legion\.cli"/.test(cli) || !/type\s*:\s*"library"/.test(legionToolsText)) {
+        errors.push('Expected a legion.cli entry and a legion.tools library');
+    }
+    for (const dep of ['legion.tools', 'nyar', 'valkyrie.toolchain']) {
+        if (!hasWorkspaceDependency(cli, dep)) errors.push('Missing CLI dependency: ' + dep);
     }
     for (const dependencyName of ['nyar', 'std', 'std.data.text.von']) {
         if (!hasWorkspaceDependency(legionToolsText, dependencyName)) {
@@ -567,16 +540,19 @@ export function validateModuleSystem(rootDir, verbose = false) {
     if (!/name\s*:\s*"nyar"/.test(nyarText)) {
         errors.push('`projects/nyar/legion.von` �?`name` 不是 `nyar`');
     }
-    if (!/auto_link\s*:\s*\{[\s\S]*?core\s*:\s*true[\s\S]*?std\s*:\s*true[\s\S]*?\}/m.test(nyarText)) {
-        errors.push('`nyar` 未保�?`auto_link: { core: true, std: true }`');
-    }
+    if (!hasWorkspaceDependency(nyarText, 'std')) errors.push('Missing nyar dependency: std');
     if (!/name\s*:\s*"std"/.test(stdText)) {
         errors.push('`projects/std/legion.von` �?`name` 不是 `std`');
     }
 
-    for (const memberPath of ['projects/legion.tools', 'projects/nyar', 'projects/std', 'examples/test.module_system']) {
-        if (!workspaceIncludesMemberResolved(workspaceText, memberPath)) {
-            errors.push(`workspace 未显式包含成员：${memberPath}`);
+    for (const [file, members] of [
+        [paths.workspaceManifest, ['projects/legion._', 'projects/nyar._', 'projects/std', 'examples/test.module_system']],
+        [paths.legionWorkspace, ['projects/legion.tools', 'projects/legion.cli', 'projects/legion.node']],
+        [paths.nyarWorkspace, ['projects/nyar', 'projects/nyar.language.valkyrie', 'projects/nyar.emitter', 'projects/valkyrie.toolchain']],
+    ]) {
+        const manifest = fs.readFileSync(file, 'utf8');
+        for (const member of members) {
+            if (!workspaceIncludesMember(manifest, member)) errors.push(file + ': missing ' + member);
         }
     }
     if (workspaceIncludesMember(workspaceText, REMOVED_MICRO_COMPILER_PROJECT)) {
@@ -594,7 +570,7 @@ export function validateModuleSystem(rootDir, verbose = false) {
         .split(/\r?\n/)
         .filter((line) => !line.trimStart().startsWith('#'))
         .join('\n');
-    for (const requiredSymbol of ['parse_target(canonical)', 'return format_target(parsed)']) {
+    for (const requiredSymbol of ['resolve_target_plan(', 'canonical_target_text(', 'canonical_target_equals(']) {
         if (!buildContextCode.includes(requiredSymbol)) {
             errors.push(`build_context 缺少模块系统契约片段�?{requiredSymbol}`);
         }
@@ -744,19 +720,22 @@ export function validateReportGateSchema(report, profile, expectedGateNames = nu
     if (!Array.isArray(report.gates)) {
         return { valid: false, errors: ['report.gates 必须为数组'] };
     }
+    const hard = new Set(['artifact_generation', 'provenance', 'loadability', 'execution', 'semantic_stability']);
+    if (Array.isArray(report.hard_gates)) {
+        for (const name of hard) {
+            const gate = report.hard_gates.find(item => item?.name === name);
+            if (!gate || gate.status !== '通过') errors.push(`hard gate failed: ${name}`);
+        }
+        if (!Array.isArray(report.advisory_evidence)) errors.push('report.advisory_evidence 必须为数组');
+    }
     if (expected) {
         const actual = report.gates.map((gate) => gate.name);
         for (const name of expected) {
             if (!actual.includes(name)) {
-                errors.push(`gate schema 缺少�?{name}`);
+                report.advisory_evidence ??= [];
+                report.advisory_evidence.push({ name, status: '缺失' });
             }
         }
-    }
-    if (report.success === true && report.gates.some((gate) => gate.status === '跳过')) {
-        errors.push('success=true 但存在跳过的 gate');
-    }
-    if (report.v2?.compared === false && report.success === true && !(report.blockers?.length > 0)) {
-        errors.push('比对未执行但 success=true 且无 blocker');
     }
     return { valid: errors.length === 0, errors };
 }

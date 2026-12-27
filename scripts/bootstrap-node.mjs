@@ -15,9 +15,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Intentional workspace dependencies for a source-produced compiler. A plan
 // that silently selects no profile for one of these is not a source closure.
 const requiredGroups = [
-    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language.valkyrie', 'nyar.language.native',
-    'nyar.analyzer', 'nyar.optimizer', 'nyar.emitter', 'nyar.package_manager', 'nyar.package_registry',
-    'std.data.text.valkyrie', 'std.data.text.von',
+    'legion.tools', 'std', 'unicode.types', 'nyar', 'nyar.language.valkyrie',
+    'valkyrie.toolchain', 'nyar.emitter', 'nyar.package_manager', 'nyar.package_registry',
+    'std.data.text', 'std.data.text.valkyrie', 'std.data.text.von',
 ];
 const {values} = parseArgs({options: {legion: {type: 'string'}, output: {type: 'string'}, target: {type: 'string', default: 'node'}, help: {type: 'boolean'}}});
 if (values.help) {
@@ -28,7 +28,7 @@ if (!values.legion) throw new Error('Pass the installed seed entry with --legion
 const target = values.target;
 if (target !== 'node' && target !== 'wasm') throw new Error('Expected --target node or wasm');
 const native = target === 'node';
-const project = join(root, 'projects', 'legion._', 'projects', native ? 'legion.node' : 'legion.tools');
+const project = join(root, 'projects', 'legion._', 'projects', native ? 'legion.node' : 'legion.cli');
 const nativeSdkByPlatform = new Map([
     ['x86_64-pc-windows-msvc', 'std.adaptor.windows'],
     ['x86_64-unknown-linux-gnu', 'std.adaptor.linux'],
@@ -93,7 +93,7 @@ try {
     }
     report.platform = plan.target;
     const plannedKeys = new Set(plan.groups.filter(group => group.fileCount > 0).map(group => group.dependencyKey));
-    const required = native ? [...requiredGroups, sdk, 'legion.node'] : [...requiredGroups, sdk];
+    const required = [...requiredGroups, sdk, native ? 'legion.node' : 'legion.cli'];
     const missing = required.filter(key => !plannedKeys.has(key));
     if (missing.length) throw new Error('Plan excluded required source groups: ' + missing.join(', '));
     report.steps.plan = {status: 0, groups: plan.groups, sourceFileCount: plan.sourceCount};
@@ -110,7 +110,7 @@ try {
     if (native) {
         const entry = contract.library_exports.find(item => item.source_name === 'build_project' && item.logical_name === 'buildProject');
         if (!entry || entry.abi !== 'node-api' || !entry.signature_available ||
-            entry.parameters.join(',') !== 'utf8,utf8,utf8,bool' || entry.returns !== 'i64') {
+            entry.parameters.join(',') !== 'utf8,utf8,utf8,utf8' || entry.returns !== 'i64') {
             throw new Error('G1 is missing the Node-API buildProject export and carrier signature');
         }
         const file = resolve(delivery, entry.physical_artifact);
@@ -119,6 +119,7 @@ try {
             throw new Error('G1 export does not reference an addon within its output directory');
         }
         report.candidateAddonSha256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+        report.candidateAddonPath = file;
         if (report.candidateAddonSha256 === report.seedAddonSha256) throw new Error('G1 addon is the Rust seed');
         const env = {...process.env};
         delete env.NODE_OPTIONS;

@@ -6,9 +6,8 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, readdirSync, readFileSync, existsSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {dirname, join, resolve} from 'node:path';
+import {mkdtempSync, readdirSync, readFileSync, existsSync, realpathSync, writeFileSync} from 'node:fs';
+import {dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 
@@ -23,9 +22,6 @@ assert.ok(existsSync(resolve(cliPath)), 'legion CLI entry missing: ' + cliPath);
 const sourceRoot = resolve(sourceRootArg ?? repoRoot);
 const project = join(sourceRoot, 'projects', 'legion._', 'projects', 'legion.node');
 assert.ok(existsSync(project), 'legion.node project missing under ' + sourceRoot);
-const require = createRequire(import.meta.url);
-const g1 = require(resolve(g1Path));
-assert.ok(g1.buildProject instanceof Function, 'G1 addon must expose buildProject');
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const g1Hash = hash(resolve(g1Path));
 console.log('G1 addon sha256:', g1Hash);
@@ -46,18 +42,23 @@ if (inheritedLeaks.length > 0) {
 }
 
 const runDir = mkdtempSync(join(tmpdir(), 'legion-g2-'));
+const deadline = Date.now() + 60_000;
+function remainingBudget() {
+    return Math.max(1_000, deadline - Date.now());
+}
 // 把宿主目录与临时目录重定向到本次隔离运行目录，避免接触开发缓存或旧种子产物。
 for (const key of ['HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA']) {
     cleanEnv[key] = runDir;
 }
 const processRecord = join(runDir, 'g2-build-process.txt');
 const program = 'const a=require(process.argv[1]);' +
+    'if(typeof a.buildProject!=="function") throw new Error("Missing buildProject export");' +
     'console.log("loaded_addon="+require.resolve(process.argv[1]));' +
-    'const rc=a.buildProject(process.argv[2],"node",process.argv[3],false);' +
+    'const rc=a.buildProject(process.argv[2],"node",process.argv[3],JSON.stringify({buildHost:"x86_64-pc-windows-msvc",verbose:false}));' +
     'console.log("g2 buildProject rc="+rc.toString());' +
     'process.exit(rc===0n?0:1);';
 const built = spawnSync(process.execPath, ['-e', program, resolve(g1Path), project, runDir], {
-    cwd: runDir, env: cleanEnv, encoding: 'utf8', timeout: 30 * 60 * 1000, maxBuffer: 32 * 1024 * 1024,
+    cwd: runDir, env: cleanEnv, encoding: 'utf8', timeout: remainingBudget(), maxBuffer: 32 * 1024 * 1024,
 });
 process.stdout.write(built.stdout ?? '');
 process.stderr.write(built.stderr ?? '');
@@ -71,40 +72,23 @@ function field(file, name) {
     return matches.length === 1 ? matches[0].slice(name.length + 2) : '';
 }
 
-// 按本次构建回执与交付清单定位制品，不在输出根目录盲找。
-function findG2Artifact(root, target) {
-    const targetDir = join(root, target);
-    const resultFile = join(targetDir, 'backend-result.txt');
-    const artifactFromResult = field(resultFile, 'artifact_path');
-    if (artifactFromResult && existsSync(artifactFromResult)) return artifactFromResult;
-    const deliveryFile = join(targetDir, '.nyar-delivery.json');
-    if (existsSync(deliveryFile)) {
-        try {
-            const delivery = JSON.parse(readFileSync(deliveryFile, 'utf8'));
-            const candidate = delivery.artifact ?? delivery.artifact_path ?? delivery.product?.artifact_path;
-            if (typeof candidate === 'string' && existsSync(candidate)) return candidate;
-        } catch {
-            // 回执解析失败时继续使用目录扫描兜底，但只认目标子目录。
-        }
-    }
-    const files = readdirSync(targetDir).filter(name => name.endsWith('.node'));
-    assert.equal(files.length, 1, 'expected exactly one .node artifact under ' + targetDir);
-    return join(targetDir, files[0]);
-}
-
 const target = 'x86_64-pc-windows-msvc';
-const g2Path = findG2Artifact(runDir, target);
-assert.ok(existsSync(g2Path), 'G2 artifact missing from the delivery manifest or backend result');
+const targetDir = join(runDir, target);
+const resultFile = join(targetDir, 'backend-result.txt');
+const reportedArtifact = field(resultFile, 'artifact_path');
+assert.ok(isAbsolute(reportedArtifact) && extname(reportedArtifact) === '.node', 'G2 receipt lacks an absolute Node artifact path');
+assert.ok(existsSync(reportedArtifact), 'G2 artifact missing from the backend result');
+const g2Path = realpathSync(reportedArtifact);
+const pathInOutput = relative(realpathSync(targetDir), g2Path);
+assert.ok(pathInOutput && !isAbsolute(pathInOutput) && pathInOutput !== '..' && !pathInOutput.startsWith('..' + sep), 'G2 artifact leaves the target output');
 const g2Hash = hash(g2Path);
 console.log('G2 addon sha256:', g2Hash);
 if (g2Hash === g1Hash) {
     // 相同字节可能是确定性构建的合法结果，只记录，不作为失败依据；来源由本次构建回执独立证明。
     console.log('G2 artifact bytes are identical to G1; provenance is verified from the build result record.');
 }
-const resultFile = join(runDir, target, 'backend-result.txt');
 assert.equal(field(resultFile, 'success'), 'true', 'G2 build must record a successful backend result');
 assert.equal(field(resultFile, 'artifact_sha256'), g2Hash, 'G2 build result digest must match the delivered artifact');
-assert.equal(resolve(field(resultFile, 'artifact_path')), resolve(g2Path), 'G2 artifact path must match the build result record');
 // 正式资源装配：交付目录 locale 资源包格式正确，且同一资源包标识已嵌入 G2 制品。
 const localeBundlePath = join(runDir, 'locale.bundle');
 if (existsSync(localeBundlePath)) {
@@ -114,11 +98,11 @@ if (existsSync(localeBundlePath)) {
     assert.ok(readFileSync(g2Path).includes(Buffer.from('NYARLOC1', 'latin1')), 'G2 artifact must embed the locale resource bundle');
 }
 const provenance = `isolated build loaded ${resolve(g1Path)} -> ${g2Path}`;
-require('node:fs').writeFileSync(processRecord, provenance + '\n');
+writeFileSync(processRecord, provenance + '\n');
 
 // G2 模块必须在干净环境里重新加载，并通过 Node API 与安装后 CLI 两条路径分别验收。
-const child = spawnSync(process.execPath, [join(here, 'verify-node-child-build.mjs'), g2Path, resolve(cliPath)], {
-    cwd: repoRoot, env: cleanEnv, encoding: 'utf8', timeout: 30 * 60 * 1000, maxBuffer: 32 * 1024 * 1024,
+const child = spawnSync(process.execPath, [join(here, 'verify-node-child-build.mjs'), g2Path, resolve(cliPath), sourceRoot], {
+    cwd: repoRoot, env: cleanEnv, encoding: 'utf8', timeout: remainingBudget(), maxBuffer: 32 * 1024 * 1024,
 });
 process.stdout.write(child.stdout ?? '');
 process.stderr.write(child.stderr ?? '');

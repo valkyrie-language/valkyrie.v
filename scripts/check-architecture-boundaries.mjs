@@ -111,6 +111,66 @@ for (const file of languageFiles) {
     }
 }
 
+// Semantic identity and observability must not depend on fabricated symbol text
+// or a sample-specific module number. These are producer-side violations; a
+// diagnostic spelling or a final object-format name is allowed only in its own
+// owner layer.
+const languageIdentityForbidden = ['module_index == 501', '__nyar_locale_bundle__',
+    '$ov', '$if_result_', '__for_iterator', '_type_key_index', '_free_method_index',
+    'valkyrie_alias_resolution_limit', 'valkyrie_normalize_optional', 'type_is_std_option',
+];
+for (const file of languageFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of languageIdentityForbidden) {
+        if (text.includes(token)) {
+            fail(`语言语义层出现样例编号或伪资源身份 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+
+// Ordinary calls must resolve through declarations and contracts. These names
+// are valid user symbols; they may not trigger compiler-owned fallback paths.
+const dispatchByLiteral = /\b(?:call_name|method_name|operator_name|spelling|receiver_type|operand_type)\s*(?:==|!=)\s*"[^"\n]+"/;
+const legacyOperator = /\b(?:x64_lower_concat|valkyrie_binary_operator_is_concat|valkyrie_is_concat_operator|owner_builtin|concat_bind|BinaryOperator|UnaryOperator|Logical|ShortCircuit)\b/;
+for (const file of languageFiles) {
+    const source = readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, '');
+    // Lint examines surface syntax but cannot influence binding or emission.
+    if (!file.endsWith('lint.v') && dispatchByLiteral.test(source)) {
+        fail('Call dispatch compares a name, operand or spelling to a literal: ' + relative(repoRoot, file));
+    }
+    if (legacyOperator.test(source)) fail('Legacy operator dispatch: ' + relative(repoRoot, file));
+    if (/\blambda#/.test(source)) fail('Synthetic closure name: ' + relative(repoRoot, file));
+    if (/\b(?:PrimitiveType|PrimitiveDefinition|PrimitiveLayout|IntegerOperation|FloatOperation|valkyrie_primitive_catalog|primitive_entry_for_type|selected_provider)\b/.test(source)) {
+        fail('Language-owned model catalogue or provider shortcut: ' + relative(repoRoot, file));
+    }
+    if (/\b(?:callee|path|constructor)\s*(?:==|!=)\s*"(?:integer|floating|logic|text)\./.test(source)) {
+        fail('Analysis constructor selected by spelling: ' + relative(repoRoot, file));
+    }
+}
+
+for (const file of walk(projectsRoot, path => path.endsWith('.v'))) {
+    const source = readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, '');
+    if (/\[\s*\w+_operator\b/.test(source)) fail('Platform operator attribute: ' + relative(repoRoot, file));
+    // Catch moved declarations and provider targets. A buffer or pointer
+    // contract in a platform package does not define primitive arithmetic.
+    if (/\bstd(?:::|\.)primitive(?:::|\.)__[iuf]\d+_/.test(source) ||
+        (/^\s*namespace!?\s+std\.primitive\s*;/m.test(source) && /\b__[iuf]\d+_/.test(source))) {
+        fail('Private numeric operation: ' + relative(repoRoot, file));
+    }
+}
+const standard = join(projectsRoot, 'std');
+for (const file of walk(standard, path => path.endsWith('.v'))) {
+    const source = readFileSync(file, 'utf8');
+    if (/^\s*using\s+nyar\b/m.test(source)) fail('Standard library imports an analysis tool: ' + relative(repoRoot, file));
+    const local = relative(standard, file).split('\\').join('/');
+    if (/^source\/(?:primitive|foundation)\//.test(local) && /\[\s*host_(?:contract|provider)\b/.test(source)) {
+        fail('Numeric operation delegated to host: ' + relative(repoRoot, file));
+    }
+    if (local.startsWith('source/foundation/')) {
+        if (/\[\s*primitive\b(?!\s*\(\s*[\w.]+\s*\()/.test(source)) fail('Expected a constructor call: ' + relative(repoRoot, file));
+    }
+}
+
 const emitterFiles = walk(join(nyarRoot, 'nyar.emitter'), path => path.endsWith('.v') && !path.includes(`${join('projects', 'nyar._', 'projects', 'nyar.language.native')}`));
 const emitterForbiddenNaming = [
     'nyar.emitter.native.lir',
@@ -139,12 +199,26 @@ const emitterForbidden = [
     'MirFunction',
     'MirBlock',
     'MirInstruction',
+    'NativeInstruction',
+    'NativeAbi',
+    'NativeScalar',
+    'NativeMachine',
 ];
 for (const file of emitterFiles) {
     const text = readFileSync(file, 'utf8');
     for (const token of emitterForbidden) {
         if (text.includes(token)) {
             fail(`发射器出现语言私有概念 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+// 导入身份必须保持结构化：禁止伪符号前缀、写死宿主可执行文件名与旧的声明键表。
+const emitterForbiddenImportPseudonyms = ['@node:', '@win32:', '"node.exe"', 'decl_keys', 'decl_slots'];
+for (const file of emitterFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of emitterForbiddenImportPseudonyms) {
+        if (text.includes(token)) {
+            fail(`发射器出现导入伪符号或旧别名表 ${token}: ${relative(repoRoot, file)}`);
         }
     }
 }
@@ -180,6 +254,130 @@ const emitterClosure = manifestDeps('nyar.emitter');
 for (const forbidden of ['nyar.language.valkyrie', 'nyar.language.native']) {
     if (emitterClosure.has(forbidden)) {
         fail(`nyar.emitter 依赖闭包不得包含 ${forbidden}`);
+    }
+}
+
+// 纯单指令格式库边界：std.data.binary.x64 只做 x86-64 指令编码/解码，不认识语言、
+// 发射器、标签回填、导入或容器格式。
+const x64LibraryRoot = join(projectsRoot, 'std.data._', 'std.data.binary.x64');
+const x64LibraryFiles = walk(join(x64LibraryRoot, 'source'), path => path.endsWith('.v'));
+const x64LibraryForbidden = [
+    'nyar', 'valkyrie', 'legion',
+    'LabelId', 'DataLabel', 'X64Fixup', 'X64EncodedModule',
+    'Emitter', 'Import', 'pe_image', 'PeX64', 'Win64',
+];
+for (const file of x64LibraryFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of x64LibraryForbidden) {
+        if (text.includes(token)) {
+            fail(`x64 指令格式库出现非指令职责概念 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+const x64LibraryManifest = join(x64LibraryRoot, 'legion.von');
+if (existsSync(x64LibraryManifest)) {
+    const text = readFileSync(x64LibraryManifest, 'utf8');
+    for (const forbidden of ['std.data.binary.pe', 'nyar.emitter', 'nyar.language.valkyrie', 'legion.tools']) {
+        if (text.includes(`"${forbidden}"`)) {
+            fail(`std.data.binary.x64 清单不得依赖 ${forbidden}`);
+        }
+    }
+}
+
+// 平台发射边界：x64 发射器不装配 PE 容器；容器布局只归 native/link。
+const x64EmitterRoot = join(nyarRoot, 'nyar.emitter', 'source', 'native', 'x64');
+const x64EmitterFiles = walk(x64EmitterRoot, path => path.endsWith('.v'));
+const x64EmitterForbidden = ['PeX64', 'emitter_build_pe_image', 'std.data.binary.pe', 'PE 头', 'SectionHeader'];
+for (const file of x64EmitterFiles) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of x64EmitterForbidden) {
+        if (text.includes(token)) {
+            fail(`x64 发射器混入容器格式知识 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+
+// Node 宿主桥只声明宿主导入与命名，不绑定 Windows/x64 或具体可执行文件名。
+const nodeHostRoot = join(nyarRoot, 'nyar.emitter', 'source', 'native', 'host', 'node');
+for (const file of walk(nodeHostRoot, path => path.endsWith('.v'))) {
+    const text = readFileSync(file, 'utf8');
+    for (const token of ['windows-msvc', 'x86_64', 'node.exe', '@node:']) {
+        if (text.includes(token)) {
+            fail(`Node 宿主桥绑定平台或写死库名 ${token}: ${relative(repoRoot, file)}`);
+        }
+    }
+}
+
+// 构建上下文不得从当前工作目录路径猜宿主平台。
+const buildContextFile = join(projectsRoot, 'legion._', 'projects', 'legion.tools', 'source', 'build_context.v');
+if (existsSync(buildContextFile)) {
+    const text = readFileSync(buildContextFile, 'utf8');
+    for (const token of ['legion_host_target', '0x58']) {
+        if (text.includes(token)) {
+            fail(`构建上下文出现路径猜平台或固定字节哨兵 ${token}: ${relative(repoRoot, buildContextFile)}`);
+        }
+    }
+}
+
+const plannerFile = join(projectsRoot, 'legion._', 'projects', 'legion.tools', 'source', 'build_planner.v');
+if (existsSync(plannerFile)) {
+    const text = readFileSync(plannerFile, 'utf8');
+    if (text.includes('__nyar_locale_bundle__')) {
+        fail(`Legion 构建计划不得伪造 locale 源文件: ${relative(repoRoot, plannerFile)}`);
+    }
+}
+
+const hirFile = join(valkyrieRoot, 'source', 'hir', 'module.v');
+const mirFile = join(valkyrieRoot, 'source', 'mir', 'ssa.v');
+const adapterRoot = join(nyarRoot, 'valkyrie.toolchain', 'source');
+const plannerRoot = join(projectsRoot, 'legion._', 'projects', 'legion.tools', 'source');
+for (const dep of manifestDeps('legion.tools')) {
+    if (/^(?:std\.data\.text\.valkyrie|nyar\.language\.|nyar\.emitter|valkyrie\.toolchain|std\.data\.binary\.(?:x64|pe))/.test(dep)) {
+        fail('Legion planning depends on a language or machine implementation: ' + dep);
+    }
+}
+for (const file of walk(plannerRoot, path => path.endsWith('.v'))) {
+    const source = readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, '');
+    if (/\b(?:x64|x86_64|X64\w+|Mir\w+|Hir\w+|ValkyriePackageInput|LegionArchitecture|LegionBackendFamily|legion\.legacy|std\.data\.text\.valkyrie|nyar\.language|nyar\.emitter|valkyrie\.toolchain)\b/.test(source)) {
+        fail('Legion planner owns a language or target decision: ' + relative(repoRoot, file));
+    }
+}
+if (!existsSync(adapterRoot)) fail('Missing registered language/target adapter');
+const sourceBinder = join(valkyrieRoot, 'source', 'callable_source.v');
+for (const file of [...languageFiles, ...walk(adapterRoot, path => path.endsWith('.v'))]) {
+    const code = readFileSync(file, 'utf8').replace(/^\s*#.*$/gm, '');
+    if (file !== sourceBinder && /"host_contract"|\.name\s*(?:==|!=)\s*"c"/.test(code)) {
+        fail('Callable source attributes must be bound during declaration collection: ' + relative(repoRoot, file));
+    }
+    if (/\bhost_declaration_empty_body\b|\bis_contract\s*:\s*bool\b|\bforeign_import\s*:\s*Option\s*<\s*ForeignCImport\s*>/.test(code)) {
+        fail('Callable implementation must have a single source: ' + relative(repoRoot, file));
+    }
+}
+for (const file of walk(join(valkyrieRoot, 'source'), path => path.endsWith('.v'))) {
+    const text = readFileSync(file, 'utf8');
+    if (/\b(?:X64CallRecipe|x64_operator_recipe|x64_synthetic_operation|ClosureLocalCall)\b/.test(text)) {
+        fail('Target recipe or indirect-call marker escaped into language analysis: ' + relative(repoRoot, file));
+    }
+}
+for (const file of walk(adapterRoot, path => path.endsWith('.v'))) {
+    const text = readFileSync(file, 'utf8');
+    if (legacyOperator.test(text) || dispatchByLiteral.test(text)) fail('Operator dispatch in target projection: ' + relative(repoRoot, file));
+    if (/\b(?:valkyrie_parse_i64_literal|valkyrie_parse_integer_bits|valkyrie_integer_magnitude|valkyrie_float_input|valkyrie_float_suffix|round_decimal|mir_function_external_import)\b/.test(text)) {
+        fail('Target reinterprets source literals or FFI attributes: ' + relative(repoRoot, file));
+    }
+}
+for (const file of [hirFile, mirFile, ...walk(adapterRoot, path => path.endsWith('.v'))]) {
+    const text = readFileSync(file, 'utf8');
+    if (/\bBuiltin(?:Raise|IsEmpty|ArrayPush|LeadingZeros|TrailingZeros|CountOnes|CountZeros|ToBits)\b/.test(text)) {
+        fail('Retired name-based builtin operation: ' + relative(repoRoot, file));
+    }
+    if (file === hirFile || file === mirFile) {
+        if (/\b(?:IntegerLiteral|FloatLiteral|PatternInteger|PatternFloat|ConstInt|ConstFloat)\s*\{[^}]*:\s*utf8\b/.test(text)) {
+            fail('Numeric IR payload retains source text: ' + relative(repoRoot, file));
+        }
+        if (/\b(?:declaration|into_iterator_declaration|next_declaration)\s*:\s*i32\b/.test(text)) {
+            fail('Untyped declaration reference in IR: ' + relative(repoRoot, file));
+        }
     }
 }
 

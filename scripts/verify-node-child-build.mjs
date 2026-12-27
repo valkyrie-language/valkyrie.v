@@ -1,37 +1,52 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {join, resolve} from 'node:path';
+import {basename, join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {writeNodeArithmeticFixture} from './bootstrap-lib.mjs';
+import {sdkManifest} from './g0-check/host-sdk.mjs';
+import {verifyBootstrapPackageGraph} from './bootstrap-semantic-evidence.mjs';
 
-const [addonPath, cliPath] = process.argv.slice(2);
-if (!addonPath) throw new Error('Usage: node verify-node-child-build.mjs <legion.node> [legion.mjs]');
+const [addonPath, cliPath, sourceRoot = fileURLToPath(new URL('..', import.meta.url))] = process.argv.slice(2);
+if (!addonPath) throw new Error('Usage: node verify-node-child-build.mjs <legion.node> [legion.mjs] [sourceRoot]');
 const root = mkdtempSync(join(tmpdir(), 'legion-child-build-'));
 console.log('Fixture and outputs:', root);
-const app = join(root, 'app');
-const math = join(root, 'lib');
+const input = join(root, 'input');
+mkdirSync(input);
+for (const tree of ['legions.von', 'projects', 'examples']) {
+    cpSync(join(sourceRoot, tree), join(input, tree), {recursive: true, filter: path => basename(path) !== '.cache'});
+}
 const fullTarget = 'x86_64-pc-windows-msvc';
 const filename = 'child.win32-x64-msvc.node';
-for (const dir of [app, math]) mkdirSync(join(dir, 'source'), {recursive: true});
-writeFileSync(join(root, 'legions.von'), '{ members: ["app", "lib"] }\n');
-writeFileSync(join(app, 'legion.von'), '{ name: "sample", version: "workspace", product: "child", artifact: "library", dependencies: { math: { version: "workspace" } }, build: [{ target: "x86_64-pc-windows-msvc" }] }\n');
-writeFileSync(join(math, 'legion.von'), '{ name: "math", version: "workspace", build: [{ target: "x86_64-pc-windows-msvc" }] }\n');
-writeFileSync(join(app, 'source', 'main.v'), 'namespace sample;\nusing math.{adjust};\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
-const mathPath = join(math, 'source', 'adjust.v');
+const {app, main: mainPath, math: mathPath, mainSource, dependencySource} = writeNodeArithmeticFixture(join(input, 'fixture'), fullTarget);
 const artifact = out => join(out, fullTarget, filename);
 const resultPath = out => join(out, fullTarget, 'backend-result.txt');
-const setDependency = expr => writeFileSync(mathPath, 'namespace math;\nmicro adjust(value: i64) -> i64 { return ' + expr + ' }\n');
+const setDependency = expr => writeFileSync(mathPath, dependencySource(expr));
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const require = createRequire(import.meta.url);
 const addon = require(resolve(addonPath));
+
+function fixtureManifest() {
+    return sdkManifest(input, input).filter(([file]) => !file.split('/').includes('.cache'));
+}
+
+function verifyRequest(out, before) {
+    const request = readFileSync(join(out, fullTarget, 'backend-request.txt'), 'utf8');
+    verifyBootstrapPackageGraph(request, input, app, new Map(before));
+}
 
 const one = join(root, 'one');
 const two = join(root, 'two');
 const cliOut = join(root, 'cli');
 function buildApi(out) {
-    return addon.buildProject(app, 'node', out, false);
+    const before = fixtureManifest();
+    const result = addon.buildProject(app, 'node', out, JSON.stringify({buildHost:fullTarget,verbose:false}));
+    if (result === 0n) verifyRequest(out, before);
+    assert.deepEqual(fixtureManifest(), before, 'Fixture input changed during build');
+    return result;
 }
 function runNode(program, ...args) {
     const result = spawnSync(process.execPath, ['-e', program, ...args], {encoding: 'utf8'});
@@ -62,13 +77,12 @@ check([[artifact(one), '35'], [artifact(two), '24']]);
 check([[artifact(two), '24'], [artifact(one), '35']]);
 
 // A 线隔离反例：同 namespace 跨文件调用必须显式导入且导入目标必须匹配。
-const mainPath = join(app, 'source', 'main.v');
 const validMain = readFileSync(mainPath, 'utf8');
-writeFileSync(mainPath, 'namespace sample;\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
+writeFileSync(mainPath, mainSource(''));
 rmSync(resultPath(one), {force: true});
 assert.equal(buildApi(one), 1n, 'missing import must reject cross file call');
 assert.equal(hash(artifact(one)), oldHash, 'failed visibility check must keep previous artifact');
-writeFileSync(mainPath, 'namespace sample;\nusing math.{other};\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
+writeFileSync(mainPath, mainSource('using math.{other};'));
 rmSync(resultPath(one), {force: true});
 assert.equal(buildApi(one), 1n, 'unrelated import must reject cross file call');
 assert.equal(hash(artifact(one)), oldHash, 'failed wrong import must keep previous artifact');
@@ -100,7 +114,7 @@ function readCompileFailure(out, dependencyHash) {
     const line = Number(field('diagnostic.line'));
     const column = Number(field('diagnostic.column'));
     assert.ok(owner && code && packageId, 'Compiler diagnostic must identify its owner, code and dependency');
-    assert.equal(line, 2, 'Expected the error on the dependency function');
+    assert.equal(line, 3, 'Expected the error on the dependency function');
     assert.ok(Number.isSafeInteger(column) && column > 1, 'Expected the error within the dependency function');
     return {owner, code, packageId, line, column};
 }

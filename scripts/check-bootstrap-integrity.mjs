@@ -22,7 +22,6 @@ import {
     repoRootFrom,
     validateCanonicalRunContract,
     validateReportGateSchema,
-    WITNESS_GATE_NAMES,
 } from './bootstrap-lib.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -259,7 +258,7 @@ function scanNodeArtifact(artifactDir) {
 
 function scanBootstrapScriptCheats(repoRoot) {
     const violations = [];
-    const scriptNames = ['bootstrap-clr.mjs', 'bootstrap-jvm.mjs'];
+    const scriptNames = ['bootstrap-clr.mjs', 'bootstrap-jvm.mjs', 'bootstrap-wasi-witness.mjs'];
     for (const scriptName of scriptNames) {
         const scriptPath = path.join(repoRoot, 'scripts', scriptName);
         if (!fs.existsSync(scriptPath)) {
@@ -306,11 +305,10 @@ function scanUnexpectedScriptEntries(repoRoot) {
 
 function scanBootstrapReports(repoRoot) {
     const violations = [];
-    const reportSpecs = [
-        { track: 'clr', dir: BOOTSTRAP_TRACKS.clr.outputSubdir, profile: 'l2', file: 'bootstrap-report.json', gateNames: l2GateNamesForTrack('clr') },
-        { track: 'jvm', dir: BOOTSTRAP_TRACKS.jvm.outputSubdir, profile: 'l2', file: 'bootstrap-report.json', gateNames: l2GateNamesForTrack('jvm') },
-        { track: 'wasi', dir: BOOTSTRAP_TRACKS.wasi.outputSubdir, profile: 'witness', file: BOOTSTRAP_TRACKS.wasi.reportFile, gateNames: WITNESS_GATE_NAMES },
-    ];
+    const reportSpecs = Object.values(BOOTSTRAP_TRACKS).map(({track, outputSubdir, profile}) => ({
+        track, dir: outputSubdir, profile, file: 'bootstrap-report.json',
+        gateNames: l2GateNamesForTrack(track),
+    }));
 
     for (const spec of reportSpecs) {
         const reportPath = path.join(repoRoot, 'dist', spec.dir, spec.file);
@@ -318,6 +316,9 @@ function scanBootstrapReports(repoRoot) {
             continue;
         }
         const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+        if (report.track !== spec.track || report.profile !== spec.profile) {
+            violations.push(spec.track + ' report: track or profile mismatch');
+        }
         const schema = validateReportGateSchema(report, spec.profile, spec.gateNames);
         if (!schema.valid) {
             violations.push(...schema.errors.map((error) => `${spec.track} report：${error}`));

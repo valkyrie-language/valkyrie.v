@@ -6,11 +6,16 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readBootstrapSemanticEvidence } from './bootstrap-semantic-evidence.mjs';
-
+import { readBootstrapSemanticEvidence, verifyBootstrapPackageGraph } from './bootstrap-semantic-evidence.mjs';
+import { writeNodeArithmeticFixture } from './bootstrap-lib.mjs';
+import { parseArgs } from 'node:util';
+import { sdkManifest, selectHostSdk } from './g0-check/host-sdk.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const [seedArg, outputArg] = process.argv.slice(2);
-if (!seedArg || !outputArg) throw new Error('Usage: node bootstrap-g0-g3.mjs <installed legion.mjs> <new output directory>');
+const { positionals: [seedArg, outputArg], values: sdkOptions } = parseArgs({
+    allowPositionals: true,
+    options: { 'host-sdk-rev': { type: 'string' }, 'host-sdk-snapshot': { type: 'string' }, 'host-sdk-sha256': { type: 'string' } },
+});
+if (!seedArg || !outputArg) throw new Error('Usage: node bootstrap-g0-g3.mjs <installed legion.mjs> <new output directory> [--host-sdk-snapshot <projects> --host-sdk-sha256 <digest> | --host-sdk-rev <commit>]');
 const seed = resolve(seedArg);
 const output = resolve(outputArg);
 const target = 'x86_64-pc-windows-msvc';
@@ -97,41 +102,6 @@ function field(text, name) {
     return values[0].slice(prefix.length);
 }
 
-function packageGraph(request, input) {
-    const packages = new Map();
-    let item;
-    for (const line of request.split(/\r?\n/)) {
-        if (line.startsWith('package_id: ')) {
-            const id = line.slice('package_id: '.length);
-            const [dir, name, ...extra] = id.split('|');
-            const path = relative(input, resolve(dir)).split(sep).join('/');
-            assert.ok(name && extra.length === 0 && path && !isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Invalid package identity');
-            assert.ok(!packages.has(id), 'Duplicate package identity');
-            item = { identity: [path, name], edges: [], sources: [] };
-            packages.set(id, item);
-        } else if (line.startsWith('package_dependency.')) {
-            const match = /^package_dependency\.([^:]+): (.+)$/.exec(line);
-            assert.ok(item && match, 'Malformed package edge');
-            item.edges.push(match.slice(1));
-        } else if (line.startsWith('source: ')) {
-            const match = /^source: ([0-9a-f]{64}) (.+)$/.exec(line);
-            assert.ok(item && match, 'Malformed source receipt');
-            item.sources.push(JSON.stringify(match.slice(1)));
-        }
-    }
-    assert.ok(packages.size > 1 && packages.has(field(request, 'root_package_id')), 'Missing package closure');
-    assert.equal(packages.size, Number(field(request, 'package_count')));
-    assert.equal([...packages.values()].reduce((n, pkg) => n + pkg.sources.length, 0), Number(field(request, 'file_count')));
-    return [...packages.values()].map(pkg => JSON.stringify([
-        pkg.identity,
-        pkg.edges.map(([name, id]) => {
-            assert.ok(packages.has(id), 'Unbound package dependency: ' + id);
-            return JSON.stringify([name, packages.get(id).identity]);
-        }).sort(),
-        pkg.sources.sort(),
-    ])).sort();
-}
-
 function readVDelivery(out) {
     const dir = join(out, target);
     const request = readFileSync(join(dir, 'backend-request.txt'), 'utf8');
@@ -148,24 +118,25 @@ function readVDelivery(out) {
 const buildProgram = [
     'const a = require(process.argv[1]);',
     'if (typeof a.buildProject !== "function") throw new Error("Missing buildProject export");',
-    'if (a.buildProject(process.argv[2], "node", process.argv[3], true) !== 0n) process.exitCode = 1;',
+    'if (a.buildProject(process.argv[2], "node", process.argv[3], JSON.stringify({buildHost:process.argv[4],verbose:true})) !== 0n) process.exitCode = 1;',
 ].join('');
 
-function buildWith(previous, generation) {
+function buildWith(previous, generation, frozen) {
     const out = join(output, generation);
     const input = inputFor(generation);
     mkdirSync(out);
     assert.equal(hash(previous.file), previous.artifactDigest);
-    run(['-e', buildProgram, previous.file, projectIn(input), out], generation + ': build compiler');
+    run(['-e', buildProgram, previous.file, projectIn(input), out, target], generation + ': build compiler');
     verifyInput(input);
     assert.equal(hash(previous.file), previous.artifactDigest);
     const delivery = readVDelivery(out);
+    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen);
     assert.notEqual(delivery.artifactDigest, report.generations[0].artifactDigest, 'Seed artifact substituted');
     report.generations.push({
         generation, artifact: delivery.rel, artifactDigest: delivery.artifactDigest,
         compilerDigest: previous.artifactDigest, inputDigest: report.inputDigest,
     });
-    return { ...delivery, out, input };
+    return { ...delivery, out, graph };
 }
 
 try {
@@ -191,9 +162,15 @@ try {
     const g0Digest = hash(native);
     report.generations.push({ generation: 'G0', artifact: native, artifactDigest: g0Digest, identity });
     const g1Out = join(output, 'G1');
-    const g1Input = inputFor('G1');
+    const host = join(output, 'G0-host');
+    mkdirSync(host);
+    report.hostSdk = selectHostSdk(root, host, sdkOptions);
+    const g1Input = join(host, 'input');
+    cpSync(snapshot, g1Input, { recursive: true });
+    verifyInput(g1Input);
     run([seed, 'build', projectIn(g1Input), '--target', 'node', '--output', g1Out], 'G1: build compiler', native);
     verifyInput(g1Input);
+    if (report.hostSdk) assert.equal(digest(JSON.stringify(sdkManifest(host, join(host, 'sdk')))), report.hostSdk.digest);
     assert.equal(hash(native), g0Digest);
     const contract = api.readExecutionManifest(g1Out);
     assert.equal(contract?.compiler_build_identity, identity);
@@ -204,7 +181,7 @@ try {
     const entry = exports[0];
     assert.equal(entry.abi, hostAbi);
     assert.equal(entry.signature_available, true);
-    assert.deepEqual(entry.parameters, ['utf8', 'utf8', 'utf8', 'bool']);
+    assert.deepEqual(entry.parameters, ['utf8', 'utf8', 'utf8', 'utf8']);
     assert.equal(entry.returns, 'i64');
     const { file, rel } = contained(g1Out, entry.physical_artifact, '.node');
     const artifactDigest = hash(file);
@@ -216,24 +193,25 @@ try {
         assert.ok(item && !duplicates.length && sha256.test(item.sha256));
         assert.equal(hash(contained(g1Out, name).file), item.sha256);
     }
-    report.generations.push({ generation: 'G1', artifact: rel, artifactDigest, compilerDigest: g0Digest, inputDigest: report.inputDigest });
-    const g2 = buildWith({ file, artifactDigest }, 'G2');
-    const g3 = buildWith(g2, 'G3');
+    report.generations.push({ generation: 'G1', artifact: rel, artifactDigest, compilerDigest: g0Digest, inputDigest: report.inputDigest, hostSdkDigest: report.hostSdk?.digest });
+    const frozen = new Map(manifest);
+    const g2 = buildWith({ file, artifactDigest }, 'G2', frozen);
+    const g3 = buildWith(g2, 'G3', frozen);
     gates.artifact_generation = true;
     verifyInput(snapshot);
     gates.provenance = true;
-    const fixture = join(output, 'fixture');
-    for (const name of ['app', 'lib']) mkdirSync(join(fixture, name, 'source'), { recursive: true });
-    writeFileSync(join(fixture, 'legions.von'), '{ members: ["app", "lib"] }\n');
-    writeFileSync(join(fixture, 'app', 'legion.von'), '{ name: "sample", product: "child", version: "workspace", artifact: "library", dependencies: { math: { version: "workspace" } }, build: [{ target: "' + target + '" }] }\n');
-    writeFileSync(join(fixture, 'lib', 'legion.von'), '{ name: "math", version: "workspace", build: [{ target: "' + target + '" }] }\n');
-    writeFileSync(join(fixture, 'app', 'source', 'main.v'), 'namespace sample;\nusing math.{adjust};\n[export]\nmicro pick_number(value: i64) -> i64 { return adjust(value) }\n');
-    writeFileSync(join(fixture, 'lib', 'source', 'math.v'), 'namespace math;\nmicro adjust(value: i64) -> i64 { return value + 35 }\n');
+    const fixtureInput = inputFor('fixture');
+    const fixture = writeNodeArithmeticFixture(join(fixtureInput, 'fixture'), target);
+    const fixtureManifest = snapshotManifest(fixtureInput);
+    report.fixtureInputDigest = digest(JSON.stringify(fixtureManifest));
+    writeFileSync(join(output, 'frozen-fixture.json'), JSON.stringify(fixtureManifest, null, 2) + '\n');
     for (const [name, item] of [['G2', g2], ['G3', g3]]) {
         const fixtureOut = join(output, name + '-fixture');
         mkdirSync(fixtureOut);
-        run(['-e', buildProgram, item.file, join(fixture, 'app'), fixtureOut], name + ': load and build a two-package fixture');
+        run(['-e', buildProgram, item.file, fixture.app, fixtureOut, target], name + ': load and build a two-package fixture');
+        assert.equal(digest(JSON.stringify(snapshotManifest(fixtureInput))), report.fixtureInputDigest, 'Fixture input changed');
         const fixtureDelivery = readVDelivery(fixtureOut);
+        verifyBootstrapPackageGraph(fixtureDelivery.request, fixtureInput, fixture.app, new Map(fixtureManifest));
         run(['-e', 'const a=require(process.argv[1]); if (a.pickNumber(7n)!==42n) process.exitCode=1;', fixtureDelivery.file], name + ': execute fixture output');
     }
     gates.execution = true;
@@ -244,7 +222,7 @@ try {
         const loadedNames = evidence.exports.map(([name]) => name);
         run(['-e', 'const a=require(process.argv[1]); const names=JSON.parse(process.argv[2]); if(JSON.stringify(Object.keys(a).sort())!==JSON.stringify(names)||names.some(n=>typeof a[n]!=="function")) process.exitCode=1;', item.file, JSON.stringify(loadedNames.sort())], 'G' + index + ': verify loaded export surface');
         report.generations[index].semanticDigest = digest(JSON.stringify([
-            packageGraph(item.request, item.input), evidence.exports, evidence.bindings, evidence.functions,
+            item.graph, evidence.exports, evidence.bindings, evidence.functions,
         ]));
     }
     gates.loadability = true;
