@@ -57,6 +57,7 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
 
 structure NodeTypeHosts {
     bindings: HashMap<u64, TypeHostChoice>
+    contracts: HashMap<u64, TypeHostContract>
 }
 
 # For each parameter of the providing declaration, use the corresponding
@@ -75,7 +76,7 @@ micro provider_representation_arguments(candidate: TypeHostCandidate, arguments:
 }
 
 micro empty_node_type_hosts() -> NodeTypeHosts {
-    return NodeTypeHosts {bindings: HashMap::new(0)}
+    return NodeTypeHosts {bindings: HashMap::new(0), contracts: HashMap::new(0)}
 }
 
 # Freeze choices from the original reachable graph, before optimization.
@@ -149,7 +150,7 @@ micro link_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan, m
         }
         i = i + 1
     }
-    return Fine(NodeTypeHosts {bindings: link.resolved})
+    return Fine(NodeTypeHosts {bindings: link.resolved, contracts: link.contracts})
 }
 
 structure TypeHostFailure {
