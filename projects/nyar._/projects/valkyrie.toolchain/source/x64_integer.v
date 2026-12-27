@@ -14,6 +14,7 @@ micro x64_integer_bits(value: ExactInteger, domain: IntegerDomain) -> Result<u64
         case None: return Fail("integer constant exceeds target carrier")
     }
     if !value.negative { return Fine(magnitude) }
-    let mask: u64 = (0xffffffffffffffff as u64) >> ((64 - domain.width) as u64)
+    let all_bits: u64 = 0xffffffffffffffff
+    let mask: u64 = all_bits >> ((64 - domain.width) as u64)
     return Fine(mask - (magnitude - 1))
 }

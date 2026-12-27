@@ -191,8 +191,11 @@ unite X64Instruction {
     [constructor]
     IdivReg { divisor: Reg64 }
     [constructor]
+    IdivReg32 { divisor: Reg64 }
+    [constructor]
     DivReg { divisor: Reg64 }
     Cqo
+    Cdq
     [constructor]
     CmpRegReg { dst: Reg64, src: Reg64 }
     [constructor]
@@ -551,8 +554,8 @@ micro x64_emit_imul_reg_reg(mut out: DataByteBuffer, dst: Reg64, src: Reg64) -> 
     out.push_u8(x64_modrm(3 as u8, x64_reg_low3(dst), x64_reg_low3(src)))
 }
 
-micro x64_emit_idiv_reg(mut out: DataByteBuffer, divisor: Reg64) -> unit {
-    x64_emit_rex(out, true, false, false, x64_reg_is_extended(divisor), false)
+micro x64_emit_idiv_reg(mut out: DataByteBuffer, divisor: Reg64, wide: bool) -> unit {
+    x64_emit_rex(out, wide, false, false, x64_reg_is_extended(divisor), false)
     out.push_u8(0xF7 as u8)
     out.push_u8(x64_modrm(3 as u8, 7 as u8, x64_reg_low3(divisor)))
 }
@@ -630,9 +633,11 @@ micro x64_encode_instruction(instruction: X64Instruction) -> Result<X64EncodedIn
         case ShiftRightArithmeticCl { dst }: x64_emit_shift_cl(out, dst, 7 as u8)
         case ShiftRightLogicalCl { dst }: x64_emit_shift_cl(out, dst, 5 as u8)
         case ImulRegReg { dst, src }: x64_emit_imul_reg_reg(out, dst, src)
-        case IdivReg { divisor }: x64_emit_idiv_reg(out, divisor)
+        case IdivReg { divisor }: x64_emit_idiv_reg(out, divisor, true)
+        case IdivReg32 { divisor }: x64_emit_idiv_reg(out, divisor, false)
         case DivReg { divisor }: x64_emit_div_reg(out, divisor)
         case Cqo: out.push_bytes([0x48, 0x99])
+        case Cdq: out.push_u8(0x99 as u8)
         case CmpRegReg { dst, src }: x64_emit_cmp_reg_reg(out, dst, src)
         case Setcc { cc, dst }: x64_emit_setcc(out, cc, dst)
         case MovzxRegReg8 { dst, src }: x64_emit_movzx_reg_reg8(out, dst, src)

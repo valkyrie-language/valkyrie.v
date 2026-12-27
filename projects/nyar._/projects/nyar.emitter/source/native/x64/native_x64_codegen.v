@@ -13,7 +13,7 @@ using std.data.binary.x64.{
     MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg,
     XorReg, CmpRegReg, CmpRegImm32, Setcc, MovzxRegReg8, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
-    NotReg, NegReg, Cqo, IdivReg, DivReg,
+    NotReg, NegReg, Cqo, Cdq, IdivReg, IdivReg32, DivReg,
     SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
@@ -319,11 +319,17 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case IntegerBinary { operation, scalar, lhs, rhs, overflow, result }:
-            match overflow {
-                case Wrap:
-                    ()
+            match operation {
+                case DivideSigned | DivideUnsigned | RemainderSigned | RemainderUnsigned:
+                    match scalar {
+                        case I64: ()
+                        case I32:
+                            match operation { case DivideSigned | RemainderSigned: () else: return Fail("unsupported division width") }
+                        else: return Fail("expected integer division")
+                    }
+                    match overflow { case Trap: () else: return Fail("division requires fault semantics") }
                 else:
-                    return Fail("x64 仅实现 Wrap 溢出行为")
+                    match overflow { case Wrap: () else: return Fail("unsupported arithmetic overflow behavior") }
             }
             let lhs_offset: i32 = match native_x64_value_offset(slots, lhs, plan, "x64 值缺少栈槽") {
                 case Fine(displacement): displacement
@@ -346,13 +352,21 @@ micro native_x64_emit_instruction(
                     builder.push(SubRegReg { dst: Rax, src: Rcx })
                 case Multiply:
                     builder.push(ImulRegReg { dst: Rax, src: Rcx })
-                case DivideSigned:
-                    builder.push(Cqo)
-                    builder.push(IdivReg { divisor: Rcx })
-                case RemainderSigned:
-                    builder.push(Cqo)
-                    builder.push(IdivReg { divisor: Rcx })
-                    builder.push(MovRegReg { dst: Rax, src: Rdx })
+                case DivideSigned | RemainderSigned:
+                    match scalar {
+                        case I32:
+                            builder.push(Cdq)
+                            builder.push(IdivReg32 { divisor: Rcx })
+                        case I64:
+                            builder.push(Cqo)
+                            builder.push(IdivReg { divisor: Rcx })
+                        else: return Fail("expected signed division")
+                    }
+                    match operation {
+                        case RemainderSigned: builder.push(MovRegReg { dst: Rax, src: Rdx })
+                        else: ()
+                    }
+                    match scalar { case I32: builder.push(SignExtend32) else: () }
                 case DivideUnsigned:
                     builder.push(XorReg64 { dst: Rdx, src: Rdx })
                     builder.push(DivReg { divisor: Rcx })

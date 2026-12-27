@@ -119,6 +119,9 @@ micro test_x64_division_is_only_one_real_instruction() -> unit {
     x64_expect_single(IdivReg { divisor: Rcx }, [0x48, 0xF7, 0xF9])
     x64_expect_single(DivReg { divisor: Rcx }, [0x48, 0xF7, 0xF1])
     x64_expect_single(Cqo, [0x48, 0x99])
+    x64_expect_single(Cdq, [0x99])
+    x64_expect_single(IdivReg32 { divisor: Rcx }, [0xF7, 0xF9])
+    x64_expect_single(IdivReg32 { divisor: R8 }, [0x41, 0xF7, 0xF8])
     x64_expect_single(XorReg64 { dst: Rdx, src: Rdx }, [0x48, 0x31, 0xD2])
 }
 
@@ -226,6 +229,8 @@ micro test_x64_decoder_length_matches_encoder() -> unit {
     x64_expect_length_matches(MovzxRegReg8 { dst: Rax, src: Rsp })
     x64_expect_length_matches(Ret)
     x64_expect_length_matches(Cqo)
+    x64_expect_length_matches(Cdq)
+    x64_expect_length_matches(IdivReg32 { divisor: Rcx })
 }
 
 [test]

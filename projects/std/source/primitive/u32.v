@@ -1,6 +1,7 @@
 namespace std.primitive;
 
 using std.primitive;
+using std.math.{unsigned_quotient, unsigned_remainder, shift_left, shift_logical};
 using std.math.{residue_equal, residue_sum, residue_difference, residue_product};
 using std.math.{residue_intersection, residue_union, residue_symmetric_difference};
 
@@ -37,6 +38,22 @@ imply u32 {
 
     infix `^`(self, rhs: Self): Self {
         return residue_symmetric_difference(self as u64, rhs as u64) as u32
+    }
+
+    infix `/`(self, rhs: Self): Self {
+        return unsigned_quotient(rhs as u64, self as u64) as u32
+    }
+
+    infix `%`(self, rhs: Self): Self {
+        return unsigned_remainder(rhs as u64, self as u64) as u32
+    }
+
+    infix `<<`(self, rhs: Self): Self {
+        return shift_left(rhs as u64, self as u64) as u32
+    }
+
+    infix `>>`(self, rhs: Self): Self {
+        return shift_logical(rhs as u64, self as u64) as u32
     }
 
     # 半开区间 `[start, end)`；32 位目标 `usize = u32`，本 impl 同时服务 `usize`。

@@ -1,6 +1,7 @@
 namespace std.primitive;
 
 using std.primitive;
+using std.math.{signed_quotient_32, signed_remainder_32, shift_left, shift_arithmetic};
 using std.math.{residue_equal, residue_sum, residue_difference, residue_product};
 using std.math.{residue_intersection, residue_union, residue_symmetric_difference};
 
@@ -41,6 +42,22 @@ imply i32 {
 
     prefix `-`(self): Self {
         return (0 as i32) - self
+    }
+
+    infix `/`(self, rhs: Self): Self {
+        return signed_quotient_32(rhs as i64, self as i64) as i32
+    }
+
+    infix `%`(self, rhs: Self): Self {
+        return signed_remainder_32(rhs as i64, self as i64) as i32
+    }
+
+    infix `<<`(self, rhs: Self): Self {
+        return shift_left(rhs as u64, self as u64) as i32
+    }
+
+    infix `>>`(self, rhs: Self): Self {
+        return shift_arithmetic(rhs as i64, self as i64) as i32
     }
 
     # 半开区间 `[start, end)`；端点不假设顺序，`start > end` 得到零次迭代的空区间。

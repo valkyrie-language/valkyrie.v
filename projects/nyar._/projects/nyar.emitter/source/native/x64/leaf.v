@@ -5,8 +5,8 @@ using nyar.emitter.native.x64.program;
 using std.types.{Option, Some, None, Result, Fine, Fail};
 using std.collection.{ArrayList};
 
-# Straight-line Win64 leaf assembly with register arguments. Only RAX may
-# be written. The input registers are immutable, so no stack or saves are needed.
+# Straight-line Win64 leaf assembly. Only RAX is writable before the final
+# division sequence, which consumes RDX:RAX and can also return the remainder.
 structure Win64Leaf {
     parameters: usize
     predicate: bool
@@ -72,7 +72,52 @@ micro assemble_win64_leaf(mut builder: X64ModuleBuilder, leaf: Win64Leaf) -> Res
                 case Fail(error): return Fail(error)
             }
         }
-        if predicate || words.length() != 3 || !words⁅1⁆.ends_with(",") { return Fail("invalid leaf instruction") }
+        if predicate { return Fail("invalid instruction after predicate") }
+        let narrow: bool = words.length() == 1 && words⁅0⁆ == "cdq"
+        let signed_high: bool = narrow || (words.length() == 1 && words⁅0⁆ == "cqo")
+        let zero_high: bool = words.length() == 3 && words⁅0⁆ == "xor" && words⁅1⁆ == "rdx," && words⁅2⁆ == "rdx"
+        if signed_high || zero_high {
+            if accumulator.is_none() || leaf.parameters == 0 || i >= leaf.instructions.length() { return Fail("missing dividend") }
+            let divide: [utf8] = leaf.instructions⁅i⁆.split_whitespace()
+            i = i + 1
+            let divisor: utf8 = if narrow { "ecx" } else { "rcx" }
+            if divide.length() != 2 || divide⁅1⁆ != divisor { return Fail("invalid divisor") }
+            if (signed_high && divide⁅0⁆ != "idiv") || (zero_high && divide⁅0⁆ != "div") { return Fail("invalid high dividend") }
+            let mut operation: NativeIntegerBinaryOperation = if signed_high { DivideSigned } else { DivideUnsigned }
+            let width: X64Scalar = if narrow { I32 } else { I64 }
+            if narrow {
+                if i + 2 != leaf.instructions.length() { return Fail("expected extended division result") }
+                let extend: [utf8] = leaf.instructions⁅i⁆.split_whitespace()
+                if extend.length() != 3 || extend⁅0⁆ != "movsxd" || extend⁅1⁆ != "rax," { return Fail("invalid sign extension") }
+                if extend⁅2⁆ == "edx" { operation = RemainderSigned }
+                else if extend⁅2⁆ != "eax" { return Fail("invalid division result") }
+                i = i + 1
+            } else if i + 2 == leaf.instructions.length() {
+                let move: [utf8] = leaf.instructions⁅i⁆.split_whitespace()
+                if move.length() != 3 || move⁅0⁆ != "mov" || move⁅1⁆ != "rax," || move⁅2⁆ != "rdx" { return Fail("invalid remainder move") }
+                operation = if signed_high { RemainderSigned } else { RemainderUnsigned }
+                i = i + 1
+            }
+            if i + 1 != leaf.instructions.length() || leaf.instructions⁅i⁆ != "ret" { return Fail("expected return after division") }
+            match builder.integer_binary(target, block, operation, width, accumulator.unwrap(), inputs⁅0⁆, Trap) {
+                case Fine(value): accumulator = Some(value)
+                case Fail(error): return Fail(error)
+            }
+            continue
+        }
+        if words.length() != 3 || !words⁅1⁆.ends_with(",") { return Fail("invalid leaf instruction") }
+        if words⁅2⁆ == "cl" {
+            if leaf.parameters == 0 || words⁅1⁆ != "rax," || accumulator.is_none() { return Fail("invalid shift operands") }
+            let mut operation: NativeIntegerBinaryOperation = ShiftLeft
+            if words⁅0⁆ == "shr" { operation = ShiftRightUnsigned }
+            else if words⁅0⁆ == "sar" { operation = ShiftRightSigned }
+            else if words⁅0⁆ != "shl" { return Fail("invalid shift") }
+            match builder.integer_binary(target, block, operation, I64, accumulator.unwrap(), inputs⁅0⁆, Wrap) {
+                case Fine(value): accumulator = Some(value)
+                case Fail(error): return Fail(error)
+            }
+            continue
+        }
         let source: usize = match leaf_input(words⁅2⁆, leaf.parameters) {
             case Some(slot): slot
             case None: return Fail("undefined leaf register")

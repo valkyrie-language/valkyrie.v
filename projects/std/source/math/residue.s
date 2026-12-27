@@ -65,3 +65,76 @@ residue_symmetric_difference:
     mov rax, rcx
     xor rax, rdx
     ret
+
+# prototype int64_t int64_t int64_t
+.globl signed_quotient_32
+signed_quotient_32:
+    mov rax, rdx
+    cdq
+    idiv ecx
+    movsxd rax, eax
+    ret
+
+# prototype int64_t int64_t int64_t
+.globl signed_remainder_32
+signed_remainder_32:
+    mov rax, rdx
+    cdq
+    idiv ecx
+    movsxd rax, edx
+    ret
+
+# prototype int64_t int64_t int64_t
+.globl signed_quotient
+signed_quotient:
+    mov rax, rdx
+    cqo
+    idiv rcx
+    ret
+
+# prototype int64_t int64_t int64_t
+.globl signed_remainder
+signed_remainder:
+    mov rax, rdx
+    cqo
+    idiv rcx
+    mov rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl unsigned_quotient
+unsigned_quotient:
+    mov rax, rdx
+    xor rdx, rdx
+    div rcx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl unsigned_remainder
+unsigned_remainder:
+    mov rax, rdx
+    xor rdx, rdx
+    div rcx
+    mov rax, rdx
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl shift_left
+shift_left:
+    mov rax, rdx
+    shl rax, cl
+    ret
+
+# prototype uint64_t uint64_t uint64_t
+.globl shift_logical
+shift_logical:
+    mov rax, rdx
+    shr rax, cl
+    ret
+
+# prototype int64_t int64_t int64_t
+.globl shift_arithmetic
+shift_arithmetic:
+    mov rax, rdx
+    sar rax, cl
+    ret
