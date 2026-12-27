@@ -16,6 +16,7 @@
     "valkyrie.parse.using_alias": "using エイリアスには識別子が必要です。",
     "valkyrie.parse.namespace_primary_duplicate": "1 つのファイルで主空間（namespace!）を複数宣言できません。",
     "valkyrie.parse.generic_param": "ジェネリック引数には識別子が必要です。",
+    "valkyrie.parse.bound_colon": "制約を指定する型パラメータの後にコロンが必要です。",
     "valkyrie.parse.function_name": "関数宣言には関数名が必要です。",
     "valkyrie.parse.function_param": "関数引数には引数名が必要です。",
     "valkyrie.parse.structure_name": "型宣言には型名が必要です。",

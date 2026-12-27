@@ -1,6 +1,8 @@
 namespace nyar;
 
-using std.collection.{ArrayList};
+using nyar;
+
+using std.collection.{ArrayList, HashMap};
 using std.types.{Option, Some, None};
 
 structure SessionFileId {
@@ -26,6 +28,7 @@ structure SessionOption {
 }
 
 structure SessionInput {
+    demand: SessionDemand
     revision: u64
     packages: [utf8]
     sources: [SessionSource]
@@ -63,110 +66,115 @@ micro session_same_file(left: SessionFileId, right: SessionFileId) -> bool {
     return left.package_id == right.package_id && left.path == right.path
 }
 
-micro session_source(input: SessionInput, file: SessionFileId) -> Option<SessionSource> {
-    let mut index: usize = 0
-    while index < input.sources.length() {
-        let item: SessionSource = input.sources⁅index⁆
-        if session_same_file(item.file, file) {
-            return Some(item)
-        }
-        index = index + 1
-    }
-    return None
+# Keep the two identity components separate. Equal paths in different
+# package instances must never address the same document.
+class SessionPackageIndex {
+    files: HashMap<utf8, SessionSource>
+    members: ArrayList<SessionFileId>
+    dependencies: HashMap<utf8, utf8>
+    edges: ArrayList<SessionEdge>
 }
 
-micro session_edge(input: SessionInput, from_package: utf8, local_name: utf8) -> Option<utf8> {
-    let mut index: usize = 0
-    while index < input.edges.length() {
-        let edge: SessionEdge = input.edges⁅index⁆
-        if edge.from_package == from_package && edge.local_name == local_name {
-            return Some(edge.to_package)
-        }
-        index = index + 1
-    }
-    return None
+class SessionSourceIndex {
+    _packages: HashMap<utf8, SessionPackageIndex>
+    _options: HashMap<utf8, utf8>
 }
 
-micro session_option(input: SessionInput, name: utf8) -> Option<utf8> {
-    let mut index: usize = 0
-    while index < input.options.length() {
-        let option: SessionOption = input.options⁅index⁆
-        if option.name == name {
-            return Some(option.value)
-        }
-        index = index + 1
+imply SessionSourceIndex {
+    micro new() -> Self {
+        return SessionSourceIndex { _packages: HashMap::new(0), _options: HashMap::new(0) }
     }
-    return None
-}
 
-micro session_has_package(packages: [utf8], id: utf8) -> bool {
-    let mut index: usize = 0
-    while index < packages.length() {
-        let item: utf8 = packages⁅index⁆
-        if item == id {
-            return true
-        }
-        index = index + 1
+    micro add_package(mut self, id: utf8) -> bool {
+        if id == "" || self._packages.contains_key(id) { return false }
+        self._packages.insert(id, SessionPackageIndex {
+            files: HashMap::new(0), members: ArrayList::new(0),
+            dependencies: HashMap::new(0), edges: ArrayList::new(0)
+        })
+        return true
     }
-    return false
+
+    micro insert(mut self, source: SessionSource) -> bool {
+        let file: SessionFileId = source.file
+        let existing: Option<SessionPackageIndex> = self._packages.get(file.package_id)
+        if file.path == "" || existing.is_none() { return false }
+        let mut bucket: SessionPackageIndex = existing.unwrap()
+        if bucket.files.contains_key(file.path) { return false }
+        bucket.files.insert(file.path, source)
+        bucket.members.push(file)
+        return true
+    }
+
+    micro add_edge(mut self, edge: SessionEdge) -> bool {
+        let existing: Option<SessionPackageIndex> = self._packages.get(edge.from_package)
+        if edge.local_name == "" || existing.is_none() || !self._packages.contains_key(edge.to_package) { return false }
+        let mut bucket: SessionPackageIndex = existing.unwrap()
+        if bucket.dependencies.contains_key(edge.local_name) { return false }
+        bucket.dependencies.insert(edge.local_name, edge.to_package)
+        bucket.edges.push(edge)
+        return true
+    }
+
+    micro add_option(mut self, option: SessionOption) -> bool {
+        if option.name == "" || self._options.contains_key(option.name) { return false }
+        self._options.insert(option.name, option.value)
+        return true
+    }
+
+    micro has_package(self, id: utf8) -> bool {
+        return self._packages.contains_key(id)
+    }
+
+    micro lookup(self, file: SessionFileId) -> Option<SessionSource> {
+        let existing: Option<SessionPackageIndex> = self._packages.get(file.package_id)
+        if existing.is_none() { return None }
+        return existing.unwrap().files.get(file.path)
+    }
+
+    micro dependency(self, from_package: utf8, local_name: utf8) -> Option<utf8> {
+        let existing: Option<SessionPackageIndex> = self._packages.get(from_package)
+        if existing.is_none() { return None }
+        return existing.unwrap().dependencies.get(local_name)
+    }
+
+    micro option(self, name: utf8) -> Option<utf8> {
+        return self._options.get(name)
+    }
+
+    # Enumerations retain snapshot order, including an empty observation.
+    micro package_files(self, package_id: utf8) -> SessionPackageFiles {
+        let existing: Option<SessionPackageIndex> = self._packages.get(package_id)
+        if existing.is_none() { return SessionPackageFiles { package_id: package_id, files: [] } }
+        return SessionPackageFiles { package_id: package_id, files: existing.unwrap().members.to_array() }
+    }
+
+    micro package_edges(self, package_id: utf8) -> SessionPackageEdges {
+        let existing: Option<SessionPackageIndex> = self._packages.get(package_id)
+        if existing.is_none() { return SessionPackageEdges { package_id: package_id, edges: [] } }
+        return SessionPackageEdges { package_id: package_id, edges: existing.unwrap().edges.to_array() }
+    }
 }
 
 # Reject ambiguous identities before any provider can observe the snapshot.
-micro session_valid_input(input: SessionInput) -> bool {
-    let mut packages: ArrayList<utf8> = ArrayList::new(0)
+micro session_index_input(input: SessionInput, mut files: SessionSourceIndex) -> bool {
     let mut package_index: usize = 0
     while package_index < input.packages.length() {
-        let id: utf8 = input.packages⁅package_index⁆
-        if id == "" || session_has_package(packages.to_array(), id) {
-            return false
-        }
-        packages.push(id)
+        if !files.add_package(input.packages⁅package_index⁆) { return false }
         package_index = package_index + 1
     }
-    let mut files: ArrayList<SessionFileId> = ArrayList::new(0)
     let mut source_index: usize = 0
     while source_index < input.sources.length() {
-        let item: SessionSource = input.sources⁅source_index⁆
-        if item.file.path == "" || !session_has_package(input.packages, item.file.package_id) {
-            return false
-        }
-        let mut file_index: usize = 0
-        while file_index < files.length() {
-            let file: SessionFileId = files.to_array()⁅file_index⁆
-            if session_same_file(file, item.file) {
-                return false
-            }
-            file_index = file_index + 1
-        }
-        files.push(item.file)
+        if !files.insert(input.sources⁅source_index⁆) { return false }
         source_index = source_index + 1
     }
-    let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
     let mut edge_index: usize = 0
     while edge_index < input.edges.length() {
-        let edge: SessionEdge = input.edges⁅edge_index⁆
-        if edge.local_name == "" || !session_has_package(input.packages, edge.from_package) || !session_has_package(input.packages, edge.to_package) {
-            return false
-        }
-        let mut previous_index: usize = 0
-        while previous_index < edges.length() {
-            let previous: SessionEdge = edges.to_array()⁅previous_index⁆
-            if previous.from_package == edge.from_package && previous.local_name == edge.local_name {
-                return false
-            }
-            previous_index = previous_index + 1
-        }
-        edges.push(edge)
+        if !files.add_edge(input.edges⁅edge_index⁆) { return false }
         edge_index = edge_index + 1
     }
-    let mut options: ArrayList<utf8> = ArrayList::new(0)
     let mut option_index: usize = 0
     while option_index < input.options.length() {
-        let option: SessionOption = input.options⁅option_index⁆
-        if option.name == "" || session_has_package(options.to_array(), option.name) {
-            return false
-        }
-        options.push(option.name)
+        if !files.add_option(input.options⁅option_index⁆) { return false }
         option_index = option_index + 1
     }
     return true

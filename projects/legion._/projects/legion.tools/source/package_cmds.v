@@ -5,12 +5,11 @@ using legion;
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};
-using std.data.text.valkyrie;
+using std.data.binary;
 using std.data.text.von;
 using nyar.package_registry;
 using nyar;
 using nyar.package_manager;
-using nyar.language.valkyrie;
 
 structure PackageCommandRequest {
     project: utf8
@@ -281,61 +280,24 @@ structure LegionLocalePackage {
     directory: utf8
 }
 
-micro diagnostic_entries_from_locale_text(source: utf8, language: utf8, owner: utf8) -> [DiagnosticMessageEntry] {
-    match parse_von(source) {
-        case Fine(value):
-            let fields: [VonField] = von_as_object(value)
-            let mut collected: ArrayList<DiagnosticMessageEntry> = ArrayList::new(fields.length())
-            let mut index: usize = 0
-            while index < fields.length() {
-                let field: VonField = fields⁅index⁆
-                if field.name.length() > 0 {
-                    collected.push(DiagnosticMessageEntry {
-                        owner: owner,
-                        code: field.name,
-                        language: language,
-                        template: von_as_text(field.value)
-                    })
-                }
-                index = index + 1
-            }
-            return collected.to_array()
-        case Fail(_):
-            return []
-    }
-}
-
 # 从所有拥有 locale 资源的包加载指定语言的整句诊断模板；无源码目录时从交付资源包
 # `locale.bundle` 读取；缺资源返回空表，由呈现端保留错误码与参数。
-micro valkyrie_diagnostic_entries_for_language(packages: [LegionLocalePackage], language: utf8) -> [DiagnosticMessageEntry] {
-    let mut entries: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
+micro legion_diagnostic_entries_for_language(packages: [LegionLocalePackage], language: utf8) -> [LocaleResource] {
+    let direct: [LocaleResource] = legion_locale_resources_for_languages(packages, [language])
+    let mut entries: ArrayList<LocaleResource> = ArrayList::new(direct.length())
     let mut index: usize = 0
-    while index < packages.length() {
-        let package: LegionLocalePackage = packages⁅index⁆
-        let directory: utf8 = package.directory
-        let locale_path: utf8 = path_join(path_join(directory, "locale"), language ++ ".von")
-        match std.io.read_file_text(locale_path) {
-            case Fine(source):
-                let parsed: [DiagnosticMessageEntry] = diagnostic_entries_from_locale_text(
-                    source, language, package.name)
-                let mut parsed_index: usize = 0
-                while parsed_index < parsed.length() {
-                    entries.push(parsed⁅parsed_index⁆)
-                    parsed_index = parsed_index + 1
-                }
-            case Fail(_):
-                ()
-        }
+    while index < direct.length() {
+        entries.push(direct⁅index⁆)
         index = index + 1
     }
-    # 源码目录资源优先；交付资源包作为补充与回退，覆盖部分语言缺文件的场景。
+    # Source resources take precedence over bundled translations.
     index = 0
     while index < packages.length() {
         let candidate: utf8 = path_join(packages⁅index⁆.directory, "locale.bundle")
         if std.io.file_exists(candidate) {
             match std.io.read_file(candidate) {
                 case Fine(bytes):
-                    let bundle_entries: [DiagnosticMessageEntry] = legion_locale_bundle_diagnostic_entries(bytes, language)
+                    let bundle_entries: [LocaleResource] = legion_locale_bundle_diagnostic_entries(bytes, language)
                     let mut bundle_index: usize = 0
                     while bundle_index < bundle_entries.length() {
                         entries.push(bundle_entries⁅bundle_index⁆)
@@ -355,7 +317,7 @@ micro valkyrie_diagnostic_entries_for_language(packages: [LegionLocalePackage], 
                 if std.io.file_exists(candidate) {
                     match std.io.read_file(candidate) {
                         case Fine(bytes):
-                            let bundle_entries: [DiagnosticMessageEntry] = legion_locale_bundle_diagnostic_entries(bytes, language)
+                            let bundle_entries: [LocaleResource] = legion_locale_bundle_diagnostic_entries(bytes, language)
                             let mut bundle_index: usize = 0
                             while bundle_index < bundle_entries.length() {
                                 entries.push(bundle_entries⁅bundle_index⁆)
@@ -469,20 +431,15 @@ micro legion_locale_resources_from_bundle(bundle: [u8]) -> Result<[LocaleResourc
     }
 }
 
-micro legion_locale_bundle_diagnostic_entries(bundle: [u8], language: utf8) -> [DiagnosticMessageEntry] {
-    match nyar_locale_bundle_decode(bundle) {
+micro legion_locale_bundle_diagnostic_entries(bundle: [u8], language: utf8) -> [LocaleResource] {
+    match legion_locale_resources_from_bundle(bundle) {
         case Fine(entries):
-            let mut out: ArrayList<DiagnosticMessageEntry> = ArrayList::new(entries.length())
+            let mut out: ArrayList<LocaleResource> = ArrayList::new(entries.length())
             let mut index: usize = 0
             while index < entries.length() {
-                let entry: NyarLocaleEntry = entries⁅index⁆
+                let entry: LocaleResource = entries⁅index⁆
                 if entry.language == language {
-                    out.push(DiagnosticMessageEntry {
-                        owner: entry.package_name,
-                        code: entry.key,
-                        language: entry.language,
-                        template: entry.template
-                    })
+                    out.push(entry)
                 }
                 index = index + 1
             }
@@ -536,12 +493,12 @@ micro legion_locale_languages_in_dir(package_dir: utf8) -> [utf8] {
 }
 
 # 由编译计划中的包目录收集资源包；语言从实际资源文件发现，目录为空时返回空包（不装配资源节）。
-micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8] {
+micro legion_locale_bundle_for_packages(packages: [LegionPackageInput]) -> [u8] {
     let mut locale_packages: [LegionLocalePackage] = []
     let mut languages: [utf8] = []
     let mut index: usize = 0
     while index < packages.length() {
-        let package: ValkyriePackageInput = packages⁅index⁆
+        let package: LegionPackageInput = packages⁅index⁆
         let directory: utf8 = normalize_path(package.directory)
         if directory.length() > 0 && package.name.length() > 0 {
             let discovered: [utf8] = legion_locale_languages_in_dir(directory)
@@ -573,15 +530,10 @@ micro legion_locale_bundle_for_packages(packages: [ValkyriePackageInput]) -> [u8
     return legion_locale_bundle_for_languages(locale_packages, languages)
 }
 
-# 从交付资源包读取指定语言诊断条目；无源码目录的安装环境使用。
-micro valkyrie_diagnostic_entries_from_bundle(bundle: [u8], language: utf8) -> [DiagnosticMessageEntry] {
-    return legion_locale_bundle_diagnostic_entries(bundle, language)
-}
-
-micro legion_localized_message(entries: [DiagnosticMessageEntry], code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
-    let template: utf8 = find_diagnostic_template(entries, "legion.tools", code, language)
+micro legion_localized_message(entries: [LocaleResource], code: utf8, arguments: [SessionOption], language: utf8) -> utf8 {
+    let template: utf8 = locale_owned_template(entries, "legion.tools", code, language)
     if template.length() > 0 {
-        return apply_diagnostic_template(template, arguments)
+        return locale_render_template(template, arguments)
     }
     return ""
 }
@@ -659,125 +611,65 @@ micro legion_locale_packages(language: utf8) -> [LegionLocalePackage] {
     }
 }
 
-# 合并被编译包资源与工具自身资源：诊断与 lint 消息可能来自不同产出包。
-micro legion_merged_diagnostic_entries(packages: [LegionLocalePackage], language: utf8) -> [DiagnosticMessageEntry] {
-    let mut merged: ArrayList<DiagnosticMessageEntry> = ArrayList::new(0)
-    # 工具自身消息优先：同名 owner/code 的项目资源不得覆盖工具消息。
-    let tool_packages: [LegionLocalePackage] = legion_locale_packages(language)
-    if tool_packages.length() > 0 {
-        let tool_entries: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(tool_packages, language)
-        let mut tool_index: usize = 0
-        while tool_index < tool_entries.length() {
-            merged.push(tool_entries⁅tool_index⁆)
-            tool_index = tool_index + 1
-        }
-    }
-    let base: [DiagnosticMessageEntry] = valkyrie_diagnostic_entries_for_language(packages, language)
-    let mut index: usize = 0
-    while index < base.length() {
-        merged.push(base⁅index⁆)
-        index = index + 1
-    }
-    return merged.to_array()
-}
-
-# 冻结计划诊断条目：工具自身资源优先，项目消息只来自计划冻结的 locale 资源包。
-# 冷路径兼容入口：按需建立一次会话；多消息路径应复用会话。
-micro legion_merged_diagnostic_entries_for_plan(plan: LegionCompilePlan, language: utf8) -> [DiagnosticMessageEntry] {
-    let session: LegionToolResourceSession = legion_tool_resource_session(language)
-    return legion_session_plan_diagnostic_entries(session, plan)
-}
-
 # 工具自身消息同样只来自 locale 资源；缺资源时保留机器码与结构化参数。
 # 冷路径兼容入口：单条消息按需建立一次资源会话；
 # 一次调用内输出多条消息的路径必须复用会话对象 `legion_session_message`。
-micro legion_resource_message(code: utf8, arguments: [DiagnosticArgument], language: utf8) -> utf8 {
+micro legion_resource_message(code: utf8, arguments: [SessionOption], language: utf8) -> utf8 {
     let session: LegionToolResourceSession = legion_tool_resource_session(language)
     return legion_session_message(session, code, arguments)
 }
 
-micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions, session: LegionToolResourceSession) -> bool {
-    let package_dirs: [utf8] = plan.source_closure.package_dirs
+micro check_plan_sources(plan: LegionCompilePlan, lint: LegionLintOptions, session: LegionToolResourceSession, mut service: NyarSession) -> bool {
     let language: utf8 = session.language
-    let entries: [DiagnosticMessageEntry] = legion_session_plan_diagnostic_entries(session, plan)
-    let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(plan.source_closure.files.length())
-    let mut unit_package_ids: ArrayList<utf8> = ArrayList::new(plan.source_closure.files.length())
-    let mut package_edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
+    let entries: [LocaleResource] = legion_session_plan_diagnostic_entries(session, plan)
     let mut lint_failed: bool = false
+    let mut file_count: usize = 0
     let mut package_index: usize = 0
     while package_index < plan.source_closure.packages.length() {
-        let package: ValkyriePackageInput = plan.source_closure.packages⁅package_index⁆
-        let mut dep_index: usize = 0
-        while dep_index < package.dependencies.length() {
-            let dep: ValkyriePackageDependency = package.dependencies⁅dep_index⁆
-            package_edges.push(ValkyriePackageEdge { from_id: package.id, to_id: dep.target_id })
-            dep_index = dep_index + 1
-        }
+        let package: LegionPackageInput = plan.source_closure.packages⁅package_index⁆
         let mut source_index: usize = 0
         while source_index < package.units.length() {
-            let frozen: ValkyrieFrozenSource = package.units⁅source_index⁆
-            let file: utf8 = frozen.path
-            let source: utf8 = frozen.source
+            let frozen: LegionFrozenSource = package.units⁅source_index⁆
             if lint.enabled {
-                let line_count: usize = count_source_lines(source)
+                let line_count: usize = count_source_lines(frozen.source)
                 if line_count > lint.error_lines {
                     let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_error", [
-                        DiagnosticArgument { name: "threshold", value: "{lint.error_lines}" }
+                        SessionOption { name: "threshold", value: "{lint.error_lines}" }
                     ], language)
-                    std.io.error(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
+                    std.io.error(frozen.path ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
                     lint_failed = true
                 }
                 else if line_count > lint.warn_lines {
                     let message: utf8 = legion_localized_message(entries, "legion.lint.file_lines_warning", [
-                        DiagnosticArgument { name: "threshold", value: "{lint.warn_lines}" }
+                        SessionOption { name: "threshold", value: "{lint.warn_lines}" }
                     ], language)
-                    std.io.print_line(file ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
+                    std.io.print_line(frozen.path ++ ":" ++ "{line_count}" ++ ": " ++ message ++ " [valkyrie.lint.file_lines]")
                 }
             }
-            units.push(ValkyrieSourceUnit {
-                package_name: package.name,
-                path: file,
-                source: source
-            })
-            unit_package_ids.push(package.id)
+            file_count = file_count + 1
             source_index = source_index + 1
         }
         package_index = package_index + 1
     }
-    let result: ValkyrieCompileResult = valkyrie_run_frontend_with_graph(
-        units.to_array(),
-        unit_package_ids.to_array(),
-        package_edges.to_array(),
-        false)
-    if !result.success {
-        std.io.error(format_compile_error_localized(result.error, entries, language))
-        return false
-    }
-    if lint.enabled && lint.semantic_enabled {
-        let findings: [ValkyrieLintFinding] = valkyrie_lint_units(units.to_array(), result.parsed_modules)
-        let mut finding_index: usize = 0
-        while finding_index < findings.length() {
-            let finding: ValkyrieLintFinding = findings⁅finding_index⁆
-            let template: utf8 = find_diagnostic_template(entries, "nyar.language.valkyrie", finding.rule, language)
-            let message: utf8 = if template.length() > 0 {
-                apply_diagnostic_template(template, finding.arguments)
-            }
-            else {
-                finding.message
-            }
-            std.io.print_line(finding.path ++ ":" ++ "{finding.line}" ++ ":" ++ "{finding.column}"
-                ++ ": " ++ finding.severity ++ ": " ++ message ++ " [" ++ finding.rule ++ "]")
-            finding_index = finding_index + 1
+    let request: LegionBackendExecutionRequest = build_backend_execution_request(plan, false)
+    let gate: SessionBuildGate = legion_check_snapshot(service, request)
+    if gate.input.is_none() {
+        let gate_diagnostics: [SessionDiagnostic] = session_gate_diagnostics(gate)
+        let mapped: [LegionBuildDiagnostic] = legion_map_session_diagnostics(gate_diagnostics, request.packages)
+        let mut diagnostic_index: usize = 0
+        while diagnostic_index < mapped.length() {
+            std.io.error(legion_render_build_diagnostic(mapped⁅diagnostic_index⁆, plan, session))
+            diagnostic_index = diagnostic_index + 1
         }
+        return false
     }
     if lint_failed {
         std.io.error(legion_localized_message(entries, "legion.check.failed", [], language))
         return false
     }
-    let file_count: usize = units.length()
     let passed: utf8 = legion_localized_message(entries, "legion.check.passed", [
-        DiagnosticArgument { name: "project", value: plan.project_name },
-        DiagnosticArgument { name: "count", value: "{file_count}" }
+        SessionOption { name: "project", value: plan.project_name },
+        SessionOption { name: "count", value: "{file_count}" }
     ], language)
     std.io.print_line(passed)
     return true
@@ -788,20 +680,24 @@ micro check_single_project(
     requested_target: utf8,
     verbose: bool,
     language: utf8,
+    build_host: utf8,
     lint: LegionLintOptions,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex
+    build_index: LegionWorkspaceIndex,
+    mut service: NyarSession
 ) -> bool {
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
     let auto_link: WorkspaceAutoLinkResult = try_load_workspace_auto_link(project_dir, language)
     match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, language) {
         case Fine(manifest):
             let request: BuildRequest = BuildRequest {
+                demand: FullCheck,
                 project: project_dir,
                 target: requested_target,
                 output: "",
                 verbose: verbose,
-                language: language
+                language: language,
+                build_host: build_host
             }
             match legion_build_contexts(project_dir, manifest_path, manifest, request) {
                 case Fine(contexts):
@@ -810,12 +706,12 @@ micro check_single_project(
                     while context_index < contexts.length() {
                         match build_compile_plan_with_index(contexts⁅context_index⁆, manifest, build_index) {
                             case Fine(plan):
-                                if !check_plan_sources(plan, lint, session) {
+                                if !check_plan_sources(plan, lint, session, service) {
                                     ok = false
                                 }
                             case Fail(error):
                                 std.io.error(legion_session_message(session, "legion.check.plan_failed", [
-                                    DiagnosticArgument { name: "detail", value: error.message }
+                                    SessionOption { name: "detail", value: error.message }
                                 ]))
                                 ok = false
                         }
@@ -824,13 +720,13 @@ micro check_single_project(
                     return ok
                 case Fail(error):
                     std.io.error(legion_session_message(session, "legion.check.context_failed", [
-                        DiagnosticArgument { name: "detail", value: error.message }
+                        SessionOption { name: "detail", value: error.message }
                     ]))
                     return false
             }
         case Fail(error):
             std.io.error(legion_session_message(session, "legion.check.parse_project_manifest_failed", [
-                DiagnosticArgument { name: "detail", value: error.message }
+                SessionOption { name: "detail", value: error.message }
             ]))
             return false
     }
@@ -841,9 +737,11 @@ micro check_workspace(
     requested_target: utf8,
     verbose: bool,
     language: utf8,
+    build_host: utf8,
     lint: LegionLintOptions,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex
+    build_index: LegionWorkspaceIndex,
+    mut service: NyarSession
 ) -> bool {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
     if manifest_path.length() == 0 {
@@ -863,12 +761,12 @@ micro check_workspace(
             while member_index < members.length() {
                 let member_dir: utf8 = path_join(workspace_dir, members⁅member_index⁆)
                 if std.io.file_exists(path_join(member_dir, "legions.von")) {
-                    if !check_workspace(member_dir, requested_target, verbose, language, lint, session, build_index) {
+                    if !check_workspace(member_dir, requested_target, verbose, language, build_host, lint, session, build_index, service) {
                         ok = false
                     }
                 }
                 else if std.io.file_exists(path_join(member_dir, "legion.von")) {
-                    if !check_single_project(member_dir, requested_target, verbose, language, lint, session, build_index) {
+                    if !check_single_project(member_dir, requested_target, verbose, language, build_host, lint, session, build_index, service) {
                         ok = false
                     }
                 }
@@ -877,13 +775,13 @@ micro check_workspace(
             return ok
         case Fail(error):
             std.io.error(legion_session_message(session, "legion.check.parse_workspace_manifest_failed", [
-                DiagnosticArgument { name: "detail", value: error.message }
+                SessionOption { name: "detail", value: error.message }
             ]))
             return false
     }
 }
 
-micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions) -> i32 {
+micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions, mut service: NyarSession) -> i32 {
     let project_dir: utf8 = match resolve_project_dir(request.project, request.language) {
         case Fine(path):
             path
@@ -897,10 +795,10 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions)
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let mut ok: bool = false
     if std.io.file_exists(project_manifest) {
-        ok = check_single_project(project_dir, request.target, request.verbose, request.language, lint, session, build_index)
+        ok = check_single_project(project_dir, request.target, request.verbose, request.language, request.build_host, lint, session, build_index, service)
     }
     else if workspace_manifest.length() > 0 {
-        ok = check_workspace(project_dir, request.target, request.verbose, request.language, lint, session, build_index)
+        ok = check_workspace(project_dir, request.target, request.verbose, request.language, request.build_host, lint, session, build_index, service)
     }
     else {
         std.io.error(legion_session_message(session, "legion.check.missing_manifest", []))
@@ -931,13 +829,13 @@ micro execute_install(args: [utf8]) -> unit {
         let install_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, request.package_name, request.version)
         if !install_attempt.ok {
             std.io.error(legion_resource_message("legion.pkg.install_failed", [
-                DiagnosticArgument { name: "detail", value: install_attempt.error }
+                SessionOption { name: "detail", value: install_attempt.error }
             ], request.language))
         } else {
             let package: Package = install_attempt.package
             std.io.print_line(legion_resource_message("legion.pkg.installed", [
-                DiagnosticArgument { name: "name", value: package.name },
-                DiagnosticArgument { name: "version", value: package.version }
+                SessionOption { name: "name", value: package.name },
+                SessionOption { name: "version", value: package.version }
             ], request.language))
         }
         return
@@ -945,7 +843,7 @@ micro execute_install(args: [utf8]) -> unit {
     let deps_attempt: CountInstallAttempt = manager_install_dependencies_attempt(manager)
     if !deps_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.dependencies_install_failed", [
-            DiagnosticArgument { name: "detail", value: deps_attempt.error }
+            SessionOption { name: "detail", value: deps_attempt.error }
         ], request.language))
         return
     }
@@ -977,7 +875,7 @@ micro execute_remove(args: [utf8]) -> unit {
     lock_remove_package(manager.lock_file, request.package_name)
     save_lock_file(manager.lock_file)
     std.io.print_line(legion_resource_message("legion.pkg.removed", [
-        DiagnosticArgument { name: "name", value: request.package_name }
+        SessionOption { name: "name", value: request.package_name }
     ], request.language))
 }
 
@@ -999,14 +897,14 @@ micro execute_update(args: [utf8]) -> unit {
     let update_attempt: PackageInstallAttempt = manager_install_one_attempt(manager, package_name, request.version)
     if !update_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.update_failed", [
-            DiagnosticArgument { name: "detail", value: update_attempt.error }
+            SessionOption { name: "detail", value: update_attempt.error }
         ], request.language))
         return
     }
     let package: Package = update_attempt.package
     std.io.print_line(legion_resource_message("legion.pkg.updated", [
-        DiagnosticArgument { name: "name", value: package.name },
-        DiagnosticArgument { name: "version", value: package.version }
+        SessionOption { name: "name", value: package.name },
+        SessionOption { name: "version", value: package.version }
     ], request.language))
 }
 
@@ -1025,7 +923,7 @@ micro execute_search(args: [utf8]) -> unit {
             print_search_results(packages, request.language)
         case Fail(error):
             std.io.error(legion_resource_message("legion.pkg.search_failed", [
-                DiagnosticArgument { name: "detail", value: error }
+                SessionOption { name: "detail", value: error }
             ], request.language))
     }
 }
@@ -1059,7 +957,7 @@ micro execute_info(args: [utf8]) -> unit {
     let info_attempt: RegistryPackageAttempt = manager_info_attempt(manager, request.package_name)
     if !info_attempt.ok {
         std.io.error(legion_resource_message("legion.pkg.query_failed", [
-            DiagnosticArgument { name: "detail", value: info_attempt.error }
+            SessionOption { name: "detail", value: info_attempt.error }
         ], request.language))
         return
     }
@@ -1088,12 +986,12 @@ micro execute_vendor(args: [utf8]) -> unit {
         let result: TokenVerifyResult = manager_vendor_login(manager, request.token)
         if result.valid {
             std.io.print_line(legion_resource_message("legion.vendor.logged_in", [
-                DiagnosticArgument { name: "registry", value: request.registry },
-                DiagnosticArgument { name: "username", value: result.username }
+                SessionOption { name: "registry", value: request.registry },
+                SessionOption { name: "username", value: result.username }
             ], request.language))
         } else {
             std.io.error(legion_resource_message("legion.vendor.login_failed", [
-                DiagnosticArgument { name: "detail", value: result.error_message }
+                SessionOption { name: "detail", value: result.error_message }
             ], request.language))
         }
         return
@@ -1109,11 +1007,11 @@ micro execute_vendor(args: [utf8]) -> unit {
     }
     if sub == "list" || sub == "logout" {
         std.io.print_line(legion_resource_message("legion.vendor.local_registry_no_credentials", [
-            DiagnosticArgument { name: "subcommand", value: sub }
+            SessionOption { name: "subcommand", value: sub }
         ], request.language))
         return
     }
     std.io.error(legion_resource_message("legion.vendor.unknown_subcommand", [
-        DiagnosticArgument { name: "subcommand", value: sub }
+        SessionOption { name: "subcommand", value: sub }
     ], request.language))
 }

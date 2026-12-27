@@ -13,7 +13,7 @@
         "projects/nyar.optimizer",
         "projects/nyar.emitter",
         "projects/nyar.language.valkyrie",
-        "projects/nyar.language.native",
+        "projects/valkyrie.toolchain",
         "projects/nyar.package_manager",
         "projects/nyar.package_registry"
     ],

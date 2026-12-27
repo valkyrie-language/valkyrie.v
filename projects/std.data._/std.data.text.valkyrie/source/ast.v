@@ -17,9 +17,15 @@ micro new_identifier_node(name: utf8, start: usize, stop: usize) -> IdentifierNo
     }
 }
 
+structure ValkyrieAttributeArgument {
+    label: utf8
+    expression: i32
+    span: ValkyrieSpan
+}
+
 class ValkyrieAttribute {
     name: utf8
-    arguments: [utf8]
+    arguments: [ValkyrieAttributeArgument]
     span: ValkyrieSpan
 }
 
@@ -93,14 +99,100 @@ class ValkyrieVariant {
     span: ValkyrieSpan
 }
 
+structure ValkyrieBoundArgument {
+    label: utf8
+    ty: utf8
+    span: ValkyrieSpan
+}
+
 structure ValkyrieTypeBound {
     parameter: utf8
     trait_name: utf8
+    arguments: [ValkyrieBoundArgument]
+    span: ValkyrieSpan
+}
+
+# 成员声明的语法形式：普通函数/方法与可重载运算符分开参与成员查询。
+enums ValkyrieFunctionForm {
+    Ordinary
+    Infix
+    Prefix
+    Postfix
+    Suffix
+    # A quoted member reference carries no declaration fixity of its own.
+    OperatorMember
+}
+
+micro valkyrie_function_form_from_keyword(keyword: utf8) -> ValkyrieFunctionForm {
+    if keyword == "infix" {
+        return Infix
+    }
+    if keyword == "prefix" {
+        return Prefix
+    }
+    if keyword == "postfix" {
+        return Postfix
+    }
+    if keyword == "suffix" {
+        return Suffix
+    }
+    return Ordinary
+}
+
+micro valkyrie_function_form_is_ordinary(form: ValkyrieFunctionForm) -> bool {
+    match form {
+        case Ordinary:
+            return true
+        else:
+            return false
+    }
+}
+
+micro valkyrie_function_form_matches(actual: ValkyrieFunctionForm, required: ValkyrieFunctionForm) -> bool {
+    match actual {
+        case Ordinary:
+            match required {
+                case Ordinary:
+                    return true
+                else:
+                    return false
+            }
+        case Infix:
+            match required {
+                case Infix:
+                    return true
+                else:
+                    return false
+            }
+        case Prefix:
+            match required {
+                case Prefix:
+                    return true
+                else:
+                    return false
+            }
+        case Postfix:
+            match required {
+                case Postfix:
+                    return true
+                else:
+                    return false
+            }
+        case OperatorMember: return false
+        case Suffix:
+            match required {
+                case Suffix:
+                    return true
+                else:
+                    return false
+            }
+    }
 }
 
 class ValkyrieFunction {
     name: IdentifierNode
     keyword: utf8
+    form: ValkyrieFunctionForm
     owner_type: utf8
     namespace_path: utf8
     type_parameters: [utf8]
@@ -118,9 +210,11 @@ class ValkyrieFunction {
 }
 
 class ValkyrieStructure {
+    is_alias: bool
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
+    bounds: [ValkyrieTypeBound]
     fields: [ValkyrieField]
     is_class: bool
     attributes: [ValkyrieAttribute]
@@ -131,6 +225,7 @@ class ValkyrieUnite {
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
+    bounds: [ValkyrieTypeBound]
     variants: [ValkyrieVariant]
     span: ValkyrieSpan
 }
@@ -165,11 +260,13 @@ class ValkyrieTrait {
     name: IdentifierNode
     namespace_path: utf8
     type_parameters: [utf8]
+    bounds: [ValkyrieTypeBound]
     assoc_names: [utf8]
     span: ValkyrieSpan
 }
 
 class ValkyrieTraitImpl {
+    span: ValkyrieSpan
     members: [ValkyrieFunctionSyntaxId]
     owner_type: utf8
     trait_name: utf8
@@ -195,6 +292,9 @@ structure ValkyrieRoot {
 }
 
 class ValkyrieModule {
+    # Only attributes on the file namespace belong to every declaration.
+    file_attributes: [ValkyrieAttribute]
+    attributes: [ValkyrieAttribute]
     path: utf8
     namespace_path: utf8
     is_primary_namespace: bool
@@ -217,6 +317,8 @@ class ValkyrieModule {
 
 micro empty_valkyrie_module(path: utf8) -> ValkyrieModule {
     return ValkyrieModule {
+        file_attributes: [],
+        attributes: [],
         path: path,
         namespace_path: "",
         is_primary_namespace: false,

@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 using std.collection.{ArrayList};
 using std.types.{Option, Some, None};
 
@@ -48,11 +50,11 @@ imply SessionArtifactMemoTable {
         return SessionArtifactMemoTable { _entries: ArrayList::new(0) }
     }
 
-    micro find(self, request: SessionRequest, provider: SessionArtifactProvider, input: SessionInput) -> Option<SessionArtifactMemo> {
+    micro find(self, request: SessionRequest, provider: SessionArtifactProvider, input: SessionInput, files: SessionSourceIndex) -> Option<SessionArtifactMemo> {
         let mut index: usize = 0
         while index < self._entries.length() {
             let item: SessionArtifactMemo = self._entries⁅index⁆
-            if session_same_request(item.request, request) && item.implementation == provider.implementation && item.version == provider.version && item.reads.matches(input) {
+            if session_same_request(item.request, request) && item.implementation == provider.implementation && item.version == provider.version && item.reads.matches_indexed(input, files) {
                 return Some(item)
             }
             index = index + 1
@@ -132,7 +134,7 @@ imply SessionArtifactService {
 
     micro prepare_registered(mut self, input: SessionInput, request: SessionRequest, provider: SessionArtifactProvider) -> SessionArtifactPending {
         let revision: Option<u64> = Some(input.revision)
-        let mut reads: SessionReads = SessionReads::new(input)
+        let mut reads: SessionReads = SessionReads::new(input, self._workspace.source_index())
         let source: Option<SessionSource> = reads.source(request.file)
         if source.is_none() {
             return session_artifact_pending(self._workspace, self._cache, revision, MissingSource, None, false)
@@ -143,7 +145,7 @@ imply SessionArtifactService {
                 return session_artifact_pending(self._workspace, self._cache, revision, InvalidRange, None, false)
             }
         }
-        let cached: Option<SessionArtifactMemo> = self._cache.find(request, provider, input)
+        let cached: Option<SessionArtifactMemo> = self._cache.find(request, provider, input, self._workspace.source_index())
         if cached.is_some() {
             return session_artifact_pending(self._workspace, self._cache, revision, Ready, cached, true)
         }

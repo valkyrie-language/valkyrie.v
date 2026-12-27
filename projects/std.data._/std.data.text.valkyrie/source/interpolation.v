@@ -29,7 +29,8 @@ micro val_shift_tokens(tokens: [ValkyrieToken], offset: usize, base_line: usize,
                 stop: token.span.stop + offset
             },
             line: line,
-            column: column
+            column: column,
+            operator_name: token.operator_name
         })
         index = index + 1
     }
@@ -258,9 +259,8 @@ imply ValkyrieParser {
                     return -1
                 }
                 let expr_span: ValkyrieSpan = self.expression_span(expr_id)
-                let field_expr: i32 = self.push_expression(Field { object: expr_id, field: "display" }, expr_span)
-                let call_expr: i32 = self.push_expression(Call { callee: field_expr, arguments: [] }, expr_span)
-                segments.push(call_expr)
+                let hole_expr: i32 = self.push_expression(InterpolationHole { value: expr_id }, expr_span)
+                segments.push(hole_expr)
                 index = close as usize + 1 as usize
                 segment_start = index
                 continue
@@ -279,13 +279,6 @@ imply ValkyrieParser {
                 StringLiteral { value: "", quote: capture.quote, quote_prefix: "", template: true },
                 tok.span)
         }
-        let mut result: i32 = segments⁅0⁆
-        let mut segment_index: usize = 1 as usize
-        while segment_index < segments.length() {
-            let right: i32 = segments⁅segment_index⁆
-            result = self.push_expression(Binary { op: Concat, left: result, right: right }, tok.span)
-            segment_index = segment_index + 1 as usize
-        }
-        return result
+        return self.push_expression(Interpolation { segments: segments.to_array() }, tok.span)
     }
 }

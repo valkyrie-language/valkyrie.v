@@ -157,6 +157,14 @@
         "Source file is outside the package directory: {0}",
     "legion.plan.freeze_source_failed":
         "Failed to freeze source input: {0}",
+    "legion.manifest.invalid_dependency":
+        "Invalid or duplicate dependency: {0}.",
+    "legion.manifest.name_required":
+        "The package manifest must declare a name.",
+    "legion.plan.dependency_ambiguous":
+        "Ambiguous dependency {0}: {1} and {2}.",
+    "legion.plan.dependency_unsatisfied":
+        "No candidate for {0} satisfies version {1} and ABI {2}.",
     "legion.plan.dependency_dir_missing":
         "Dependency package directory not found: {0}",
     "legion.plan.no_sources":

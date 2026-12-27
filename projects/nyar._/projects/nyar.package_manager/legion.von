@@ -3,7 +3,7 @@
     version: "workspace",
     description: "Nyar 包管理器核心（install / publish / lock / manifest）",
     type: "library",
-    dependencies: { "std": { version: "workspace" },
+    dependencies: {
         "std": { version: "workspace" },
         "std.data.text.von": { version: "workspace" },
         "nyar.package_registry": { version: "workspace" }

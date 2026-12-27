@@ -71,17 +71,11 @@ micro test_target_architecture_and_sdk_enums() {
     if legion_canonical_target("wasm") != "wasm32-unknown-unknown-wasm" {
         std::types::panic("wasm target must canonicalize")
     }
-    match legion_parse_architecture("wasm32") {
-        case Wasm:
+    match legion_resolve_target_plan("node", "") {
+        case MissingHostFacts { requested }:
             ()
         else:
-            std::types::panic("wasm32 architecture must decode to Wasm")
-    }
-    match legion_parse_architecture("unknown-arch") {
-        case Unknown:
-            ()
-        else:
-            std::types::panic("unknown architecture must decode to Unknown")
+            std::types::panic("a host-relative target requires a supplied host")
     }
     match legion_parse_sdk_kind("distribution-default") {
         case DistributionDefault:

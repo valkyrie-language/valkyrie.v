@@ -5,6 +5,7 @@ using std.types.{Some, None};
 
 micro session_symbols_input(file: SessionFileId, revision: u64, target_version: u64, mode: utf8) -> SessionInput {
     return SessionInput {
+        demand: FullCheck,
         revision: revision, packages: ["app", "lib#1", "lib#2"],
         edges: [SessionEdge { from_package: "app", local_name: "lib", to_package: "lib#2" }],
         sources: [

@@ -133,6 +133,9 @@ micro extract_valkyrie_pattern(node: GreenNode, tokens: [ValkyrieToken], start: 
             else if syntax.index == valkyrie_pattern_syntax(VARIANT_RECORD).index {
                 pattern_kind = VariantRecord
             }
+            else if first.text == "true" || first.text == "false" {
+                pattern_kind = Literal
+            }
             else if first.text == "_" {
                 pattern_kind = Wildcard
             }
@@ -144,6 +147,7 @@ micro extract_valkyrie_pattern(node: GreenNode, tokens: [ValkyrieToken], start: 
     valkyrie_pattern_bindings(node, tokens, start, names, fields)
     return ValkyriePattern {
         kind: pattern_kind,
+        token_kind: first.kind,
         text: first.text,
         bindings: names.to_array(),
         binding_fields: fields.to_array(),

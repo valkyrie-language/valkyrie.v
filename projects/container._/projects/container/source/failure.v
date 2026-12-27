@@ -87,21 +87,21 @@ micro container_failure_detail(failure: ContainerFailure) -> utf8 {
 #     container.runtime.invalid_state  生命周期状态不允许该操作（如对已停的容器 start）
 #     container.runtime.missing_rootfs 容器缺 rootfs/快照
 micro container_failure_raise_storage(code: utf8, detail: utf8) -> ContainerFailure {
-    raise StorageFailure { code: code, detail: detail }
+    raise (StorageFailure { code: code, detail: detail })
 }
 
 micro container_failure_raise_integrity(code: utf8, detail: utf8) -> ContainerFailure {
-    raise IntegrityFailure { code: code, detail: detail }
+    raise (IntegrityFailure { code: code, detail: detail })
 }
 
 micro container_failure_raise_registry(code: utf8, detail: utf8) -> ContainerFailure {
-    raise RegistryFailure { code: code, detail: detail }
+    raise (RegistryFailure { code: code, detail: detail })
 }
 
 micro container_failure_raise_reference(code: utf8, detail: utf8) -> ContainerFailure {
-    raise ReferenceFailure { code: code, detail: detail }
+    raise (ReferenceFailure { code: code, detail: detail })
 }
 
 micro container_failure_raise_runtime(code: utf8, detail: utf8) -> ContainerFailure {
-    raise RuntimeFailure { code: code, detail: detail }
+    raise (RuntimeFailure { code: code, detail: detail })
 }

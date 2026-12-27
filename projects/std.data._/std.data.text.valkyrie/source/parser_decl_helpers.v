@@ -12,7 +12,7 @@ using std.collection::{ArrayList};
 imply ValkyrieParser {
     # ── 类型与声明辅助 ──────────────────────────────────────────
 
-    micro parse_type_parameters(mut self) -> [utf8] {
+    micro parse_type_parameters(mut self, mut bounds: ArrayList<ValkyrieTypeBound>) -> [utf8] {
         let mut params: [utf8] = []
         if !self.is_symbol("<") && !self.is_symbol("⟨") {
             return params
@@ -32,12 +32,7 @@ imply ValkyrieParser {
             }
             params = val_push(params, tok.text)
             self.advance()
-            # 跳过约束 `T: Trait` 的原始 token，直到分隔符
-            if self.consume_symbol(":") {
-                while !self._failed && !self.at_end() && !self.is_symbol(",") && !self.is_symbol(close_text) {
-                    self.advance()
-                }
-            }
+            if self.consume_symbol(":") { self.parse_parameter_bounds(tok, bounds) }
             if self.consume_symbol(",") {
                 continue
             }
@@ -47,35 +42,70 @@ imply ValkyrieParser {
             self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", [])
             return params
         }
+        if !self._failed { self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", []) }
         return params
     }
 
-    # 收集平衡尖括号内的泛型实参原文（含首尾括号），用于表达式中的 turbofish。
-    micro collect_generic_arguments(mut self) -> utf8 {
-        if !self.is_symbol("<") && !self.is_symbol("⟨") {
-            return ""
-        }
-        let mut depth: i32 = 0
-        let mut collected: utf8 = ""
+    micro parse_bound_arguments(mut self) -> [ValkyrieBoundArgument] {
+        if !self.is_symbol("<") && !self.is_symbol("⟨") { return [] }
+        let close: utf8 = if self.is_symbol("<") { ">" } else { "⟩" }
+        self.advance()
+        let mut arguments: ArrayList<ValkyrieBoundArgument> = ArrayList::new(2)
         while !self._failed && !self.at_end() {
-            let tok: ValkyrieToken = self.current()
-            if valkyrie_token_is_symbol(tok) {
-                if tok.text == "<" || tok.text == "⟨" {
-                    depth = depth + 1
-                }
-                else if tok.text == ">" || tok.text == "⟩" {
-                    depth = depth - 1
-                }
+            let first: ValkyrieToken = self.current()
+            let next: ValkyrieToken = self.peek_at(1)
+            let mut label: utf8 = ""
+            if valkyrie_token_is_identifier(first) && valkyrie_token_is_symbol(next) && next.text == "=" {
+                label = first.text
+                self.advance()
+                self.advance()
             }
-            collected = collected ++ tok.text
-            self.advance()
-            if depth <= 0 {
-                break
+            let ty: ValkyrieTypeAnnotation = self.parse_type_annotation(false)
+            if ty.syntax < 0 {
+                self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                return []
             }
+            arguments.push(ValkyrieBoundArgument {
+                label: label, ty: ty.text, span: ValkyrieSpan { start: first.span.start, stop: self.previous_stop() }
+            })
+            if self.consume_symbol(close) { return arguments.to_array() }
+            if !self.consume_symbol(",") { break }
         }
-        return collected
+        self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", [])
+        return []
     }
 
+    micro parse_parameter_bounds(mut self, param: ValkyrieToken, mut bounds: ArrayList<ValkyrieTypeBound>) -> unit {
+        while !self._failed {
+            let start: usize = self.current().span.start
+            let path: utf8 = self.parse_path_text()
+            if self._failed { return }
+            let arguments: [ValkyrieBoundArgument] = self.parse_bound_arguments()
+            if self._failed { return }
+            bounds.push(ValkyrieTypeBound {
+                parameter: param.text, trait_name: path, arguments: arguments,
+                span: ValkyrieSpan { start: start, stop: self.previous_stop() }
+            })
+            if !self.consume_symbol("&") && !self.consume_symbol("+") { break }
+        }
+    }
+
+    micro parse_where_bounds(mut self, mut bounds: ArrayList<ValkyrieTypeBound>) -> unit {
+        if self._failed || !self.is_word("where") { return }
+        self.advance()
+        while !self._failed {
+            let param: ValkyrieToken = self.current()
+            if !valkyrie_token_is_identifier(param) {
+                self.fail_with_arguments(param, "valkyrie.parse.generic_param", [])
+                return
+            }
+            self.advance()
+            if !self.expect_symbol(":", "valkyrie.parse.bound_colon") { return }
+            self.parse_parameter_bounds(param, bounds)
+            if !self.consume_symbol(",") { break }
+            if self.is_symbol("\{") { break }
+        }
+    }
 
     micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8, allow_bodyless: bool) -> unit {
         let kw: ValkyrieToken = self.current()
@@ -94,7 +124,8 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        let type_params: [utf8] = self.parse_type_parameters()
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(0)
+        let type_params: [utf8] = self.parse_type_parameters(bounds)
         if self._failed {
             return
         }
@@ -186,49 +217,8 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        let mut bounds: [ValkyrieTypeBound] = []
-        if self.is_word("where") {
-            self.advance()
-            while !self._failed && !self.at_end() && !self.is_symbol("\{") {
-                let param_tok: ValkyrieToken = self.current()
-                if !valkyrie_token_is_identifier(param_tok) {
-                    break
-                }
-                self.advance()
-                if !self.consume_symbol(":") {
-                    break
-                }
-                let mut trait_text: utf8 = ""
-                let mut bound_depth: i32 = 0
-                while !self._failed && !self.at_end() && !self.is_symbol("\{") {
-                    if bound_depth == 0 && self.is_symbol(",") {
-                        break
-                    }
-                    let tok: ValkyrieToken = self.current()
-                    if valkyrie_token_is_symbol(tok) {
-                        if tok.text == "<" || tok.text == "⟨" {
-                            bound_depth = bound_depth + 1
-                        }
-                        else if tok.text == ">" || tok.text == "⟩" {
-                            if bound_depth > 0 {
-                                bound_depth = bound_depth - 1
-                            }
-                        }
-                    }
-                    trait_text = trait_text ++ tok.text
-                    self.advance()
-                }
-                if trait_text.length() > 0 {
-                    bounds = val_push(bounds, ValkyrieTypeBound {
-                        parameter: param_tok.text,
-                        trait_name: trait_text
-                    })
-                }
-                if !self.consume_symbol(",") {
-                    break
-                }
-            }
-        }
+        self.parse_where_bounds(bounds)
+        if self._failed { return }
         let mut has_body: bool = true
         let mut body_block: i32 = -1
         if allow_bodyless && !self.is_symbol("\{") {
@@ -253,13 +243,14 @@ imply ValkyrieParser {
         self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             keyword: keyword,
+            form: valkyrie_function_form_from_keyword(keyword),
             owner_type: owner_type,
             namespace_path: self._namespace,
             type_parameters: type_params,
             parameters: params,
             return_type: return_type,
             return_type_syntax: return_type_syntax,
-            bounds: bounds,
+            bounds: bounds.to_array(),
             has_body: has_body,
             body_block: body_block,
             attributes: attrs,
@@ -278,7 +269,9 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        let type_params: [utf8] = self.parse_type_parameters()
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(0)
+        let type_params: [utf8] = self.parse_type_parameters(bounds)
+        self.parse_where_bounds(bounds)
         if self._failed {
             return
         }
@@ -341,7 +334,7 @@ imply ValkyrieParser {
                 }
                 if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
                     || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
-                    self.parse_function_declaration(member_attrs, false, owner_text, val_attributes_allow_bodyless(member_attrs))
+                    self.parse_function_declaration(member_attrs, false, owner_text, true)
                     continue
                 }
                 if valkyrie_token_is_identifier(self.current()) && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
@@ -387,9 +380,11 @@ imply ValkyrieParser {
             return
         }
         self._structures.push(ValkyrieStructure {
+            is_alias: false,
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
+            bounds: bounds.to_array(),
             fields: fields,
             is_class: is_class,
             attributes: attrs,

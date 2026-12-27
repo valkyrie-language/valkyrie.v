@@ -1,13 +1,13 @@
 namespace legion;
 
 using legion;
+using nyar;
 
 using std.data.text.von;
 using std.io;
 using std.collection;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.digest.{digest_hex_text, digest_sha256};
-using std.data.text.valkyrie;
 
 structure LegionBuildTargetOptions {
     source_map: bool
@@ -23,6 +23,7 @@ structure LegionBuildTarget {
 
 structure LegionDependency {
     name: utf8
+    package_name: utf8
     version: utf8
     abi: utf8
 }
@@ -34,6 +35,7 @@ enums LegionSdkKind {
 }
 
 structure LegionProjectManifest {
+    demand: SessionDemand
     name: utf8
     source_sha256: utf8
     product: utf8
@@ -121,11 +123,11 @@ micro legion_read_manifest_text(path: utf8, language: utf8) -> VonParseResult<ut
             match std.io.io_error_kind(error) {
                 case InvalidEncoding:
                     return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.invalid_utf8", [
-                        DiagnosticArgument { name: "path", value: path }
+                        SessionOption { name: "path", value: path }
                     ], language), 0, 0))
                 else:
                     return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.read_failed", [
-                        DiagnosticArgument { name: "path", value: path }
+                        SessionOption { name: "path", value: path }
                     ], language), 0, 0))
             }
     }
@@ -199,41 +201,68 @@ micro legion_collect_publish_targets(value: VonValue, default_version: utf8) -> 
     return result.to_array()
 }
 
-# 从 VON 值中解析依赖对象；旧式布尔 auto_link 标志跳过，显式 `std`/`core` 依赖照常保留
-micro legion_collect_dependencies(deps_value: VonValue) -> [LegionDependency] {
+# A local name has exactly one requirement. Invalid qualifiers must not
+# silently become wildcard versions, implicit package names or missing edges.
+micro legion_read_dependency(field: VonField) -> Option<LegionDependency> {
+    let local_name: utf8 = field.name.trim()
+    if local_name == "" || local_name != field.name { return None }
+    let mut package_name: utf8 = local_name
+    let mut version: utf8 = ""
+    let mut abi: utf8 = ""
+    match field.value {
+        case Object(fields):
+            let mut has_package: bool = false
+            let mut index: usize = 0
+            while index < fields.length() {
+                let part: VonField = fields⁅index⁆
+                let text: utf8 = von_as_text(part.value).trim()
+                if part.name == "package" {
+                    if has_package || text == "" { return None }
+                    has_package = true
+                    package_name = text
+                }
+                else if part.name == "version" {
+                    if version != "" || text == "" { return None }
+                    version = text
+                }
+                else if part.name == "abi" {
+                    if abi != "" || text == "" { return None }
+                    abi = text
+                }
+                index = index + 1
+            }
+        else:
+            version = von_as_text(field.value).trim()
+            if version == "" { return None }
+    }
+    return Some(LegionDependency { name: local_name, package_name: package_name, version: version, abi: abi })
+}
+
+micro legion_collect_dependencies(deps_value: VonValue, language: utf8) -> VonParseResult<[LegionDependency]> {
+    match deps_value {
+        case Empty: return Fine([])
+        case Object(_): ()
+        else: return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.invalid_dependency", [
+            SessionOption { name: "dependency", value: "dependencies" }
+        ], language), 0, 0))
+    }
     let fields: [VonField] = von_as_object(deps_value)
     let mut result: ArrayList<LegionDependency> = ArrayList::new(fields.length())
+    let mut names: HashMap<utf8, usize> = HashMap::new(fields.length())
     let mut i: usize = 0
     while i < fields.length() {
         let field: VonField = fields⁅i⁆
-        let mut is_flag: bool = false
-        match field.value {
-            case Flag(_):
-                is_flag = true
-            default:
-                ()
+        let dependency: Option<LegionDependency> = legion_read_dependency(field)
+        if dependency.is_none() || names.contains_key(field.name) {
+            return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.invalid_dependency", [
+                SessionOption { name: "dependency", value: field.name }
+            ], language), 0, 0))
         }
-        if !is_flag && field.name.length() > 0 {
-            let mut version: utf8 = ""
-            let mut abi: utf8 = ""
-            match field.value {
-                case Object(inner_fields):
-                    let ver_val: VonValue = von_find_field(field.value, "version")
-                    version = von_as_text(ver_val)
-                    let abi_val: VonValue = von_find_field(field.value, "abi")
-                    abi = von_as_text(abi_val)
-                default:
-                    version = von_as_text(field.value)
-            }
-            result.push(LegionDependency {
-                name: field.name,
-                version: version,
-                abi: abi
-            })
-        }
+        names.insert(field.name, i)
+        result.push(dependency.unwrap())
         i = i + 1
     }
-    return result.to_array()
+    return Fine(result.to_array())
 }
 
 micro legion_manifest_with_dependency(manifest: LegionProjectManifest, dependency_name: utf8) -> LegionProjectManifest {
@@ -252,9 +281,10 @@ micro legion_manifest_with_dependency(manifest: LegionProjectManifest, dependenc
         i = i + 1
     }
     if !found {
-        deps.push(LegionDependency { name: dependency_name, version: "workspace", abi: "" })
+        deps.push(LegionDependency { name: dependency_name, package_name: dependency_name, version: "workspace", abi: "" })
     }
     return LegionProjectManifest {
+        demand: manifest.demand,
         name: manifest.name,
         source_sha256: manifest.source_sha256,
         product: manifest.product,
@@ -336,15 +366,33 @@ micro legion_parse_sdk_kind(value: utf8) -> LegionSdkKind {
 micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool, language: utf8) -> VonParseResult<LegionProjectManifest> {
     match document {
         case Object(fields):
+            let package_name: utf8 = von_as_text(von_find_field(document, "name")).trim()
+            if package_name == "" {
+                return Fail(new_von_diagnostic(legion_resource_message("legion.manifest.name_required", [], language), 0, 0))
+            }
             let auto_link_result: AutoLinkResult = legion_parse_auto_link(document, workspace_auto_core, workspace_auto_std, has_workspace_default)
-            let deps_value: VonValue = von_find_field(document, "dependencies")
+            let dependencies: [LegionDependency] = match legion_collect_dependencies(von_find_field(document, "dependencies"), language) {
+                case Fine(values): values
+                case Fail(error): return Fail(error)
+            }
             let project_version: utf8 = von_as_text(von_find_field(document, "version"))
             let sdk_vendor: VonValue = von_find_field(document, "sdk_vendor")
             let sdk_kind: LegionSdkKind = legion_parse_sdk_kind(von_as_text(von_find_field(sdk_vendor, "kind")))
             let sdk_targets: [utf8] = legion_collect_manifest_sdk_targets(von_find_field(sdk_vendor, "targets"))
 
+            let artifact: utf8 = von_as_text(von_find_field(document, "artifact"))
+            let project_type: utf8 = von_as_text(von_find_field(document, "type"))
+            let entry: utf8 = von_as_text(von_find_field(document, "entry")).trim()
+            let mut demand: SessionDemand = ProgramEntry
+            if artifact == "test" {
+                if entry == "" { demand = AllTests }
+                else { demand = NamedTest { name: entry } }
+            }
+            else if entry != "" { demand = NamedEntry { name: entry } }
+            else if artifact == "library" || (artifact == "" && project_type == "library") { demand = LibraryExports }
             return Fine(LegionProjectManifest {
-                name: von_as_text(von_find_field(document, "name")),
+                demand: demand,
+                name: package_name,
                 source_sha256: source_sha256,
                 product: von_as_text(von_find_field(document, "product")),
                 host_abi: von_as_text(von_find_field(document, "host_abi")),
@@ -354,7 +402,7 @@ micro legion_project_manifest_from_von(document: VonValue, source_sha256: utf8, 
                 publish_targets: legion_collect_publish_targets(von_find_field(document, "publish"), project_version),
                 auto_link_core: auto_link_result.core,
                 auto_link_std: auto_link_result.std,
-                dependencies: legion_collect_dependencies(deps_value),
+                dependencies: dependencies,
                 sdk_kind: sdk_kind,
                 sdk_targets: sdk_targets
             })

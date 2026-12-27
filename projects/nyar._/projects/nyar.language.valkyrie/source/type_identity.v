@@ -2,6 +2,7 @@ namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
 
+using std.collection.{ArrayList};
 using std.data.text.valkyrie;
 
 # 类型身份与元组归一化：
@@ -300,6 +301,55 @@ micro valkyrie_type_tuple_arity(ty: utf8) -> i32 {
     return parts.length() as i32
 }
 
+# 具名元组元素标签：仅识别顶层单冒号（排除 `::` 路径分隔），标签不是类型文本的一部分。
+micro valkyrie_type_element_colon_index(text: utf8) -> i32 {
+    let trimmed: utf8 = valkyrie_trim_type_text(text)
+    let byte_length: usize = trimmed.byte_length()
+    let mut byte_index: usize = 0
+    let mut scalar_index: usize = 0
+    while byte_index < byte_length {
+        let byte: u8 = trimmed.byte_at(byte_index)
+        if byte == 58 {
+            if byte_index + 1 < byte_length && trimmed.byte_at(byte_index + 1) == 58 {
+                byte_index = byte_index + 2
+                scalar_index = scalar_index + 2
+                continue
+            }
+            return scalar_index as i32
+        }
+        let width: usize = trimmed.char_width_at(byte_index)
+        if width == 0 {
+            byte_index = byte_index + 1
+        }
+        else {
+            byte_index = byte_index + width
+        }
+        scalar_index = scalar_index + 1
+    }
+    return -1
+}
+
+micro valkyrie_type_element_label(part: utf8) -> utf8 {
+    let trimmed: utf8 = valkyrie_trim_type_text(part)
+    let colon: i32 = valkyrie_type_element_colon_index(trimmed)
+    if colon <= 0 {
+        return ""
+    }
+    return valkyrie_trim_type_text(trimmed.slice(0, colon as usize))
+}
+
+micro valkyrie_type_element_type(part: utf8) -> utf8 {
+    let trimmed: utf8 = valkyrie_trim_type_text(part)
+    let colon: i32 = valkyrie_type_element_colon_index(trimmed)
+    if colon < 0 {
+        return trimmed
+    }
+    if colon as usize + 1 >= trimmed.length() {
+        return ""
+    }
+    return valkyrie_trim_type_text(trimmed.slice(colon as usize + 1, trimmed.length() - colon as usize - 1))
+}
+
 micro valkyrie_type_canonical(ty: utf8) -> utf8 {
     let trimmed: utf8 = valkyrie_trim_type_text(ty)
     if trimmed.length() == 0 {
@@ -379,7 +429,70 @@ micro valkyrie_type_is_tuple_type(ty: utf8) -> bool {
 # 记录与子 TypeId，不再从显示文本做前缀探测。
 
 micro valkyrie_type_store_new() -> ValkyrieTypeStore {
-    return ValkyrieTypeStore { records: ArrayList<ValkyrieTypeRecord>::new(16) }
+    let mut records: ArrayList<ValkyrieTypeRecord> = ArrayList::new(16)
+    return ValkyrieTypeStore {
+        records: records,
+        text_index: ValkyrieNameTable::new(16),
+        buckets: ArrayList::new(0),
+        next_entries: ArrayList::new(0)
+    }
+}
+
+micro valkyrie_type_hash_mix(current: i64, value: i64) -> i64 {
+    return (current * 31 + value) % 1048573
+}
+
+micro valkyrie_type_hash_text_hash(text: utf8) -> i64 {
+    let length: usize = text.byte_length()
+    let mut hash: i64 = 17
+    let mut index: usize = 0
+    while index < length {
+        hash = valkyrie_type_hash_mix(hash, text.byte_at(index) as i64)
+        index = index + 1
+    }
+    return hash
+}
+
+micro valkyrie_type_hash_constructor(current: i64, constructor: TypeConstructor) -> i64 {
+    match constructor {
+        case Nominal { name }:
+            return valkyrie_type_hash_mix(current, valkyrie_type_hash_text_hash(name))
+        case Reference { mutable }:
+            let mut flag: i64 = 0
+            if mutable {
+                flag = 1
+            }
+            return valkyrie_type_hash_mix(current, 41 + flag)
+        case Pointer { mutable }:
+            let mut flag: i64 = 0
+            if mutable {
+                flag = 1
+            }
+            return valkyrie_type_hash_mix(current, 43 + flag)
+        case Array:
+            return valkyrie_type_hash_mix(current, 47)
+        case Tuple:
+            return valkyrie_type_hash_mix(current, 53)
+        case Function:
+            return valkyrie_type_hash_mix(current, 59)
+        case Optional:
+            return valkyrie_type_hash_mix(current, 61)
+    }
+}
+
+micro valkyrie_type_store_record_hash(record: ValkyrieTypeRecord) -> i64 {
+    let mut hash: i64 = valkyrie_type_hash_constructor(17, record.constructor)
+    let mut child_index: usize = 0
+    while child_index < record.children.length() {
+        hash = valkyrie_type_hash_mix(hash, record.children⁅child_index⁆ as i64)
+        child_index = child_index + 1
+    }
+    let mut label_index: usize = 0
+    while label_index < record.labels.length() {
+        hash = valkyrie_type_hash_mix(hash, valkyrie_type_hash_text_hash(record.labels⁅label_index⁆))
+        label_index = label_index + 1
+    }
+    return hash
 }
 
 micro valkyrie_type_int_list_equal(left: [i32], right: [i32]) -> bool {
@@ -454,20 +567,44 @@ micro valkyrie_type_constructor_equal(left: TypeConstructor, right: TypeConstruc
     return false
 }
 
+micro valkyrie_type_utf8_list_equal(left: [utf8], right: [utf8]) -> bool {
+    if left.length() != right.length() {
+        return false
+    }
+    let mut index: usize = 0
+    while index < left.length() {
+        if left⁅index⁆ != right⁅index⁆ {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
 micro valkyrie_type_record_equal(left: ValkyrieTypeRecord, right: ValkyrieTypeRecord) -> bool {
     if !valkyrie_type_constructor_equal(left.constructor, right.constructor) {
+        return false
+    }
+    if !valkyrie_type_utf8_list_equal(left.labels, right.labels) {
         return false
     }
     return valkyrie_type_int_list_equal(left.children, right.children)
 }
 
-# 驻留一段类型文本，返回 TypeId。子类型先递归驻留，再按结构（构造子 + 子 TypeId）
-# 去重；显示文本只存作显示，不参与相等。
+# 驻留一段类型文本，返回 TypeId。解析边界仅构造语法树，随后递归驻留子类型；
+# 名义类型同时驻留泛型实参，元组驻留元素标签与类型；显示文本只作显示，不参与相等。
+private micro valkyrie_type_store_bucket_count() -> usize { return 8192 }
+
 micro valkyrie_type_store_intern(mut store: ValkyrieTypeStore, text: utf8) -> i32 {
-    let node: ValkyrieTypeNode = valkyrie_type_node(text)
     let display_text: utf8 = valkyrie_trim_type_text(text)
+    let cached: i64 = store.text_index.lookup(display_text)
+    if cached >= 0 {
+        return cached as i32
+    }
+    let node: ValkyrieTypeNode = valkyrie_type_node(text)
     let mut constructor: TypeConstructor = Nominal { name: node.inner }
     let mut children: ArrayList<i32> = ArrayList::new(4)
+    let mut labels: ArrayList<utf8> = ArrayList::new(0)
     if valkyrie_node_is_array(node) {
         constructor = Array
         children.push(valkyrie_type_store_intern(store, node.inner))
@@ -497,25 +634,55 @@ micro valkyrie_type_store_intern(mut store: ValkyrieTypeStore, text: utf8) -> i3
         constructor = Tuple
         let mut part_index: usize = 0
         while part_index < node.parameters.length() {
-            children.push(valkyrie_type_store_intern(store, node.parameters⁅part_index⁆))
+            let part: utf8 = node.parameters⁅part_index⁆
+            labels.push(valkyrie_type_element_label(part))
+            children.push(valkyrie_type_store_intern(store, valkyrie_type_element_type(part)))
             part_index = part_index + 1
+        }
+    }
+    else {
+        let base_name: utf8 = valkyrie_type_base(display_text)
+        let generic_args: [utf8] = valkyrie_type_arguments(display_text)
+        constructor = Nominal { name: base_name }
+        let mut arg_index: usize = 0
+        while arg_index < generic_args.length() {
+            children.push(valkyrie_type_store_intern(store, generic_args⁅arg_index⁆))
+            arg_index = arg_index + 1
         }
     }
     let record: ValkyrieTypeRecord = ValkyrieTypeRecord {
         constructor: constructor,
         children: children.to_array(),
+        labels: labels.to_array(),
         display: display_text
     }
-    let mut record_index: usize = 0
-    while record_index < store.records.length() {
+    let bucket_count: usize = valkyrie_type_store_bucket_count()
+    if store.buckets.length() == 0 {
+        let mut slot: usize = 0
+        while slot < bucket_count {
+            store.buckets.push(-1)
+            slot = slot + 1
+        }
+    }
+    let record_hash: i64 = valkyrie_type_store_record_hash(record)
+    let bucket: usize = (record_hash % (bucket_count as i64)) as usize
+    let mut entry: i64 = store.buckets⁅bucket⁆
+    while entry >= 0 {
+        let record_index: usize = entry as usize
         let existing: ValkyrieTypeRecord = store.records⁅record_index⁆
         if valkyrie_type_record_equal(existing, record) {
+            store.text_index = store.text_index.insert(display_text, record_index as i64)
             return record_index as i32
         }
-        record_index = record_index + 1
+        entry = store.next_entries⁅record_index⁆
     }
+    let stored_index: usize = store.records.length()
     store.records.push(record)
-    return (store.records.length() - 1) as i32
+    store.next_entries.push(store.buckets⁅bucket⁆)
+    store.buckets⁅bucket⁆ = stored_index as i64
+    let stored_id: i32 = stored_index as i32
+    store.text_index = store.text_index.insert(display_text, stored_id as i64)
+    return stored_id
 }
 
 micro valkyrie_type_store_constructor(store: ValkyrieTypeStore, type_id: i32) -> TypeConstructor {

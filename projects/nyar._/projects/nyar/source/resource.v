@@ -4,6 +4,17 @@ using nyar;
 
 using std.collection.{ArrayList};
 
+micro locale_text_list_index(items: ArrayList<utf8>, value: utf8) -> i32 {
+    let mut index: usize = 0
+    while index < items.length() {
+        if items.get((index + 1) as isize).unwrap() == value {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
+
 # 通用诊断资源目录：资源条目、冲突收集、多语言模板选择与模板引用提取。
 # 语言无关；语言包只保留自身资源引用检查。
 
@@ -122,7 +133,7 @@ micro locale_template_placeholders(template: utf8) -> [utf8] {
                 cursor = cursor + 1
             }
             if closed && name.length() > 0 {
-                if valkan_text_list_index(names, name) < 0 {
+                if locale_text_list_index(names, name) < 0 {
                     names.push(name)
                 }
                 index = cursor
@@ -160,7 +171,7 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
             }
             if closed && inner_text.starts_with("§") {
                 let key: utf8 = locale_normalize_key(inner_text)
-                if key.length() > 0 && valkan_text_list_index(keys, key) < 0 {
+                if key.length() > 0 && locale_text_list_index(keys, key) < 0 {
                     keys.push(key)
                 }
                 index = cursor
@@ -176,31 +187,63 @@ micro locale_template_resource_refs(template: utf8) -> [utf8] {
 # 无冲突时线性扫描；规范化键每个资源只计算一次。
 micro locale_collect_conflicts(resources: [LocaleResource]) -> [LocaleConflict] {
     let mut conflicts: ArrayList<LocaleConflict> = ArrayList::new(0)
-    let mut paths: ArrayList<utf8> = ArrayList::new(resources.length())
-    let mut nexts: ArrayList<i64> = ArrayList::new(resources.length())
-    let mut table: ValkyrieNameTable = ValkyrieNameTable::new(resources.length())
     let mut index: usize = 0
     while index < resources.length() {
         let current: LocaleResource = resources⁅index⁆
         let current_key: utf8 = locale_normalize_key(current.key)
-        let composite: utf8 = current.language ++ "\n" ++ current_key
-        let mut cursor: i64 = table.lookup(composite)
-        while cursor >= 0 {
-            conflicts.push(LocaleConflict {
-                language: current.language,
-                key: current_key,
-                first_path: paths.get((cursor as usize + 1) as isize).unwrap(),
-                second_path: current.path
-            })
-            cursor = nexts.get((cursor as usize + 1) as isize).unwrap()
+        let mut previous: i64 = index as i64 - 1
+        while previous >= 0 {
+            let prev: LocaleResource = resources⁅previous as usize⁆
+            if prev.language == current.language && locale_normalize_key(prev.key) == current_key {
+                conflicts.push(LocaleConflict {
+                    language: current.language,
+                    key: current_key,
+                    first_path: prev.path,
+                    second_path: current.path
+                })
+            }
+            previous = previous - 1
         }
-        let entry_index: usize = paths.length()
-        paths.push(current.path)
-        nexts.push(table.lookup(composite))
-        table = table.insert(composite, entry_index as i64)
         index = index + 1
     }
     return conflicts.to_array()
+}
+
+micro locale_owned_template(resources: [LocaleResource], owner: utf8, key: utf8, language: utf8) -> utf8 {
+    let mut index: usize = 0
+    while index < resources.length() {
+        let item: LocaleResource = resources⁅index⁆
+        if item.package_name == owner && item.key == key && item.language == language { return item.template }
+        index = index + 1
+    }
+    return ""
+}
+
+# Only scan the template. Substituted arguments are opaque text, including braces.
+micro locale_render_template(template: utf8, arguments: [SessionOption]) -> utf8 {
+    let length: usize = template.length()
+    let mut text: utf8 = ""
+    let mut start: usize = 0
+    let mut index: usize = 0
+    while index < length {
+        if template.slice(index, 1) == "\{" {
+            let mut end: usize = index + 1
+            while end < length && template.slice(end, 1) != "\}" && template.slice(end, 1) != "\{" {
+                end = end + 1
+            }
+            if end < length && template.slice(end, 1) == "\}" {
+                let slot: i32 = locale_parse_slot_index(template.slice(index + 1, end - index - 1))
+                if slot >= 0 && (slot as usize) < arguments.length() {
+                    text = text ++ template.slice(start, index - start) ++ arguments⁅slot as usize⁆.value
+                    start = end + 1
+                }
+                index = end
+            }
+        }
+        index = index + 1
+    }
+    if start == 0 { return template }
+    return text ++ template.slice(start, length - start)
 }
 
 micro locale_find_template(resources: [LocaleResource], language: utf8, key: utf8) -> utf8 {

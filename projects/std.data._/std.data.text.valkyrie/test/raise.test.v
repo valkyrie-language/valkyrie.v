@@ -44,7 +44,7 @@ micro raw_raise_bypasses_keyword_classification() -> unit {
                     match module.expressions⁅value as usize⁆.kind {
                         case Call { callee, arguments }:
                             match module.expressions⁅callee as usize⁆.kind {
-                                case Name { path }: if path != "raise" { std::types::panic("call target changed") }
+                                case Name { path, applied_types }: if path != "raise" { std::types::panic("call target changed") }
                                 else: std::types::panic("expected a name")
                             }
                         else: std::types::panic("raw name must remain a call")

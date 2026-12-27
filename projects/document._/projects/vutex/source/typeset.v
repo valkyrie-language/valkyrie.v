@@ -77,7 +77,7 @@ micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
                 # 上下标碰撞：sup 底与 sub 顶间距不足 0.2em 时对称拉开。
                 let sup_box: BoxNode = box_scale(math_typeset(payload.superscript⁅0⁆, font), math_script_scale())
                 let sub_box: BoxNode = box_scale(math_typeset(payload.subscript⁅0⁆, font), math_script_scale())
-                let mut raise: f64 = math_sup_raise(font)
+                let mut sup_shift: f64 = math_sup_raise(font)
                 let mut drop: f64 = math_sub_drop(font)
                 let sup_metrics: BoxMetrics = box_metrics(sup_box)
                 let sub_metrics: BoxMetrics = box_metrics(sub_box)
@@ -85,10 +85,10 @@ micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
                 let gap: f64 = raise + drop - sub_metrics.height - sup_box_depth(sup_metrics)
                 if gap < min_gap {
                     let extra: f64 = (min_gap - gap) / 2.0
-                    raise = raise + extra
+                    sup_shift = sup_shift + extra
                     drop = drop + extra
                 }
-                let sup: BoxNode = box_shift(sup_box, raise)
+                let sup: BoxNode = box_shift(sup_box, sup_shift)
                 let sub: BoxNode = box_shift(sub_box, 0.0 - drop)
                 return box_hbox([base, box_vbox([sup, sub])])
             }

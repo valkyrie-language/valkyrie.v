@@ -16,6 +16,7 @@
     "valkyrie.parse.using_alias": "A using alias requires an identifier.",
     "valkyrie.parse.namespace_primary_duplicate": "A file may declare at most one primary namespace (namespace!).",
     "valkyrie.parse.generic_param": "A generic parameter requires an identifier.",
+    "valkyrie.parse.bound_colon": "Expected a colon after the constrained parameter.",
     "valkyrie.parse.function_name": "A function declaration requires a function name.",
     "valkyrie.parse.function_param": "A function parameter requires a parameter name.",
     "valkyrie.parse.structure_name": "A type declaration requires a type name.",

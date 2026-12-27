@@ -1,9 +1,10 @@
 namespace nyar.emitter.native.x64;
 
 using nyar.emitter.native.x64;
-using nyar.emitter.native.machine;
-using nyar.emitter.native.builder;
-using nyar.emitter.native.abi.{Win64};
+using nyar.emitter.native.x64.program;
+using nyar.emitter.native.x64.abi.{x64_win64_abi};
+using nyar.emitter.native.link.{native_pe_link_executable, native_pe_link_dll};
+using std.types.{Result};
 
 # 案例 A：完全没有 Valkyrie 参与的 Native 发射闭环。
 # 用受检构造接口直接构造五参数函数、比较分支、跨调用存活值，并完成 x64 发射与 PE 链接。
@@ -12,32 +13,53 @@ micro native_x64_test_u16(bytes: [u8], offset: usize) -> u16 {
     return (bytes⁅offset⁆ as u16) | ((bytes⁅offset + 1⁆ as u16) << 8)
 }
 
+micro native_x64_test_executable(module: X64Module) -> Result<[u8], utf8> {
+    let artifact: NativeX64Artifact = match native_x64_emit_module(module, x64_win64_abi(), module.exports) {
+        case Fine(value):
+            value
+        case Fail(error):
+            return Fail(error)
+    }
+    return native_pe_link_executable(artifact)
+}
+
+micro native_x64_test_dll(module: X64Module, module_name: utf8) -> Result<[u8], utf8> {
+    let artifact: NativeX64Artifact = match native_x64_emit_module(module, x64_win64_abi(), module.exports) {
+        case Fine(value):
+            value
+        case Fail(error):
+            return Fail(error)
+    }
+    return native_pe_link_dll(artifact, module_name)
+}
+
 [test]
 micro test_native_x64_builds_five_argument_branching_module_without_language_types() -> unit {
-    let mut builder: NativeModuleBuilder = native_builder()
-    let add_two: NativeFunctionId = builder.declare_function(NativeSignature {
-        parameters: [I64, I64],
+    let mut builder: X64ModuleBuilder = x64_builder()
+    let add_two_parameters: [X64Scalar] = [I64, I64]
+    let add_two: X64FunctionId = builder.declare_function(X64Signature {
+        parameters: add_two_parameters,
         returns: I64
     })
-    let add_block: NativeBlockId = match builder.create_block(add_two) {
+    let add_block: X64BlockId = match builder.create_block(add_two) {
         case Fine(block):
             block
         case Fail(error):
             panic("加法函数基本块创建失败")
     }
-    let add_a: NativeValueId = match builder.parameter(add_two, add_block, 0 as u32, I64) {
+    let add_a: X64ValueId = match builder.parameter(add_two, add_block, 0 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("加法参数 a 创建失败")
     }
-    let add_b: NativeValueId = match builder.parameter(add_two, add_block, 1 as u32, I64) {
+    let add_b: X64ValueId = match builder.parameter(add_two, add_block, 1 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("加法参数 b 创建失败")
     }
-    let sum: NativeValueId = match builder.integer_binary(
+    let sum: X64ValueId = match builder.integer_binary(
         add_two, add_block, Add, I64, add_a, add_b, Wrap) {
         case Fine(value):
             value
@@ -51,59 +73,60 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
             panic("加法函数返回终结失败")
     }
 
-    let target: NativeFunctionId = builder.declare_function(NativeSignature {
-        parameters: [I64, I64, I64, I64, I64],
+    let target_parameters: [X64Scalar] = [I64, I64, I64, I64, I64]
+    let target: X64FunctionId = builder.declare_function(X64Signature {
+        parameters: target_parameters,
         returns: I64
     })
-    let entry_block: NativeBlockId = match builder.create_block(target) {
+    let entry_block: X64BlockId = match builder.create_block(target) {
         case Fine(block):
             block
         case Fail(error):
             panic("五参数函数入口块创建失败")
     }
-    let then_block: NativeBlockId = match builder.create_block(target) {
+    let then_block: X64BlockId = match builder.create_block(target) {
         case Fine(block):
             block
         case Fail(error):
             panic("五参数函数 then 块创建失败")
     }
-    let else_block: NativeBlockId = match builder.create_block(target) {
+    let else_block: X64BlockId = match builder.create_block(target) {
         case Fine(block):
             block
         case Fail(error):
             panic("五参数函数 else 块创建失败")
     }
-    let param0: NativeValueId = match builder.parameter(target, entry_block, 0 as u32, I64) {
+    let param0: X64ValueId = match builder.parameter(target, entry_block, 0 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("五参数 param0 创建失败")
     }
-    let param1: NativeValueId = match builder.parameter(target, entry_block, 1 as u32, I64) {
+    let param1: X64ValueId = match builder.parameter(target, entry_block, 1 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("五参数 param1 创建失败")
     }
-    let param2: NativeValueId = match builder.parameter(target, entry_block, 2 as u32, I64) {
+    let param2: X64ValueId = match builder.parameter(target, entry_block, 2 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("五参数 param2 创建失败")
     }
-    let param3: NativeValueId = match builder.parameter(target, entry_block, 3 as u32, I64) {
+    let param3: X64ValueId = match builder.parameter(target, entry_block, 3 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("五参数 param3 创建失败")
     }
-    let param4: NativeValueId = match builder.parameter(target, entry_block, 4 as u32, I64) {
+    let param4: X64ValueId = match builder.parameter(target, entry_block, 4 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("五参数 param4 创建失败")
     }
-    let condition: NativeValueId = match builder.compare(
+    let condition: X64ValueId = match builder.compare(
         target, entry_block, LessSigned, I64, param0, param1) {
         case Fine(value):
             value
@@ -121,13 +144,14 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
             panic("分支终结失败")
     }
 
-    let then_call: NativeValueId = match builder.call(target, then_block, add_two, [param0, param4]) {
+    let then_call_arguments: [X64ValueId] = [param0, param4]
+    let then_call: X64ValueId = match builder.call(target, then_block, add_two, then_call_arguments) {
         case Fine(value):
             value
         case Fail(error):
             panic("then 调用创建失败")
     }
-    let then_sum: NativeValueId = match builder.integer_binary(
+    let then_sum: X64ValueId = match builder.integer_binary(
         target, then_block, Add, I64, then_call, param3, Wrap) {
         case Fine(value):
             value
@@ -141,13 +165,14 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
             panic("then 返回终结失败")
     }
 
-    let else_call: NativeValueId = match builder.call(target, else_block, add_two, [param1, param3]) {
+    let else_call_arguments: [X64ValueId] = [param1, param3]
+    let else_call: X64ValueId = match builder.call(target, else_block, add_two, else_call_arguments) {
         case Fine(value):
             value
         case Fail(error):
             panic("else 调用创建失败")
     }
-    let else_diff: NativeValueId = match builder.integer_binary(
+    let else_diff: X64ValueId = match builder.integer_binary(
         target, else_block, Subtract, I64, else_call, param4, Wrap) {
         case Fine(value):
             value
@@ -161,47 +186,49 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
             panic("else 返回终结失败")
     }
 
-    let entry: NativeFunctionId = builder.declare_function(NativeSignature {
-        parameters: [],
+    let entry_parameters: [X64Scalar] = []
+    let entry: X64FunctionId = builder.declare_function(X64Signature {
+        parameters: entry_parameters,
         returns: I64
     })
-    let entry_code: NativeBlockId = match builder.create_block(entry) {
+    let entry_code: X64BlockId = match builder.create_block(entry) {
         case Fine(block):
             block
         case Fail(error):
             panic("入口块创建失败")
     }
-    let c0: NativeValueId = match builder.integer_constant(entry, entry_code, 10) {
+    let c0: X64ValueId = match builder.integer_constant(entry, entry_code, 10) {
         case Fine(value):
             value
         case Fail(error):
             panic("常量 c0 创建失败")
     }
-    let c1: NativeValueId = match builder.integer_constant(entry, entry_code, 3) {
+    let c1: X64ValueId = match builder.integer_constant(entry, entry_code, 3) {
         case Fine(value):
             value
         case Fail(error):
             panic("常量 c1 创建失败")
     }
-    let c2: NativeValueId = match builder.integer_constant(entry, entry_code, 7) {
+    let c2: X64ValueId = match builder.integer_constant(entry, entry_code, 7) {
         case Fine(value):
             value
         case Fail(error):
             panic("常量 c2 创建失败")
     }
-    let c3: NativeValueId = match builder.integer_constant(entry, entry_code, 2) {
+    let c3: X64ValueId = match builder.integer_constant(entry, entry_code, 2) {
         case Fine(value):
             value
         case Fail(error):
             panic("常量 c3 创建失败")
     }
-    let c4: NativeValueId = match builder.integer_constant(entry, entry_code, 5) {
+    let c4: X64ValueId = match builder.integer_constant(entry, entry_code, 5) {
         case Fine(value):
             value
         case Fail(error):
             panic("常量 c4 创建失败")
     }
-    let entry_result: NativeValueId = match builder.call(entry, entry_code, target, [c0, c1, c2, c3, c4]) {
+    let entry_result_arguments: [X64ValueId] = [c0, c1, c2, c3, c4]
+    let entry_result: X64ValueId = match builder.call(entry, entry_code, target, entry_result_arguments) {
         case Fine(value):
             value
         case Fail(error):
@@ -219,13 +246,13 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
         case Fail(error):
             panic("入口设置失败")
     }
-    let module: NativeModule = match builder.finish() {
+    let module: X64Module = match builder.finish() {
         case Fine(value):
             value
         case Fail(error):
             panic("Native 模块构造失败")
     }
-    match native_x64_emit_executable(module, Win64) {
+    match native_x64_test_executable(module) {
         case Fine(bytes):
             if bytes.length() < 512 {
                 panic("PE 制品字节数异常")
@@ -240,49 +267,50 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
 
 [test]
 micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
-    let mut builder: NativeModuleBuilder = native_builder()
-    let function_id: NativeFunctionId = builder.declare_function(NativeSignature {
-        parameters: [I64, I64],
+    let mut builder: X64ModuleBuilder = x64_builder()
+    let function_id_parameters: [X64Scalar] = [I64, I64]
+    let function_id: X64FunctionId = builder.declare_function(X64Signature {
+        parameters: function_id_parameters,
         returns: I64
     })
-    let block: NativeBlockId = match builder.create_block(function_id) {
+    let block: X64BlockId = match builder.create_block(function_id) {
         case Fine(value):
             value
         case Fail(error):
             panic("位运算函数块创建失败")
     }
-    let a: NativeValueId = match builder.parameter(function_id, block, 0 as u32, I64) {
+    let a: X64ValueId = match builder.parameter(function_id, block, 0 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("位运算参数 a 创建失败")
     }
-    let b: NativeValueId = match builder.parameter(function_id, block, 1 as u32, I64) {
+    let b: X64ValueId = match builder.parameter(function_id, block, 1 as u32, I64) {
         case Fine(value):
             value
         case Fail(error):
             panic("位运算参数 b 创建失败")
     }
-    let inverted: NativeValueId = match builder.integer_unary(function_id, block, BitNot, I64, a) {
+    let inverted: X64ValueId = match builder.integer_unary(function_id, block, BitNot, I64, a) {
         case Fine(value):
             value
         case Fail(error):
             panic("一元取反创建失败")
     }
-    let masked: NativeValueId = match builder.integer_binary(
+    let masked: X64ValueId = match builder.integer_binary(
         function_id, block, BitAnd, I64, inverted, b, Wrap) {
         case Fine(value):
             value
         case Fail(error):
             panic("位与创建失败")
     }
-    let shift: NativeValueId = match builder.integer_constant(function_id, block, 1) {
+    let shift: X64ValueId = match builder.integer_constant(function_id, block, 1) {
         case Fine(value):
             value
         case Fail(error):
             panic("移位常量创建失败")
     }
-    let shifted: NativeValueId = match builder.integer_binary(
+    let shifted: X64ValueId = match builder.integer_binary(
         function_id, block, ShiftLeft, I64, masked, shift, Wrap) {
         case Fine(value):
             value
@@ -307,13 +335,13 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
         case Fail(error):
             panic("位运算导出失败")
     }
-    let module: NativeModule = match builder.finish() {
+    let module: X64Module = match builder.finish() {
         case Fine(value):
             value
         case Fail(error):
             panic("位运算 Native 模块构造失败")
     }
-    match native_x64_emit_executable(module, Win64) {
+    match native_x64_test_executable(module) {
         case Fine(bytes):
             if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
                 panic("位运算模块 PE 制品异常")
@@ -321,7 +349,7 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
         case Fail(error):
             panic("位运算 Native 模块应成功发射")
     }
-    match native_x64_emit_dll(module, Win64, "bitops.dll") {
+    match native_x64_test_dll(module, "bitops.dll") {
         case Fine(bytes):
             if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
                 panic("位运算模块 DLL 制品异常")
@@ -333,31 +361,33 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
 
 [test]
 micro test_native_x64_builds_import_and_readonly_data_module() -> unit {
-    let mut builder: NativeModuleBuilder = native_builder()
-    let import_id: NativeImportId = match builder.declare_import("kernel32.dll", "GetProcessHeap") {
+    let mut builder: X64ModuleBuilder = x64_builder()
+    let import_id: X64ImportId = match builder.declare_import("kernel32.dll", "GetProcessHeap") {
         case Fine(value):
             value
         case Fail(error):
             panic("外部导入声明失败")
     }
-    let data_id: NativeDataId = builder.declare_data([1 as u8, 2 as u8, 3 as u8, 4 as u8])
-    let function_id: NativeFunctionId = builder.declare_function(NativeSignature {
-        parameters: [],
+    let data_id: X64DataId = builder.declare_data([1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    let function_id_parameters: [X64Scalar] = []
+    let function_id: X64FunctionId = builder.declare_function(X64Signature {
+        parameters: function_id_parameters,
         returns: I64
     })
-    let block: NativeBlockId = match builder.create_block(function_id) {
+    let block: X64BlockId = match builder.create_block(function_id) {
         case Fine(value):
             value
         case Fail(error):
             panic("导入数据模块块创建失败")
     }
-    let address: NativeValueId = match builder.address_of_data(function_id, block, data_id, 1 as u32) {
+    let address: X64ValueId = match builder.address_of_data(function_id, block, data_id, 1 as u32) {
         case Fine(value):
             value
         case Fail(error):
             panic("数据地址构造失败")
     }
-    let imported: NativeValueId = match builder.call_import(function_id, block, import_id, []) {
+    let imported_arguments: [X64ValueId] = []
+    let imported: X64ValueId = match builder.call_import(function_id, block, import_id, imported_arguments) {
         case Fine(value):
             value
         case Fail(error):
@@ -375,13 +405,13 @@ micro test_native_x64_builds_import_and_readonly_data_module() -> unit {
         case Fail(error):
             panic("导入数据模块入口设置失败")
     }
-    let module: NativeModule = match builder.finish() {
+    let module: X64Module = match builder.finish() {
         case Fine(value):
             value
         case Fail(error):
             panic("导入数据模块构造失败")
     }
-    match native_x64_emit_executable(module, Win64) {
+    match native_x64_test_executable(module) {
         case Fine(bytes):
             if bytes.length() < 512 || native_x64_test_u16(bytes, 0) != 0x5A4D {
                 panic("导入数据模块 PE 制品异常")

@@ -47,40 +47,97 @@ micro `using accepts dotted and colon selection imports`() {
 }
 
 [test]
-micro `interpolation desugars to display and concat`() {
-    let source: utf8 = """micro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"""
+micro `interpolation keeps data-layer syntax and binds through language layer`() {
+    let source: utf8 = """imply utf8 \{ infix `++`(self, other: utf8): utf8 \{ return self \} \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
-            let mut saw_concat: bool = false
-            let mut saw_display: bool = false
-            let mut saw_call: bool = false
+            let mut saw_interpolation: bool = false
+            let mut saw_data_desugar: bool = false
             let mut index: usize = 0
             while index < module.expressions.length() {
                 let expression: ValkyrieExpression = module.expressions⁅index⁆
                 match expression.kind {
-                    case Binary { op, left, right }:
-                        match op {
-                            case Concat:
-                                saw_concat = true
-                            else:
-                                ()
+                    case Interpolation { segments }:
+                        saw_interpolation = true
+                    case InfixCall { spelling, operator_span, left, right }:
+                        if spelling == "++" {
+                            saw_data_desugar = true
                         }
                     case Field { object, field }:
                         if field == "display" {
-                            saw_display = true
+                            saw_data_desugar = true
                         }
-                    case Call { callee, arguments }:
-                        saw_call = true
                     else:
                         ()
                 }
                 index = index + 1
             }
-            if !saw_concat || !saw_display || !saw_call {
-                panic("interpolation must desugar to display call concatenated with text")
+            if !saw_interpolation || saw_data_desugar {
+                panic("data layer must emit faithful interpolation structure without deciding display or ++ semantics")
             }
         case Fail(diagnostic):
             panic("interpolation source must parse")
+    }
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if !result.success {
+        let detail: utf8 = result.error.code ++ " " ++ result.error.message
+        panic(detail)
+    }
+    let mut saw_display: bool = false
+    let mut saw_concat: bool = false
+    let mut module_index: usize = 0
+    while module_index < result.mir_modules.length() {
+        let module: MirModule = result.mir_modules⁅module_index⁆
+        let mut function_index: usize = 0
+        while function_index < module.functions.length() {
+            let function: MirFunction = module.functions⁅function_index⁆
+            let mut block_index: usize = 0
+            while block_index < function.blocks.length() {
+                let block: MirBlock = function.blocks⁅block_index⁆
+                let mut instruction_index: usize = 0
+                while instruction_index < block.instructions.length() {
+                    let instruction: MirInstruction = block.instructions⁅instruction_index⁆
+                    match instruction.kind {
+                        case InvokeDirect { declaration, arguments }:
+                            let mut target_index: i32 = -1
+                            let mut probe: usize = 0
+                            while probe < module.functions.length() {
+                                if module.functions⁅probe⁆.declaration.index == declaration.index {
+                                    target_index = probe as i32
+                                }
+                                probe = probe + 1
+                            }
+                            if target_index >= 0 {
+                                let symbol: utf8 = module.functions⁅target_index as usize⁆.symbol
+                                if symbol.contains("display") {
+                                    saw_display = true
+                                }
+                                if symbol.contains("++") {
+                                    saw_concat = true
+                                }
+                            }
+                        else:
+                            ()
+                    }
+                    instruction_index = instruction_index + 1
+                }
+                block_index = block_index + 1
+            }
+            function_index = function_index + 1
+        }
+        module_index = module_index + 1
+    }
+    if !saw_display || !saw_concat {
+        panic("language layer must bind display and infix ++ as ordinary invocations")
+    }
+}
+
+[test]
+micro `interpolation requires visible display declaration`() {
+    let source: utf8 = """imply utf8 \{ infix `++`(self, other: utf8): utf8 \{ return self \} \}\nmicro f(state: i64) -> utf8 \{ return \"str:\{state\}\"; \}\n"""
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if result.success {
+        panic("interpolation must require a bound display declaration")
     }
 }
 
@@ -99,7 +156,7 @@ micro `plain text literal stays plain`() {
 
 [test]
 micro `interpolation evaluates side effect expression once`() {
-    let source: utf8 = """structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro next(state: State) -> i64 \{ return state.string_count + 1 \}\nmicro one() -> utf8 \{ let state: State = State \{ string_count: 0 \}; return \"s:\{next(state)\}\" \}\n"""
+    let source: utf8 = """imply utf8 \{ infix `++`(self, other: utf8): utf8 \{ return self \} \}\nstructure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro next(state: State) -> i64 \{ return state.string_count + 1 \}\nmicro one() -> utf8 \{ let state: State = State \{ string_count: 0 \}; return \"s:\{next(state)\}\" \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -119,12 +176,12 @@ micro `interpolation evaluates side effect expression once`() {
                 while instruction_index < block.instructions.length() {
                     let instruction: MirInstruction = block.instructions⁅instruction_index⁆
                     match instruction.kind {
-                        case Call { declaration, arguments, provider }:
+                        case InvokeDirect { declaration, arguments }:
                             # 目标身份经已绑定声明解析回函数符号，不再读取调用节点的符号文本。
                             let mut callee_index: i32 = -1
                             let mut probe: usize = 0
                             while probe < module.functions.length() {
-                                if module.functions⁅probe⁆.declaration == declaration {
+                                if module.functions⁅probe⁆.declaration.index == declaration.index {
                                     callee_index = probe as i32
                                 }
                                 probe = probe + 1
@@ -152,7 +209,7 @@ micro `interpolation evaluates side effect expression once`() {
 
 [test]
 micro `bootstrap interpolation regression reaches mir with display`() {
-    let source: utf8 = """structure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro labels() -> utf8 \{ let mut state: State = State \{ string_count: 0 \}; let first: utf8 = \"str:\{state.string_count\}\"; state.string_count = state.string_count + 1; let second: utf8 = \"str:\{state.string_count\}\"; return first ++ second \}\n"""
+    let source: utf8 = """imply utf8 \{ infix `++`(self, other: utf8): utf8 \{ return self \} \}\nstructure State \{ string_count: i64 \}\ntrait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro labels() -> utf8 \{ let mut state: State = State \{ string_count: 0 \}; let first: utf8 = \"str:\{state.string_count\}\"; state.string_count = state.string_count + 1; let second: utf8 = \"str:\{state.string_count\}\"; return first ++ second \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -172,12 +229,19 @@ micro `bootstrap interpolation regression reaches mir with display`() {
                 while instruction_index < block.instructions.length() {
                     let instruction: MirInstruction = block.instructions⁅instruction_index⁆
                     match instruction.kind {
-                        case Binary { op, left, right }:
-                            match op {
-                                case Concat:
+                        case InvokeDirect { declaration, arguments }:
+                            let mut callee_index: i32 = -1
+                            let mut probe: usize = 0
+                            while probe < module.functions.length() {
+                                if module.functions⁅probe⁆.declaration.index == declaration.index {
+                                    callee_index = probe as i32
+                                }
+                                probe = probe + 1
+                            }
+                            if callee_index >= 0 {
+                                if module.functions⁅callee_index as usize⁆.symbol.contains("++") {
                                     concat_count = concat_count + 1
-                                else:
-                                    ()
+                                }
                             }
                         else:
                             ()
@@ -191,13 +255,22 @@ micro `bootstrap interpolation regression reaches mir with display`() {
         module_index = module_index + 1
     }
     if concat_count < 3 as usize {
-        panic("two interpolations plus final concatenation must lower to concat instructions")
+        panic("two interpolations plus final concatenation must lower to bound ++ invocations")
+    }
+}
+
+[test]
+micro `interpolation requires visible infix ++ declaration`() {
+    let source: utf8 = """trait Display \{ micro display(self): utf8 \}\nimply i64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nmicro one() -> utf8 \{ return \"s:\{1\}\" \}\n"""
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
+    if result.success {
+        panic("interpolation must require a visible infix ++ declaration")
     }
 }
 
 [test]
 micro `attribute arguments accept qualified paths and strings`() {
-    let source: utf8 = """[host_provider(std::collection::array::length)]\nprivate micro provider<T>(array: [T]): usize \{ return 0 \}\n[x86_64_operator(\"array.length\")]\nprivate micro intrinsic<T>(array: [T]): usize \{ \}\n"""
+    let source: utf8 = """[host_provider(sample::clock::now)]\nprivate micro provider(): i64 \{ return ticks() \}\n[c(\"clock\", \"read_ticks\")]\nprivate micro ticks(): i64\n"""
     match parse_valkyrie_source(source) {
         case Fine(module):
             if module.functions.length() != 2 {
@@ -207,15 +280,29 @@ micro `attribute arguments accept qualified paths and strings`() {
             if provider_attrs.length() != 1 || provider_attrs⁅0⁆.arguments.length() != 1 {
                 panic("host_provider attribute argument missing")
             }
-            if provider_attrs⁅0⁆.arguments⁅0⁆ != "std.collection.array.length" {
-                panic("qualified attribute path must normalize with dots")
+            let target = provider_attrs⁅0⁆.arguments⁅0⁆
+            if target.label != "" || target.expression < 0 || (target.expression as usize) >= module.expressions.length() {
+                panic("qualified attribute argument must reference its expression")
             }
-            let operator_attrs = module.functions⁅1⁆.attributes
-            if operator_attrs.length() != 1 || operator_attrs⁅0⁆.arguments.length() != 1 {
-                panic("x86_64_operator attribute argument missing")
+            match module.expressions⁅target.expression as usize⁆.kind {
+                case Name { path, applied_types }:
+                    if path != "sample::clock::now" || applied_types.length() != 0 {
+                        panic("qualified attribute paths must preserve the source separator")
+                    }
+                else: panic("expected a name expression")
             }
-            if operator_attrs⁅0⁆.arguments⁅0⁆ != "array.length" {
-                panic("string attribute argument must be preserved")
+            let imports = module.functions⁅1⁆.attributes
+            if imports.length() != 1 || imports⁅0⁆.name != "c" || imports⁅0⁆.arguments.length() != 2 {
+                panic("external binding arguments missing")
+            }
+            let symbol = imports⁅0⁆.arguments⁅1⁆
+            if symbol.label != "" || symbol.expression < 0 || (symbol.expression as usize) >= module.expressions.length() {
+                panic("external symbol must reference its expression")
+            }
+            match module.expressions⁅symbol.expression as usize⁆.kind {
+                case StringLiteral { value, quote, quote_prefix, template }:
+                    if value != "read_ticks" || template { panic("string attribute argument must be preserved") }
+                else: panic("expected a string expression")
             }
         case Fail(diagnostic):
             panic("attributed declarations must parse")
@@ -224,7 +311,7 @@ micro `attribute arguments accept qualified paths and strings`() {
 
 [test]
 micro `pointer width alias resolves display and empty array arguments bind`() {
-    let source: utf8 = """trait Display \{ micro display(self): utf8 \}\nimply u64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nstructure S \{ value: i64 \}\nimply S \{ micro take(self, items: [i64]) -> i64 \{ return items.length as i64 \} \}\nmicro label(x: usize) -> utf8 \{ return \"n=\{x\}\" \}\nmicro use_empty() -> i64 \{ let s: S = S \{ value: 1 \}; return s.take([]) \}\n"""
+    let source: utf8 = """imply utf8 \{ infix `++`(self, other: utf8): utf8 \{ return self \} \}\ntrait Display \{ micro display(self): utf8 \}\nimply u64: Display \{ micro display(self): utf8 \{ return \"n\" \} \}\nstructure S \{ value: i64 \}\nimply S \{ micro take(self, items: [i64]) -> i64 \{ return items.length as i64 \} \}\nmicro label(x: usize) -> utf8 \{ return \"n=\{x\}\" \}\nmicro use_empty() -> i64 \{ let s: S = S \{ value: 1 \}; return s.take([]) \}\n"""
     let result: ValkyrieCompileResult = valkyrie_run_frontend([interpolation_test_unit(source)])
     if !result.success {
         let detail: utf8 = result.error.code ++ " " ++ result.error.message
@@ -474,6 +561,7 @@ micro `single element tuple and unit grouping preserve type identity`() {
 [test]
 micro `recursive generic display impls specialize and typecheck`() {
     let source: utf8 = r'
+imply utf8 { infix `++`(self, other: utf8): utf8 { return self } }
 trait Display { micro display(self): utf8 }
 imply utf8: Display { micro display(self): utf8 { return self } }
 imply i64: Display { micro display(self): utf8 { return "n" } }
@@ -558,8 +646,14 @@ micro `attribute named arguments keep the value`() {
             if attrs.length() != 1 || attrs⁅0⁆.name != "export" || attrs⁅0⁆.arguments.length() != 1 {
                 panic("named attribute argument must be preserved as value")
             }
-            if attrs⁅0⁆.arguments⁅0⁆ != "camelCase" {
-                panic("named attribute argument value mismatch")
+            let argument = attrs⁅0⁆.arguments⁅0⁆
+            if argument.label != "case" || argument.expression < 0 || (argument.expression as usize) >= module.expressions.length() {
+                panic("named attribute argument must keep its label and expression")
+            }
+            match module.expressions⁅argument.expression as usize⁆.kind {
+                case StringLiteral { value, quote, quote_prefix, template }:
+                    if value != "camelCase" || template { panic("named attribute argument value mismatch") }
+                else: panic("expected a named string argument")
             }
         case Fail(diagnostic):
             panic("named attribute argument must parse")

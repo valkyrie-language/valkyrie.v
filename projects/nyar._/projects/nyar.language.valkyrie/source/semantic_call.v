@@ -4,533 +4,533 @@ using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
 using std.io;
+using std.types.{Option, Some, None};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table;
+
+structure ValkyrieDefaultCandidate {
+    proof: ValkyrieConstraintEvidence
+    environment: ValkyrieInstanceBindings
+}
+
+structure ValkyrieBoundEvidence {
+    bindings: [Option<TypeId>]
+    proofs: [ValkyrieConstraintEvidence]
+}
+
+structure ValkyrieMemberCandidate {
+    signature: ValkyrieFunctionSymbol
+    inherited: Option<ValkyrieDefaultCandidate>
+}
 
 imply ValkyrieAnalyzer {
-    micro candidate_bound_assoc(self, candidate: ValkyrieFunctionSymbol, full_ids: [i32], full_types: [utf8]) -> ValkyrieBoundMap {
-        let mut result_params: ArrayList<utf8> = ArrayList::new(4)
-        let mut result_args: ArrayList<utf8> = ArrayList::new(4)
-        if candidate.module_index < 0 || candidate.function_index < 0 {
-            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
-        }
-        let candidate_module_index: usize = candidate.module_index as usize
-        if candidate_module_index >= self._modules.length() {
-            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
-        }
-        let candidate_module: ValkyrieModule = self._modules⁅candidate_module_index⁆
-        let candidate_function_index: usize = candidate.function_index as usize
-        if candidate_function_index >= candidate_module.functions.length() {
-            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
-        }
-        let candidate_decl: ValkyrieFunction = candidate_module.functions⁅candidate_function_index⁆
-        if candidate_decl.bounds.length() == 0 {
-            return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
-        }
-        let mut preliminary: [utf8] = valkan_empty_strings(candidate.type_parameters.length())
-        let mut bind_index: usize = 0
-        while bind_index < candidate.param_types.length() && bind_index < full_types.length() {
-            let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
-                candidate.param_types⁅bind_index⁆, full_types⁅bind_index⁆,
-                full_ids⁅bind_index⁆, candidate.type_parameters, preliminary)
-            if !outcome.ok {
-                return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
-            }
-            preliminary = outcome.bindings
-            bind_index = bind_index + 1
-        }
-        let mut bound_index: usize = 0
-        while bound_index < candidate_decl.bounds.length() {
-            let bound: ValkyrieTypeBound = candidate_decl.bounds⁅bound_index⁆
-            let param_slot: i32 = valkan_string_list_index(candidate.type_parameters, bound.parameter)
-            if param_slot >= 0 && param_slot < preliminary.length() as i32
-                && preliminary⁅param_slot as usize⁆.length() > 0 {
-                let actual_ty: utf8 = preliminary⁅param_slot as usize⁆
-                let actual_base: utf8 = self.method_owner_key_resolved(actual_ty)
-                let actual_args: [utf8] = valkyrie_type_arguments(actual_ty)
-                let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
-                let mut trait_text_index: usize = 0
-                while trait_text_index < trait_texts.length() {
-                    let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, candidate.module_index, candidate.type_parameters))
-                    let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
-                    let mut trait_arg_index: usize = 0
-                    while trait_arg_index < trait_args.length() {
-                        let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                        let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
-                        if eq_pos > 0 {
-                            let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
-                            let assoc_target: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
-                            if assoc_name.length() > 0 && assoc_target.length() > 0 {
-                                let mut impl_cursor: i64 = self._impl_owner_index.lookup(actual_base)
-                                while impl_cursor >= 0 {
-                                    let impl_entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
-                                    let impl_module: ValkyrieModule = self._modules⁅impl_entry.module_index⁆
-                                    let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅impl_entry.impl_index⁆
-                                    let item_owner_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, impl_entry.module_index, valkan_empty_strings(0)))
-                                    let item_trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, impl_entry.module_index, valkan_empty_strings(0)))
-                                    if item_owner_base == actual_base && item_trait_base == trait_base {
-                                        let item_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
-                                        let mut assoc_index: usize = 0
-                                        while assoc_index < impl_item.assoc_names.length() {
-                                            if impl_item.assoc_names⁅assoc_index⁆ == assoc_name
-                                                && assoc_index < impl_item.assoc_types.length() {
-                                                let resolved: utf8 = self.valkyrie_substitute_type(
-                                                    impl_item.assoc_types⁅assoc_index⁆, item_owner_params, actual_args)
-                                                if resolved.length() > 0 {
-                                                    result_params.push(assoc_target)
-                                                    result_args.push(resolved)
-                                                }
-                                            }
-                                            assoc_index = assoc_index + 1
-                                        }
-                                    }
-                                    impl_cursor = self._impl_next⁅impl_cursor as usize⁆
-                                }
-                            }
-                        }
-                        trait_arg_index = trait_arg_index + 1
-                    }
-                    trait_text_index = trait_text_index + 1
-                }
-            }
-            bound_index = bound_index + 1
-        }
-        return ValkyrieBoundMap { params: result_params.to_array(), args: result_args.to_array() }
+    micro trait_slot(self, spelling: utf8, scope: usize, parameters: [utf8]) -> i64 {
+        let qualified: utf8 = self.qualify_type_identity(spelling, scope, parameters)
+        let slot: i64 = self.declaration_slot(self.resolve_alias_in(qualified, scope), scope)
+        if slot < 0 || !type_declaration_is_trait(self._type_entries⁅slot as usize⁆.kind) { return -1 }
+        return slot
     }
 
-    # 按所有者键从 trait 实现索引收集关联类型绑定与 trait 方法候选。
-    micro collect_impl_candidates_for_owner(
-        self,
-        owner_key: utf8,
-        method_name: utf8,
-        arity: usize,
-        receiver_type_for_args: utf8,
-        mut candidate_indices: ArrayList<i32>,
-        mut bound_assoc_params: ArrayList<utf8>,
-        mut bound_assoc_args: ArrayList<utf8>
-    ) -> unit {
-        let mut cursor: i64 = self._impl_owner_index.lookup(owner_key)
-        while cursor >= 0 {
-            let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅cursor as usize⁆
-            let impl_module: ValkyrieModule = self._modules⁅entry.module_index⁆
-            let impl_item: ValkyrieTraitImpl = impl_module.trait_impls⁅entry.impl_index⁆
-            let impl_owner_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, entry.module_index, valkan_empty_strings(0)))
-            if impl_owner_base == owner_key {
-                let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, entry.module_index, valkan_empty_strings(0)))
-                let impl_owner_params: [utf8] = valkyrie_owner_type_parameters(impl_item.owner_type)
-                let impl_receiver_args: [utf8] = valkyrie_type_arguments(receiver_type_for_args)
-                let mut impl_assoc_index: usize = 0
-                while impl_assoc_index < impl_item.assoc_names.length() {
-                    let assoc_name: utf8 = impl_item.assoc_names⁅impl_assoc_index⁆
-                    let mut assoc_raw: utf8 = ""
-                    if impl_assoc_index < impl_item.assoc_types.length() {
-                        assoc_raw = impl_item.assoc_types⁅impl_assoc_index⁆
-                    }
-                    let assoc_value: utf8 = self.valkyrie_substitute_type(assoc_raw, impl_owner_params, impl_receiver_args)
-                    bound_assoc_params.push(assoc_name)
-                    bound_assoc_args.push(assoc_value)
-                    impl_assoc_index = impl_assoc_index + 1
-                }
-                let mut trait_symbol_cursor: i64 = self.method_candidates_head(trait_base, method_name)
-                while trait_symbol_cursor >= 0 {
-                    let trait_symbol_index: usize = self._method_entries⁅trait_symbol_cursor as usize⁆ as usize
-                    let symbol: ValkyrieFunctionSymbol = self._symbols⁅trait_symbol_index⁆
-                    if symbol.param_types.length() == arity + 1
-                        && self.symbol_visible_from(symbol, self._current_module) {
-                        candidate_indices.push(trait_symbol_index as i32)
-                    }
-                    trait_symbol_cursor = self._method_next⁅trait_symbol_cursor as usize⁆
-                }
-            }
-            cursor = self._impl_next⁅cursor as usize⁆
-        }
-    }
-
-    micro check_method_call(
-        mut self,
-        call_expr_id: i32,
-        receiver_id: i32,
-        method_name: utf8,
-        argument_ids: [i32],
-        span: ValkyrieSpan
-    ) -> utf8 {
-        self._prof_method_count = self._prof_method_count + 1
-        return self.check_method_call_impl(call_expr_id, receiver_id, method_name, argument_ids, span)
-    }
-
-    micro check_method_call_impl(
-        mut self,
-        call_expr_id: i32,
-        receiver_id: i32,
-        method_name: utf8,
-        argument_ids: [i32],
-        span: ValkyrieSpan
-    ) -> utf8 {
-        let saved_receiver_hint: utf8 = self._expected_type_hint
-        self.clear_expected_type_hint()
-        let receiver_type: utf8 = self.check_expr(receiver_id)
-        self._expected_type_hint = saved_receiver_hint
-        if self._failed {
-            return ""
-        }
-        let receiver_without_reference: utf8 = self.valkyrie_unwrap_reference(receiver_type)
-        let unwrapped_receiver: utf8 = self.valkyrie_normalize_optional(receiver_without_reference)
-        let raw_receiver_base: utf8 = self.method_owner_key_resolved(unwrapped_receiver)
-        let mut raw_candidates: ArrayList<i32> = ArrayList::new(4)
-        # 期望类型提示按接收者所有者键命中方法候选索引，不再按短名扫描同名方法逐个计算 owner。
-        let mut hint_symbol_cursor: i64 = self.method_candidates_head(raw_receiver_base, method_name)
-        while hint_symbol_cursor >= 0 {
-            let hint_symbol_index: usize = self._method_entries⁅hint_symbol_cursor as usize⁆ as usize
-            self._prof_candidate_visits = self._prof_candidate_visits + 1
-            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅hint_symbol_index⁆
-            if hint_symbol.name == method_name && hint_symbol.param_types.length() == argument_ids.length() + 1
-                && self.symbol_visible_from(hint_symbol, self._current_module) {
-                raw_candidates.push(hint_symbol_index as i32)
-                self._prof_candidate_hits = self._prof_candidate_hits + 1
-            }
-            hint_symbol_cursor = self._method_next⁅hint_symbol_cursor as usize⁆
-        }
-        let mut parameter_hint_types: [utf8] = []
-        if raw_candidates.length() == 1 && argument_ids.length() > 0 {
-            let hint_symbol: ValkyrieFunctionSymbol = self._symbols⁅raw_candidates⁅0⁆ as usize⁆
-            let parameters: [utf8] = valkyrie_owner_type_parameters(hint_symbol.owner_type)
-            let arguments: [utf8] = if parameters.length() == 0 { [] } else { valkyrie_type_arguments(receiver_without_reference) }
-            let mut use_hints: bool = parameters.length() == arguments.length()
-            let mut type_parameter_index: usize = 0
-            while type_parameter_index < hint_symbol.type_parameters.length() && use_hints {
-                if valkan_string_list_index(parameters, hint_symbol.type_parameters⁅type_parameter_index⁆) < 0 {
-                    use_hints = false
-                }
-                type_parameter_index = type_parameter_index + 1
-            }
-            if use_hints {
-                let mut hints: ArrayList<utf8> = ArrayList::new(argument_ids.length())
-                let mut hint_index: usize = 0
-                while hint_index < argument_ids.length() {
-                    let declared: utf8 = hint_symbol.param_types⁅hint_index + 1⁆
-                    hints.push(if parameters.length() == 0 { declared } else { self.valkyrie_substitute_type(declared, parameters, arguments) })
-                    hint_index = hint_index + 1
-                }
-                parameter_hint_types = hints.to_array()
-            }
-        }
-        let mut argument_types: ArrayList<utf8> = ArrayList::new(argument_ids.length())
+    micro owner_binders(self, owner: utf8, module_index: usize) -> [utf8] {
+        let arguments: [utf8] = valkyrie_owner_type_parameters(owner)
+        if arguments.length() == 0 { return [] }
+        let declared: [utf8] = self.owner_type_active_parameters(owner, module_index)
+        let mut binders: ArrayList<utf8> = ArrayList::new(arguments.length())
         let mut index: usize = 0
-        while index < argument_ids.length() && !self._failed {
-            let saved_arg_hint: utf8 = self._expected_type_hint
-            if parameter_hint_types.length() > index {
-                let expected_hint: utf8 = parameter_hint_types⁅index⁆
-                if expected_hint.length() > 0 {
-                    self._expected_type_hint = expected_hint
-                }
+        while index < arguments.length() {
+            let name: utf8 = arguments⁅index⁆
+            let pattern: utf8 = self.qualify_type_identity(name, module_index, declared)
+            if valkan_string_list_index(declared, name) >= 0 || (self.type_shape_is_nominal(pattern)
+                && valkyrie_type_base(pattern) == pattern && valkyrie_last_separator_index(valkyrie_normalize_separators(pattern)) < 0
+                && self.declaration_slot(pattern, module_index) < 0) {
+                binders.push(name)
             }
-            let arg_type: utf8 = self.check_expr(argument_ids⁅index⁆)
-            self._expected_type_hint = saved_arg_hint
-            argument_types.push(arg_type)
             index = index + 1
         }
-        if self._failed {
-            return ""
+        return binders.to_array()
+    }
+
+    micro trait_argument_positions(self, arguments: [ValkyrieBoundArgument], protocol: ValkyrieTrait) -> Option<[usize]> {
+        let mut slots: ArrayList<usize> = ArrayList::new(arguments.length())
+        let mut i: usize = 0
+        let mut positional: usize = 0
+        while i < arguments.length() {
+            let argument: ValkyrieBoundArgument = arguments⁅i⁆
+            let mut position: usize = positional + 1
+            if argument.label.length() > 0 {
+                let assoc: i32 = valkan_string_list_index(protocol.assoc_names, argument.label)
+                if assoc < 0 { return None }
+                let mut previous: usize = 0
+                while previous < i {
+                    if arguments⁅previous⁆.label == argument.label { return None }
+                    previous = previous + 1
+                }
+                position = 1 + protocol.type_parameters.length() + assoc as usize
+            }
+            else {
+                if positional >= protocol.type_parameters.length() { return None }
+                positional = positional + 1
+            }
+            slots.push(position)
+            i = i + 1
         }
-        let trimmed_receiver: utf8 = valkyrie_trim_type_text(receiver_type)
-        let resolved_receiver: utf8 = self.resolve_transparent_alias(unwrapped_receiver)
-        let flags_receiver: utf8 = valkyrie_normalize_separators(valkyrie_type_base(trimmed_receiver))
-        if self.flags_type_exists(flags_receiver) {
-            let flags_method: ValkyrieFlagsMethod = parse_valkyrie_flags_method(method_name)
-            match flags_method {
-                case Contains:
-                    if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.flags_member_test_domain",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
-                                ],
-                                self._current_module,
-                                span
-                            )
-                            return ""
-                        }
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, "bool")
-                        return "bool"
+        if positional != protocol.type_parameters.length() { return None }
+        return Some(slots.to_array())
+    }
+
+    # Probe on a private copy: a rejected impl must not bind the next impl's parameters.
+    micro match_trait_arguments(mut self, arguments: [ValkyrieBoundArgument], slot: i64, provided: BoundImplementation,
+        scope: usize, params: [utf8], bindings: [Option<TypeId>], binder: u32) -> Option<[Option<TypeId>]> {
+        let origin: ValkyrieTypeIndexEntry = self._type_entries⁅slot as usize⁆
+        let protocol: ValkyrieTrait = self._modules⁅origin.module_index⁆.traits⁅origin.decl_index⁆
+        let mut trial: [Option<TypeId>] = valkyrie_empty_type_slots(bindings.length())
+        let mut i: usize = 0
+        while i < bindings.length() {
+            trial⁅i⁆ = bindings⁅i⁆
+            i = i + 1
+        }
+        let slots: [usize] = match self.trait_argument_positions(arguments, protocol) {
+            case Some(values): values
+            case None: return None
+        }
+        let open: ValkyrieInstanceBindings = self.open_type_parameters(params, FunctionDeclaration, binder)
+        i = 0
+        while i < arguments.length() {
+            let pattern: TypeId = self.bind_type_syntax(arguments⁅i⁆.ty, scope, Some(open))
+            if !self.unify_signature(pattern, provided.arguments⁅slots⁅i⁆⁆, trial) { return None }
+            i = i + 1
+        }
+        return Some(trial)
+    }
+
+    # Overload viability and specialization consume the same proof rule. Only the
+    # committed call may diagnose; a rejected overload leaves no state behind.
+    micro solve_call_bounds(mut self, symbol: ValkyrieFunctionSymbol, params: [utf8], arguments: [Option<TypeId>],
+        diagnose: bool) -> Option<ValkyrieBoundEvidence> {
+        let decl: ValkyrieFunction = self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆
+        let mut bindings: [Option<TypeId>] = arguments
+        let mut proofs: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
+        let mut i: usize = 0
+        while i < decl.bounds.length() {
+            let bound: ValkyrieTypeBound = decl.bounds⁅i⁆
+            let param: i32 = valkan_string_list_index(params, bound.parameter)
+            if param < 0 || param as usize >= bindings.length() || bindings⁅param as usize⁆.is_none() { return None }
+            let actual: TypeId = bindings⁅param as usize⁆.unwrap()
+            if !type_table_is_closed(self._hir_types, actual) { return None }
+            let part: utf8 = bound.trait_name
+            let slot: i64 = self.trait_slot(part, symbol.module_index, params)
+            if slot < 0 {
+                if diagnose {
+                    self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unresolved_constraint_trait", "", [
+                        DiagnosticArgument { name: "trait", value: part }
+                    ], symbol.module_index, bound.span)
+                }
+                return None
+            }
+            let mut selected: i64 = -1
+            let mut inferred: [Option<TypeId>] = []
+            let mut cursor: i64 = self.impl_head(actual)
+            while cursor >= 0 {
+                let current: i64 = cursor
+                cursor = self._impl_next⁅cursor as usize⁆
+                let offered: BoundImplementation = match self.bind_implementation(current as usize, TypeDeclId { value: slot as u32 }, actual) {
+                    case Some(map): map
+                    case None: continue
+                }
+                let trial: [Option<TypeId>] = match self.match_trait_arguments(bound.arguments, slot, offered, symbol.module_index, params, bindings, symbol.declaration_id as u32) {
+                    case Some(values): values
+                    case None: continue
+                }
+                if selected >= 0 {
+                    selected = -2
+                    break
+                }
+                selected = current
+                inferred = trial
+            }
+            if selected < 0 {
+                if diagnose {
+                    let code: utf8 = if selected == -2 { "valkyrie.typecheck.ambiguous_constraint" } else { "valkyrie.typecheck.unsatisfied_constraint" }
+                    self.fail_at_with_arguments(Typecheck, code, "", [
+                        DiagnosticArgument { name: "trait", value: part }, DiagnosticArgument { name: "type", value: type_table_display(self._hir_types, actual) }
+                    ], symbol.module_index, bound.span)
+                }
+                return None
+            }
+            proofs.push(ValkyrieConstraintEvidence {
+                parameter_index: param, trait_declaration: TypeDeclId { value: slot as u32 },
+                implementation: self._impl_entries⁅selected as usize⁆
+            })
+            bindings = inferred
+            i = i + 1
+        }
+        return Some(ValkyrieBoundEvidence { bindings: bindings, proofs: proofs.to_array() })
+    }
+
+    micro protocol_environment(self, protocol: ValkyrieTrait, implementation: BoundImplementation) -> ValkyrieInstanceBindings {
+        return self.protocol_scope(protocol, implementation.arguments, implementation.environment.receiver)
+    }
+
+    micro protocol_scope(self, protocol: ValkyrieTrait, arguments: [TypeId], receiver: Option<TypeId>) -> ValkyrieInstanceBindings {
+        let mut names: ArrayList<utf8> = ArrayList::new(arguments.length())
+        let mut values: ArrayList<TypeId> = ArrayList::new(arguments.length())
+        names.push("Self")
+        values.push(arguments⁅0⁆)
+        let mut i: usize = 0
+        while i < protocol.type_parameters.length() {
+            names.push(protocol.type_parameters⁅i⁆)
+            values.push(arguments⁅1 + i⁆)
+            i = i + 1
+        }
+        i = 0
+        while i < protocol.assoc_names.length() {
+            let name: utf8 = protocol.assoc_names⁅i⁆
+            let ty: TypeId = arguments⁅1 + protocol.type_parameters.length() + i⁆
+            names.push(name)
+            values.push(ty)
+            names.push("Self." ++ name)
+            values.push(ty)
+            i = i + 1
+        }
+        return ValkyrieInstanceBindings { parameters: names.to_array(), arguments: values.to_array(), projection_owner: None, receiver: receiver }
+    }
+
+    micro extend_method_scope(self, method: ValkyrieInstanceBindings, outer: ValkyrieInstanceBindings) -> ValkyrieInstanceBindings {
+        let mut names: ArrayList<utf8> = ArrayList::new(method.parameters.length() + outer.parameters.length())
+        let mut values: ArrayList<TypeId> = ArrayList::new(method.parameters.length() + outer.parameters.length())
+        let mut i: usize = 0
+        while i < method.parameters.length() {
+            names.push(method.parameters⁅i⁆)
+            values.push(method.arguments⁅i⁆)
+            i = i + 1
+        }
+        i = 0
+        while i < outer.parameters.length() {
+            names.push(outer.parameters⁅i⁆)
+            values.push(outer.arguments⁅i⁆)
+            i = i + 1
+        }
+        return ValkyrieInstanceBindings { parameters: names.to_array(), arguments: values.to_array(), projection_owner: outer.projection_owner, receiver: outer.receiver }
+    }
+
+    micro member_override(mut self, contract: ValkyrieFunctionSymbol, offered: ValkyrieFunctionSymbol,
+        protocol: ValkyrieInstanceBindings, implementation: ValkyrieInstanceBindings) -> bool {
+        if contract.name != offered.name || !offered.has_self || contract.param_types.length() != offered.param_types.length() { return false }
+        let required: ValkyrieFunction = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆
+        let member: ValkyrieFunction = self._modules⁅offered.module_index⁆.functions⁅offered.function_index⁆
+        if !valkyrie_function_form_matches(member.form, required.form) { return false }
+        if required.type_parameters.length() != member.type_parameters.length() { return false }
+        # Both method binders use the same fresh slots for alpha-equivalence.
+        let open: ValkyrieInstanceBindings = self.open_type_parameters(required.type_parameters, FunctionDeclaration, contract.declaration_id as u32)
+        let other: ValkyrieInstanceBindings = ValkyrieInstanceBindings { parameters: member.type_parameters, arguments: open.arguments, projection_owner: None, receiver: None }
+        let left: ValkyrieInstanceBindings = self.extend_method_scope(open, protocol)
+        let right: ValkyrieInstanceBindings = self.extend_method_scope(other, implementation)
+        let mut i: usize = 0
+        while i < contract.param_types.length() {
+            if required.parameters⁅i⁆.is_mutable != member.parameters⁅i⁆.is_mutable { return false }
+            let a: TypeId = self.bind_type_syntax(contract.param_types⁅i⁆, contract.module_index, Some(left))
+            let b: TypeId = self.bind_type_syntax(offered.param_types⁅i⁆, offered.module_index, Some(right))
+            if a.value != b.value { return false }
+            i = i + 1
+        }
+        let expected: TypeId = self.bind_type_syntax(contract.return_type, contract.module_index, Some(left))
+        let actual: TypeId = self.bind_type_syntax(offered.return_type, offered.module_index, Some(right))
+        return expected.value == actual.value
+    }
+
+    # A body belongs to a particular trait proof. Only an override in that same
+    # implementation, with its substituted signature and form, removes it.
+    micro collect_trait_members(mut self, entry: ValkyrieTraitImplIndexEntry, slot: i64, method_name: utf8,
+        arity: usize, bound: BoundImplementation, required_form: ValkyrieFunctionForm, include_overrides: bool,
+        mut candidates: ArrayList<ValkyrieMemberCandidate>) -> unit {
+        let implementation: ValkyrieTraitImpl = self._modules⁅entry.module_index⁆.trait_impls⁅entry.impl_index⁆
+        let origin: ValkyrieTypeIndexEntry = self._type_entries⁅slot as usize⁆
+        let module: ValkyrieModule = self._modules⁅origin.module_index⁆
+        let protocol: ValkyrieTrait = module.traits⁅origin.decl_index⁆
+        let environment: ValkyrieInstanceBindings = self.protocol_environment(protocol, bound)
+        let mut index: usize = 0
+        while index < protocol.members.length() {
+            let function_index: usize = protocol.members⁅index⁆.index
+            index = index + 1
+            let member: ValkyrieFunction = module.functions⁅function_index⁆
+            if member.name.name != method_name || member.parameters.length() != arity + 1 || !member.parameters⁅0⁆.is_self
+                || !self.accepts_member_form(member, required_form) { continue }
+            let id: i32 = self.find_symbol_by_origin(origin.module_index, function_index)
+            if id < 0 || !self.symbol_visible_from(self._symbols⁅id as usize⁆, self._current_module) { continue }
+            let mut signature: ValkyrieFunctionSymbol = self._symbols⁅id as usize⁆
+            signature.type_parameters = member.type_parameters
+            let mut overridden: bool = false
+            let mut i: usize = 0
+            while i < implementation.members.length() {
+                let other: i32 = self.find_symbol_by_origin(entry.module_index, implementation.members⁅i⁆.index)
+                i = i + 1
+                if other < 0 { continue }
+                let offered: ValkyrieFunctionSymbol = self._symbols⁅other as usize⁆
+                if self.member_override(signature, offered, environment, bound.environment) {
+                    overridden = true
+                    if include_overrides && self.symbol_visible_from(offered, self._current_module) && self.method_candidate_has_form(offered, required_form) {
+                        candidates.push(ValkyrieMemberCandidate { signature: offered, inherited: None })
                     }
-                case Intersects:
-                    if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.flags_member_test_domain",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
-                                ],
-                                self._current_module,
-                                span
-                            )
-                            return ""
-                        }
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, "bool")
-                        return "bool"
+                }
+            }
+            if overridden || !member.has_body || member.body_block < 0 { continue }
+            let inherited: ValkyrieDefaultCandidate = ValkyrieDefaultCandidate {
+                proof: ValkyrieConstraintEvidence {
+                    parameter_index: 0, trait_declaration: TypeDeclId { value: slot as u32 }, implementation: entry
+                },
+                environment: environment
+            }
+            candidates.push(ValkyrieMemberCandidate { signature: signature, inherited: Some(inherited) })
+        }
+    }
+
+    micro accepts_member_form(self, declaration: ValkyrieFunction, required_form: ValkyrieFunctionForm) -> bool {
+        let arity: usize = declaration.parameters.length()
+        match required_form {
+            case OperatorMember:
+                # The member lookup already checks actual argument count. Keep
+                # ambiguous unary declarations in the same candidate set.
+                match declaration.form {
+                    case Prefix | Postfix | Infix: ()
+                    else: return false
+                }
+            else:
+                if !valkyrie_function_form_matches(declaration.form, required_form) { return false }
+        }
+        match declaration.form {
+            case OperatorMember: return false
+            case Ordinary: return true
+            case Infix: return arity == 2 && declaration.parameters⁅0⁆.is_self
+            case Prefix | Postfix: return arity == 1 && declaration.parameters⁅0⁆.is_self
+            case Suffix: return arity > 0 && declaration.parameters⁅0⁆.is_self
+        }
+    }
+
+    micro method_candidate_has_form(self, symbol: ValkyrieFunctionSymbol, required_form: ValkyrieFunctionForm) -> bool {
+        let declaration: ValkyrieFunction = self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆
+        if !self.accepts_member_form(declaration, required_form) { return false }
+        if self.trait_member_template(symbol.module_index, symbol.function_index) { return false }
+        return symbol.implementation.is_some()
+    }
+
+    micro receiver_form_visible(self, symbol: ValkyrieFunctionSymbol, arity: usize, form: ValkyrieFunctionForm) -> bool {
+        if !symbol.has_self || symbol.param_types.length() != arity + 1 || !self.method_candidate_has_form(symbol, form) { return false }
+        if symbol.owner_type.length() == 0 {
+            return valkyrie_function_form_is_ordinary(form) && self.symbol_allowed_for_unqualified(symbol, self._current_module)
+        }
+        return self.symbol_visible_from(symbol, self._current_module)
+    }
+
+    micro visible_receiver_methods(mut self, identity: TypeId, method_name: utf8, arity: usize,
+        form: ValkyrieFunctionForm) -> ArrayList<ValkyrieMemberCandidate> {
+        let mut candidates: ArrayList<ValkyrieMemberCandidate> = ArrayList::new(4)
+        let mut cursor: i64 = self.method_candidates_head(identity, method_name)
+        while cursor >= 0 {
+            let id: usize = self._method_entries⁅cursor as usize⁆ as usize
+            cursor = self._method_next⁅cursor as usize⁆
+            self._prof_candidate_visits = self._prof_candidate_visits + 1
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅id⁆
+            if !self.receiver_form_visible(symbol, arity, form) { continue }
+            if !self.match_receiver(symbol, symbol.owner_type, identity) { continue }
+            candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None })
+            self._prof_candidate_hits = self._prof_candidate_hits + 1
+        }
+        if valkyrie_function_form_is_ordinary(form) {
+            cursor = self._symbol_index.lookup(method_name)
+            while cursor >= 0 {
+                let symbol: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
+                cursor = self._symbol_next⁅cursor as usize⁆
+                if symbol.owner_type.length() > 0 || !self.receiver_form_visible(symbol, arity, form) { continue }
+                if self.match_receiver(symbol, symbol.param_types⁅0⁆, identity) { candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None }) }
+            }
+        }
+        cursor = self.impl_head(identity)
+        while cursor >= 0 {
+            let position: usize = cursor as usize
+            let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅position⁆
+            cursor = self._impl_next⁅cursor as usize⁆
+            let implementation: ValkyrieTraitImpl = self._modules⁅entry.module_index⁆.trait_impls⁅entry.impl_index⁆
+            let slot: i64 = self.trait_slot(implementation.trait_name, entry.module_index, [])
+            if slot < 0 { continue }
+            match self.bind_implementation(position, TypeDeclId { value: slot as u32 }, identity) {
+                case Some(bound): self.collect_trait_members(entry, slot, method_name, arity, bound, form, false, candidates)
+                case None: ()
+            }
+        }
+        return candidates
+    }
+
+    micro receiver_result_hint(mut self, method_name: utf8, arity: usize, required_form: ValkyrieFunctionForm) -> utf8 {
+        if self._expected_type_hint.length() == 0 { return "" }
+        let resolved: utf8 = self.canonical_array_sugar(self.resolve_transparent_alias(self._expected_type_hint))
+        let actual: TypeId = self.hir_type_id(resolved)
+        if !type_table_is_closed(self._hir_types, actual) { return "" }
+        let candidates: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods(actual, method_name, arity, required_form)
+        if candidates.length() != 1 { return "" }
+        let symbol: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
+        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, candidates⁅0⁆.inherited)
+        let receiver: TypeId = self.bind_type_syntax(symbol.param_types⁅0⁆, symbol.module_index, Some(env))
+        let result: TypeId = self.bind_type_syntax(symbol.return_type, symbol.module_index, Some(env))
+        if receiver.value == result.value { return resolved }
+        return ""
+    }
+
+    # Probe identities only. A result constraint on the owner survives an
+    # empty argument list, untyped siblings, and competing wider domains.
+    # A different owner may be inferred from an informative argument or the
+    # declaration's result, never solely from a matching method name.
+    micro constrained_receiver(mut self, receiver_id: i32, method_name: utf8,
+        form: ValkyrieFunctionForm, arguments: [ValkyrieCheckedType], span: ValkyrieSpan) -> ValkyrieCheckedType {
+        let mut context: ValkyrieCheckedType = valkyrie_type_syntax("")
+        let mut result: Option<TypeId> = None
+        if self._expected_type_hint.length() > 0 {
+            let expected: TypeId = self.hir_type_id(self._expected_type_hint)
+            if type_table_is_closed(self._hir_types, expected) { result = Some(expected) }
+            if self.literal_has_domain(receiver_id, expected) {
+                context = ValkyrieCheckedType { syntax: self._expected_type_hint, identity: Some(expected) }
+            }
+        }
+        let mut informed: bool = false
+        let mut actual: ArrayList<Option<TypeId>> = ArrayList::new(arguments.length())
+        let mut index: usize = 0
+        while index < arguments.length() {
+            let ty: ValkyrieCheckedType = arguments⁅index⁆
+            if ty.identity.is_some() || ty.syntax.length() > 0 {
+                actual.push(Some(self.checked_id(ty)))
+                informed = true
+            } else { actual.push(None) }
+            index = index + 1
+        }
+        if !informed && result.is_none() { return context }
+        let mut hint: ValkyrieCheckedType = valkyrie_type_syntax("")
+        let mut cursor: i64 = self._symbol_index.lookup(method_name)
+        while cursor >= 0 {
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
+            cursor = self._symbol_next⁅cursor as usize⁆
+            if !self.receiver_form_visible(candidate, arguments.length(), form) { continue }
+            let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(candidate.type_parameters.length())
+            if result.is_some() {
+                let output: TypeId = self.signature_pattern(candidate, candidate.module_index, candidate.return_type)
+                if !informed && !type_table_is_closed(self._hir_types, output) { continue }
+                if !self.unify_signature(output, result.unwrap(), slots) { continue }
+            }
+            let mut i: usize = 0
+            while i < arguments.length() {
+                if actual⁅i⁆.is_some() {
+                    let param: TypeId = self.signature_pattern(candidate, candidate.module_index, candidate.param_types⁅i + 1⁆)
+                    if !self.unify_signature(param, actual⁅i⁆.unwrap(), slots) { break }
+                }
+                i = i + 1
+            }
+            if i < arguments.length() { continue }
+            let receiver: utf8 = candidate.param_types⁅0⁆
+            let binder: i32 = valkan_string_list_index(candidate.type_parameters, receiver)
+            let mut owner: TypeId = self.signature_pattern(candidate, candidate.module_index, receiver)
+            if binder >= 0 {
+                if slots⁅binder as usize⁆.is_none() { continue }
+                owner = slots⁅binder as usize⁆.unwrap()
+            }
+            if !self.literal_has_domain(receiver_id, owner) { continue }
+            if hint.identity.is_some() && hint.identity.unwrap().value != owner.value {
+                self.ambiguous_member(method_name, self._expected_type_hint, span)
+                return valkyrie_type_syntax("")
+            }
+            if hint.identity.is_none() { hint = ValkyrieCheckedType { syntax: receiver, identity: Some(owner) } }
+        }
+        if hint.identity.is_some() { return hint }
+        return context
+    }
+
+    micro check_member_call(
+        mut self,
+        call_expr_id: i32,
+        callee_expr_id: i32,
+        receiver_id: i32,
+        method_name: utf8,
+        argument_ids: [i32],
+        span: ValkyrieSpan,
+        required_form: ValkyrieFunctionForm
+    ) -> utf8 {
+        self._prof_method_count = self._prof_method_count + 1
+        let mut receiver: ValkyrieCheckedType = valkyrie_type_syntax("")
+        let mut checked: [ValkyrieCheckedType] = []
+        if self.pending_number(receiver_id) {
+            # A result constraint on a comparison does not constrain either
+            # numeric operand. An informative sibling can constrain the owner.
+            let mut inputs: ArrayList<ValkyrieCheckedType> = ArrayList::new(argument_ids.length())
+            let mut i: usize = 0
+            while i < argument_ids.length() {
+                let argument: i32 = argument_ids⁅i⁆
+                if self.pending_number(argument) { inputs.push(valkyrie_type_syntax("")) }
+                else {
+                    let syntax: utf8 = self.check_with_hint(argument, "")
+                    if self._failed { return "" }
+                    inputs.push(self.checked_result(argument, syntax))
+                }
+                i = i + 1
+            }
+            checked = inputs.to_array()
+            receiver = self.constrained_receiver(receiver_id, method_name, required_form, checked, span)
+            if self._failed { return "" }
+        }
+        let deferred: bool = receiver.identity.is_some()
+        if !deferred {
+            let hint: utf8 = self.receiver_result_hint(method_name, argument_ids.length(), required_form)
+            let ty: utf8 = self.check_with_hint(receiver_id, hint)
+            if self._failed { return "" }
+            receiver = self.checked_result(receiver_id, ty)
+        }
+        if valkyrie_function_form_is_ordinary(required_form) {
+            match self.bind_struct_field(receiver, method_name) {
+                case Some(bound):
+                    let field_id: TypeId = self.checked_id(bound.field_type)
+                    match type_table_function(self._hir_types, field_id) {
+                        case Some(signature):
+                            if deferred {
+                                self.check_bound_argument(receiver_id, receiver.syntax, receiver.identity)
+                                if self._failed { return "" }
+                            }
+                            self.record_field_projection(callee_expr_id, bound)
+                            return self.check_indirect_call(call_expr_id, method_name, signature, argument_ids, checked)
+                        case None: ()
                     }
-                case Insert:
-                    if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.flags_combine_domain",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
-                                ],
-                                self._current_module,
-                                span
-                            )
-                            return ""
-                        }
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, flags_receiver)
-                        return flags_receiver
-                    }
-                case Remove:
-                    if argument_ids.length() == 1 {
-                        if !self.types_compatible(flags_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.flags_combine_domain",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "flags", value: flags_receiver },
-                                    DiagnosticArgument { name: "other", value: argument_types.get(1).unwrap() }
-                                ],
-                                self._current_module,
-                                span
-                            )
-                            return ""
-                        }
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, flags_receiver)
-                        return flags_receiver
-                    }
-                case IsEmpty:
-                    if argument_ids.length() == 0 {
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, "bool")
-                        return "bool"
-                    }
-                case Bits:
-                    if argument_ids.length() == 0 {
-                        self._call_synthetic⁅call_expr_id as usize⁆ = flags_provider_operation(flags_method)
-                        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                        }
-                        self.set_expr_type(call_expr_id, "i64")
-                        return "i64"
-                    }
-                else:
+                case None:
                     ()
             }
         }
-        if method_name == "length" && argument_ids.length() == 0 && self.is_builtin_length_receiver(resolved_receiver) {
-            self._call_synthetic⁅call_expr_id as usize⁆ = ArrayLength
-            if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-            }
-            self.set_expr_type(call_expr_id, "usize")
-            return "usize"
+        let binding: ValkyrieMemberBinding = match self.bind_member(receiver, method_name, required_form, argument_ids, checked, span) {
+            case Some(bound): bound
+            case None: return ""
         }
-        if method_name == "is_empty" && argument_ids.length() == 0 && self.is_builtin_length_receiver(resolved_receiver) {
-            self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinIsEmpty
-            if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-            }
-            self.set_expr_type(call_expr_id, "bool")
-            return "bool"
+        # No evaluator has proved a replacement for this invocation. The
+        # selected instance must receive a representable ordinary argument.
+        if deferred {
+            self.check_bound_argument(receiver_id, receiver.syntax, receiver.identity)
+            if self._failed { return "" }
         }
-        if self.type_shape_is_array(resolved_receiver) {
-            let array_element_type: utf8 = self.type_inner_text(resolved_receiver)
-            if method_name == "push" && argument_ids.length() == 1
-                && self.types_compatible(array_element_type, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                self._call_synthetic⁅call_expr_id as usize⁆ = BuiltinArrayPush
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                self.set_expr_type(call_expr_id, trimmed_receiver)
-                return trimmed_receiver
-            }
-            if method_name == "concat" && argument_ids.length() == 1
-                && self.types_compatible(resolved_receiver, argument_types.get(1).unwrap(), argument_ids⁅0⁆) {
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                self.set_expr_type(call_expr_id, trimmed_receiver)
-                return trimmed_receiver
-            }
-        }
-        if argument_ids.length() == 0 && self.type_is_integer_identity(resolved_receiver)
-            && (method_name == "leading_zeros" || method_name == "trailing_zeros" || method_name == "count_ones" || method_name == "count_zeros") {
-            if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-            }
-            self.set_expr_type(call_expr_id, "i64")
-            return "i64"
-        }
-        if argument_ids.length() == 0 && method_name == "to_bits" && (resolved_receiver == "f64" || resolved_receiver == "f32") {
-            let bits_type: utf8 = if resolved_receiver == "f64" { "u64" } else { "u32" }
-            if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-            }
-            self.set_expr_type(call_expr_id, bits_type)
-            return bits_type
-        }
-        let field_function_type: utf8 = self.struct_field_type(resolved_receiver, method_name)
-        if self.type_shape_is_function(field_function_type) {
-            let field_called: utf8 = self.try_function_value_call(
-                call_expr_id, method_name, field_function_type, argument_ids, argument_types.to_array())
-            if self._failed {
-                return ""
-            }
-            if field_called.length() > 0 {
-                if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-                    self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-                }
-                return field_called
-            }
-        }
-        let receiver_base: utf8 = if self.type_shape_is_array(resolved_receiver) {
-            "Array"
-        }
-        else if resolved_receiver == unwrapped_receiver {
-            raw_receiver_base
-        }
-        else {
-            self.method_owner_key_resolved(resolved_receiver)
-        }
-        let receiver_args: [utf8] = self.method_receiver_type_arguments(unwrapped_receiver, resolved_receiver)
-        let mut candidate_indices: ArrayList<i32> = raw_candidates
-        if raw_receiver_base != receiver_base {
-            candidate_indices = ArrayList::new(4)
-            let mut method_chain: i64 = self.method_candidates_head(receiver_base, method_name)
-            while method_chain >= 0 {
-                let symbol_index: usize = self._method_entries⁅method_chain as usize⁆ as usize
-                let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
-                    && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices.push(symbol_index as i32)
-                }
-                method_chain = self._method_next⁅method_chain as usize⁆
-            }
-            let mut raw_index: usize = 0
-            while raw_index < raw_candidates.length() {
-                candidate_indices.push(raw_candidates⁅raw_index⁆)
-                raw_index = raw_index + 1
-            }
-        }
-        let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
-        let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
-        if candidate_indices.length() == 0 {
-            let mut free_symbol_cursor: i64 = self.free_method_candidates_head(method_name)
-            while free_symbol_cursor >= 0 {
-                let free_symbol_index: usize = self._method_entries⁅free_symbol_cursor as usize⁆ as usize
-                let symbol: ValkyrieFunctionSymbol = self._symbols⁅free_symbol_index⁆
-                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1
-                    && symbol.owner_type.length() == 0 && symbol.has_self
-                    && symbol.param_names.length() > 0 && symbol.param_names⁅0⁆ == "self"
-                    && self.symbol_visible_from(symbol, self._current_module) {
-                    candidate_indices.push(free_symbol_index as i32)
-                }
-                free_symbol_cursor = self._method_next⁅free_symbol_cursor as usize⁆
-            }
-        }
-        if candidate_indices.length() == 0 {
-            self.collect_impl_candidates_for_owner(
-                receiver_base,
-                method_name,
-                argument_ids.length(),
-                unwrapped_receiver,
-                candidate_indices,
-                bound_assoc_params,
-                bound_assoc_args)
-            if raw_receiver_base != receiver_base {
-                self.collect_impl_candidates_for_owner(
-                    raw_receiver_base,
-                    method_name,
-                    argument_ids.length(),
-                    unwrapped_receiver,
-                    candidate_indices,
-                    bound_assoc_params,
-                    bound_assoc_args)
-            }
-        }
-        if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, receiver_type) {
-            let function_count: i32 = self._modules⁅self._current_module⁆.functions.length() as i32
-            if self._current_function < function_count as usize {
-                let fn_decl: ValkyrieFunction = self._modules⁅self._current_module⁆.functions⁅self._current_function⁆
-                let mut bound_index: usize = 0
-                while bound_index < fn_decl.bounds.length() {
-                    let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
-                    if bound.parameter == receiver_type {
-                        let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
-                        let mut trait_text_index: usize = 0
-                        while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                            let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, self._current_module, self._current_type_parameters))
-                            let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
-                            let mut trait_arg_index: usize = 0
-                            while trait_arg_index < trait_args.length() {
-                                let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                                let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
-                                if eq_pos > 0 {
-                                    let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
-                                    let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
-                                    if assoc_name.length() > 0 && assoc_value.length() > 0 {
-                                        bound_assoc_params.push(assoc_name)
-                                        bound_assoc_args.push(assoc_value)
-                                    }
-                                }
-                                trait_arg_index = trait_arg_index + 1
-                            }
-                            let mut bound_symbol_cursor: i64 = self.method_candidates_head(trait_base, method_name)
-                            while bound_symbol_cursor >= 0 {
-                                let bound_symbol_index: usize = self._method_entries⁅bound_symbol_cursor as usize⁆ as usize
-                                let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
-                                if symbol.name == method_name && symbol.param_types.length() == argument_ids.length() + 1 {
-                                    if self.symbol_visible_from(symbol, self._current_module) {
-                                        candidate_indices.push(bound_symbol_index as i32)
-                                    }
-                                }
-                                bound_symbol_cursor = self._method_next⁅bound_symbol_cursor as usize⁆
-                            }
-                            trait_text_index = trait_text_index + 1
-                        }
-                    }
-                    bound_index = bound_index + 1
-                }
-            }
-        }
-        if candidate_indices.length() == 0 {
+        self.bind_call_declaration(call_expr_id as usize, binding.declaration.index as i32)
+        self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
+        self.set_checked_type(call_expr_id, binding.result_type)
+        return binding.result_type.syntax
+    }
+
+    micro ambiguous_member(mut self, method: utf8, receiver: utf8, span: ValkyrieSpan) -> unit {
+        self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.ambiguous_method", "", [
+            DiagnosticArgument { name: "receiver", value: receiver },
+            DiagnosticArgument { name: "method", value: method }
+        ], self._current_module, span)
+    }
+
+    # A checked operand has a type but need not occupy a syntax expression slot.
+    micro bind_member(mut self, operand: ValkyrieCheckedType, method_name: utf8,
+        required_form: ValkyrieFunctionForm, argument_ids: [i32], checked_types: [ValkyrieCheckedType], span: ValkyrieSpan
+    ) -> Option<ValkyrieMemberBinding> {
+        let receiver_type: utf8 = operand.syntax
+        let identity: TypeId = self.checked_id(operand)
+        let resolved_receiver: utf8 = self.canonical_array_sugar(receiver_type)
+        let candidates: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods(identity, method_name, argument_ids.length(), required_form)
+        if candidates.length() == 0 {
             self.fail_at_with_arguments(
                 Typecheck,
                 "valkyrie.typecheck.unresolved_method",
@@ -542,170 +542,59 @@ imply ValkyrieAnalyzer {
                 self._current_module,
                 span
             )
-            return ""
+            return None
         }
-        let mut full_ids: ArrayList<i32> = ArrayList::new(argument_ids.length() + 1)
-        full_ids.push(receiver_id)
-        let mut full_types: ArrayList<utf8> = ArrayList::new(argument_ids.length() + 1)
-        full_types.push(receiver_type)
-        index = 0
+        let mut patterns: ArrayList<utf8> = ArrayList::new(argument_ids.length())
+        let mut params: [utf8] = []
+        let mut bound_hints: [Option<TypeId>] = []
+        let mut projections: ArrayList<Option<TypeId>> = ArrayList::new(argument_ids.length())
+        if candidates.length() == 1 && argument_ids.length() > 0 {
+            let hint: ValkyrieFunctionSymbol = candidates⁅0⁆.signature
+            params = hint.type_parameters
+            let env: ValkyrieInstanceBindings = self.candidate_environment(hint, candidates⁅0⁆.inherited)
+            bound_hints = valkyrie_empty_type_slots(params.length())
+            let pattern: TypeId = self.bind_type_syntax(hint.param_types⁅0⁆, hint.module_index, Some(env))
+            if self.unify_signature(pattern, identity, bound_hints) {
+                let mut i: usize = 1
+                while i < hint.param_types.length() {
+                    patterns.push(hint.param_types⁅i⁆)
+                    let ty: TypeId = self.bind_type_syntax(hint.param_types⁅i⁆, hint.module_index, Some(env))
+                    if type_table_is_closed(self._hir_types, ty) { projections.push(Some(ty)) } else { projections.push(None) }
+                    i = i + 1
+                }
+            }
+        }
+        let argument_types: [utf8] = self.check_call_arguments(argument_ids, checked_types, patterns.to_array(), params, [], "", bound_hints, projections.to_array())
+        if self._failed { return None }
+        let mut identities: ArrayList<TypeId> = ArrayList::new(argument_ids.length() + 1)
+        identities.push(identity)
+        let mut index: usize = 0
         while index < argument_ids.length() {
-            full_ids.push(argument_ids⁅index⁆)
-            full_types.push(argument_types.get((index + 1) as isize).unwrap())
+            if index < checked_types.length() && checked_types⁅index⁆.identity.is_some() {
+                identities.push(checked_types⁅index⁆.identity.unwrap())
+            } else {
+                identities.push(self.checked_id(self.checked_result(argument_ids⁅index⁆, argument_types⁅index⁆)))
+            }
             index = index + 1
         }
-        let full_ids_array: [i32] = full_ids.to_array()
-        let full_types_array: [utf8] = full_types.to_array()
+        let operands: [TypeId] = identities.to_array()
+        let mut selected_default: Option<ValkyrieDefaultCandidate> = None
         let mut selected: i32 = -1
-        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+        let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
-        while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get((candidate_pos + 1) as isize).unwrap() as usize⁆
-            let mut simple_self: bool = false
-            let mut simple_param_index: usize = 1
-            while simple_param_index < candidate.param_types.length() {
-                if valkyrie_type_mentions_self(candidate.param_types⁅simple_param_index⁆) {
-                    simple_self = true
-                }
-                simple_param_index = simple_param_index + 1
-            }
-            if !valkyrie_type_has_generic_args(candidate.owner_type)
-                && candidate.type_parameters.length() == 0
-                && bound_assoc_params.length() == 0
-                && bound_assoc_args.length() == 0
-                && !valkyrie_type_mentions_self(candidate.return_type)
-                && !simple_self {
-                let mut adjusted_simple: ValkyrieFunctionSymbol = candidate
-                if candidate.param_types.length() > 0 && candidate.param_types⁅0⁆ != receiver_type {
-                    let mut simple_params: ArrayList<utf8> = ArrayList::new(candidate.param_types.length())
-                    simple_params.push(receiver_type)
-                    let mut copy_index: usize = 1
-                    while copy_index < candidate.param_types.length() {
-                        simple_params.push(candidate.param_types⁅copy_index⁆)
-                        copy_index = copy_index + 1
-                    }
-                    adjusted_simple.param_types = simple_params.to_array()
-                }
-                let simple_outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted_simple, full_ids_array, full_types_array)
-                if simple_outcome.ok {
-                    if selected < 0 {
-                        selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
-                        selected_match = simple_outcome
-                    }
-                    else if simple_outcome.coerced == selected_match.coerced {
-                        self.fail_at_with_arguments(
-                            Typecheck,
-                            "valkyrie.typecheck.ambiguous_method",
-                            "",
-                            [
-                                DiagnosticArgument { name: "receiver", value: receiver_type },
-                                DiagnosticArgument { name: "method", value: method_name }
-                            ],
-                            self._current_module,
-                            span
-                        )
-                        return ""
-                    }
-                    else if !simple_outcome.coerced {
-                        selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
-                        selected_match = simple_outcome
-                    }
-                }
-                candidate_pos = candidate_pos + 1
-                continue
-            }
-            let owner_params: [utf8] = valkyrie_owner_type_parameters(candidate.owner_type)
-            let mut method_type_params: ArrayList<utf8> = ArrayList::new(candidate.type_parameters.length())
-            let mut method_tp_index: usize = 0
-            while method_tp_index < candidate.type_parameters.length() {
-                if valkan_string_list_index(owner_params, candidate.type_parameters⁅method_tp_index⁆) < 0 {
-                    method_type_params.push(candidate.type_parameters⁅method_tp_index⁆)
-                }
-                method_tp_index = method_tp_index + 1
-            }
-            let mut loop_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 2)
-            loop_params.push("Self")
-            let mut loop_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 2)
-            loop_args.push(unwrapped_receiver)
-            let mut owner_index: usize = 0
-            while owner_index < owner_params.length() {
-                loop_params.push(owner_params⁅owner_index⁆)
-                owner_index = owner_index + 1
-            }
-            owner_index = 0
-            while owner_index < owner_params.length() && owner_index < receiver_args.length() {
-                loop_args.push(receiver_args⁅owner_index⁆)
-                owner_index = owner_index + 1
-            }
-            let mut assoc_index: usize = 0
-            while assoc_index < bound_assoc_params.length() {
-                loop_params.push(bound_assoc_params.get((assoc_index + 1) as isize).unwrap())
-                loop_args.push(bound_assoc_args.get((assoc_index + 1) as isize).unwrap())
-                assoc_index = assoc_index + 1
-            }
-            let bound_map: ValkyrieBoundMap = self.candidate_bound_assoc(candidate, full_ids_array, full_types_array)
-            let mut bound_map_index: usize = 0
-            while bound_map_index < bound_map.params.length() {
-                loop_params.push(bound_map.params⁅bound_map_index⁆)
-                loop_args.push(bound_map.args⁅bound_map_index⁆)
-                bound_map_index = bound_map_index + 1
-            }
-            let loop_params_array: [utf8] = loop_params.to_array()
-            let loop_args_array: [utf8] = loop_args.to_array()
-            let mut adjusted_params: ArrayList<utf8> = ArrayList::new(candidate.param_types.length())
-            let mut param_index: usize = 0
-            while param_index < candidate.param_types.length() {
-                if param_index == 0 {
-                    adjusted_params.push(receiver_type)
-                }
-                else {
-                    adjusted_params.push(
-                        self.valkyrie_substitute_type(candidate.param_types⁅param_index⁆, loop_params_array, loop_args_array))
-                }
-                param_index = param_index + 1
-            }
-            let adjusted: ValkyrieFunctionSymbol = ValkyrieFunctionSymbol {
-                declaration_id: candidate.declaration_id,
-                provider_operation: candidate.provider_operation,
-                symbol: candidate.symbol,
-                package_name: candidate.package_name,
-                namespace_name: candidate.namespace_name,
-                owner_type: candidate.owner_type,
-                name: candidate.name,
-                module_index: candidate.module_index,
-                function_index: candidate.function_index,
-                param_names: candidate.param_names,
-                param_types: adjusted_params.to_array(),
-                return_type: self.valkyrie_substitute_type(candidate.return_type, loop_params_array, loop_args_array),
-                type_parameters: method_type_params.to_array(),
-                is_private: candidate.is_private,
-                is_exported: candidate.is_exported,
-                has_self: candidate.has_self
-            }
-            let outcome: ValkyrieCandidateMatch = self.match_candidate(adjusted, full_ids_array, full_types_array)
+        while candidate_pos < candidates.length() {
+            let candidate: ValkyrieMemberCandidate = candidates⁅candidate_pos⁆
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate.signature, operands, None, [], candidates.length() == 1, candidate.inherited)
+            if self._failed { return None }
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
+                    selected_default = candidate.inherited
+                    selected = candidate.signature.declaration_id
                     selected_match = outcome
                 }
-                else if outcome.coerced == selected_match.coerced {
-                    self.fail_at_with_arguments(
-                        Typecheck,
-                        "valkyrie.typecheck.ambiguous_method",
-                        "",
-                        [
-                            DiagnosticArgument { name: "receiver", value: receiver_type },
-                            DiagnosticArgument { name: "method", value: method_name }
-                        ],
-                        self._current_module,
-                        span
-                    )
-                    return ""
-                }
-                else if !outcome.coerced {
-                    # 精确匹配候选替换容器强制转换候选，消解 sort 这类合法重载。
-                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
-                    selected_match = outcome
+                else {
+                    self.ambiguous_member(method_name, receiver_type, span)
+                    return None
                 }
             }
             candidate_pos = candidate_pos + 1
@@ -722,70 +611,34 @@ imply ValkyrieAnalyzer {
                 self._current_module,
                 span
             )
-            return ""
+            return None
         }
-        let mut chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        let dispatched: i32 = self.dispatch_trait_method(chosen, unwrapped_receiver)
-        if dispatched >= 0 {
-            chosen = self._symbols⁅dispatched as usize⁆
+        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
+        let method_declaration: i32 = self.close_member(chosen, resolved_receiver, Some(identity), selected_default, selected_match)
+        if method_declaration < 0 {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unresolved_method", "", [
+                DiagnosticArgument { name: "receiver", value: receiver_type },
+                DiagnosticArgument { name: "method", value: method_name }
+            ], self._current_module, span)
+            return None
         }
-        let mut method_declaration: i32 = chosen.declaration_id
-        let specialized_method: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, unwrapped_receiver)
-        if specialized_method.declaration >= 0 {
-            method_declaration = specialized_method.declaration
-        }
-        self._call_declarations⁅call_expr_id as usize⁆ = method_declaration
-        if call_expr_id >= 0 && call_expr_id < self._method_receivers.length() as i32 {
-            self._method_receivers⁅call_expr_id as usize⁆ = receiver_id
-        }
-        index = 0
-        while index < argument_ids.length() {
-            let expected: utf8 = selected_match.expected_types⁅index + 1⁆
-            if self.type_is_numeric_identity(expected) && valkyrie_type_is_default_integer(argument_types.get((index + 1) as isize).unwrap()) && self.ast_expr_is_unsuffixed_integer(argument_ids⁅index⁆) {
-                self.set_expr_type(argument_ids⁅index⁆, expected)
-            }
-            index = index + 1
-        }
-        let return_type: utf8 = selected_match.return_type
-        self.set_expr_type(call_expr_id, return_type)
-        return return_type
+        return Some(ValkyrieMemberBinding {
+            declaration: DeclarationId { index: method_declaration as usize },
+            result_type: ValkyrieCheckedType { syntax: selected_match.return_type, identity: selected_match.result_identity }
+        })
     }
 
-    # 泛型约束选中的 trait 方法槽在具体接收者上派发到对应 impl 方法；
-    # 无具体实现时保持 trait 方法槽，由后续结构化失败处理。
-    micro dispatch_trait_method(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> i32 {
-        let trait_base: utf8 = self.method_owner_key_resolved(chosen.owner_type)
-        if trait_base.length() == 0 || !self.trait_type_exists(trait_base) {
-            return -1
+    micro close_member(mut self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>,
+        inherited: Option<ValkyrieDefaultCandidate>, selected: ValkyrieCandidateMatch) -> i32 {
+        match inherited {
+            case Some(proof):
+                let instance: ValkyrieSpecializedTarget = self.specialize_default_target(chosen, receiver, identity, proof, selected)
+                return instance.declaration
+            case None:
+                if chosen.type_parameters.length() == 0 { return chosen.declaration_id }
+                let instance: ValkyrieSpecializedTarget = self.specialize_member_target(chosen, receiver, identity, selected)
+                return instance.declaration
         }
-        let receiver_base: utf8 = self.method_owner_key_resolved(self.valkyrie_unwrap_reference(receiver_type))
-        if receiver_base.length() == 0 || receiver_base == trait_base {
-            return -1
-        }
-        let mut impl_cursor: i64 = self._impl_owner_index.lookup(receiver_base)
-        while impl_cursor >= 0 {
-            let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅impl_cursor as usize⁆
-            let module: ValkyrieModule = self._modules⁅entry.module_index⁆
-            let impl_item: ValkyrieTraitImpl = module.trait_impls⁅entry.impl_index⁆
-            let impl_trait: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(impl_item.trait_name, entry.module_index, valkan_empty_strings(0)))
-            if impl_trait == trait_base
-                && self.method_owner_key_resolved(self.qualify_type_identity(impl_item.owner_type, entry.module_index, valkan_empty_strings(0))) == receiver_base {
-                let mut symbol_cursor: i64 = self._symbol_index.lookup(chosen.name)
-                while symbol_cursor >= 0 {
-                    let symbol_index: usize = symbol_cursor as usize
-                    let candidate: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-                    if candidate.module_index == entry.module_index
-                        && candidate.name == chosen.name
-                        && candidate.param_types.length() == chosen.param_types.length()
-                        && self.method_owner_key_resolved(candidate.owner_type) == receiver_base {
-                        return symbol_index as i32
-                    }
-                    symbol_cursor = self._symbol_next⁅symbol_index⁆
-                }
-            }
-            impl_cursor = self._impl_next⁅impl_cursor as usize⁆
-        }
-        return -1
     }
 
     micro try_associated_call(
@@ -794,7 +647,7 @@ imply ValkyrieAnalyzer {
         call_name: utf8,
         call_prefix: utf8,
         argument_ids: [i32],
-        argument_types: [utf8],
+        explicit_types: [utf8],
         span: ValkyrieSpan
     ) -> utf8 {
         if call_prefix.length() == 0 {
@@ -806,128 +659,38 @@ imply ValkyrieAnalyzer {
         else {
             call_prefix
         }
-        let normalized: utf8 = valkyrie_normalize_separators(effective_prefix)
-        let prefix_last: utf8 = valkyrie_type_last_segment(valkyrie_type_base(normalized))
-        if self.flags_type_exists(normalized) && call_name == "from_bits" && argument_ids.length() == 1 {
-            if !self.type_is_integer_identity(argument_types⁅0⁆) {
-                self.fail_at_with_arguments(
-                    Typecheck,
-                    "valkyrie.typecheck.flags_bits_source",
-                    "",
-                    [DiagnosticArgument { name: "actual", value: argument_types⁅0⁆ }],
-                    self._current_module,
-                    span
-                )
-                return ""
-            }
-            let module: ValkyrieModule = self._modules⁅self._current_module⁆
-            let argument_id: i32 = argument_ids⁅0⁆
-            if argument_id >= 0 && argument_id < module.expressions.length() as i32 {
-                let argument_expr: ValkyrieExpression = module.expressions⁅argument_id as usize⁆
-                match argument_expr.kind {
-                    case IntegerLiteral { value }:
-                        let literal_value: i64 = valkyrie_flags_parse_int(value)
-                        let valid_mask: i64 = self.flags_valid_mask(normalized)
-                        if literal_value < 0 || (literal_value | valid_mask) != valid_mask {
-                            self.fail_at_with_arguments(
-                                Typecheck,
-                                "valkyrie.typecheck.flags_bits_out_of_range",
-                                "",
-                                [
-                                    DiagnosticArgument { name: "flags", value: prefix_last },
-                                    DiagnosticArgument { name: "value", value: value }
-                                ],
-                                self._current_module,
-                                span
-                            )
-                            return ""
-                        }
-                    else:
-                        ()
-                }
-            }
-            self._call_synthetic⁅call_expr_id as usize⁆ = FlagsFromBits
-            let return_type: utf8 = self.type_declaration_key(normalized) ++ "?"
-            self.set_expr_type(call_expr_id, return_type)
-            return return_type
-        }
-        # 关联调用直接按所有者键命中方法候选索引，不再按短名扫描全部同名方法逐个计算 owner。
         let mut candidate_indices: ArrayList<i32> = ArrayList::new(4)
-        let prefix_owner: utf8 = self.method_owner_key_resolved(normalized)
+        let prefix_owner: TypeId = self.hir_type_id(effective_prefix)
+        if !type_table_is_closed(self._hir_types, prefix_owner) { return "" }
         let mut method_cursor: i64 = self.method_candidates_head(prefix_owner, call_name)
         while method_cursor >= 0 {
             let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆ as usize
             self._prof_candidate_visits = self._prof_candidate_visits + 1
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.param_types.length() == argument_ids.length()
+            if symbol.param_types.length() == argument_ids.length() && self.method_candidate_has_form(symbol, Ordinary)
                 && self.symbol_visible_from(symbol, self._current_module) {
                 self._prof_candidate_hits = self._prof_candidate_hits + 1
                 candidate_indices.push(symbol_index as i32)
             }
             method_cursor = self._method_next⁅method_cursor as usize⁆
         }
-        let mut bound_assoc_params: ArrayList<utf8> = ArrayList::new(4)
-        let mut bound_assoc_args: ArrayList<utf8> = ArrayList::new(4)
-        if candidate_indices.length() == 0 && valkan_string_list_contains(self._current_type_parameters, effective_prefix) {
-            let function_count: i32 = self._modules⁅self._current_module⁆.functions.length() as i32
-            if self._current_function < function_count as usize {
-                let fn_decl: ValkyrieFunction = self._modules⁅self._current_module⁆.functions⁅self._current_function⁆
-                let mut bound_index: usize = 0
-                while bound_index < fn_decl.bounds.length() {
-                    let bound: ValkyrieTypeBound = fn_decl.bounds⁅bound_index⁆
-                    if bound.parameter == effective_prefix {
-                        let trait_texts: [utf8] = valkyrie_split_trait_bounds(bound.trait_name)
-                        let mut trait_text_index: usize = 0
-                        while trait_text_index < trait_texts.length() {
-                            let trait_text: utf8 = trait_texts⁅trait_text_index⁆
-                            let trait_base: utf8 = self.method_owner_key_resolved(self.qualify_type_identity(trait_text, self._current_module, self._current_type_parameters))
-                            let trait_args: [utf8] = valkyrie_type_arguments(trait_text)
-                            let mut trait_arg_index: usize = 0
-                            while trait_arg_index < trait_args.length() {
-                                let arg_text: utf8 = trait_args⁅trait_arg_index⁆
-                                let eq_pos: i32 = valkyrie_type_binding_equals_index(arg_text)
-                                if eq_pos > 0 {
-                                    let assoc_name: utf8 = arg_text.slice(0, eq_pos as usize).trim()
-                                    let assoc_value: utf8 = arg_text.slice(eq_pos as usize + 1, arg_text.length() - eq_pos as usize - 1).trim()
-                                    if assoc_name.length() > 0 && assoc_value.length() > 0 {
-                                        bound_assoc_params.push(assoc_name)
-                                        bound_assoc_args.push(assoc_value)
-                                    }
-                                }
-                                trait_arg_index = trait_arg_index + 1
-                            }
-                            let mut bound_symbol_cursor: i64 = self.method_candidates_head(trait_base, call_name)
-                            while bound_symbol_cursor >= 0 {
-                                let bound_symbol_index: usize = self._method_entries⁅bound_symbol_cursor as usize⁆ as usize
-                                let symbol: ValkyrieFunctionSymbol = self._symbols⁅bound_symbol_index⁆
-                                if symbol.param_types.length() == argument_ids.length()
-                                    && self.symbol_visible_from(symbol, self._current_module) {
-                                    candidate_indices.push(bound_symbol_index as i32)
-                                }
-                                bound_symbol_cursor = self._method_next⁅bound_symbol_cursor as usize⁆
-                            }
-                            trait_text_index = trait_text_index + 1
-                        }
-                    }
-                    bound_index = bound_index + 1
-                }
-            }
-        }
         if candidate_indices.length() == 0 {
             return ""
         }
+        let operands: [TypeId] = self.operand_types(argument_ids)
         let mut selected: i32 = -1
-        let mut selected_match: ValkyrieCandidateMatch = ValkyrieCandidateMatch { ok: false, return_type: "", expected_types: [], coerced: false }
+        let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()
         let mut candidate_pos: usize = 0
         while candidate_pos < candidate_indices.length() {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices.get((candidate_pos + 1) as isize).unwrap() as usize⁆
-            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, argument_ids, argument_types)
+            let candidate: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅candidate_pos⁆ as usize⁆
+            let outcome: ValkyrieCandidateMatch = self.match_candidate(candidate, operands, Some(prefix_owner), explicit_types, candidate_indices.length() == 1, None)
+            if self._failed { return "" }
             if outcome.ok {
                 if selected < 0 {
-                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
+                    selected = candidate_indices⁅candidate_pos⁆
                     selected_match = outcome
                 }
-                else if outcome.coerced == selected_match.coerced {
+                else {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.ambiguous_associated_call",
@@ -940,11 +703,6 @@ imply ValkyrieAnalyzer {
                         span
                     )
                     return ""
-                }
-                else if !outcome.coerced {
-                    # 精确匹配候选替换容器强制转换候选。
-                    selected = candidate_indices.get((candidate_pos + 1) as isize).unwrap()
-                    selected_match = outcome
                 }
             }
             candidate_pos = candidate_pos + 1
@@ -964,53 +722,20 @@ imply ValkyrieAnalyzer {
             return ""
         }
         let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
-        let mut resolved_prefix: utf8 = effective_prefix
-        let initial_owner_args: [utf8] = valkyrie_type_arguments(effective_prefix)
-        # 关联调用 `ArrayList::new(...)` 的所有者实参常由期望类型提供，补齐后才能特化。
-        if owner_params.length() > 0 && initial_owner_args.length() != owner_params.length()
-            && self._expected_type_hint.length() > 0 {
-            let hint_trimmed: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
-            let hint_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(hint_trimmed))
-            let prefix_base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(effective_prefix))
-            if hint_base == prefix_base {
-                let hint_args: [utf8] = valkyrie_type_arguments(hint_trimmed)
-                if hint_args.length() == owner_params.length() {
-                    resolved_prefix = hint_trimmed
-                }
-            }
-        }
+        let resolved_prefix: utf8 = effective_prefix
         let mut target_declaration: i32 = chosen.declaration_id
-        if !self.symbol_resolves_x64_operator(chosen) && owner_params.length() > 0 {
-            let specialized_assoc: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, resolved_prefix)
-            if specialized_assoc.declaration >= 0 {
-                target_declaration = specialized_assoc.declaration
+        if chosen.type_parameters.length() > 0 {
+            let instance: ValkyrieSpecializedTarget = self.specialize_member_target(chosen, resolved_prefix, selected_match.owner_identity, selected_match)
+            if instance.declaration < 0 {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.generic_specialization_failed", "",
+                    [DiagnosticArgument { name: "callee", value: chosen.symbol }], self._current_module, span)
+                return ""
             }
+            target_declaration = instance.declaration
         }
-        self._call_declarations⁅call_expr_id as usize⁆ = target_declaration
-        let owner_args: [utf8] = valkyrie_type_arguments(resolved_prefix)
-        let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
-        combined_params.push("Self")
-        let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + bound_assoc_params.length() + 1)
-        combined_args.push(resolved_prefix)
-        let mut owner_index: usize = 0
-        while owner_index < owner_params.length() {
-            combined_params.push(owner_params⁅owner_index⁆)
-            owner_index = owner_index + 1
-        }
-        owner_index = 0
-        while owner_index < owner_params.length() && owner_index < owner_args.length() {
-            combined_args.push(owner_args⁅owner_index⁆)
-            owner_index = owner_index + 1
-        }
-        let mut assoc_index: usize = 0
-        while assoc_index < bound_assoc_params.length() {
-            combined_params.push(bound_assoc_params.get((assoc_index + 1) as isize).unwrap())
-            combined_args.push(bound_assoc_args.get((assoc_index + 1) as isize).unwrap())
-            assoc_index = assoc_index + 1
-        }
-        let return_type: utf8 = self.valkyrie_substitute_type(selected_match.return_type, combined_params.to_array(), combined_args.to_array())
-        self.set_expr_type(call_expr_id, return_type)
+        self.bind_call_declaration(call_expr_id as usize, target_declaration)
+        let return_type: utf8 = self.valkyrie_substitute_type(selected_match.return_type, ["Self"], [resolved_prefix])
+        self.set_checked_type(call_expr_id, ValkyrieCheckedType { syntax: return_type, identity: selected_match.result_identity })
         return return_type
     }
 

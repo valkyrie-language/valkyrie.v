@@ -1,8 +1,14 @@
 namespace nyar.emitter.native.link;
 
-using std.data.binary.x64;
-using std.data.binary.pe;
+using nyar.emitter.native.link.{
+    native_pe_artifact_valid, native_pe_link_executable, native_pe_link_dll
+};
+using nyar.emitter.native.x64.{native_x64_module_emitter, NativeX64ModuleEmitter, NativeX64Artifact, NativeX64Export};
+using nyar.emitter.native.x64.program.{X64ImportRequest, X64ImportId};
+using std.data.binary.{LabelId, data_label_id};
+using std.data.binary.x64.{Ret, XorReg, Rax};
 using std.collection.{ArrayList};
+using std.types.{Result, Fine, Fail};
 
 [test]
 micro test_native_pe_artifact_valid_checks_dos_and_pe_signatures() -> unit {
@@ -29,13 +35,19 @@ micro test_native_pe_artifact_valid_checks_dos_and_pe_signatures() -> unit {
 
 [test]
 micro test_emitter_pe_rejects_absolute_code_pointer_in_dll() -> unit {
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let callback: LabelId = label_id(1 as u32)
-    let slot: LabelId = label_id(2 as u32)
-    builder.push(Label { id: callback })
+    let mut builder: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let callback: LabelId = data_label_id(1 as u32)
+    let slot: LabelId = data_label_id(2 as u32)
+    builder.label(callback)
     builder.push(Ret)
     builder.add_rdata_text_ptr(slot, callback)
-    match builder.build_dll("callback.dll", []) {
+    let artifact: NativeX64Artifact = match builder.finish(callback, []) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("x64 发射不应失败")
+    }
+    match native_pe_link_dll(artifact, "callback.dll") {
         case Fine(bytes):
             panic("DLL 不得发射无法重定位的绝对代码地址")
         case Fail(error):
@@ -45,7 +57,7 @@ micro test_emitter_pe_rejects_absolute_code_pointer_in_dll() -> unit {
     }
 }
 
-# 原生 PE 装配合同：指令编码 + `.rdata` + 导入槽/导出符号接线为可执行文件或 DLL。
+# 原生 PE 装配合同：x64 目标编码 + `.rdata` + 导入槽/导出符号接线为可执行文件或 DLL。
 
 micro emitter_pe_u16(bytes: [u8], offset: usize) -> u16 {
     let b0: u16 = bytes⁅offset⁆ as u16
@@ -87,12 +99,18 @@ micro emitter_pe_contains(haystack: [u8], needle: utf8) -> bool {
 
 [test]
 micro test_emitter_pe_writes_entry_point_stub() -> unit {
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let start_label: LabelId = label_id(1 as u32)
-    builder.push(Label { id: start_label })
+    let mut builder: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let start_label: LabelId = data_label_id(1 as u32)
+    builder.label(start_label)
     builder.push(XorReg { dst: Rax, src: Rax })
     builder.push(Ret)
-    match builder.build_executable(start_label) {
+    let artifact: NativeX64Artifact = match builder.finish(start_label, []) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("x64 发射不应失败")
+    }
+    match native_pe_link_executable(artifact) {
         case Fine(bytes):
             if emitter_pe_u16(bytes, 0) != 0x5A4D {
                 panic("DOS 魔数不符")
@@ -119,15 +137,26 @@ micro test_emitter_pe_writes_entry_point_stub() -> unit {
 
 [test]
 micro test_emitter_pe_writes_import_directory_section() -> unit {
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let slot: usize = builder.import_symbol("KERNEL32.dll", "ExitProcess")
-    let start_label: LabelId = label_id(1 as u32)
-    let message_label: LabelId = label_id(2 as u32)
-    builder.push(Label { id: start_label })
-    builder.push(CallImport { slot: slot })
+    let mut builder: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let import_id: X64ImportId = X64ImportId { value: 0 as u32 }
+    builder.import_request(X64ImportRequest {
+        id: import_id,
+        library: "KERNEL32.dll",
+        symbol: "ExitProcess"
+    })
+    let start_label: LabelId = data_label_id(1 as u32)
+    let message_label: LabelId = data_label_id(2 as u32)
+    builder.label(start_label)
+    builder.call_import(import_id)
     builder.push(Ret)
     builder.add_rdata(message_label, [104, 101, 108, 108, 111])
-    match builder.build_executable(start_label) {
+    let artifact: NativeX64Artifact = match builder.finish(start_label, []) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("x64 发射不应失败")
+    }
+    match native_pe_link_executable(artifact) {
         case Fine(bytes):
             if emitter_pe_u16(bytes, 0x40 + 6) != 3 {
                 panic("应写出 .text/.rdata/.idata 三节")
@@ -153,9 +182,15 @@ micro test_emitter_pe_writes_import_directory_section() -> unit {
 
 [test]
 micro test_emitter_pe_rejects_unknown_entry_label() -> unit {
-    let builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let missing: LabelId = label_id(1 as u32)
-    match builder.build_executable(missing) {
+    let builder: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let missing: LabelId = data_label_id(1 as u32)
+    let artifact: NativeX64Artifact = match builder.finish(missing, []) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("空发射产物应能冻结")
+    }
+    match native_pe_link_executable(artifact) {
         case Fine(bytes):
             panic("缺少入口标签必须失败")
         case Fail(error):
@@ -165,15 +200,20 @@ micro test_emitter_pe_rejects_unknown_entry_label() -> unit {
 
 [test]
 micro test_emitter_pe_builds_dll_with_export() -> unit {
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let entry_label: LabelId = label_id(1 as u32)
-    builder.push(Label { id: entry_label })
+    let mut builder: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let entry_label: LabelId = data_label_id(1 as u32)
+    builder.label(entry_label)
     builder.push(XorReg { dst: Rax, src: Rax })
     builder.push(Ret)
-    let exports: [PeNativeExport] = [
-        PeNativeExport { name: "probe_export", offset: 0 as u32 }
-    ]
-    match builder.build_dll("probe.dll", exports) {
+    let artifact: NativeX64Artifact = match builder.finish(entry_label, [
+        NativeX64Export { name: "probe_export", label: entry_label }
+    ]) {
+        case Fine(value):
+            value
+        case Fail(error):
+            panic("x64 发射不应失败")
+    }
+    match native_pe_link_dll(artifact, "probe.dll") {
         case Fine(bytes):
             if emitter_pe_u16(bytes, 0x40 + 24 + 16) != 0 {
                 panic("DLL 入口点 RVA 必须为 0")

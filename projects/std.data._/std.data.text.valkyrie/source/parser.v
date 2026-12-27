@@ -12,40 +12,6 @@ micro val_push<T>(items: [T], value: T) -> [T] {
     return items ++ [value]
 }
 
-micro val_has_attribute(attrs: [ValkyrieAttribute], name: utf8) -> bool {
-    let mut index: usize = 0
-    while index < attrs.length() {
-        if attrs⁅index⁆.name == name {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-# 允许无函数体的声明属性：宿主合同、C 绑定、x86-64 算子与平台调用绑定。
-micro val_attributes_allow_bodyless(attrs: [ValkyrieAttribute]) -> bool {
-    if val_has_attribute(attrs, "host_contract") {
-        return true
-    }
-    if val_has_attribute(attrs, "c") {
-        return true
-    }
-    if val_has_attribute(attrs, "x86_64_operator") {
-        return true
-    }
-    if val_has_attribute(attrs, "com") {
-        return true
-    }
-    if val_has_attribute(attrs, "syscall") {
-        return true
-    }
-    if val_has_attribute(attrs, "wasm") {
-        return true
-    }
-    return false
-}
-
 micro val_drop_last_text(items: [utf8]) -> [utf8] {
     if items.length() == 0 {
         return []
@@ -85,6 +51,7 @@ class ValkyrieParser {
     _traits: ArrayList<ValkyrieTrait>
     _trait_impls: ArrayList<ValkyrieTraitImpl>
     _constants: ArrayList<ValkyrieConstant>
+    _attributes: ArrayList<ValkyrieAttribute>
     _expressions: ArrayList<ValkyrieExpression>
     _statements: ArrayList<ValkyrieStatement>
     _blocks: ArrayList<ValkyrieBlock>
@@ -123,6 +90,7 @@ imply ValkyrieParser {
             _traits: ArrayList::new(0),
             _trait_impls: ArrayList::new(0),
             _constants: ArrayList::new(0),
+            _attributes: ArrayList::new(0),
             _expressions: ArrayList::new(0),
             _statements: ArrayList::new(0),
             _blocks: ArrayList::new(0),
@@ -255,8 +223,12 @@ imply ValkyrieParser {
     }
 
     micro push_expression(mut self, kind: ValkyrieExprKind, span: ValkyrieSpan) -> i32 {
+        return self.push_expression_form(kind, span, Ordinary)
+    }
+
+    micro push_expression_form(mut self, kind: ValkyrieExprKind, span: ValkyrieSpan, form: ValkyrieFunctionForm) -> i32 {
         let id: i32 = self._expressions.length() as i32
-        self._expressions.push(ValkyrieExpression { kind: kind, span: span })
+        self._expressions.push(ValkyrieExpression { kind: kind, span: span, form: form })
         return id
     }
 
@@ -288,6 +260,7 @@ imply ValkyrieParser {
     # ── 顶层 ────────────────────────────────────────────────────
 
     micro parse_module(mut self) -> ValkyrieModule {
+        let mut file_attributes: [ValkyrieAttribute] = []
         while !self.at_end() && !self._failed {
             if self.is_symbol("\}") {
                 if self._namespace_depth > 0 {
@@ -303,6 +276,7 @@ imply ValkyrieParser {
                 break
             }
 
+            let at_header: bool = self._cursor == 0
             let attrs: [ValkyrieAttribute] = self.parse_attributes()
             if self._failed {
                 break
@@ -332,6 +306,15 @@ imply ValkyrieParser {
             let word: utf8 = tok.text
             if word == "namespace" {
                 self.parse_namespace_declaration()
+                if attrs.length() > 0 && !self._failed {
+                    if !at_header || self._namespace_depth != 0 {
+                        self.fail_with_arguments(tok, "valkyrie.parse.unsupported_decl", [
+                            DiagnosticArgument { name: "word", value: word }
+                        ])
+                        break
+                    }
+                    file_attributes = attrs
+                }
                 continue
             }
             if word == "using" {
@@ -339,7 +322,7 @@ imply ValkyrieParser {
                 continue
             }
             if word == "micro" || word == "mezzo" || word == "macro" {
-                self.parse_function_declaration(attrs, is_private, "", val_attributes_allow_bodyless(attrs))
+                self.parse_function_declaration(attrs, is_private, "", true)
                 continue
             }
             if word == "structure" {
@@ -413,6 +396,8 @@ imply ValkyrieParser {
             traits: self._traits.to_array(),
             trait_impls: self._trait_impls.to_array(),
             constants: self._constants.to_array(),
+            file_attributes: file_attributes,
+            attributes: self._attributes.to_array(),
             expressions: self._expressions.to_array(),
             statements: self._statements.to_array(),
             blocks: self._blocks.to_array(),
@@ -440,71 +425,31 @@ imply ValkyrieParser {
                     return attrs
                 }
                 self.advance()
-                let mut args: [utf8] = []
+                let mut args: ArrayList<ValkyrieAttributeArgument> = ArrayList::new(0)
                 if self.consume_symbol("(") {
                     let mut close_found: bool = false
                     while !self._failed && !self.at_end() && !close_found {
-                        if self.is_symbol(")") {
-                            self.advance()
+                        if self.consume_symbol(")") {
                             close_found = true
-                            continue
+                            break
                         }
-                        let arg_tok: ValkyrieToken = self.current()
-                        if valkyrie_token_is_identifier(arg_tok) {
-                            let path_arg: utf8 = self.parse_path_text()
-                            if self._failed {
-                                return attrs
-                            }
-                            if self.consume_symbol(":") {
-                                let value_tok: ValkyrieToken = self.current()
-                                if valkyrie_token_is_identifier(value_tok) {
-                                    let value_text: utf8 = self.parse_path_text()
-                                    if self._failed {
-                                        return attrs
-                                    }
-                                    args = val_push(args, value_text)
-                                }
-                                else if valkyrie_token_is_symbol(value_tok) && value_tok.text != "-" {
-                                    self.fail_with_arguments(value_tok, "valkyrie.parse.attribute_arg", [])
-                                    return attrs
-                                }
-                                else {
-                                    let mut value_text: utf8 = value_tok.text
-                                    if valkyrie_token_is_text(value_tok) {
-                                        match val_decode_quoted_token(value_tok.text, value_tok.span.start) {
-                                            case Fine(decoded):
-                                                value_text = decoded
-                                            case Fail(diagnostic):
-                                                self.fail_parse_diagnostic(diagnostic)
-                                                return attrs
-                                        }
-                                    }
-                                    args = val_push(args, value_text)
-                                    self.advance()
-                                }
-                            }
-                            else {
-                                args = val_push(args, path_arg)
-                            }
+                        let start: usize = self.current().span.start
+                        let mut label: utf8 = ""
+                        if valkyrie_token_is_identifier(self.current()) && (self.is_symbol_at(1, ":") || self.is_symbol_at(1, "=")) {
+                            label = self.current().text
+                            self.advance()
+                            self.advance()
                         }
-                        else if valkyrie_token_is_symbol(arg_tok) && arg_tok.text != "-" {
-                            self.fail_with_arguments(arg_tok, "valkyrie.parse.attribute_arg", [])
+                        let expression: i32 = self.parse_expression(0)
+                        if self._failed { return attrs }
+                        if expression < 0 {
+                            self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_arg", [])
                             return attrs
                         }
-                        else {
-                            let mut arg_text: utf8 = arg_tok.text
-                            if valkyrie_token_is_text(arg_tok) {
-                                match val_decode_quoted_token(arg_tok.text, arg_tok.span.start) {
-                                    case Fine(decoded):
-                                        arg_text = decoded
-                                    case Fail(diagnostic):
-                                        self.fail_parse_diagnostic(diagnostic)
-                                        return attrs
-                                }
-                            }
-                            args = val_push(args, arg_text)
-                            self.advance()
-                        }
+                        args.push(ValkyrieAttributeArgument {
+                            label: label, expression: expression,
+                            span: ValkyrieSpan { start: start, stop: self.previous_stop() }
+                        })
                         if !self.consume_symbol(",") {
                             if self.is_symbol(")") {
                                 self.advance()
@@ -521,11 +466,13 @@ imply ValkyrieParser {
                         return attrs
                     }
                 }
-                attrs = val_push(attrs, ValkyrieAttribute {
+                let attribute: ValkyrieAttribute = ValkyrieAttribute {
                     name: name_tok.text,
-                    arguments: args,
+                    arguments: args.to_array(),
                     span: ValkyrieSpan { start: name_tok.span.start, stop: self.previous_stop() }
-                })
+                }
+                self._attributes.push(attribute)
+                attrs = val_push(attrs, attribute)
                 if self.consume_symbol(",") {
                     continue
                 }

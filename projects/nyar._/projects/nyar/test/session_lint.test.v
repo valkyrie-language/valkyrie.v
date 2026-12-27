@@ -5,6 +5,7 @@ using std.types.{Some, None};
 
 micro session_lint_snapshot(revision: u64, level: utf8, first: SessionFileId, second: SessionFileId) -> SessionInput {
     return SessionInput {
+        demand: FullCheck,
         revision: revision, packages: ["pkg"], edges: [],
         sources: [
             SessionSource { file: first, version: 1, text: "!" },
@@ -57,17 +58,17 @@ micro session_lint_test_run() -> i64 {
     if !workspace.install(session_lint_snapshot(2, "off", first, second)) { return -9 }
     let mut cancelled: SessionPending = lint.prepare(a)
     cancelled.cancel()
-    if cancelled.finish().value.is_some() { return -10 }
+    if cancelled.finish().value.is_some() || lint.provider_calls() != 2 { return -10 }
     let mut independent: SessionPending = lint.prepare(b)
     let mut check_again: SessionPending = check.prepare(a)
     if !independent.finish().reused || !check_again.finish().reused { return -11 }
     let mut changed: SessionPending = lint.prepare(a)
     let result: SessionQueryResult = changed.finish()
-    if result.reused || result.value.unwrap().length() != 0 || lint.provider_calls() != 4 || check.provider_calls() != 1 { return -12 }
-    return 4
+    if result.reused || result.value.unwrap().length() != 0 || lint.provider_calls() != 3 || check.provider_calls() != 1 { return -12 }
+    return 3
 }
 
 [test]
 micro `lint runs independently of check and only rechecks option readers`() {
-    if session_lint_test_run() != 4 { panic("lint query contract failed") }
+    if session_lint_test_run() != 3 { panic("lint query contract failed") }
 }

@@ -3,10 +3,18 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
-using std.text::{Utf8Builder};
+using std.text::{Utf8Builder, Utf8Text};
 using std.collection::{ArrayList};
+using std.types.{Option};
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.mir;
+
+# Default work budget for callers without a session policy.
+micro valkyrie_default_instance_budget() -> usize { return 4096 }
+micro valkyrie_stage_trace_function_ms() -> i64 { return 100 }
+micro valkyrie_stage_trace_sample_ms() -> i64 { return 20 }
+micro valkyrie_stage_trace_module_stride() -> usize { return 20 }
+micro valkyrie_stage_trace_tail_start() -> usize { return 210 }
 
 # Valkyrie 编译器阶段合同数据。阶段名固定为：
 # parse / bind / typecheck / hir / mir / target / emit / complete
@@ -56,40 +64,8 @@ structure ValkyrieSourceUnit {
     source: utf8
 }
 
-structure ValkyrieFrozenSource {
-    path: utf8
-    relative_path: utf8
-    sha256: utf8
-    source: utf8
-}
-
-structure ValkyriePackageInput {
-    id: utf8
-    name: utf8
-    directory: utf8
-    dependencies: [ValkyriePackageDependency]
-    units: [ValkyrieFrozenSource]
-}
-
-structure ValkyriePackageDependency {
-    local_name: utf8
-    target_id: utf8
-}
-
-structure ValkyrieCompileRequest {
-    root_package_id: utf8
-    product_name: utf8
-    target: utf8
-    host_abi: utf8
-    preferred_entry: utf8
-    packages: [ValkyriePackageInput]
-    # 原生交付资源包：编码后的 locale 资源，空表示不嵌入资源节。
-    locale_bundle: [u8]
-    # 阶段观测开关：由构建请求的 verbose 派生，正常构建不向 stdout 打印调试信息。
-    stage_log: bool
-}
-
 structure ValkyrieCompileError {
+    package_id: utf8
     stage: CompilationStage
     owner: utf8
     code: utf8
@@ -108,15 +84,31 @@ structure ValkyrieCompileStats {
     specialization_map_slots: usize
 }
 
+structure ProviderInstances {
+    contract: ItemInstanceId
+    implementation: ItemInstanceId
+}
+
+structure ValkyrieProviderCandidate {
+    instances: Option<ProviderInstances>
+    contract_id: DeclarationId
+    implementation_id: DeclarationId
+    origin: ValkyrieSpan
+    conditions: ProviderConditions
+}
+
 structure ValkyrieCompileResult {
     success: bool
     stage: CompilationStage
     error: ValkyrieCompileError
     parsed_modules: [ValkyrieModule]
+    module_package_ids: [utf8]
     hir_modules: [HirModule]
     mir_modules: [MirModule]
     exported_symbols: [utf8]
-    artifact: [u8]
+    provider_candidates: [ValkyrieProviderCandidate]
+    instances: [ValkyrieSpecializationRecord]
+    type_applications: [TypeApplicationEvidence]
     stats: ValkyrieCompileStats
 }
 
@@ -131,6 +123,7 @@ micro empty_compile_stats() -> ValkyrieCompileStats {
 
 micro empty_compile_error() -> ValkyrieCompileError {
     return ValkyrieCompileError {
+        package_id: "",
         stage: Unknown,
         owner: "nyar.language.valkyrie",
         code: "",
@@ -153,6 +146,7 @@ micro compile_error(
     column: usize
 ) -> ValkyrieCompileError {
     return ValkyrieCompileError {
+        package_id: "",
         stage: stage,
         owner: "nyar.language.valkyrie",
         code: code,
@@ -192,10 +186,13 @@ micro failed_compile_result_with_stats(error: ValkyrieCompileError, stats: Valky
         stage: error.stage,
         error: error,
         parsed_modules: [],
+        module_package_ids: [],
         hir_modules: [],
         mir_modules: [],
         exported_symbols: [],
-        artifact: [],
+        provider_candidates: [],
+        instances: [],
+        type_applications: [],
         stats: stats
     }
 }
@@ -270,54 +267,8 @@ micro valkyrie_trim_type_text(text: utf8) -> utf8 {
     return builder.build()
 }
 
-micro valkyrie_type_is_unit(ty: utf8) -> bool {
-    return ty == "unit" || ty == "void"
-}
-
-micro valkyrie_type_is_bool(ty: utf8) -> bool {
-    return ty == "bool"
-}
-
-# 文本编码身份键：内建文本拼写与标准文本声明的规范限定名属于同一编码（01 §5.4）。
-# 仅接受已冻结的标准声明全名，同名用户类型不在其列。
-micro valkyrie_text_encoding_for_key(key: utf8) -> utf8 {
-    let normalized: utf8 = valkyrie_normalize_separators(valkyrie_type_base(key))
-    if normalized == "utf8" || normalized == "string" || normalized == "std.text.Utf8Text" {
-        return "utf8"
-    }
-    if normalized == "utf16" || normalized == "std.text.Utf16Text" {
-        return "utf16"
-    }
-    return ""
-}
-
-micro valkyrie_type_is_char(ty: utf8) -> bool {
-    return ty == "std.text.char"
-}
-
-micro valkyrie_type_is_null(ty: utf8) -> bool {
-    return ty == "null"
-}
-
 micro valkyrie_type_is_self(ty: utf8) -> bool {
     return ty == "Self"
-}
-
-micro valkyrie_type_is_empty_array(ty: utf8) -> bool {
-    return ty == "[]"
-}
-
-micro valkyrie_type_is_default_integer(ty: utf8) -> bool {
-    return ty == "i64"
-}
-
-micro valkyrie_type_is_array_container(ty: utf8) -> bool {
-    let base: utf8 = valkyrie_type_last_segment(valkyrie_type_base(ty))
-    return base == "ArrayList" || base == "List" || base == "Array"
-}
-
-micro valkyrie_type_is_option(ty: utf8) -> bool {
-    return valkyrie_type_last_segment(valkyrie_type_base(ty)) == "Option"
 }
 
 micro valkyrie_entity_name(name: utf8) -> utf8 {
@@ -338,13 +289,13 @@ micro valkyrie_entity_name(name: utf8) -> utf8 {
 }
 
 # 展开 `Field(Name)` / `Name` 链为点分路径；供调用绑定使用。
-micro valkyrie_expr_path_text(module: ValkyrieModule, expr_id: i32) -> utf8 {
+micro valkyrie_expr_path_text(module: ValkyrieBodySyntax, expr_id: i32) -> utf8 {
     if expr_id < 0 || expr_id as usize >= module.expressions.length() {
         return ""
     }
     let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
     match expr.kind {
-        case Name { path }:
+        case Name { path, applied_types }:
             return path
         case Field { object, field }:
             let prefix: utf8 = valkyrie_expr_path_text(module, object)

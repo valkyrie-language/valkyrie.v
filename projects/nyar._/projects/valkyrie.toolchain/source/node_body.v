@@ -1,0 +1,342 @@
+namespace valkyrie.toolchain;
+
+using valkyrie.toolchain;
+using nyar.language.valkyrie.mir;
+using nyar.analysis.integer.{IntegerDomain};
+using nyar.language.valkyrie.hir.{LocalId};
+using nyar.language.valkyrie.hir.{HirPatternValue};
+using nyar.language.valkyrie.type_table;
+using nyar.emitter.native.x64.program;
+using nyar.emitter.native.host.node;
+using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.collection.{ArrayList, HashMap};
+
+micro node_block(blocks: HashMap<u64, X64BlockId>, id: MirBlockId) -> Result<X64BlockId, utf8> {
+    match blocks.get(id.index as u64) {
+        case Some(found): return Fine(found)
+        case None: return Fail("missing branch destination")
+    }
+}
+
+# Literal patterns are control flow. This checks the verified representation
+# and never binds, calls or substitutes a language operator.
+micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) -> Result<u64, utf8> {
+    match literal {
+        case PatternInteger { value }:
+            match x64_word_domain(table, ty) {
+                case Fine(domain): return x64_integer_bits(value, domain)
+                case Fail(error): return Fail(error)
+            }
+        case PatternBool { value }:
+            if !type_table_is_bool(table, ty) { return Fail("invalid bool pattern carrier") }
+            if value { return Fine(1) }
+            return Fine(0)
+        else: return Fail("unsupported literal pattern representation")
+    }
+}
+
+micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
+    blocks: HashMap<u64, X64BlockId>, values: HashMap<u64, NodeValue>, table: TypeTable,
+    expected: TypeId, terminator: MirTerminator
+) -> Result<bool, utf8> {
+    match terminator {
+        case Return { value: returned }:
+            let answer: NodeValue = match node_value(values, returned) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            if answer.ty.value != expected.value || answer.words.length() != 1 || !node_word_result(table, expected) { return Fail("invalid return carrier") }
+            return builder.terminate(target, current, ReturnValue { value: answer.words⁅0⁆ })
+        case Jump { target: destination }:
+            let next: X64BlockId = match node_block(blocks, destination) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return builder.terminate(target, current, Jump { target: next })
+        case CondBranch { condition, then_target, else_target }:
+            let test: NodeValue = match node_value(values, condition) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            if !type_table_is_bool(table, test.ty) { return Fail("branch requires bool") }
+            let yes: X64BlockId = match node_block(blocks, then_target) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let no: X64BlockId = match node_block(blocks, else_target) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return builder.terminate(target, current, BranchIfZero { condition: test.words⁅0⁆, then_block: no, else_block: yes })
+        case LiteralBranch { value, literal, then_target, else_target }:
+            let test: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if test.words.length() != 1 { return Fail("invalid literal pattern carrier") }
+            let bits: u64 = match node_literal_word(table, test.ty, literal) {
+                case Fine(encoded): encoded
+                case Fail(error): return Fail(error)
+            }
+            let expected_word: X64ValueId = match builder.integer_constant(target, current, bits as i64) {
+                case Fine(word): word
+                case Fail(error): return Fail(error)
+            }
+            let equal: X64ValueId = match builder.compare(target, current, Equal, I64, test.words⁅0⁆, expected_word) {
+                case Fine(result): result
+                case Fail(error): return Fail(error)
+            }
+            let yes: X64BlockId = match node_block(blocks, then_target) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            let no: X64BlockId = match node_block(blocks, else_target) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return builder.terminate(target, current, BranchIfZero { condition: equal, then_block: no, else_block: yes })
+        else: return Fail("unsupported terminator")
+    }
+}
+
+micro node_call_arguments(table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+    parameters: [TypeId]
+) -> Result<[X64ValueId], utf8> {
+    if parameters.length() != arguments.length() { return Fail("call arity mismatch") }
+    let mut args: ArrayList<X64ValueId> = ArrayList::new(arguments.length())
+    let mut a: usize = 0
+    while a < arguments.length() {
+        let arg: NodeValue = match node_value(values, arguments⁅a⁆) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let ty: TypeId = parameters⁅a⁆
+        let expected: usize = match node_value_width(table, ty) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        if arg.ty.value != ty.value || arg.words.length() != expected {
+            return Fail("call argument layout mismatch")
+        }
+        let mut word: usize = 0
+        while word < arg.words.length() {
+            args.push(arg.words⁅word⁆)
+            word = word + 1
+        }
+        a = a + 1
+    }
+    return Fine(args.to_array())
+}
+
+micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
+    mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
+    records: HashMap<u64, NodeRecordBinding>, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction
+) -> Result<NodeValue, utf8> {
+    let table: TypeTable = modules⁅item.module_index⁆.type_table
+    let target: X64FunctionId = item.target
+    if !type_table_is_closed(table, instruction.ty) { return Fail("open value layout") }
+    match instruction.kind {
+        case ConstInt { value: exact }:
+            let domain: IntegerDomain = match x64_word_domain(table, instruction.ty) {
+                case Fine(bound): bound
+                case Fail(error): return Fail(error)
+            }
+            let bits: u64 = match x64_integer_bits(exact, domain) {
+                case Fine(encoded): encoded
+                case Fail(error): return Fail(error)
+            }
+            let integer: X64ValueId = match builder.integer_constant(target, current, bits as i64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [integer] })
+        case ConstString { value: text }:
+            if !type_table_is_utf8(table, instruction.ty) { return Fail("invalid UTF-8 literal carrier") }
+            let section: X64DataId = node_text_data(builder, text)
+            let data: X64ValueId = match builder.address_of_data(target, current, section, 0) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let size: X64ValueId = match builder.integer_constant(target, current, text.bytes().length() as i64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [data, size] })
+        case StructNew { declaration, field_ids, field_values }:
+            return node_record_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
+        case FieldGet { object, field }:
+            let source: NodeValue = match node_value(values, object) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return node_record_get(builder, target, current, records, table, source, field, instruction.ty)
+        case ConstBool { value: literal }:
+            if !type_table_is_bool(table, instruction.ty) { return Fail("invalid bool carrier") }
+            let mut bits_bool: i64 = 0
+            if literal { bits_bool = 1 }
+            let flag: X64ValueId = match builder.integer_constant(target, current, bits_bool) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [flag] })
+        case LoadLocal { local, ty }:
+            return node_load_local(builder, target, current, locals, local, ty)
+        case StoreLocal { local, value, ty }:
+            let assigned: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if assigned.ty.value != ty.value { return Fail("stored value type mismatch") }
+            match node_store_local(builder, target, entry, current, locals, local, assigned) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            return Fine(assigned)
+        case Cast { value, ty }:
+            if instruction.ty.value != ty.value { return Fail("inconsistent cast destination") }
+            let input: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return x64_word_cast(builder, target, current, table, input, ty)
+        case InvokeDirect { declaration, arguments }:
+            let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
+                case Some(bound): bound
+                case None: return Fail("missing call binding")
+            }
+            if binding.ambiguous { return Fail("ambiguous callable instance") }
+            let module: MirModule = modules⁅binding.module_index⁆
+            let function: MirFunction = module.functions⁅binding.function_index⁆
+            match binding.external_import {
+                case Some(entry): return win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry)
+                case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
+            }
+            if instruction.ty.value != function.return_type.value || !node_word_result(table, instruction.ty) { return Fail("unsupported call result") }
+            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, declaration) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let params: [MirParam] = function.params
+            let mut parameters: ArrayList<TypeId> = ArrayList::new(params.length())
+            let mut p: usize = 0
+            while p < params.length() {
+                parameters.push(params⁅p⁆.ty)
+                p = p + 1
+            }
+            let args: [X64ValueId] = match node_call_arguments(table, values, arguments, parameters.to_array()) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let result: X64ValueId = match builder.call(target, current, callee, args) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [result] })
+        case Closure { declaration, captures }:
+            if captures.length() != 0 { return Fail("unsupported closure environment") }
+            if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
+            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, declaration) {
+                case Fine(id): id
+                case Fail(error): return Fail(error)
+            }
+            let address: X64ValueId = match builder.address_of_function(target, current, body) {
+                case Fine(id): id
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [address] })
+        case InvokeValue { callee, arguments }:
+            let callback: NodeValue = match node_value(values, callee) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            if !node_function_value(table, callback.ty) || callback.words.length() != 1 { return Fail("invalid indirect callee") }
+            let signature: TypeRecord = match type_table_record(table, callback.ty) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            if signature.child_ids.length() != arguments.length() + 1 { return Fail("indirect call arity mismatch") }
+            if !node_word_result(table, instruction.ty) || signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
+                return Fail("unsupported indirect return layout")
+            }
+            let mut parameters: ArrayList<TypeId> = ArrayList::new(arguments.length())
+            let mut p: usize = 0
+            while p < arguments.length() {
+                parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
+                p = p + 1
+            }
+            let args: [X64ValueId] = match node_call_arguments(table, values, arguments, parameters.to_array()) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let result: X64ValueId = match builder.call_indirect(target, current, callback.words⁅0⁆, args) {
+                case Fine(id): id
+                case Fail(error): return Fail(error)
+            }
+            return Fine(NodeValue { ty: instruction.ty, words: [result] })
+        else: return Fail("unsupported instruction")
+    }
+}
+
+micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: HashMap<u64, NodeRecordBinding>) -> Result<bool, utf8> {
+    let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
+    let table: TypeTable = modules⁅item.module_index⁆.type_table
+    let target: X64FunctionId = item.target
+    let first: MirBlockId = match function.entry_block {
+        case Some(id): id
+        case None: return Fail("missing body entry")
+    }
+    let entry: X64BlockId = match builder.create_block(target) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let mut blocks: HashMap<u64, X64BlockId> = HashMap::new(function.blocks.length())
+    let mut b: usize = 0
+    while b < function.blocks.length() {
+        let body: MirBlock = function.blocks⁅b⁆
+        match body.terminator {
+            case Unreachable: ()
+            else:
+                let mut destination: X64BlockId = entry
+                if body.id.index != first.index {
+                    let created: X64BlockId = match builder.create_block(target) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error)
+                    }
+                    destination = created
+                }
+                if blocks.insert(body.id.index as u64, destination).is_some() { return Fail("duplicate block") }
+        }
+        b = b + 1
+    }
+    if !blocks.get(first.index as u64).is_some() { return Fail("unreachable entry") }
+    let mut locals: HashMap<u64, NodeLocal> = HashMap::new(function.local_count)
+    match node_enter(builder, target, entry, function, table, locals) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    let mut values: HashMap<u64, NodeValue> = HashMap::new(function.value_count as usize)
+    b = 0
+    while b < function.blocks.length() {
+        let body: MirBlock = function.blocks⁅b⁆
+        match blocks.get(body.id.index as u64) {
+            case None: ()
+            case Some(current):
+                let mut i: usize = 0
+                while i < body.instructions.length() {
+                    let instruction: MirInstruction = body.instructions⁅i⁆
+                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+                    }
+                    if values.insert(instruction.result as u64, projected).is_some() { return Fail("duplicate SSA definition") }
+                    i = i + 1
+                }
+                match node_terminate(builder, target, current, blocks, values, table, function.return_type, body.terminator) {
+                    case Fine(_): ()
+                    case Fail(error): return Fail(error)
+                }
+        }
+        b = b + 1
+    }
+    return Fine(true)
+}

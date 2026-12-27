@@ -157,6 +157,14 @@
         "源文件不在包目录内：{0}",
     "legion.plan.freeze_source_failed":
         "无法冻结源码输入：{0}",
+    "legion.manifest.invalid_dependency":
+        "依赖声明无效或重复：{0}。",
+    "legion.manifest.name_required":
+        "包清单必须声明名称。",
+    "legion.plan.dependency_ambiguous":
+        "依赖 {0} 有多个候选：{1} 和 {2}。",
+    "legion.plan.dependency_unsatisfied":
+        "没有满足版本 {1} 和 ABI {2} 的 {0} 候选。",
     "legion.plan.dependency_dir_missing":
         "未找到依赖包目录：{0}",
     "legion.plan.no_sources":

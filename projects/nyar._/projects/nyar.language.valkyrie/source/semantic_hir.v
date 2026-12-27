@@ -1,44 +1,305 @@
 namespace nyar.language.valkyrie;
 
 using nyar.language.valkyrie;
+using nyar.analysis.integer.{nonnegative_integer};
 
 using std.data.text.valkyrie;
-using std.collection::{ArrayList, ArrayStorage};
+using std.collection::{ArrayList, ArrayStorage, HashMap};
+using std.io;
+using std.types.{Result, Fine, Fail, Option, Some, None};
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table;
 
 imply ValkyrieAnalyzer {
     # ── HIR 构造 ──────────────────────────────────────────────
 
+    micro hir_declaration_id_in_module(self, module_index: usize, name: utf8) -> Result<TypeDeclId, utf8> {
+        let key: utf8 = valkyrie_normalize_separators(self.module_namespace(module_index)) ++ "." ++ name
+        let slot: i64 = self.declaration_slot(name, module_index)
+        if slot >= 0 {
+            return Fine(TypeDeclId { value: slot as u32 })
+        }
+        return Fail("模块声明未绑定：{key}")
+    }
+
+    micro hir_type_id(mut self, ty: utf8) -> TypeId {
+        return self.bind_type_syntax(ty, self._current_module, self._substitution)
+    }
+
+    micro bind_type_syntax(mut self, ty: utf8, scope: usize, substitution: Option<ValkyrieInstanceBindings>) -> TypeId {
+        # A concrete substitution is not a source spelling cache entry.
+        match substitution {
+            case Some(bound):
+                let name: utf8 = valkyrie_trim_type_text(ty)
+                let slot: i32 = valkan_string_list_index(bound.parameters, valkyrie_normalize_separators(name))
+                if slot >= 0 { return bound.arguments⁅slot as usize⁆ }
+                if valkyrie_type_is_self(name) && bound.receiver.is_some() { return bound.receiver.unwrap() }
+                if bound.projection_owner.is_some() && valkyrie_type_base(name) == name {
+                    match self.bind_associated_path(name, bound) {
+                        case Some(id): return id
+                        case None: ()
+                    }
+                }
+            case None: ()
+        }
+        # The text index is local to one binding context and one type table.
+        if self._hir_type_text_module != scope
+            || self._hir_type_text_binder_id != self._hir_binder_id
+            || !type_binder_kind_equal(self._hir_type_text_binder_kind, self._hir_binder_kind)
+            || self._hir_type_text_owner != self._current_owner_type {
+            self._hir_type_text_ids = ValkyrieNameTable::new(0)
+            self._hir_type_text_module = scope
+            self._hir_type_text_binder_kind = self._hir_binder_kind
+            self._hir_type_text_binder_id = self._hir_binder_id
+            self._hir_type_text_owner = self._current_owner_type
+        }
+        let raw_cached_id: i64 = if substitution.is_none() && ty.byte_length() > 0 { self._hir_type_text_ids.lookup(ty) } else { -1 }
+        if raw_cached_id >= 0 {
+            return TypeId { value: raw_cached_id as u32 }
+        }
+        let mut trimmed: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(ty))
+        # Explicit environments are complete, even when they bind no names.
+        let local: bool = substitution.is_none() && scope == self._current_module
+        if local && valkyrie_type_is_self(trimmed) && self._current_owner_type.length() > 0 {
+            trimmed = valkyrie_type_canonical(self._current_owner_type)
+        }
+        # Alias arguments belong to the use site, while every unbound name on
+        # the right belongs to the definition. Never substitute through display.
+        if (!local || !valkan_string_list_contains(self._hir_type_parameters, trimmed))
+            && self._aliases.definitions.length() > 0 && valkyrie_node_is_nominal(valkyrie_type_node(trimmed)) {
+            let alias: i64 = self.alias_slot(trimmed, scope)
+            if alias >= 0 {
+                let def: AliasDefinition = self._aliases.definitions⁅alias as usize⁆
+                let parts: [utf8] = valkyrie_type_arguments(trimmed)
+                if parts.length() != def.declaration.type_parameters.length() { return type_table_error(self._hir_types, trimmed) }
+                let mut arguments: ArrayList<TypeId> = ArrayList::new(parts.length())
+                let mut i: usize = 0
+                while i < parts.length() {
+                    arguments.push(self.bind_type_syntax(parts⁅i⁆, scope, substitution))
+                    i = i + 1
+                }
+                let env: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
+                    parameters: def.declaration.type_parameters, arguments: arguments.to_array(), projection_owner: None, receiver: None
+                }
+                return self.bind_type_syntax(def.declaration.fields⁅0⁆.ty, def.module_index, Some(env))
+            }
+        }
+        let cached_id: i64 = if substitution.is_none() && trimmed.byte_length() > 0 { self._hir_type_text_ids.lookup(trimmed) } else { -1 }
+        if cached_id >= 0 {
+            if ty.byte_length() > 0 {
+                self._hir_type_text_ids = self._hir_type_text_ids.insert(ty, cached_id)
+            }
+            return TypeId { value: cached_id as u32 }
+        }
+        let node: ValkyrieTypeNode = valkyrie_type_node(trimmed)
+        let mut kind: TypeKind = Unknown
+        let mut children: ArrayList<u32> = ArrayList::new(4)
+        let mut tuple_labels: ArrayList<u32> = ArrayList::new(0)
+        let mut declaration_value: u32 = 0
+        let mut parameter_index: u32 = 0
+        let mut mutable_flag: bool = false
+        if trimmed.length() == 0 {
+            kind = Unit
+        }
+        else if valkyrie_node_is_array(node) {
+            # The syntax and its visible standard declaration share one TypeId.
+            # Resolve the child in its own binding context, including substitutions.
+            let array_slot: i64 = self.standard_declaration_slot("std.collection.Array", scope)
+            if array_slot >= 0 {
+                kind = Nominal
+                declaration_value = array_slot as u32
+            } else { kind = ArraySyntax }
+            let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
+            children.push(child.value)
+        }
+        else if valkyrie_node_is_reference(node) {
+            kind = Reference
+            mutable_flag = node.mutable
+            let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
+            children.push(child.value)
+        }
+        else if valkyrie_node_is_pointer(node) {
+            kind = Pointer
+            mutable_flag = node.mutable
+            let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
+            children.push(child.value)
+        }
+        else if valkyrie_node_is_optional(node) {
+            kind = Optional
+            let child: TypeId = self.bind_type_syntax(node.inner, scope, substitution)
+            let inner: TypeRecord = self._hir_types.records⁅child.value as usize⁆
+            match inner.kind {
+                case Optional: return child
+                else: ()
+            }
+            if self._hir_types.null_values.contains(type_model(self._hir_types, child)) { return child }
+            children.push(child.value)
+        }
+        else if valkyrie_node_is_function(node) {
+            kind = Function
+            let mut parameter_index_usize: usize = 0
+            while parameter_index_usize < node.parameters.length() {
+                let child: TypeId = self.bind_type_syntax(node.parameters⁅parameter_index_usize⁆, scope, substitution)
+                children.push(child.value)
+                parameter_index_usize = parameter_index_usize + 1
+            }
+            let return_child: TypeId = self.bind_type_syntax(node.return_type, scope, substitution)
+            children.push(return_child.value)
+        }
+        else if valkyrie_node_is_tuple(node) {
+            kind = Tuple
+            let mut part_index: usize = 0
+            while part_index < node.parameters.length() {
+                let part: utf8 = node.parameters⁅part_index⁆
+                let label: utf8 = valkyrie_type_element_label(part)
+                tuple_labels.push(type_table_intern_tuple_label(self._hir_types, label))
+                let child: TypeId = self.bind_type_syntax(valkyrie_type_element_type(part), scope, substitution)
+                children.push(child.value)
+                part_index = part_index + 1
+            }
+        }
+        else {
+            let base_name: utf8 = valkyrie_type_base(trimmed)
+            let generic_args: [utf8] = valkyrie_type_arguments(trimmed)
+            let param_slot: i32 = if local { valkan_string_list_index(self._hir_type_parameters, base_name) } else { -1 }
+            let slot: i64 = self.declaration_slot(base_name, scope)
+            if param_slot >= 0 {
+                kind = Parameter
+                parameter_index = param_slot as u32
+            }
+            else if slot >= 0 {
+                kind = Nominal
+                declaration_value = slot as u32
+                let mut arg_index: usize = 0
+                while arg_index < generic_args.length() {
+                    let child: TypeId = self.bind_type_syntax(generic_args⁅arg_index⁆, scope, substitution)
+                    children.push(child.value)
+                    arg_index = arg_index + 1
+                }
+            }
+            else { kind = Error }
+        }
+        let declaration: TypeDeclId = TypeDeclId { value: declaration_value }
+        let record: TypeRecord = TypeRecord {
+            kind: kind,
+            child_ids: children.to_array(),
+            tuple_labels: tuple_labels.to_array(),
+            mutable: mutable_flag,
+            parameter_index: parameter_index,
+            binder_kind: self._hir_binder_kind,
+            binder_id: self._hir_binder_id,
+            unknown_token: 0,
+            declaration: declaration,
+            display: trimmed
+        }
+        let interned: TypeId = type_table_intern(self._hir_types, record)
+        if substitution.is_some() { return interned }
+        if trimmed.byte_length() > 0 {
+            self._hir_type_text_ids = self._hir_type_text_ids.insert(trimmed, interned.value as i64)
+        }
+        if ty.byte_length() > 0 && ty != trimmed {
+            self._hir_type_text_ids = self._hir_type_text_ids.insert(ty, interned.value as i64)
+        }
+        return interned
+    }
+
+    micro hir_missing_type_id(mut self, display: utf8) -> TypeId {
+        return type_table_error(self._hir_types, display)
+    }
+
+    micro import_instance_bindings(mut self, mut mapping: TypeRemap, bound: ValkyrieInstanceBindings) -> Option<ValkyrieInstanceBindings> {
+        let mut arguments: ArrayList<TypeId> = ArrayList::new(bound.arguments.length())
+        let mut i: usize = 0
+        while i < bound.arguments.length() {
+            match mapping.transfer(bound.arguments⁅i⁆) {
+                case Some(local): arguments.push(local)
+                case None: return None
+            }
+            i = i + 1
+        }
+        let mut receiver: Option<TypeId> = None
+        match bound.receiver {
+            case Some(id):
+                receiver = mapping.transfer(id)
+                if receiver.is_none() { return None }
+            case None: ()
+        }
+        self._hir_types = mapping.destination
+        return Some(ValkyrieInstanceBindings { parameters: bound.parameters, arguments: arguments.to_array(), projection_owner: None, receiver: receiver })
+    }
+
     micro build_hir_modules(mut self) -> [HirModule] {
+        let source: TypeTable = self._hir_types
         let mut result: ArrayList<HirModule> = ArrayList::new(self._modules.length())
         let mut module_index: usize = 0
-        while module_index < self._modules.length() {
-            result.push(self.build_hir_module(module_index))
+        while module_index < self._modules.length() && !self._failed {
+            self.select_source_body(module_index)
+            self._hir_types = type_table_for_module(source)
+            let mut mapping: TypeRemap = TypeRemap::new(source, self._hir_types)
+            result.push(self.build_hir_fragment(module_index, self._annotations⁅module_index⁆, mapping))
             module_index = module_index + 1
         }
+        let mut index: usize = 0
+        while index < self._instance_bodies.checked.length() && !self._failed {
+            let body: CheckedInstanceBody = self._instance_bodies.checked⁅index⁆
+            let record: ValkyrieSpecializationRecord = self._instances.records⁅body.instance.index⁆
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅record.key.declaration.index⁆
+            self._hir_types = type_table_for_module(source)
+            let mut mapping: TypeRemap = TypeRemap::new(source, self._hir_types)
+            self._body = body.syntax
+            self._substitution = self.import_instance_bindings(mapping, self.body_bindings(body.instance))
+            if self._substitution.is_none() {
+                let decl: ValkyrieFunction = self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_instance_type", "", [], symbol.module_index, decl.span)
+                break
+            }
+            result.push(self.build_hir_fragment(symbol.module_index, body.facts, mapping))
+            index = index + 1
+        }
+        self._substitution = None
+        self._hir_types = source
+        self._hir_type_text_ids = ValkyrieNameTable::new(0)
         return result.to_array()
     }
 
-    micro build_hir_module(mut self, module_index: usize) -> HirModule {
-        # 模式字段布局按当前模块作用域判定可见性，必须先切换到本模块。
+    micro lower_checked_type(mut self, ty: ValkyrieCheckedType, mut mapping: TypeRemap) -> TypeId {
+        match ty.identity {
+            case Some(id): return self.transfer_checked_id(id, mapping)
+            case None: return self.hir_type_id(ty.syntax)
+        }
+    }
+
+    micro transfer_checked_id(mut self, id: TypeId, mut mapping: TypeRemap) -> TypeId {
+        mapping.destination = self._hir_types
+        match mapping.transfer(id) {
+            case Some(local):
+                self._hir_types = mapping.destination
+                return local
+            case None:
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_instance_type", "", [], self._current_module, ValkyrieSpan { start: 0, stop: 0 })
+                return self.hir_missing_type_id("invalid-instance-type")
+        }
+    }
+
+    micro build_hir_fragment(mut self, module_index: usize, annotation: ValkyrieModuleAnnotation, mut mapping: TypeRemap) -> HirModule {
         self._current_module = module_index
-        let module: ValkyrieModule = self._modules⁅module_index⁆
-        let annotation: ValkyrieModuleAnnotation = if module_index < self._annotations.length() {
-            self._annotations⁅module_index⁆
-        }
-        else {
-            ValkyrieModuleAnnotation {
-                expr_types: [],
-                call_declarations: [],
-                call_synthetic: [],
-                variant_types: [],
-                variant_names: [],
-                pattern_types: [],
-                method_receivers: []
-            }
-        }
-        let mut lowered: HirModule = empty_hir_module(self._units⁅module_index⁆.package_name, module.path)
+        self._hir_type_text_ids = ValkyrieNameTable::new(0)
+        self._hir_type_parameters = []
+        self._hir_binder_kind = TypeDeclaration
+        self._hir_binder_id = 0
+        self._current_owner_type = ""
+        let source: ValkyrieModule = self._modules⁅module_index⁆
+        let mut lowered: HirModule = empty_hir_module(self._units⁅module_index⁆.package_name, source.path, module_index)
         lowered.namespace_name = self.module_namespace(module_index)
+        if self._substitution.is_none() {
+            lowered = self.lower_file_declarations(module_index, source, annotation, lowered)
+            if self._failed { return lowered }
+        }
+        return self.lower_body_fragment(module_index, self._body, annotation, mapping, lowered)
+    }
+
+    micro lower_file_declarations(mut self, module_index: usize, module: ValkyrieModule, annotation: ValkyrieModuleAnnotation, initial: HirModule) -> HirModule {
+        let mut lowered: HirModule = initial
 
         let mut imports: ArrayList<HirImport> = ArrayList::new(module.imports.length())
         let mut import_index: usize = 0
@@ -58,30 +319,26 @@ imply ValkyrieAnalyzer {
         let mut structure_index: usize = 0
         while structure_index < module.structures.length() {
             let item: ValkyrieStructure = module.structures⁅structure_index⁆
+            let declaration: TypeDeclId = self.hir_declaration_id_in_module(module_index, item.name.name).unwrap()
+            self._hir_binder_kind = TypeDeclaration
+            self._hir_binder_id = declaration.value
+            self._hir_type_parameters = item.type_parameters
             let mut fields: ArrayList<HirField> = ArrayList::new(item.fields.length())
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let field: ValkyrieField = item.fields⁅field_index⁆
-                let mut field_ty: utf8 = valkyrie_trim_type_text(field.ty)
-                let mut alias_guard: i32 = 0
-                while alias_guard < 8 {
-                    let alias: utf8 = self.valkyrie_alias_target(field_ty)
-                    if alias.length() > 0 {
-                        field_ty = alias
-                        alias_guard = alias_guard + 1
-                    }
-                    else {
-                        break
-                    }
-                }
                 fields.push(HirField {
                     name: field.name,
-                    ty: field_ty,
+                    ty: self.hir_type_id(field.ty),
                     is_mutable: field.is_mutable
                 })
                 field_index = field_index + 1
             }
+            self._hir_type_parameters = []
+            self._hir_binder_kind = TypeDeclaration
+            self._hir_binder_id = 0
             structures.push(HirStruct {
+                declaration: declaration,
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 type_parameters: item.type_parameters,
@@ -96,6 +353,10 @@ imply ValkyrieAnalyzer {
         let mut unite_index: usize = 0
         while unite_index < module.unites.length() {
             let item: ValkyrieUnite = module.unites⁅unite_index⁆
+            let declaration: TypeDeclId = self.hir_declaration_id_in_module(module_index, item.name.name).unwrap()
+            self._hir_binder_kind = TypeDeclaration
+            self._hir_binder_id = declaration.value
+            self._hir_type_parameters = item.type_parameters
             let mut variants: ArrayList<HirVariant> = ArrayList::new(item.variants.length())
             let mut variant_index: usize = 0
             while variant_index < item.variants.length() {
@@ -104,21 +365,9 @@ imply ValkyrieAnalyzer {
                 let mut field_index: usize = 0
                 while field_index < variant.fields.length() {
                     let field: ValkyrieField = variant.fields⁅field_index⁆
-                    let mut field_ty: utf8 = valkyrie_trim_type_text(field.ty)
-                    let mut alias_guard: i32 = 0
-                    while alias_guard < 8 {
-                        let alias: utf8 = self.valkyrie_alias_target(field_ty)
-                        if alias.length() > 0 {
-                            field_ty = alias
-                            alias_guard = alias_guard + 1
-                        }
-                        else {
-                            break
-                        }
-                    }
                     fields.push(HirField {
                         name: field.name,
-                        ty: field_ty,
+                        ty: self.hir_type_id(field.ty),
                         is_mutable: field.is_mutable
                     })
                     field_index = field_index + 1
@@ -126,7 +375,11 @@ imply ValkyrieAnalyzer {
                 variants.push(HirVariant { name: variant.name, fields: fields.to_array() })
                 variant_index = variant_index + 1
             }
+            self._hir_type_parameters = []
+            self._hir_binder_kind = TypeDeclaration
+            self._hir_binder_id = 0
             unites.push(HirUnite {
+                declaration: declaration,
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 type_parameters: item.type_parameters,
@@ -141,6 +394,7 @@ imply ValkyrieAnalyzer {
         while enum_index < module.enum_declarations.length() {
             let item: ValkyrieEnum = module.enum_declarations⁅enum_index⁆
             hir_enums.push(HirEnum {
+                declaration: self.hir_declaration_id_in_module(module_index, item.name.name).unwrap(),
                 name: item.name.name,
                 namespace_name: item.namespace_path,
                 variants: item.variants
@@ -153,54 +407,62 @@ imply ValkyrieAnalyzer {
         let mut flag_index: usize = 0
         while flag_index < module.flag_declarations.length() {
             let item: ValkyrieFlags = module.flag_declarations⁅flag_index⁆
+            if flag_index >= annotation.flags.length() || annotation.flags⁅flag_index⁆.members.length() != item.members.length() {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.flags_facts_missing", "", [
+                    DiagnosticArgument { name: "flags", value: item.name.name }
+                ], module_index, item.span)
+                return lowered
+            }
             flags.push(HirFlags {
+                declaration: self.hir_declaration_id_in_module(module_index, item.name.name).unwrap(),
                 name: item.name.name,
                 namespace_name: item.namespace_path,
-                members: self.flags_hir_members(module, item)
+                members: annotation.flags⁅flag_index⁆.members
             })
             flag_index = flag_index + 1
         }
         lowered.flags = flags.to_array()
+        return lowered
+    }
 
+    micro lower_body_fragment(mut self, module_index: usize, module: ValkyrieBodySyntax, annotation: ValkyrieModuleAnnotation,
+        mut mapping: TypeRemap, initial: HirModule) -> HirModule {
+        let mut lowered: HirModule = initial
         let mut match_patterns: ArrayStorage<HirMatchPattern> = ArrayStorage::with_capacity(module.patterns.length())
         let mut pattern_index: usize = 0
         while pattern_index < module.patterns.length() {
             let pattern: ValkyriePattern = module.patterns⁅pattern_index⁆
-            let mut pattern_type: utf8 = ""
-            if pattern_index < annotation.pattern_types.length() {
-                pattern_type = annotation.pattern_types⁅pattern_index⁆
-            }
-            let mut binding_types: [utf8] = []
-            let mut binding_fields: [utf8] = []
-            match pattern.kind {
-                case VariantPositional | VariantRecord:
-                    let layout: ValkyriePatternLayout = self.pattern_binding_layout(pattern, pattern_type)
-                    if layout.ok {
-                        binding_types = layout.binding_types
-                        binding_fields = layout.field_names
+            let mut variant_test: Option<HirVariantPattern> = None
+            let mut bindings: ArrayList<HirPatternBinding> = ArrayList::new(pattern.bindings.length())
+            match annotation.pattern_variants⁅pattern_index⁆ {
+                case Some(bound):
+                    variant_test = Some(HirVariantPattern {
+                        variant: bound.variant, condition_type: self.transfer_checked_id(bound.condition_type, mapping)
+                    })
+                    let mut i: usize = 0
+                    while i < bound.bindings.length() {
+                        let binding: HirPatternBinding = bound.bindings⁅i⁆
+                        bindings.push(HirPatternBinding {
+                            local: binding.local, field: binding.field, ty: self.transfer_checked_id(binding.ty, mapping)
+                        })
+                        i = i + 1
                     }
-                case VariantName | Literal:
-                    ()
+                case None: ()
             }
-            let pattern_type_name: utf8 = if pattern_type.length() > 0 {
-                let pattern_key: utf8 = self.type_declaration_key(pattern_type)
-                if pattern_key.length() > 0 {
-                    pattern_key
-                }
-                else {
-                    valkyrie_type_last_segment(valkyrie_type_base(pattern_type))
-                }
+            let mut literal: Option<HirPatternValue> = None
+            if pattern_index < annotation.pattern_literals.length() {
+                literal = annotation.pattern_literals⁅pattern_index⁆
             }
-            else {
-                ""
+            let pattern_name: utf8 = match pattern.kind {
+                case Literal: ""
+                else: pattern.text
             }
             match_patterns.initialize(HirMatchPattern {
                 kind: pattern.kind,
-                text: pattern.text,
-                type_name: pattern_type_name,
-                bindings: pattern.bindings,
-                binding_types: binding_types,
-                binding_fields: binding_fields
+                text: pattern_name,
+                literal: literal,
+                variant: variant_test,
+                bindings: bindings.to_array()
             })
             pattern_index = pattern_index + 1
         }
@@ -225,16 +487,15 @@ imply ValkyrieAnalyzer {
         let mut expr_index: usize = 0
         while expr_index < module.expressions.length() {
             let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
-            let ty: utf8 = if expr_index < annotation.expr_types.length() && annotation.expr_types⁅expr_index⁆.length() > 0 {
-                annotation.expr_types⁅expr_index⁆
+            let expr_ty: TypeId = if expr_index < annotation.expr_types.length() &&
+                (annotation.expr_types⁅expr_index⁆.identity.is_some() || annotation.expr_types⁅expr_index⁆.syntax.length() > 0) {
+                self.lower_checked_type(annotation.expr_types⁅expr_index⁆, mapping)
             }
-            else {
-                "unit"
-            }
-            let kind: HirExprKind = self.lower_hir_expr_kind(module_index, module, expr_index as i32, expr, annotation)
+            else { self.hir_missing_type_id("missing-expression-type") }
+            let kind: HirExprKind = self.lower_hir_expr_kind(module_index, module, expr_index as i32, expr, annotation, mapping)
             expressions.initialize(HirExpr {
                 kind: kind,
-                ty: ty,
+                ty: expr_ty,
                 span: expr.span
             })
             expr_index = expr_index + 1
@@ -245,7 +506,7 @@ imply ValkyrieAnalyzer {
         let mut stmt_index: usize = 0
         while stmt_index < module.statements.length() {
             let stmt: ValkyrieStatement = module.statements⁅stmt_index⁆
-            let kind: HirStmtKind = self.lower_hir_stmt_kind(module, stmt, annotation)
+            let kind: HirStmtKind = self.lower_hir_stmt_kind(stmt_index, stmt, annotation, mapping)
             statements.initialize(HirStatement { kind: kind, span: stmt.span })
             stmt_index = stmt_index + 1
         }
@@ -269,30 +530,33 @@ imply ValkyrieAnalyzer {
         let mut function_index: usize = 0
         while function_index < module.functions.length() {
             let function_decl: ValkyrieFunction = module.functions⁅function_index⁆
-            let mut is_host_contract: bool = false
-            let mut attr_index: usize = 0
-            while attr_index < function_decl.attributes.length() {
-                if function_decl.attributes⁅attr_index⁆.name == "host_contract" {
-                    is_host_contract = true
-                }
-                attr_index = attr_index + 1
-            }
-            if (is_host_contract && !function_decl.has_body)
-                || val_has_attribute(function_decl.attributes, "x86_64_operator") {
-                function_index = function_index + 1
-                continue
-            }
+            let symbol_entry: i32 = module.symbols⁅function_index⁆
             # 泛型模板只用于特化，不直接发射：未替换的类型形参上无法确定 trait 方法实现。
-            if function_decl.type_parameters.length() > 0
-                || self.owner_has_unresolved_type_params(function_decl.owner_type) {
+            if self._substitution.is_none() && (function_decl.type_parameters.length() > 0 || self.trait_member_template(module_index, function_index)
+                || self.owner_has_unresolved_type_params(function_decl.owner_type)) {
                 function_index = function_index + 1
                 continue
             }
-            let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index)
-            let mut symbol_name: utf8 = function_decl.name.name
-            if symbol_entry >= 0 {
-                symbol_name = self._symbols⁅symbol_entry as usize⁆.symbol
+            if symbol_entry < 0 {
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.function_declaration_missing", "", [], module_index, function_decl.span)
+                return lowered
             }
+            let declaration: DeclarationId = DeclarationId { index: symbol_entry as usize }
+            let source: Option<CallableSource> = self._symbols⁅declaration.index⁆.implementation
+            if source.is_none() {
+                function_index = function_index + 1
+                continue
+            }
+            let implementation: CallableSource = source.unwrap()
+            if !self._demand.includes(declaration) {
+                function_index = function_index + 1
+                continue
+            }
+            let symbol_name: utf8 = self._symbols⁅declaration.index⁆.symbol
+            self._current_owner_type = function_decl.owner_type
+            self._hir_type_parameters = function_decl.type_parameters
+            self._hir_binder_kind = FunctionDeclaration
+            self._hir_binder_id = declaration.index as u32
             let mut params: ArrayList<HirParam> = ArrayList::new(function_decl.parameters.length())
             let mut param_index: usize = 0
             while param_index < function_decl.parameters.length() {
@@ -302,34 +566,89 @@ imply ValkyrieAnalyzer {
                     p_ty = valkyrie_type_canonical(function_decl.owner_type)
                 }
                 params.push(HirParam {
-                    name: param.name.name,
-                    ty: p_ty,
+                    local: LocalId { owner: declaration, index: param_index },
+                    ty: self.hir_type_id(p_ty),
                     is_mutable: param.is_mutable,
                     is_self: param.is_self
                 })
                 param_index = param_index + 1
             }
-            let return_type: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(function_decl.return_type))
+            let return_type: TypeId = if function_decl.is_lambda && function_index < annotation.closure_returns.length() {
+                self.lower_checked_type(annotation.closure_returns⁅function_index⁆, mapping)
+            } else { self.hir_type_id(function_decl.return_type) }
+            self._hir_type_parameters = []
+            self._hir_binder_kind = TypeDeclaration
+            self._hir_binder_id = 0
+            let mut attr_index: usize = 0
+            let mut export_case: utf8 = ""
+            while attr_index < function_decl.attributes.length() {
+                let attr: ValkyrieAttribute = function_decl.attributes⁅attr_index⁆
+                if attr.name == "export" && attr.arguments.length() > 0 {
+                    export_case = attribute_string(self._modules⁅module_index⁆, attr.arguments⁅0⁆)
+                    if attr.arguments.length() != 1 || export_case.length() == 0 || (attr.arguments⁅0⁆.label != "case" && attr.arguments⁅0⁆.label != "") {
+                        self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_export", "", [], module_index, attr.span)
+                        return lowered
+                    }
+                }
+                attr_index = attr_index + 1
+            }
+            let mut body: Option<i32> = None
+            let mut local_count: usize = function_decl.parameters.length()
+            let mut captures: [HirCapture] = []
+            if implementation.has_body() {
+                match annotation.locals.functions⁅function_index⁆ {
+                    case Some(frame):
+                        body = Some(function_decl.body_block)
+                        local_count = frame.next
+                        captures = self.hir_captures(frame, mapping)
+                    case None:
+                        # An anonymous body in an uninstantiated template has no binding frame.
+                        if function_decl.is_lambda {
+                            function_index = function_index + 1
+                            continue
+                        }
+                        self.fail_at_with_arguments(Hir, "valkyrie.hir.local_frame_missing", "", [], module_index, function_decl.span)
+                        return lowered
+                }
+            }
             functions.push(HirFunction {
-                declaration: symbol_entry,
+                implementation: implementation,
+                declaration: declaration,
                 symbol: symbol_name,
                 name: function_decl.name.name,
                 package_name: self._units⁅module_index⁆.package_name,
-                namespace_name: self.function_namespace(module_index, function_index),
+                namespace_name: self._symbols⁅declaration.index⁆.namespace_name,
                 owner_type: function_decl.owner_type,
                 type_parameters: function_decl.type_parameters,
                 params: params.to_array(),
                 return_type: return_type,
-                body_block: function_decl.body_block,
-                attributes: function_decl.attributes,
+                body_block: body,
+                local_count: local_count,
+                captures: captures,
+                export_case: export_case,
                 is_private: function_decl.is_private,
-                is_exported: hir_function_is_exported(function_decl.attributes),
+                is_exported: self._symbols⁅declaration.index⁆.is_exported,
                 span: function_decl.span
             })
             function_index = function_index + 1
         }
         lowered.functions = functions.to_array()
+        lowered.types = self._hir_types
         return lowered
+    }
+
+    micro hir_captures(mut self, frame: ValkyrieLocalFrame, mut mapping: TypeRemap) -> [HirCapture] {
+        let mut captures: ArrayList<HirCapture> = ArrayList::new(frame.captures.length())
+        let mut index: usize = 0
+        while index < frame.captures.length() {
+            let item: ValkyrieBoundCapture = frame.captures⁅index⁆
+            captures.push(HirCapture {
+                source: item.source, local: item.local, field: item.field,
+                ty: self.lower_checked_type(item.ty, mapping), shared: item.shared
+            })
+            index = index + 1
+        }
+        return captures.to_array()
     }
 
     micro find_symbol_by_origin(self, module_index: usize, function_index: usize) -> i32 {
@@ -343,109 +662,123 @@ imply ValkyrieAnalyzer {
         return origin_slots⁅function_index⁆
     }
 
-    # 调用操作结算：声明基消费已验证的 provider 绑定；合成基消费绑定期已按类别
-    # 变体一次性写入的结构化 `ProviderOperation`。语言层不再按伪符号文本分派操作。
-    micro call_operation(self, synthetic: ProviderOperation, declaration: i32) -> ProviderOperation {
-        if declaration >= 0 {
-            return self.call_provider_operation(declaration)
-        }
-        return synthetic
+    micro hir_missing_diag(mut self, expr_id: i32, site: utf8) -> HirExprKind {
+        return hir_expr_missing()
     }
 
-    # 调用声明绑定的目标操作：直接读提供者符号在登记期缓存的结构化操作；普通函数恒为
-    # NoProvider。HIR 结算期不再遍历属性名或重解析 `x86_64_operator` 源串。
-    micro call_provider_operation(self, declaration: i32) -> ProviderOperation {
-        if declaration < 0 {
-            return NoProvider
-        }
-        match self.provider_resolution(declaration) {
-            case Selected { binding }:
-                let provider_index: i32 = self.provider_selected_implementation(binding)
-                if provider_index < 0 || (provider_index as usize) >= self._symbols.length() {
-                    return NoProvider
+    micro lower_hir_expr_kind(mut self, module_index: usize, module: ValkyrieBodySyntax, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation, mut mapping: TypeRemap) -> HirExprKind {
+        # Attributes and undemanded bodies share the syntax arena. Untyped
+        # slots are not constants, even if a candidate probed them.
+        let selected: Option<TypeId> = if expr_id >= 0 && (expr_id as usize) < annotation.expr_types.length() {
+            annotation.expr_types⁅expr_id as usize⁆.identity
+        } else { None }
+        match annotation.constructions {
+            case Some(bindings):
+                match bindings.get(expr_id) {
+                    case Some(binding):
+                        match binding {
+                            case Member { variant }: return hir_expr_enum_variant(variant)
+                            case Payload { variant, fields, values }: return hir_expr_variant_construct(variant, fields, values)
+                            case Record { declaration, fields, values }: return hir_expr_struct_literal(declaration, fields, values)
+                        }
+                    case None: ()
                 }
-                let provider_symbol: ValkyrieFunctionSymbol = self._symbols⁅provider_index as usize⁆
-                return provider_symbol.provider_operation
-            case Ambiguous { candidates }:
-                # 两个以上不同实现同时适用：决议已落全部冲突来源，此处不选任一实现；
-                # 歧义诊断由呈现层依 candidates 渲染，不并入 NoCandidate 静默路径。
-                return NoProvider
-            case NoCandidate:
-                return NoProvider
+            case None: ()
         }
-    }
-
-    micro lower_hir_expr_kind(self, module_index: usize, module: ValkyrieModule, expr_id: i32, expr: ValkyrieExpression, annotation: ValkyrieModuleAnnotation) -> HirExprKind {
         match expr.kind {
             case IntegerLiteral { value }:
-                return hir_expr_integer(value)
+                if selected.is_none() { return Missing }
+                match annotation.literals.integers.get(expr_id) {
+                    case Some(decoded):
+                        match decoded {
+                            case Some(magnitude): return hir_expr_integer(nonnegative_integer(magnitude))
+                            case None: ()
+                        }
+                    case None: ()
+                }
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_integer_literal", "", [], module_index, expr.span)
+                return Missing
             case FloatLiteral { value }:
-                return hir_expr_float(value)
+                if selected.is_none() { return Missing }
+                match annotation.literals.checked_float(expr_id, selected.unwrap()) {
+                    case Some(rounded): return hir_expr_float(rounded)
+                    case None:
+                        self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_float_literal", "", [], module_index, expr.span)
+                        return Missing
+                }
             case StringLiteral { value, quote, quote_prefix, template }:
-                let mut final_type: utf8 = ""
-                let expression_count: i32 = annotation.expr_types.length() as i32
-                if expr_id >= 0 && expr_id < expression_count {
-                    final_type = valkyrie_trim_type_text(annotation.expr_types⁅expr_id as usize⁆)
-                }
-                if self.type_is_char_identity(final_type) {
-                    return hir_expr_char(value)
-                }
-                return hir_expr_string(value)
+                if selected.is_none() { return Missing }
+                let concrete: TypeId = selected.unwrap()
+                if type_table_is_char(mapping.source, concrete) { return hir_expr_char(value.character_at_byte(0)) }
+                if type_table_is_utf8(mapping.source, concrete) { return hir_expr_string(value) }
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.invalid_string_literal", "", [], module_index, expr.span)
+                return Missing
             case BoolLiteral { value }:
+                if selected.is_none() { return Missing }
                 return hir_expr_bool(value)
             case UnitLiteral:
+                if selected.is_none() { return Missing }
                 return hir_expr_unit()
             case NullLiteral:
+                if selected.is_none() { return Missing }
                 return hir_expr_null()
-            case Name { path }:
-                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
-                    return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
-                }
-                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
-                    let name_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let name_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, name_declaration)
-                    return hir_expr_call([], name_declaration, name_provider)
-                }
-                return hir_expr_name(path)
-            case LocaleRef { key, arguments }:
-                return hir_expr_call(arguments, -1, LocaleResolve)
-            case Unary { op, operand }:
-                return hir_expr_unary(op, operand)
-            case Binary { op, left, right }:
-                # 已选中运算符成员声明的中缀糖落成普通成员调用节点：与显式 `a.\`-\`(a)`
-                # 共用同一声明身份与接收者先行的实参求值顺序（01 §4.17）。
-                # 未选中声明的内建语义（数值、比较、拼接等）才保留语法二元节点。
-                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
-                    let operator_arguments: [i32] = [left, right]
-                    let operator_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let operator_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, operator_declaration)
-                    return hir_expr_call(operator_arguments, operator_declaration, operator_provider)
-                }
-                return hir_expr_binary(op, left, right)
-            case Call { callee, arguments }:
-                let mut call_declaration: i32 = -1
-                let mut synthetic: ProviderOperation = NoProvider
-                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 {
-                    call_declaration = annotation.call_declarations⁅expr_id as usize⁆
-                    synthetic = annotation.call_synthetic⁅expr_id as usize⁆
-                }
-                # 是否为已结算的调用（声明基或合成基），替代原先按符号文本是否非空的判定。
-                let is_bound_call: bool = call_declaration >= 0 || synthetic != NoProvider
-                let callee_text: utf8 = valkyrie_expr_path_text(module, callee)
-                if !is_bound_call && expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 {
-                    let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
-                    if variant_type.length() > 0 {
-                        let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
-                        let fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
-                        let mut field_names: ArrayList<utf8> = ArrayList::new(fields.length())
-                        let mut field_index: usize = 0
-                        while field_index < fields.length() {
-                            field_names.push(fields⁅field_index⁆.name)
-                            field_index = field_index + 1
+            case Name { path, applied_types }:
+                match annotation.flag_reads {
+                    case Some(reads):
+                        match reads.get(expr_id) {
+                            case Some(member): return FlagRead { member: member }
+                            case None: ()
                         }
-                        return hir_expr_variant_construct(variant_type, variant_name, field_names.to_array(), arguments)
+                    case None: ()
+                }
+                if expr_id >= 0 && (expr_id as usize) < annotation.function_value_declarations.length() {
+                    match annotation.function_value_declarations⁅expr_id as usize⁆ {
+                        case Some(declaration):
+                            return hir_expr_callable_reference(declaration, [])
+                        case None:
+                            ()
                     }
                 }
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && annotation.call_declarations⁅expr_id as usize⁆.is_some() {
+                    let name_declaration: Option<DeclarationId> = annotation.call_declarations⁅expr_id as usize⁆
+                    return hir_expr_call([], name_declaration)
+                }
+                match annotation.locals.expressions⁅expr_id as usize⁆ {
+                    case Some(binding):
+                        match binding.capture {
+                            case Some(field): return CaptureField { field: field }
+                            case None: return Local { local: binding.local }
+                        }
+                    case None: return self.hir_missing_diag(expr_id, "value_binding")
+                }
+            case LocaleRef { key, arguments }:
+                if selected.is_none() { return Missing }
+                return MessageReference { key: key, arguments: arguments }
+            case PrefixCall { spelling, operator_span, operand }:
+                if expr_id < 0 || expr_id as usize >= annotation.call_declarations.length() {
+                    return self.hir_missing_diag(expr_id, "prefix_call_declaration")
+                }
+                let prefix_declaration: Option<DeclarationId> = annotation.call_declarations⁅expr_id as usize⁆
+                if prefix_declaration.is_none() {
+                    return self.hir_missing_diag(expr_id, "prefix_call_declaration")
+                }
+                return hir_expr_call([operand], prefix_declaration)
+            case InfixCall { spelling, operator_span, left, right }:
+                if expr_id < 0 || expr_id as usize >= annotation.call_declarations.length() {
+                    return self.hir_missing_diag(expr_id, "infix_call_declaration")
+                }
+                let declaration: Option<DeclarationId> = annotation.call_declarations⁅expr_id as usize⁆
+                if declaration.is_none() {
+                    return self.hir_missing_diag(expr_id, "infix_call_declaration")
+                }
+                return hir_expr_call([left, right], declaration)
+            case Call { callee, arguments }:
+                let mut call_declaration: Option<DeclarationId> = None
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 {
+                    call_declaration = annotation.call_declarations⁅expr_id as usize⁆
+                }
+                # 只有已绑定声明的直接调用或函数值间接调用进入 HIR；合成库操作旁路已清退。
+                let is_indirect: bool = expr_id >= 0 && (expr_id as usize) < annotation.indirect_calls.length() && annotation.indirect_calls⁅expr_id as usize⁆
                 let mut full_arguments: [i32] = arguments
                 if expr_id >= 0 && expr_id < annotation.method_receivers.length() as i32 {
                     let receiver: i32 = annotation.method_receivers⁅expr_id as usize⁆
@@ -460,99 +793,115 @@ imply ValkyrieAnalyzer {
                         full_arguments = combined.to_array()
                     }
                 }
-                # 数值类型转换语法 `i64(x)` 与数值透明别名 `Count(x)` 在 HIR 落成显式 Cast，而非空符号调用。
-                if !is_bound_call && full_arguments.length() == 1 && self.type_is_numeric_identity(callee_text) {
-                    let cast_target: utf8 = self.resolve_transparent_alias(callee_text)
-                    return hir_expr_cast(full_arguments⁅0⁆, cast_target)
+                if is_indirect {
+                    return InvokeValue { callee: callee, arguments: full_arguments }
                 }
-                # 合成操作在 HIR 边界消费绑定期已结算的结构化操作，不再按伪符号文本前缀判定。
-                let call_provider: ProviderOperation = self.call_operation(synthetic, call_declaration)
-                return hir_expr_call(full_arguments, call_declaration, call_provider)
+                return hir_expr_call(full_arguments, call_declaration)
             case Field { object, field }:
-                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
-                    return hir_expr_enum_variant(annotation.variant_types⁅expr_id as usize⁆, annotation.variant_names⁅expr_id as usize⁆)
-                }
                 # 属性式零参方法调用：与显式 `obj.method()` 汇合到同一方法调用形态。
-                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
+                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && annotation.call_declarations⁅expr_id as usize⁆.is_some() {
                     let receiver_arguments: [i32] = [object]
-                    let field_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let field_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, field_declaration)
-                    return hir_expr_call(receiver_arguments, field_declaration, field_provider)
+                    let field_declaration: Option<DeclarationId> = annotation.call_declarations⁅expr_id as usize⁆
+                    return hir_expr_call(receiver_arguments, field_declaration)
                 }
-                return hir_expr_field(object, field)
+                match annotation.field_projections {
+                    case Some(fields):
+                        match fields.get(expr_id) {
+                            case Some(field_id): return hir_expr_field(object, field_id)
+                            case None: ()
+                        }
+                    case None:
+                        ()
+                }
+                let mut object_type: utf8 = ""
+                if object >= 0 && object < annotation.expr_types.length() as i32 {
+                    object_type = annotation.expr_types⁅object as usize⁆.syntax
+                }
+                if valkyrie_type_is_tuple_type(valkyrie_trim_type_text(object_type)) {
+                    match valkyrie_parse_i64_literal(field) {
+                        case Fine(tuple_index):
+                            if tuple_index >= 0 {
+                                return hir_expr_tuple_field(object, tuple_index as u32)
+                            }
+                        case Fail(_):
+                            ()
+                    }
+                }
+                return self.hir_missing_diag(expr_id, "unbound-field-projection")
             case Deref { value, mutable }:
                 return hir_expr_deref(value, mutable)
             case Index { object, index, cardinal }:
-                if expr_id >= 0 && expr_id < annotation.call_declarations.length() as i32 && (annotation.call_declarations⁅expr_id as usize⁆ >= 0 || annotation.call_synthetic⁅expr_id as usize⁆ != NoProvider) {
-                    let args: [i32] = [object, index]
-                    let index_declaration: i32 = annotation.call_declarations⁅expr_id as usize⁆
-                    let index_provider: ProviderOperation = self.call_operation(annotation.call_synthetic⁅expr_id as usize⁆, index_declaration)
-                    return hir_expr_call(args, index_declaration, index_provider)
+                if expr_id < 0 || expr_id as usize >= annotation.call_declarations.length() {
+                    return self.hir_missing_diag(expr_id, "index_call_declaration")
                 }
-                return hir_expr_index(object, index, cardinal)
+                let index_declaration: Option<DeclarationId> = annotation.call_declarations⁅expr_id as usize⁆
+                if index_declaration.is_none() {
+                    return self.hir_missing_diag(expr_id, "index_call_declaration")
+                }
+                match self.write_value(annotation, expr_id) {
+                    case Some(value): return hir_expr_call([object, index, value], index_declaration)
+                    case None: ()
+                }
+                return hir_expr_call([object, index], index_declaration)
             case Cast { value, ty }:
-                return hir_expr_cast(value, ty)
+                return hir_expr_cast(value, self.hir_type_id(self.resolve_transparent_alias(ty)))
             case StructLiteral { type_name, field_names, field_values }:
-                if expr_id >= 0 && expr_id < annotation.variant_types.length() as i32 && annotation.variant_types⁅expr_id as usize⁆.length() > 0 {
-                    let variant_type: utf8 = annotation.variant_types⁅expr_id as usize⁆
-                    let variant_name: utf8 = annotation.variant_names⁅expr_id as usize⁆
-                    let declared_fields: [ValkyrieField] = self.unite_variant_fields(variant_type, variant_name)
-                    let mut ordered_names: ArrayList<utf8> = ArrayList::new(declared_fields.length())
-                    let mut ordered_values: ArrayList<i32> = ArrayList::new(declared_fields.length())
-                    let mut declared_index: usize = 0
-                    while declared_index < declared_fields.length() {
-                        let declared_name: utf8 = declared_fields⁅declared_index⁆.name
-                        let mut found_value: i32 = -1
-                        let mut source_index: usize = 0
-                        while source_index < field_names.length() {
-                            if field_names⁅source_index⁆ == declared_name {
-                                found_value = field_values⁅source_index⁆
-                            }
-                            source_index = source_index + 1
-                        }
-                        if found_value >= 0 {
-                            ordered_names.push(declared_name)
-                            ordered_values.push(found_value)
-                        }
-                        declared_index = declared_index + 1
-                    }
-                    return hir_expr_variant_construct(variant_type, variant_name, ordered_names.to_array(), ordered_values.to_array())
-                }
-                return hir_expr_struct_literal(type_name, field_names, field_values)
+                return hir_expr_missing()
             case ArrayLiteral { elements }:
                 return hir_expr_array_literal(elements)
             case TupleLiteral { elements }:
                 return hir_expr_tuple_literal(elements)
             case Lambda { function_index }:
-                let function_count: i32 = module.functions.length() as i32
-                if function_index >= 0 && function_index < function_count {
-                    let symbol_entry: i32 = self.find_symbol_by_origin(module_index, function_index as usize)
-                    return hir_expr_lambda(symbol_entry)
+                if function_index >= 0 && (function_index as usize) < annotation.locals.functions.length() {
+                    match annotation.locals.functions⁅function_index as usize⁆ {
+                        case Some(frame): return hir_expr_callable_reference(frame.owner, self.hir_captures(frame, mapping))
+                        case None: ()
+                    }
                 }
-                return hir_expr_lambda(-1)
+                return self.hir_missing_diag(expr_id, "closure_declaration")
             case IfExpr { condition, then_block, has_else, else_block }:
                 return hir_expr_if(condition, then_block, has_else, else_block)
             case BlockExpr { block }:
                 return hir_expr_block(block)
             case MatchExpr { scrutinee, arms }:
                 return hir_expr_match(scrutinee, arms)
-            case Missing:
+            case Interpolation { segments }:
                 return hir_expr_missing()
+            case InterpolationHole { value }:
+                if value >= 0 && value < module.expressions.length() as i32 {
+                    return self.lower_hir_expr_kind(module_index, module, value, module.expressions⁅value as usize⁆, annotation, mapping)
+                }
+                return hir_expr_missing()
+            case Missing:
+                return self.hir_missing_diag(expr_id, "s11")
         }
     }
 
-    micro lower_hir_stmt_kind(self, module: ValkyrieModule, stmt: ValkyrieStatement, annotation: ValkyrieModuleAnnotation) -> HirStmtKind {
+    micro write_value(self, annotation: ValkyrieModuleAnnotation, target: i32) -> Option<i32> {
+        match annotation.writes {
+            case Some(writes): return writes.get(target)
+            case None: return None
+        }
+    }
+
+    micro lower_hir_stmt_kind(mut self, statement_index: usize, stmt: ValkyrieStatement, annotation: ValkyrieModuleAnnotation, mut mapping: TypeRemap) -> HirStmtKind {
         match stmt.kind {
             case Let { is_mutable, name, ty, has_type, has_init, init }:
-                let mut resolved_ty: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(ty))
+                let mut resolved_ty: ValkyrieCheckedType = valkyrie_type_syntax(valkyrie_type_canonical(valkyrie_trim_type_text(ty)))
                 if !has_type {
                     if has_init && init >= 0 && init < annotation.expr_types.length() as i32 {
                         resolved_ty = annotation.expr_types⁅init as usize⁆
                     }
                 }
-                return hir_stmt_let(is_mutable, name, resolved_ty, has_init, init)
-            case Assign { target, op, value }:
-                return hir_stmt_assign(target, op, value)
+                let slot: Option<LocalId> = annotation.locals.statements⁅statement_index⁆
+                if slot.is_none() { return hir_stmt_nop() }
+                let local: LocalId = slot.unwrap()
+                return hir_stmt_let(is_mutable, local, self.lower_checked_type(resolved_ty, mapping), has_init, init)
+            case Assign { target, value }:
+                if self.write_value(annotation, target).is_some() {
+                    return hir_stmt_expr(target)
+                }
+                return hir_stmt_assign(target, value)
             case Expr { expr }:
                 return hir_stmt_expr(expr)
             case Return { has_value, value }:
@@ -562,15 +911,35 @@ imply ValkyrieAnalyzer {
             case While { condition, body }:
                 return hir_stmt_while(condition, body)
             case LoopIn { name, iterable, body }:
-                return hir_stmt_loop_in(name, iterable, body)
+                # Unchecked generic template bodies have no selected protocol.
+                if statement_index >= annotation.loop_bindings.length() {
+                    return hir_stmt_nop()
+                }
+                let binding: ValkyrieLoopBinding = match annotation.loop_bindings⁅statement_index⁆ {
+                    case Some(value): value
+                    case None: return hir_stmt_nop()
+                }
+                let iterator_type: TypeId = self.transfer_checked_id(binding.iterator_type, mapping)
+                let item_type: TypeId = self.transfer_checked_id(binding.item_type, mapping)
+                let option_type: TypeId = self.transfer_checked_id(binding.option_type, mapping)
+                let condition_type: TypeId = self.transfer_checked_id(binding.condition_type, mapping)
+                let slot: Option<LocalId> = annotation.locals.statements⁅statement_index⁆
+                if slot.is_none() { return hir_stmt_nop() }
+                let local: LocalId = slot.unwrap()
+                return hir_stmt_loop_in(local, iterable, body, iterator_type, item_type, option_type, condition_type,
+                    binding.into_iterator, binding.next, binding.success, binding.payload)
             case Break:
                 return hir_stmt_break()
             case Continue:
                 return hir_stmt_continue()
+            case Raise { value }:
+                return Raise { value: value }
             case NestedFunction { function_index }:
                 return hir_stmt_nop()
         }
     }
+
+
 }
 
 micro valkyrie_last_segment_after_dot(text: utf8) -> utf8 {

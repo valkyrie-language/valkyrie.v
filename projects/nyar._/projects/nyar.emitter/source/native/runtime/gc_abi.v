@@ -1,84 +1,35 @@
 namespace nyar.emitter.native.runtime;
 
 using nyar.emitter.native.runtime;
-using std.collection.{ArrayList};
+using nyar.emitter.native.x64.program.{X64RecordLayout, x64_reference_map_valid};
+using std.types.{Result, Fine, Fail, Option, Some, None};
 
-# 运行时 GC ABI：发射器只计算布局追踪描述符、根位置与安全点，
-# 并生成对 Runtime/GC 的调用；堆、标记、清扫、统计算法不在此层实现。
-
-structure NativeGcHeapHandle {
-    value: u64
-}
-
+# The target maps projected live references to slots. The runtime owns frame
+# handles and heap membership. A slot describes one edge, not an entire value.
 structure NativeGcRootFrameId {
     value: u32
 }
 
-structure NativeGcDescriptorId {
-    value: u32
+structure NativeRootSlotFact {
+    frame: NativeGcRootFrameId
+    slot_index: u32
+    managed: bool
 }
 
-structure NativeGcRootSlot {
-    stack_offset: i32
-    type_tag: u32
+# Object and repeated element maps use the target's existing physical record
+# layout. The runtime supplies the number of initialized elements, not capacity.
+structure NativeObjectLayoutFact {
+    object: X64RecordLayout
+    element: Option<X64RecordLayout>
 }
 
-structure NativeGcTraceDescriptor {
-    id: NativeGcDescriptorId
-    object_bytes: u32
-    reference_offsets: [u32]
-}
-
-structure NativeGcRootFrame {
-    id: NativeGcRootFrameId
-    slots: [NativeGcRootSlot]
-}
-
-unite NativeGcAbiOperation {
-    CreateHeap
-    DestroyHeap { heap: NativeGcHeapHandle }
-    EnterRootFrame { frame: NativeGcRootFrameId }
-    LeaveRootFrame { frame: NativeGcRootFrameId }
-    AllocateObject {
-        heap: NativeGcHeapHandle,
-        descriptor: NativeGcDescriptorId,
-        object_bytes: u32
+micro native_object_layout_fact_valid(layout: NativeObjectLayoutFact) -> Result<bool, utf8> {
+    match x64_reference_map_valid(layout.object) {
+        case Fail(error): return Fail(error)
+        case Fine(_): ()
     }
-    Collect { heap: NativeGcHeapHandle }
-    QueryStats { heap: NativeGcHeapHandle }
-}
-
-structure NativeGcAbiCall {
-    operation: NativeGcAbiOperation
-    safepoint_offset: u32
-}
-
-structure NativeGcTraceDescriptorTable {
-    descriptors: [NativeGcTraceDescriptor]
-}
-
-micro native_gc_trace_descriptor(
-    id_value: u32,
-    object_bytes: u32,
-    reference_offsets: [u32]
-) -> NativeGcTraceDescriptor {
-    return NativeGcTraceDescriptor {
-        id: NativeGcDescriptorId { value: id_value },
-        object_bytes: object_bytes,
-        reference_offsets: reference_offsets
-    }
-}
-
-micro native_gc_root_frame(id_value: u32, slots: [NativeGcRootSlot]) -> NativeGcRootFrame {
-    return NativeGcRootFrame {
-        id: NativeGcRootFrameId { value: id_value },
-        slots: slots
-    }
-}
-
-micro native_gc_abi_call_at(operation: NativeGcAbiOperation, safepoint_offset: u32) -> NativeGcAbiCall {
-    return NativeGcAbiCall {
-        operation: operation,
-        safepoint_offset: safepoint_offset
+    match layout.element {
+        case Some(element): return x64_reference_map_valid(element)
+        case None: return Fine(true)
     }
 }

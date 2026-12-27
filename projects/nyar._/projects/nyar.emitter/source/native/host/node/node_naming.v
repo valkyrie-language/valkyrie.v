@@ -1,42 +1,18 @@
 namespace nyar.emitter.native.host.node;
 
 using nyar.emitter.native.host.node;
+using std.text.{encode_char_as_utf8};
 
 # Node-API 宿主导出命名：只负责宿主公开名称投影，不解释任何语言声明或类型。
 
-micro node_host_text_bytes(text: utf8) -> u32 {
-    return text.bytes().length() as u32
+# 宿主导出名命名合同：结构化枚举，替代在公开面逐字比较的合同字符串。
+enums NodeHostNameConvention {
+    SnakeCase
+    CamelCase
 }
 
-# ASCII 首字母大写：与宿主公开名 camelCase 投影保持同一分段规则。
-micro node_host_ascii_upper(text: utf8) -> utf8 {
-    if text == "a" { return "A" }
-    if text == "b" { return "B" }
-    if text == "c" { return "C" }
-    if text == "d" { return "D" }
-    if text == "e" { return "E" }
-    if text == "f" { return "F" }
-    if text == "g" { return "G" }
-    if text == "h" { return "H" }
-    if text == "i" { return "I" }
-    if text == "j" { return "J" }
-    if text == "k" { return "K" }
-    if text == "l" { return "L" }
-    if text == "m" { return "M" }
-    if text == "n" { return "N" }
-    if text == "o" { return "O" }
-    if text == "p" { return "P" }
-    if text == "q" { return "Q" }
-    if text == "r" { return "R" }
-    if text == "s" { return "S" }
-    if text == "t" { return "T" }
-    if text == "u" { return "U" }
-    if text == "v" { return "V" }
-    if text == "w" { return "W" }
-    if text == "x" { return "X" }
-    if text == "y" { return "Y" }
-    if text == "z" { return "Z" }
-    return text
+micro node_host_text_bytes(text: utf8) -> u32 {
+    return text.bytes().length() as u32
 }
 
 # `two_sum` → `twoSum`；连续单字母段合并为一个词首。
@@ -66,7 +42,7 @@ micro node_host_camel_case(name: utf8) -> utf8 {
             out = out ++ first
         }
         else {
-            out = out ++ node_host_ascii_upper(first) ++ rest
+            out = out ++ encode_char_as_utf8(segment⁅0⁆.to_ascii_uppercase()) ++ rest
         }
         previous_single = segment.length() == 1
         index = index + 1
@@ -74,10 +50,12 @@ micro node_host_camel_case(name: utf8) -> utf8 {
     return out
 }
 
-# 宿主公开名投影：snake_case 保留源码名，其余走 camelCase。
-micro node_host_public_name(name: utf8, case_text: utf8) -> utf8 {
-    if case_text == "snake_case" {
-        return name
+# 宿主公开名投影：SnakeCase 保留源码名，CamelCase 走 camelCase 分段。
+micro node_host_public_name(name: utf8, convention: NodeHostNameConvention) -> utf8 {
+    match convention {
+        case SnakeCase:
+            return name
+        case CamelCase:
+            return node_host_camel_case(name)
     }
-    return node_host_camel_case(name)
 }

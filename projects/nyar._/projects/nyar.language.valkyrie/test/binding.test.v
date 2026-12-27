@@ -191,15 +191,22 @@ micro run() -> i64 {
                 let instruction: MirInstruction = block.instructions⁅instruction_index⁆
                 match instruction.kind {
                     case FieldGet { object, field }:
-                        if field == "size" {
-                            size_field_reads = size_field_reads + 1
+                        let mut field_decl_index: usize = 0
+                        while field_decl_index < module.types.length() {
+                            let field_decl: MirTypeDecl = module.types⁅field_decl_index⁆
+                            if field_decl.declaration == field.declaration {
+                                if (field.index as usize) < field_decl.fields.length() && field_decl.fields⁅field.index as usize⁆.name == "size" {
+                                    size_field_reads = size_field_reads + 1
+                                }
+                            }
+                            field_decl_index = field_decl_index + 1
                         }
-                    case Call { declaration, arguments, provider }:
+                    case InvokeDirect { declaration, arguments }:
                         # 目标身份经已绑定声明解析回函数符号，不再读取调用节点的符号文本。
                         let mut callee_index: i32 = -1
                         let mut probe: usize = 0
                         while probe < module.functions.length() {
-                            if module.functions⁅probe⁆.declaration == declaration {
+                            if module.functions⁅probe⁆.declaration.index == declaration.index {
                                 callee_index = probe as i32
                             }
                             probe = probe + 1

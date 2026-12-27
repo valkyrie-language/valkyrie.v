@@ -153,37 +153,33 @@ imply ValkyrieParser {
         if !self.at_end() {
             let open: ValkyrieToken = self.current()
             if valkyrie_token_is_symbol(open) && (open.text == "<" || open.text == "⟨") && open.span.start == previous_stop {
-                let close_text: utf8 = if open.text == "<" { ">" } else { "⟩" }
-                self.advance()
-                let mut arguments: ArrayList<i32> = ArrayList::new(2)
-                let mut running: bool = true
-                while running && !self._failed && !self.at_end() {
-                    let arg: i32 = self.parse_type_syntax(false, false)
-                    if arg < 0 {
-                        if !self._failed {
-                            self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
-                        }
-                        return -1
-                    }
-                    arguments.push(arg)
-                    if self.consume_symbol(",") {
-                        continue
-                    }
-                    if self.is_symbol(close_text) {
-                        self.advance()
-                        running = false
-                        continue
-                    }
-                    self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", [])
-                    return -1
-                }
+                let arguments: [i32] = self.parse_type_arguments()
+                if self._failed { return -1 }
                 return self.push_type_syntax(
-                    TyApply { base: path, arguments: arguments.to_array() },
+                    TyApply { base: path, arguments: arguments },
                     start_tok.span.start,
                     self.previous_stop())
             }
         }
         return self.push_type_syntax(TyNamed { path: path }, start_tok.span.start, previous_stop)
+    }
+
+    micro parse_type_arguments(mut self) -> [i32] {
+        let close_text: utf8 = if self.current().text == "<" { ">" } else { "⟩" }
+        self.advance()
+        let mut arguments: ArrayList<i32> = ArrayList::new(2)
+        while !self._failed && !self.at_end() {
+            let arg: i32 = self.parse_type_syntax(false, false)
+            if arg < 0 {
+                if !self._failed { self.fail_with_arguments(self.current(), "valkyrie.parse.path", []) }
+                return []
+            }
+            arguments.push(arg)
+            if self.consume_symbol(close_text) { return arguments.to_array() }
+            if !self.consume_symbol(",") { break }
+        }
+        if !self._failed { self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", []) }
+        return []
     }
 
     # `()` 为单位类型；`(T)` 与 `(T,)` 为单元素元组；`(A, B)` 为多元元组。

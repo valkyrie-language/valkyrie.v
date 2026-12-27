@@ -4,7 +4,7 @@ using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
 using std.data.text.valkyrie;
-using std.text::{Utf8Builder};
+using std.text::{Utf8Builder, char, utf8};
 
 # Valkyrie 文本排版服务：不依赖类型检查与 LSP，只做可逆的文本规范化。
 # 当前合同：统一换行符为 LF、去除行尾空白、折叠连续空行、文件末尾保留单个换行。

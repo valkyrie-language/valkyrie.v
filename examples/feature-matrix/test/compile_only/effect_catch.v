@@ -4,10 +4,10 @@ namespace feature_matrix::test;
 micro effect_catch_surface() -> unit {
     let handled: bool =
     try {
-        raise "boom"
+        raise ("boom")
     }
     .catch {
-        case msg:
+        case (msg,):
             msg == "boom"
         else:
             false

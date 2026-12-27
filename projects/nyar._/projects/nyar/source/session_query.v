@@ -1,26 +1,35 @@
 namespace nyar;
 
+using nyar;
+
 using std.collection.{ArrayList};
 using std.types.{Option, Some, None};
 
 class SessionWorkspace {
+    _files: SessionSourceIndex
     _current: Option<SessionInput>
 }
 
 imply SessionWorkspace {
     micro new() -> Self {
-        return SessionWorkspace { _current: None }
+        return SessionWorkspace { _current: None, _files: SessionSourceIndex::new() }
     }
 
     micro install(mut self, input: SessionInput) -> bool {
         if self._current.is_some() && input.revision <= self._current.unwrap().revision {
             return false
         }
-        if !session_valid_input(input) {
+        let mut files: SessionSourceIndex = SessionSourceIndex::new()
+        if !session_index_input(input, files) {
             return false
         }
+        self._files = files
         self._current = Some(input)
         return true
+    }
+
+    micro source_index(self) -> SessionSourceIndex {
+        return self._files
     }
 
     micro snapshot(self) -> Option<SessionInput> {
@@ -81,7 +90,8 @@ structure SessionQueryResult {
     reused: bool
 }
 
-structure SessionMemo {
+class SessionMemo {
+    validated_revision: u64
     request: SessionRequest
     implementation: utf8
     version: u64
@@ -98,11 +108,12 @@ imply SessionMemoTable {
         return SessionMemoTable { _entries: ArrayList::new(0) }
     }
 
-    micro find(self, request: SessionRequest, provider: SessionProvider, input: SessionInput) -> Option<SessionMemo> {
+    micro find(self, request: SessionRequest, provider: SessionProvider, input: SessionInput, files: SessionSourceIndex) -> Option<SessionMemo> {
         let mut index: usize = 0
         while index < self._entries.length() {
-            let item: SessionMemo = self._entries⁅index⁆
-            if session_same_request(item.request, request) && item.implementation == provider.implementation && item.version == provider.version && item.reads.matches(input) {
+            let mut item: SessionMemo = self._entries⁅index⁆
+            if session_same_request(item.request, request) && item.implementation == provider.implementation && item.version == provider.version && item.reads.matches_indexed(input, files) {
+                item.validated_revision = input.revision
                 return Some(item)
             }
             index = index + 1
@@ -110,10 +121,28 @@ imply SessionMemoTable {
         return None
     }
 
+    # Revisions are workspace-local. Only a package result verified in this
+    # service can authorize a build; a gate from another workspace cannot.
+    micro checked_package(self, request: SessionPackageRequest, revision: u64) -> bool {
+        let mut index: usize = 0
+        while index < self._entries.length() {
+            let item: SessionMemo = self._entries⁅index⁆
+            if item.validated_revision == revision && item.request.is_package()
+                && item.request.file.package_id == request.root_package_id
+                && item.request.language == request.language && item.request.dialect == request.dialect {
+                return !session_has_errors(item.value)
+            }
+            index = index + 1
+        }
+        return false
+    }
+
     micro store(mut self, memo: SessionMemo) -> unit {
         let mut index: usize = 0
         while index < self._entries.length() {
-            if session_same_request(self._entries⁅index⁆.request, memo.request) {
+            let previous: SessionMemo = self._entries⁅index⁆
+            if session_same_request(previous.request, memo.request)
+                && session_same_observed_demand(previous.reads.demand, memo.reads.demand) {
                 self._entries⁅index⁆ = memo
                 return
             }
@@ -126,6 +155,7 @@ imply SessionMemoTable {
 class SessionService {
     _workspace: SessionWorkspace
     _providers: ArrayList<SessionProvider>
+    _build_providers: ArrayList<SessionBuildProvider>
     _cache: SessionMemoTable
     _provider_calls: usize
 }
@@ -135,6 +165,7 @@ imply SessionService {
         return SessionService {
             _workspace: workspace,
             _providers: ArrayList::new(0),
+            _build_providers: ArrayList::new(0),
             _cache: SessionMemoTable::new(),
             _provider_calls: 0
         }
@@ -174,101 +205,95 @@ imply SessionService {
 
     micro prepare_scope(mut self, request: SessionRequest, package_scope: bool) -> SessionPending {
         let current: Option<SessionInput> = self._workspace.snapshot()
-        if current.is_none() {
-            return session_pending(self._workspace, self._cache, None, MissingSnapshot, None, false)
+        let mut revision: Option<u64> = None
+        if current.is_some() { revision = Some(current.unwrap().revision) }
+        return SessionPending {
+            _service: self, _request: request, _package_scope: package_scope,
+            _revision: revision, _cancelled: false, _finished: false
         }
-        let input: SessionInput = current.unwrap()
+    }
+
+    micro resolve_query(mut self, input: SessionInput, request: SessionRequest, package_scope: bool) -> SessionQueryResult {
         let revision: Option<u64> = Some(input.revision)
         let mut index: usize = 0
         while index < self._providers.length() {
-            let provider: SessionProvider = self._providers.to_array()⁅index⁆
+            let provider: SessionProvider = self._providers⁅index⁆
             if provider.language == request.language && provider.dialect == request.dialect {
-                return self.prepare_registered(input, request, provider, package_scope)
+                return self.resolve_registered(input, request, provider, package_scope)
             }
             index = index + 1
         }
-        return session_pending(self._workspace, self._cache, revision, MissingProvider, None, false)
+        return session_query_failure(revision, MissingProvider)
     }
 
-    micro prepare_registered(mut self, input: SessionInput, request: SessionRequest, provider: SessionProvider, package_scope: bool) -> SessionPending {
+    micro resolve_registered(mut self, input: SessionInput, request: SessionRequest, provider: SessionProvider, package_scope: bool) -> SessionQueryResult {
         let revision: Option<u64> = Some(input.revision)
-        let mut reads: SessionReads = SessionReads::new(input)
+        let mut reads: SessionReads = SessionReads::new(input, self._workspace.source_index())
         if package_scope {
-            if !session_has_package(input.packages, request.file.package_id) {
-                return session_pending(self._workspace, self._cache, revision, MissingPackage, None, false)
+            if !self._workspace.source_index().has_package(request.file.package_id) {
+                return session_query_failure(revision, MissingPackage)
             }
         }
         else {
             let source: Option<SessionSource> = reads.source(request.file)
             if source.is_none() {
-                return session_pending(self._workspace, self._cache, revision, MissingSource, None, false)
+                return session_query_failure(revision, MissingSource)
             }
             if request.range.is_some() {
                 let range: SessionRange = request.range.unwrap()
-                if range.start > range.end || range.end > source.unwrap().text.length() {
-                    return session_pending(self._workspace, self._cache, revision, InvalidRange, None, false)
+                if !session_valid_byte_range(source.unwrap().text, range.start, range.end) {
+                    return session_query_failure(revision, InvalidRange)
                 }
             }
         }
-        let cached: Option<SessionMemo> = self._cache.find(request, provider, input)
+        let cached: Option<SessionMemo> = self._cache.find(request, provider, input, self._workspace.source_index())
         if cached.is_some() {
-            return session_pending(self._workspace, self._cache, revision, Ready, cached, true)
+            return SessionQueryResult { status: Ready, revision: revision, value: Some(cached.unwrap().value), reused: true }
         }
         self._provider_calls = self._provider_calls + 1
         let value: [SessionDiagnostic] = provider.run(reads, request)
         let memo: SessionMemo = SessionMemo {
+            validated_revision: input.revision,
             request: request, implementation: provider.implementation, version: provider.version,
             reads: reads.observations(), value: value
         }
-        return session_pending(self._workspace, self._cache, revision, Ready, Some(memo), false)
+        let current: Option<SessionInput> = self._workspace.snapshot()
+        if current.is_none() || current.unwrap().revision != input.revision {
+            return session_query_failure(revision, Stale)
+        }
+        self._cache.store(memo)
+        return SessionQueryResult { status: Ready, revision: revision, value: Some(value), reused: false }
     }
 }
 
+micro session_query_failure(revision: Option<u64>, status: SessionQueryStatus) -> SessionQueryResult {
+    return SessionQueryResult { status: status, revision: revision, value: None, reused: false }
+}
+
+# A cancelled or superseded query must not replace the language owner's
+# checked package while its previous diagnostic memo is still installed.
 class SessionPending {
-    _workspace: SessionWorkspace
-    _cache: SessionMemoTable
+    _service: SessionService
+    _request: SessionRequest
+    _package_scope: bool
     _revision: Option<u64>
-    _status: SessionQueryStatus
-    _memo: Option<SessionMemo>
-    _reused: bool
     _cancelled: bool
     _finished: bool
 }
 
-micro session_pending(workspace: SessionWorkspace, cache: SessionMemoTable, revision: Option<u64>, status: SessionQueryStatus, memo: Option<SessionMemo>, reused: bool) -> SessionPending {
-    return SessionPending {
-        _workspace: workspace, _cache: cache, _revision: revision, _status: status,
-        _memo: memo, _reused: reused, _cancelled: false, _finished: false
-    }
-}
-
 imply SessionPending {
-    micro cancel(mut self) -> unit {
-        self._cancelled = true
-    }
+    micro cancel(mut self) -> unit { self._cancelled = true }
 
     micro finish(mut self) -> SessionQueryResult {
-        if self._finished {
-            return SessionQueryResult { status: Finished, revision: self._revision, value: None, reused: false }
-        }
+        if self._finished { return session_query_failure(self._revision, Finished) }
         self._finished = true
-        if self._cancelled {
-            return SessionQueryResult { status: Cancelled, revision: self._revision, value: None, reused: false }
+        if self._cancelled { return session_query_failure(self._revision, Cancelled) }
+        if self._revision.is_none() { return session_query_failure(self._revision, MissingSnapshot) }
+        let current: Option<SessionInput> = self._service._workspace.snapshot()
+        if current.is_none() || current.unwrap().revision != self._revision.unwrap() {
+            return session_query_failure(self._revision, Stale)
         }
-        if self._revision.is_some() {
-            let current: Option<SessionInput> = self._workspace.snapshot()
-            if current.is_none() || current.unwrap().revision != self._revision.unwrap() {
-                return SessionQueryResult { status: Stale, revision: self._revision, value: None, reused: false }
-            }
-        }
-        if self._memo.is_none() {
-            return SessionQueryResult { status: self._status, revision: self._revision, value: None, reused: false }
-        }
-        let memo: SessionMemo = self._memo.unwrap()
-        if !self._reused {
-            self._cache.store(memo)
-        }
-        return SessionQueryResult { status: Ready, revision: self._revision, value: Some(memo.value), reused: self._reused }
+        return self._service.resolve_query(current.unwrap(), self._request, self._package_scope)
     }
 }
 

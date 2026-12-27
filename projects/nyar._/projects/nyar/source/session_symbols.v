@@ -1,5 +1,7 @@
 namespace nyar;
 
+using nyar;
+
 using std.types.{Option, Some, None};
 
 enums SessionSymbolRelation {
@@ -42,11 +44,7 @@ imply SessionSymbols {
     }
 
     micro prepare(mut self, request: SessionRequest) -> SessionSymbolsPending {
-        let current: Option<SessionInput> = self._workspace.snapshot()
-        let mut source: Option<SessionSource> = None
-        if current.is_some() {
-            source = session_source(current.unwrap(), request.file)
-        }
+        let source: Option<SessionSource> = self._workspace.source_index().lookup(request.file)
         return SessionSymbolsPending { _pending: self._service.prepare(request), _source: source }
     }
 

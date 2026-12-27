@@ -16,6 +16,7 @@
     "valkyrie.parse.using_alias": "using 别名需要标识符",
     "valkyrie.parse.namespace_primary_duplicate": "单个文件最多只能声明一处主空间 namespace!",
     "valkyrie.parse.generic_param": "泛型参数需要标识符",
+    "valkyrie.parse.bound_colon": "约束参数后缺少冒号",
     "valkyrie.parse.function_name": "函数声明需要函数名",
     "valkyrie.parse.function_param": "函数参数需要参数名",
     "valkyrie.parse.structure_name": "类型声明需要类型名",

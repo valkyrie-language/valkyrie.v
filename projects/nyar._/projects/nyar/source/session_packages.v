@@ -1,6 +1,8 @@
 namespace nyar;
 
-using std.collection.{ArrayList};
+using nyar;
+
+using std.collection.{ArrayList, HashMap};
 
 structure SessionPackageFiles {
     package_id: utf8
@@ -10,32 +12,6 @@ structure SessionPackageFiles {
 structure SessionPackageEdges {
     package_id: utf8
     edges: [SessionEdge]
-}
-
-micro session_package_files(input: SessionInput, package_id: utf8) -> SessionPackageFiles {
-    let mut files: ArrayList<SessionFileId> = ArrayList::new(0)
-    let mut index: usize = 0
-    while index < input.sources.length() {
-        let file: SessionFileId = input.sources⁅index⁆.file
-        if file.package_id == package_id {
-            files.push(file)
-        }
-        index = index + 1
-    }
-    return SessionPackageFiles { package_id: package_id, files: files.to_array() }
-}
-
-micro session_package_edges(input: SessionInput, package_id: utf8) -> SessionPackageEdges {
-    let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
-    let mut index: usize = 0
-    while index < input.edges.length() {
-        let edge: SessionEdge = input.edges⁅index⁆
-        if edge.from_package == package_id {
-            edges.push(edge)
-        }
-        index = index + 1
-    }
-    return SessionPackageEdges { package_id: package_id, edges: edges.to_array() }
 }
 
 micro session_same_package_files(left: SessionPackageFiles, right: SessionPackageFiles) -> bool {
@@ -72,6 +48,8 @@ micro session_same_package_edges(left: SessionPackageEdges, right: SessionPackag
 # the edge lists; it does not assign language meaning or decide cycle legality.
 micro session_project_packages(mut reads: SessionReads, root: utf8) -> [utf8] {
     let mut packages: ArrayList<utf8> = ArrayList::new(0)
+    let mut seen: HashMap<utf8, usize> = HashMap::new(0)
+    seen.insert(root, 0)
     packages.push(root)
     let mut index: usize = 0
     while index < packages.length() {
@@ -79,7 +57,8 @@ micro session_project_packages(mut reads: SessionReads, root: utf8) -> [utf8] {
         let mut next: usize = 0
         while next < edges.length() {
             let target: utf8 = edges⁅next⁆.to_package
-            if !session_has_package(packages.to_array(), target) {
+            if !seen.contains_key(target) {
+                seen.insert(target, packages.length())
                 packages.push(target)
             }
             next = next + 1

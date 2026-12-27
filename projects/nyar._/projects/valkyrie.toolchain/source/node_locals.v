@@ -1,0 +1,141 @@
+namespace valkyrie.toolchain;
+
+using valkyrie.toolchain;
+using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.hir.{LocalId};
+using nyar.language.valkyrie.type_table;
+using nyar.emitter.native.x64.program;
+using nyar.emitter.native.host.node;
+using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.collection.{ArrayList, HashMap};
+
+# A local has addressable storage private to one activation. Its type comes from
+# the checked declaration, never from a spelling or the last projected branch.
+structure NodeLocal {
+    ty: TypeId
+    base: X64ValueId
+    width: usize
+}
+
+structure NodeValue {
+    ty: TypeId
+    words: [X64ValueId]
+}
+
+micro node_value(values: HashMap<u64, NodeValue>, id: u32) -> Result<NodeValue, utf8> {
+    match values.get(id as u64) {
+        case Some(found): return Fine(found)
+        case None: return Fail("missing SSA definition")
+    }
+}
+
+micro node_function_value(table: TypeTable, ty: TypeId) -> bool {
+    match type_table_record(table, ty) {
+        case Fine(record):
+            match record.kind {
+                case Function: return true
+                else: return false
+            }
+        case Fail(_): return false
+    }
+}
+
+micro node_value_width(table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
+    if !type_table_is_closed(table, ty) { return Fail("open value layout") }
+    if type_table_is_utf8(table, ty) { return Fine(2) }
+    if node_word_result(table, ty) { return Fine(1) }
+    return Fail("unsupported value layout")
+}
+
+micro node_store_local(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
+    current: X64BlockId, mut locals: HashMap<u64, NodeLocal>, local: LocalId, assigned: NodeValue
+) -> Result<bool, utf8> {
+    let key: u64 = local.index as u64
+    let slot: NodeLocal = match locals.get(key) {
+        case Some(found): found
+        case None:
+            let area: X64ValueId = match builder.stack_area(target, entry, assigned.words.length() as u32) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let fresh: NodeLocal = NodeLocal { ty: assigned.ty, base: area, width: assigned.words.length() }
+            let old: Option<NodeLocal> = locals.insert(key, fresh)
+            fresh
+    }
+    if slot.ty.value != assigned.ty.value || slot.width != assigned.words.length() { return Fail("local store type mismatch") }
+    let mut i: usize = 0
+    while i < assigned.words.length() {
+        let displacement: i32 = match x64_word_offset(i) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(target, current, slot.base, displacement, I64, assigned.words⁅i⁆) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        i = i + 1
+    }
+    return Fine(true)
+}
+
+micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
+    locals: HashMap<u64, NodeLocal>, local: LocalId, ty: TypeId
+) -> Result<NodeValue, utf8> {
+    let slot: NodeLocal = match locals.get(local.index as u64) {
+        case Some(found): found
+        case None: return Fail("missing local storage")
+    }
+    if slot.ty.value != ty.value { return Fail("local load type mismatch") }
+    let width: usize = slot.width
+    let mut words: ArrayList<X64ValueId> = ArrayList::new(width)
+    let mut i: usize = 0
+    while i < width {
+        let displacement: i32 = match x64_word_offset(i) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let loaded: X64ValueId = match builder.load(target, current, slot.base, displacement, I64) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        words.push(loaded)
+        i = i + 1
+    }
+    return Fine(NodeValue { ty: ty, words: words.to_array() })
+}
+
+micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
+    function: MirFunction, table: TypeTable, mut locals: HashMap<u64, NodeLocal>
+) -> Result<bool, utf8> {
+    let mut inputs: ArrayList<NodeValue> = ArrayList::new(function.params.length())
+    let mut p: usize = 0
+    let mut physical: u32 = 0
+    while p < function.params.length() {
+        let ty: TypeId = function.params⁅p⁆.ty
+        let width: usize = match node_value_width(table, ty) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let mut words: ArrayList<X64ValueId> = ArrayList::new(width)
+        while words.length() < width {
+            let argument: X64ValueId = match builder.parameter(target, entry, physical, I64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            words.push(argument)
+            physical = physical + 1 as u32
+        }
+        inputs.push(NodeValue { ty: ty, words: words.to_array() })
+        p = p + 1
+    }
+    # Snapshot all incoming registers before emitting stores.
+    p = 0
+    while p < function.params.length() {
+        match node_store_local(builder, target, entry, entry, locals, function.params⁅p⁆.local, inputs⁅p⁆) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        p = p + 1
+    }
+    return Fine(true)
+}

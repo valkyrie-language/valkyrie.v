@@ -17,6 +17,7 @@ micro session_test_source(package_id: utf8, version: u64, text: utf8) -> Session
 
 micro session_test_snapshot(revision: u64, dep_version: u64, dep_text: utf8, edges: [SessionEdge]) -> SessionInput {
     return SessionInput {
+        demand: FullCheck,
         revision: revision,
         packages: ["app#1", "lib#1", "lib#2", "unrelated#1"],
         sources: [
@@ -92,32 +93,32 @@ micro session_test_run() -> i64 {
     let mut changed: SessionPending = check.prepare(app)
     changed.cancel()
     let cancelled: SessionQueryResult = changed.finish()
-    if !session_test_cancelled(cancelled.status) || cancelled.value.is_some() || check.provider_calls() != 3 { return -10 }
+    if !session_test_cancelled(cancelled.status) || cancelled.value.is_some() || check.provider_calls() != 2 { return -10 }
     let mut old: SessionPending = check.prepare(app)
-    if check.provider_calls() != 4 { return -11 }
+    if check.provider_calls() != 2 { return -11 }
 
     if !workspace.install(session_test_snapshot(3, 3, "bad", [])) { return -12 }
     let mut fresh: SessionPending = check.prepare(app)
     let updated: SessionQueryResult = fresh.finish()
-    if updated.value.unwrap()⁅0⁆.code != "missing-import" || check.provider_calls() != 5 { return -13 }
+    if updated.value.unwrap()⁅0⁆.code != "missing-import" || check.provider_calls() != 3 { return -13 }
     let stale: SessionQueryResult = old.finish()
     if !session_test_stale(stale.status) || stale.value.is_some() { return -14 }
     let mut recheck: SessionPending = check.prepare(app)
     let mut unaffected: SessionPending = check.prepare(unrelated)
-    if !recheck.finish().reused || !unaffected.finish().reused || check.provider_calls() != 5 { return -15 }
+    if !recheck.finish().reused || !unaffected.finish().reused || check.provider_calls() != 3 { return -15 }
 
     let alias: SessionEdge = SessionEdge { from_package: "app#1", local_name: "lib", to_package: "lib#2" }
     if !workspace.install(session_test_snapshot(4, 3, "bad", [alias])) { return -16 }
     let mut restored: SessionPending = check.prepare(app)
-    if restored.finish().value.unwrap().length() != 0 || check.provider_calls() != 6 { return -17 }
+    if restored.finish().value.unwrap().length() != 0 || check.provider_calls() != 4 { return -17 }
     let mut still_unaffected: SessionPending = check.prepare(unrelated)
-    if !still_unaffected.finish().reused || check.provider_calls() != 6 { return -18 }
-    return 6
+    if !still_unaffected.finish().reused || check.provider_calls() != 4 { return -18 }
+    return check.provider_calls() as i64
 }
 
 [test]
 micro `independent provider observes revisions dependencies and cancellation`() {
-    if session_test_run() != 6 {
+    if session_test_run() != 4 {
         panic("session query contract failed")
     }
 }

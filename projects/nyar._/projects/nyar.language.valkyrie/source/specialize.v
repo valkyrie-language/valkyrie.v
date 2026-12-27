@@ -3,206 +3,172 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.text.valkyrie;
+using nyar.language.valkyrie.type_table;
+using nyar.language.valkyrie.hir.{DeclarationId};
 
-# 受约束泛型函数的按需单态化：
-# 只有带 `where` 约束的泛型函数/方法在具体类型实参下被调用时，才复制其 AST 并把
-# 类型参数替换为具体类型，使函数体内的 `value.display()` 等约束调用能绑定到
-# 具体实现。原始泛型声明保留供类型检查与未实例化路径使用；不需要单态化的普通
-# 泛型调用保持原样。
-
-structure ValkyrieSpecializedModule {
-    ok: bool
-    module: ValkyrieModule
-    touched_nodes: usize
-    map_slots: usize
+# The parameter slots come from the selected declaration; the TypeIds come
+# from its closed instance key. The syntax tree keeps its original binders.
+structure ValkyrieInstanceBindings {
+    parameters: [utf8]
+    arguments: [TypeId]
+    projection_owner: Option<TypeId>
+    receiver: Option<TypeId>
 }
 
-# 特化目标：只携带实例的声明身份（符号表下标）。符号文本仍由符号表持有，
-# 调用点不再经符号文本反查声明，也不用符号文本判成败。
+# Node indices live in one body arena. The file, imports and attributes
+# always belong to the defining source, including for nested closures.
+structure ValkyrieBodySyntax {
+    expressions: [ValkyrieExpression]
+    statements: [ValkyrieStatement]
+    blocks: [ValkyrieBlock]
+    patterns: [ValkyriePattern]
+    match_arms: [ValkyrieMatchArm]
+    functions: [ValkyrieFunction]
+    symbols: [i32]
+}
+
+# Only a newly interned contract needs its implementation edges closed.
+# Calls always keep the same declaration identity, including on cache hits.
 structure ValkyrieSpecializedTarget {
     declaration: i32
+    instance: Option<ItemInstanceId>
+    created: bool
 }
 
 micro valkyrie_no_specialized_target() -> ValkyrieSpecializedTarget {
-    return ValkyrieSpecializedTarget { declaration: -1 }
+    return ValkyrieSpecializedTarget { declaration: -1, instance: None, created: false }
 }
 
-# 稀疏节点映射：只按被特化函数实际触及的 AST 节点分配槽位，
-# 与来源模块总节点数无关。空槽以 -1 标记；容量翻倍时重散列。
-structure ValkyrieSpecNodeMap {
-    keys: [i32]
-    values: [i32]
-    capacity: usize
+# A clone touches one function in a source module, whose original node IDs
+# can start far from zero. Keep only visited IDs in the clone's remap table.
+class ValkyrieSpecNodeMap {
+    keys: ArrayList<i32>
+    values: ArrayList<i32>
+    count: usize
 }
 
-micro val_spec_map_new(hint: usize) -> ValkyrieSpecNodeMap {
-    let mut capacity: usize = 16
-    while capacity < hint * 2 + 8 {
-        capacity = capacity * 2
-    }
+micro val_spec_map_new(capacity: usize) -> ValkyrieSpecNodeMap {
     let mut keys: ArrayList<i32> = ArrayList::new(capacity)
     let mut values: ArrayList<i32> = ArrayList::new(capacity)
     let mut index: usize = 0
     while index < capacity {
-        keys.push(0 - 1)
-        values.push(0 - 1)
+        keys.push(-1)
+        values.push(-1)
         index = index + 1
     }
-    return ValkyrieSpecNodeMap {
-        keys: keys.to_array(),
-        values: values.to_array(),
-        capacity: capacity
+    return ValkyrieSpecNodeMap { keys: keys, values: values, count: 0 }
+}
+
+private micro val_spec_map_slot(map: ValkyrieSpecNodeMap, key: i32) -> usize {
+    let capacity: usize = map.keys.length()
+    let mut slot: usize = (key as usize) % capacity
+    while map.keys⁅slot⁆ >= 0 && map.keys⁅slot⁆ != key {
+        slot = (slot + 1) % capacity
     }
+    return slot
 }
 
 micro val_spec_map_find(map: ValkyrieSpecNodeMap, key: i32) -> i32 {
-    if key < 0 {
+    if key < 0 || map.count == 0 {
         return -1
     }
-    let mut slot: usize = (key as usize) % map.capacity
-    let mut probes: usize = 0
-    while probes < map.capacity {
-        let current: i32 = map.keys⁅slot⁆
-        if current < 0 {
-            return -1
-        }
-        if current == key {
-            return map.values⁅slot⁆
-        }
-        slot = (slot + 1) % map.capacity
-        probes = probes + 1
-    }
-    return -1
+    return map.values⁅val_spec_map_slot(map, key)⁆
 }
 
 micro val_spec_map_put(map: ValkyrieSpecNodeMap, key: i32, value: i32) -> ValkyrieSpecNodeMap {
-    let mut slot: usize = (key as usize) % map.capacity
-    let mut probes: usize = 0
-    while probes < map.capacity {
-        let current: i32 = map.keys⁅slot⁆
-        if current < 0 || current == key {
-            map.keys⁅slot⁆ = key
-            map.values⁅slot⁆ = value
-            return map
+    if key < 0 {
+        return map
+    }
+    let mut target: ValkyrieSpecNodeMap = map
+    if target.keys.length() == 0 {
+        target = val_spec_map_new(8)
+    }
+    let mut slot: usize = val_spec_map_slot(target, key)
+    if target.keys⁅slot⁆ < 0 {
+        if target.count >= target.keys.length() / 2 {
+            let mut grown: ValkyrieSpecNodeMap = val_spec_map_new(target.keys.length() * 2)
+            let mut index: usize = 0
+            while index < target.keys.length() {
+                let old_key: i32 = target.keys⁅index⁆
+                if old_key >= 0 {
+                    let new_slot: usize = val_spec_map_slot(grown, old_key)
+                    grown.keys⁅new_slot⁆ = old_key
+                    grown.values⁅new_slot⁆ = target.values⁅index⁆
+                }
+                index = index + 1
+            }
+            grown.count = target.count
+            target = grown
+            slot = val_spec_map_slot(target, key)
         }
-        slot = (slot + 1) % map.capacity
-        probes = probes + 1
+        target.keys⁅slot⁆ = key
+        target.count = target.count + 1
     }
-    # 表满：容量翻倍后重新散列。
-    let mut grown: ValkyrieSpecNodeMap = val_spec_map_new(map.capacity)
-    let mut index: usize = 0
-    while index < map.capacity {
-        let existing_key: i32 = map.keys⁅index⁆
-        if existing_key >= 0 {
-            grown = val_spec_map_put(grown, existing_key, map.values⁅index⁆)
-        }
-        index = index + 1
-    }
-    return val_spec_map_put(grown, key, value)
-}
-
-# 特化实例身份 = 原始声明身份（module/function 整数下标）+ 接收者 TypeId + 位置化类型实参 TypeId。
-# 键为结构体而非拼接文本：接收者与实参都按驻留 TypeId 的结构相等（构造子 + 子 TypeId）比较，
-# 不做文本比较。合成符号文本只用于展示与符号索引。
-structure SpecializationInstanceKey {
-    module_index: i32
-    function_index: i32
-    receiver_id: i32
-    arg_ids: [i32]
-    evidence: [ValkyrieConstraintEvidence]
-}
-
-micro val_spec_evidence_eq(a: [ValkyrieConstraintEvidence], b: [ValkyrieConstraintEvidence]) -> bool {
-    if a.length() != b.length() {
-        return false
-    }
-    let mut index: usize = 0
-    while index < a.length() {
-        if a⁅index⁆.parameter_index != b⁅index⁆.parameter_index {
-            return false
-        }
-        if a⁅index⁆.trait_name != b⁅index⁆.trait_name {
-            return false
-        }
-        index = index + 1
-    }
-    return true
-}
-
-structure SpecializationInstanceEntry {
-    key: SpecializationInstanceKey
-    symbol_index: i64
-}
-
-micro val_spec_key_eq(a: SpecializationInstanceKey, b: SpecializationInstanceKey) -> bool {
-    if a.module_index != b.module_index {
-        return false
-    }
-    if a.function_index != b.function_index {
-        return false
-    }
-    if a.receiver_id != b.receiver_id {
-        return false
-    }
-    if a.arg_ids.length() != b.arg_ids.length() {
-        return false
-    }
-    let mut index: usize = 0
-    while index < a.arg_ids.length() {
-        if a.arg_ids⁅index⁆ != b.arg_ids⁅index⁆ {
-            return false
-        }
-        index = index + 1
-    }
-    if !val_spec_evidence_eq(a.evidence, b.evidence) {
-        return false
-    }
-    return true
+    target.values⁅slot⁆ = value
+    return target
 }
 
 class ValkyrieSpecializeClone {
     source: ValkyrieModule
     type_params: [utf8]
-    type_args: [utf8]
     expressions: ArrayList<ValkyrieExpression>
     statements: ArrayList<ValkyrieStatement>
     blocks: ArrayList<ValkyrieBlock>
     patterns: ArrayList<ValkyriePattern>
     match_arms: ArrayList<ValkyrieMatchArm>
+    functions: ArrayList<ValkyrieFunction>
+    function_sources: ArrayList<i32>
     expr_map: ValkyrieSpecNodeMap
     stmt_map: ValkyrieSpecNodeMap
     block_map: ValkyrieSpecNodeMap
     pattern_map: ValkyrieSpecNodeMap
     arm_map: ValkyrieSpecNodeMap
+    function_map: ValkyrieSpecNodeMap
     touched_nodes: usize
     failed: bool
 }
 
+# A function is a reference object. Materialization owns the body index and
+# remaining binders; it must never write them into the parsed declaration.
+private micro project_body_function(original: ValkyrieFunction, owner: utf8, parameters: [utf8],
+    bounds: [ValkyrieTypeBound], block: i32) -> ValkyrieFunction {
+    return ValkyrieFunction {
+        name: original.name, keyword: original.keyword, form: original.form,
+        owner_type: owner, namespace_path: original.namespace_path, type_parameters: parameters,
+        parameters: original.parameters, return_type: original.return_type, return_type_syntax: original.return_type_syntax,
+        bounds: bounds, has_body: original.has_body, body_block: block, attributes: original.attributes,
+        is_private: original.is_private, is_lambda: original.is_lambda, span: original.span
+    }
+}
+
 imply ValkyrieSpecializeClone {
-    micro new(source: ValkyrieModule, type_params: [utf8], type_args: [utf8]) -> Self {
+    micro new(source: ValkyrieModule, type_params: [utf8]) -> Self {
         return ValkyrieSpecializeClone {
             source: source,
             type_params: type_params,
-            type_args: type_args,
             expressions: ArrayList::new(4),
             statements: ArrayList::new(4),
             blocks: ArrayList::new(4),
             patterns: ArrayList::new(4),
             match_arms: ArrayList::new(4),
+            functions: ArrayList::new(4),
+            function_sources: ArrayList::new(4),
             expr_map: val_spec_map_new(0),
             stmt_map: val_spec_map_new(0),
             block_map: val_spec_map_new(0),
             pattern_map: val_spec_map_new(0),
             arm_map: val_spec_map_new(0),
+            function_map: val_spec_map_new(0),
             touched_nodes: 0,
             failed: false
         }
     }
 
     micro map_slots(self) -> usize {
-        return self.expr_map.capacity + self.stmt_map.capacity + self.block_map.capacity
-            + self.pattern_map.capacity + self.arm_map.capacity
+        return self.expr_map.values.length() + self.stmt_map.values.length() + self.block_map.values.length()
+            + self.pattern_map.values.length() + self.arm_map.values.length() + self.function_map.values.length()
     }
 
     micro map_expr_list(mut self, ids: [i32]) -> [i32] {
@@ -298,13 +264,13 @@ imply ValkyrieSpecializeClone {
                 kind = Let {
                     is_mutable: is_mutable,
                     name: name,
-                    ty: self.valkyrie_substitute_type(ty, self.type_params, self.type_args),
+                    ty: ty,
                     has_type: has_type,
                     has_init: has_init,
                     init: self.map_expr(init)
                 }
-            case Assign { target, op, value }:
-                kind = Assign { target: self.map_expr(target), op: op, value: self.map_expr(value) }
+            case Assign { target, value }:
+                kind = Assign { target: self.map_expr(target), value: self.map_expr(value) }
             case Expr { expr }:
                 kind = Expr { expr: self.map_expr(expr) }
             case Return { has_value, value }:
@@ -324,6 +290,8 @@ imply ValkyrieSpecializeClone {
                 kind = Break
             case Continue:
                 kind = Continue
+            case Raise { value }:
+                kind = Raise { value: self.map_expr(value) }
             case NestedFunction { function_index }:
                 self.failed = true
                 kind = Break
@@ -335,6 +303,52 @@ imply ValkyrieSpecializeClone {
         self.stmt_map = val_spec_map_put(self.stmt_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
+    }
+
+    micro map_lambda(mut self, old_function_index: i32) -> i32 {
+        if old_function_index < 0 || old_function_index as usize >= self.source.functions.length() {
+            self.failed = true
+            return -1
+        }
+        let cached: i32 = val_spec_map_find(self.function_map, old_function_index)
+        if cached >= 0 {
+            return cached
+        }
+        let original: ValkyrieFunction = self.source.functions⁅old_function_index as usize⁆
+        if !original.has_body || original.body_block < 0 {
+            self.failed = true
+            return -1
+        }
+        let new_index: i32 = self.functions.length() as i32
+        self.functions.push(original)
+        self.function_sources.push(old_function_index)
+        self.function_map = val_spec_map_put(self.function_map, old_function_index, new_index)
+        let new_body: i32 = self.map_block(original.body_block)
+        if self.failed || new_body < 0 {
+            return -1
+        }
+        let mut lambda_type_params: ArrayList<utf8> = ArrayList::new(original.type_parameters.length())
+        let mut lambda_tp_index: usize = 0
+        while lambda_tp_index < original.type_parameters.length() {
+            let tp: utf8 = original.type_parameters⁅lambda_tp_index⁆
+            if valkan_string_list_index(self.type_params, tp) < 0 {
+                lambda_type_params.push(tp)
+            }
+            lambda_tp_index = lambda_tp_index + 1
+        }
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(original.bounds.length())
+        let mut bound_index: usize = 0
+        while bound_index < original.bounds.length() {
+            let bound: ValkyrieTypeBound = original.bounds⁅bound_index⁆
+            if valkan_string_list_index(lambda_type_params.to_array(), bound.parameter) >= 0 {
+                bounds.push(bound)
+            }
+            bound_index = bound_index + 1
+        }
+        self.functions⁅new_index as usize⁆ = project_body_function(original, original.owner_type,
+            lambda_type_params.to_array(), bounds.to_array(), new_body)
+        self.touched_nodes = self.touched_nodes + 1
+        return new_index
     }
 
     micro map_expr(mut self, old_id: i32) -> i32 {
@@ -360,14 +374,14 @@ imply ValkyrieSpecializeClone {
                 kind = UnitLiteral
             case NullLiteral:
                 kind = NullLiteral
-            case Name { path }:
-                kind = Name { path: self.valkyrie_substitute_type(path, self.type_params, self.type_args) }
+            case Name { path, applied_types }:
+                kind = Name { path: path, applied_types: applied_types }
             case LocaleRef { key, arguments }:
                 kind = LocaleRef { key: key, arguments: self.map_expr_list(arguments) }
-            case Unary { op, operand }:
-                kind = Unary { op: op, operand: self.map_expr(operand) }
-            case Binary { op, left, right }:
-                kind = Binary { op: op, left: self.map_expr(left), right: self.map_expr(right) }
+            case PrefixCall { spelling, operator_span, operand }:
+                kind = PrefixCall { spelling: spelling, operator_span: operator_span, operand: self.map_expr(operand) }
+            case InfixCall { spelling, operator_span, left, right }:
+                kind = InfixCall { spelling: spelling, operator_span: operator_span, left: self.map_expr(left), right: self.map_expr(right) }
             case Call { callee, arguments }:
                 kind = Call { callee: self.map_expr(callee), arguments: self.map_expr_list(arguments) }
             case Field { object, field }:
@@ -377,10 +391,10 @@ imply ValkyrieSpecializeClone {
             case Index { object, index, cardinal }:
                 kind = Index { object: self.map_expr(object), index: self.map_expr(index), cardinal: cardinal }
             case Cast { value, ty }:
-                kind = Cast { value: self.map_expr(value), ty: self.valkyrie_substitute_type(ty, self.type_params, self.type_args) }
+                kind = Cast { value: self.map_expr(value), ty: ty }
             case StructLiteral { type_name, field_names, field_values }:
                 kind = StructLiteral {
-                    type_name: self.valkyrie_substitute_type(type_name, self.type_params, self.type_args),
+                    type_name: type_name,
                     field_names: field_names,
                     field_values: self.map_expr_list(field_values)
                 }
@@ -389,8 +403,14 @@ imply ValkyrieSpecializeClone {
             case TupleLiteral { elements }:
                 kind = TupleLiteral { elements: self.map_expr_list(elements) }
             case Lambda { function_index }:
-                self.failed = true
-                kind = Missing
+                let mapped_function: i32 = self.map_lambda(function_index)
+                if mapped_function < 0 {
+                    self.failed = true
+                    kind = Missing
+                }
+                else {
+                    kind = Lambda { function_index: mapped_function }
+                }
             case IfExpr { condition, then_block, has_else, else_block }:
                 kind = IfExpr {
                     condition: self.map_expr(condition),
@@ -408,13 +428,17 @@ imply ValkyrieSpecializeClone {
                     arm_index = arm_index + 1
                 }
                 kind = MatchExpr { scrutinee: self.map_expr(scrutinee), arms: mapped_arms.to_array() }
+            case Interpolation { segments }:
+                kind = Interpolation { segments: self.map_expr_list(segments) }
+            case InterpolationHole { value }:
+                kind = InterpolationHole { value: self.map_expr(value) }
             case Missing:
                 kind = Missing
             else:
                 kind = Missing
         }
         let new_id: i32 = self.expressions.length() as i32
-        self.expressions.push(ValkyrieExpression { kind: kind, span: expr.span })
+        self.expressions.push(ValkyrieExpression { kind: kind, span: expr.span, form: expr.form })
         self.expr_map = val_spec_map_put(self.expr_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
@@ -423,98 +447,51 @@ imply ValkyrieSpecializeClone {
 
 
 imply ValkyrieAnalyzer {
-    micro valkyrie_specialize_function_module(
-        self,
-        module: ValkyrieModule,
-        function_index: usize,
-        type_params: [utf8],
-        type_args: [utf8],
-        receiver_type: utf8,
-        new_name: utf8,
-        remaining_type_params: [utf8]
-    ) -> ValkyrieSpecializedModule {
-        if function_index >= module.functions.length() {
-            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
+    micro body_type_argument(self, parameter: utf8) -> Option<TypeId> {
+        if parameter.length() == 0 { return None }
+        match self._substitution {
+            case Some(bound):
+                if valkyrie_type_is_self(parameter) { return bound.receiver }
+                let slot: i32 = valkan_string_list_index(bound.parameters, parameter)
+                if slot >= 0 { return Some(bound.arguments⁅slot as usize⁆) }
+            case None: ()
         }
-        let original: ValkyrieFunction = module.functions⁅function_index⁆
-        if !original.has_body || original.body_block < 0 {
-            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
+        return None
+    }
+
+    micro project_instance_body(mut self, chosen: ValkyrieFunctionSymbol, body: DeclarationId,
+        type_params: [utf8]) -> Option<ValkyrieBodySyntax> {
+        let module: ValkyrieModule = self._modules⁅chosen.module_index⁆
+        let original: ValkyrieFunction = module.functions⁅chosen.function_index⁆
+        let mut clone: ValkyrieSpecializeClone = ValkyrieSpecializeClone::new(module, type_params)
+        clone.functions.push(original)
+        clone.function_sources.push(chosen.function_index as i32)
+        let new_body: i32 = if original.has_body { clone.map_block(original.body_block) } else { -1 }
+        if clone.failed || (original.has_body && new_body < 0) { return None }
+        let owner_type: utf8 = if valkan_string_list_index(type_params, "Self") >= 0 { "Self" } else { original.owner_type }
+        clone.functions⁅0⁆ = project_body_function(original, owner_type, [], [], new_body)
+        let mut symbols: ArrayList<i32> = ArrayList::new(clone.functions.length())
+        symbols.push(body.index as i32)
+        let mut i: usize = 1
+        while i < clone.functions.length() {
+            let source: i32 = self.find_symbol_by_origin(chosen.module_index, clone.function_sources⁅i⁆ as usize)
+            if source < 0 { return None }
+            let mut symbol: ValkyrieFunctionSymbol = self._symbols⁅source as usize⁆
+            symbol.declaration_id = self._symbols.length() as i32
+            symbol.type_parameters = clone.functions⁅i⁆.type_parameters
+            symbol.is_exported = false
+            self._symbols.push(symbol)
+            self._symbol_next.push(-1)
+            symbols.push(symbol.declaration_id)
+            i = i + 1
         }
-        let mut clone: ValkyrieSpecializeClone = ValkyrieSpecializeClone::new(module, type_params, type_args)
-        let new_body: i32 = clone.map_block(original.body_block)
-        if clone.failed || new_body < 0 {
-            return ValkyrieSpecializedModule { ok: false, module: module, touched_nodes: 0, map_slots: 0 }
-        }
-        let mut parameters: ArrayList<ValkyrieParameter> = ArrayList::new(original.parameters.length())
-        let mut param_index: usize = 0
-        while param_index < original.parameters.length() {
-            let param: ValkyrieParameter = original.parameters⁅param_index⁆
-            let mut p_ty: utf8 = self.valkyrie_substitute_type(param.ty, type_params, type_args)
-            if param.is_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
-                p_ty = receiver_type
-            }
-            parameters.push(ValkyrieParameter {
-                name: param.name,
-                ty: p_ty,
-                # 特化实例的类型文本已经过泛型代入，原语法节点不再对应；结构身份待 T4 重建。
-                ty_syntax: -1,
-                is_mutable: param.is_mutable,
-                is_self: param.is_self,
-                default_text: param.default_text,
-                span: param.span
-            })
-            param_index = param_index + 1
-        }
-        # 保留仍被外层泛型形参引用的约束证据，并同步代入已确定的类型实参。
-        let mut remaining_bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(original.bounds.length())
-        let mut bound_index: usize = 0
-        while bound_index < original.bounds.length() {
-            let bound: ValkyrieTypeBound = original.bounds⁅bound_index⁆
-            if valkan_string_list_contains(remaining_type_params, bound.parameter) {
-                remaining_bounds.push(ValkyrieTypeBound {
-                    parameter: bound.parameter,
-                    trait_name: self.valkyrie_substitute_type(bound.trait_name, type_params, type_args)
-                })
-            }
-            bound_index = bound_index + 1
-        }
-        let new_function: ValkyrieFunction = ValkyrieFunction {
-            name: IdentifierNode { name: new_name, span: original.name.span },
-            keyword: original.keyword,
-            owner_type: self.valkyrie_substitute_type(original.owner_type, type_params, type_args),
-            namespace_path: original.namespace_path,
-            # 泛型上下文内实例化时仍被引用的外层形参必须保留，供类型检查识别。
-            type_parameters: remaining_type_params,
-            parameters: parameters.to_array(),
-            return_type: self.valkyrie_substitute_type(original.return_type, type_params, type_args),
-            return_type_syntax: -1,
-            bounds: remaining_bounds.to_array(),
-            has_body: true,
-            body_block: new_body,
-            attributes: original.attributes,
-            is_private: original.is_private,
-            is_lambda: original.is_lambda,
-            span: original.span
-        }
-        let mut functions: ArrayList<ValkyrieFunction> = ArrayList::new(1)
-        functions.push(new_function)
-        # 特化实例保留原始模块路径：实例身份由符号与模块索引区分，
-        # 诊断必须回到原始 Source ID、包实例与真实行号，不得暴露合成路径后缀。
-        let mut specialized: ValkyrieModule = empty_valkyrie_module(module.path)
-        specialized.namespace_path = module.namespace_path
-        specialized.imports = module.imports
-        specialized.functions = functions.to_array()
-        specialized.expressions = clone.expressions.to_array()
-        specialized.statements = clone.statements.to_array()
-        specialized.blocks = clone.blocks.to_array()
-        specialized.patterns = clone.patterns.to_array()
-        specialized.match_arms = clone.match_arms.to_array()
-        return ValkyrieSpecializedModule {
-            ok: true,
-            module: specialized,
-            touched_nodes: clone.touched_nodes,
-            map_slots: clone.map_slots()
-        }
+        self._instances.touched_nodes = self._instances.touched_nodes + clone.touched_nodes
+        self._instances.map_slots = self._instances.map_slots + clone.map_slots()
+        return Some(ValkyrieBodySyntax {
+            expressions: clone.expressions.to_array(), statements: clone.statements.to_array(),
+            blocks: clone.blocks.to_array(), patterns: clone.patterns.to_array(), match_arms: clone.match_arms.to_array(),
+            functions: clone.functions.to_array(), symbols: symbols.to_array()
+        })
     }
 
     # 给定带约束泛型函数与已解出的类型实参，取得或生成具体化符号；不适用时返回空串。
@@ -523,7 +500,10 @@ imply ValkyrieAnalyzer {
         chosen: ValkyrieFunctionSymbol,
         owner_params: [utf8],
         owner_args: [utf8],
-        receiver_type: utf8
+        receiver_type: utf8,
+        receiver_evidence: Option<ValkyrieConstraintEvidence>,
+        resolved_receiver: Option<TypeId>,
+        resolved_arguments: [Option<TypeId>]
     ) -> ValkyrieSpecializedTarget {
         if chosen.module_index >= self._modules.length() {
             return valkyrie_no_specialized_target()
@@ -532,10 +512,9 @@ imply ValkyrieAnalyzer {
             return valkyrie_no_specialized_target()
         }
         let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
-        # 无约束泛型同样需要具体化：模板本身不进入 HIR/MIR 发射。
-        if !decl.has_body {
-            return valkyrie_no_specialized_target()
-        }
+        # A generic host contract has a signature instance even without a body.
+        if chosen.implementation.is_none() { return valkyrie_no_specialized_target() }
+        let contract: bool = chosen.implementation.unwrap().is_contract()
         let mut params_list: ArrayList<utf8> = ArrayList::new(owner_params.length())
         let mut args_list: ArrayList<utf8> = ArrayList::new(owner_args.length())
         let mut index: usize = 0
@@ -553,245 +532,200 @@ imply ValkyrieAnalyzer {
         if params.length() != args.length() || params.length() == 0 {
             return valkyrie_no_specialized_target()
         }
-        # 约束证据（形参位置 + trait）在查缓存前收集，属于实例身份的一部分。
-        let mut constraint_evidence: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
-        let mut evidence_index: usize = 0
-        while evidence_index < decl.bounds.length() {
-            let bound: ValkyrieTypeBound = decl.bounds⁅evidence_index⁆
-            constraint_evidence.push(ValkyrieConstraintEvidence {
-                parameter_index: valkan_string_list_index(chosen.type_parameters, bound.parameter),
-                trait_name: bound.trait_name
-            })
-            evidence_index = evidence_index + 1
-        }
-        # 实例身份由声明整数下标 + 接收者 TypeId + 位置化实参 TypeId 的结构相等确定，不做文本拼接。
-        let mut arg_ids_list: ArrayList<i32> = ArrayList::new(args.length())
-        let mut arg_id_index: usize = 0
-        while arg_id_index < args.length() {
-            arg_ids_list.push(self.type_id_of(args⁅arg_id_index⁆))
-            arg_id_index = arg_id_index + 1
-        }
-        let instance_key: SpecializationInstanceKey = SpecializationInstanceKey {
-            module_index: chosen.module_index,
-            function_index: chosen.function_index,
-            receiver_id: self.type_id_of(receiver_type),
-            arg_ids: arg_ids_list.to_array(),
-            evidence: constraint_evidence.to_array()
-        }
-        let mut existing_symbol_index: i64 = -1
-        let mut entry_index: usize = 0
-        while existing_symbol_index < 0 && entry_index < self._specialization_index.length() {
-            let entry: SpecializationInstanceEntry = self._specialization_index⁅entry_index⁆
-            if val_spec_key_eq(entry.key, instance_key) {
-                existing_symbol_index = entry.symbol_index
-            }
-            entry_index = entry_index + 1
-        }
-        if existing_symbol_index >= 0 {
-            self._specialization_reused = self._specialization_reused + 1
-            let existing: ValkyrieFunctionSymbol = self._symbols⁅existing_symbol_index as usize⁆
-            return ValkyrieSpecializedTarget { declaration: existing.declaration_id }
-        }
-        # 实例显示名沿用来源声明符号；实例身份由带证据的 SpecializationInstanceKey 决定，
-        # 不再拼 `$sp` 合成后缀，也不让符号表长度决定内部符号拼写。
-        let spec_symbol: utf8 = chosen.symbol
-        # 单次分析内的特化实例上限：防止递归泛型生成无限实例。
-        if self._specialization_count >= 4096 {
-            self.fail_at_with_arguments(
-                Typecheck,
-                "valkyrie.typecheck.specialization_limit",
-                "",
-                [DiagnosticArgument { name: "symbol", value: chosen.symbol }],
-                self._current_module,
-                ValkyrieSpan { start: 0, stop: 0 }
-            )
-            return valkyrie_no_specialized_target()
-        }
-        self._specialization_count = self._specialization_count + 1
-        # 实例化结果仍引用外层泛型形参时，实例仍是模板，不生成也不进入发射。
-        let mut remaining_params_list: ArrayList<utf8> = ArrayList::new(self._current_type_parameters.length())
+        # Open substitutions require neither evidence solving nor a closed-instance slot.
         let mut remaining_index: usize = 0
         while remaining_index < self._current_type_parameters.length() {
             let candidate: utf8 = self._current_type_parameters⁅remaining_index⁆
-            let mut referenced: bool = valkyrie_type_references_name(receiver_type, candidate)
+            let mut referenced: bool = resolved_receiver.is_none() && valkyrie_type_references_name(receiver_type, candidate)
             if !referenced {
                 let mut arg_index: usize = 0
                 while arg_index < args.length() {
-                    if valkyrie_type_references_name(args⁅arg_index⁆, candidate) {
+                    if (arg_index >= resolved_arguments.length() || resolved_arguments⁅arg_index⁆.is_none()) && valkyrie_type_references_name(args⁅arg_index⁆, candidate) {
                         referenced = true
                     }
                     arg_index = arg_index + 1
                 }
             }
             if referenced {
-                remaining_params_list.push(candidate)
+                return valkyrie_no_specialized_target()
             }
             remaining_index = remaining_index + 1
         }
-        let remaining_params: [utf8] = remaining_params_list.to_array()
-        if remaining_params.length() > 0 {
-            return valkyrie_no_specialized_target()
-        }
-        self._specialization_records.push(ValkyrieSpecializationRecord {
-            symbol: spec_symbol,
-            source_symbol: chosen.symbol,
-            owner_params: owner_params,
-            owner_args: args,
-            receiver_type: receiver_type,
-            type_parameters: chosen.type_parameters,
-            constraints: constraint_evidence.to_array(),
-            candidate_symbol: chosen.symbol
-        })
-        let new_name: utf8 = chosen.name
-        let specialized: ValkyrieSpecializedModule = self.valkyrie_specialize_function_module(
-            self._modules⁅chosen.module_index⁆,
-            chosen.function_index,
-            params,
-            args,
-            receiver_type,
-            new_name,
-            remaining_params)
-        if !specialized.ok {
-            return valkyrie_no_specialized_target()
-        }
-        self._specialization_touched_nodes = self._specialization_touched_nodes + specialized.touched_nodes
-        self._specialization_map_slots = self._specialization_map_slots + specialized.map_slots
-        let original_unit: ValkyrieSourceUnit = self._units⁅chosen.module_index⁆
-        let new_module_index: usize = self._modules.length()
-        self._modules.push(specialized.module)
-        let caller_scope: i32 = self._specialized_scope⁅self._current_module⁆
-        if caller_scope >= 0 {
-            self._specialized_scope.push(caller_scope)
-        }
-        else {
-            self._specialized_scope.push(self._current_module as i32)
-        }
-        # 特化模块复制原模块导入，直接共享原模块的导入索引表。
-        if chosen.module_index < self._import_path_tables.length() {
-            self._import_path_tables.push(self._import_path_tables⁅chosen.module_index⁆)
-            self._import_prefix_tables.push(self._import_prefix_tables⁅chosen.module_index⁆)
-        }
-        else {
-            self._import_path_tables.push(ValkyrieNameTable::new(0))
-            self._import_prefix_tables.push(ValkyrieNameTable::new(0))
-        }
-        self._units.push(ValkyrieSourceUnit {
-            package_name: original_unit.package_name,
-            # 特化实例复用原始源码身份：诊断回到原始文件与真实行号。
-            path: original_unit.path,
-            source: original_unit.source
-        })
-        let source_package_id: utf8 = if chosen.module_index < self._unit_package_ids.length() {
-            self._unit_package_ids⁅chosen.module_index⁆
-        }
-        else {
-            ""
-        }
-        self._unit_package_ids.push(source_package_id)
-        let mut param_types_list: ArrayList<utf8> = ArrayList::new(chosen.param_types.length())
-        let mut param_index: usize = 0
-        while param_index < chosen.param_types.length() {
-            let mut p_ty: utf8 = self.valkyrie_substitute_type(chosen.param_types⁅param_index⁆, params, args)
-            if param_index == 0 && chosen.has_self && (p_ty.length() == 0 || valkyrie_type_is_self(p_ty)) {
-                p_ty = receiver_type
+        # Bind the substitution in the caller's scope. This uses the same structural
+        # constructors and declaration index as HIR, including reference permissions.
+        let mut receiver_identity: Option<TypeId> = None
+        if receiver_type.length() > 0 {
+            let receiver_id: TypeId = match resolved_receiver {
+                case Some(id): id
+                case None: self.hir_type_id(receiver_type)
             }
-            param_types_list.push(p_ty)
-            param_index = param_index + 1
-        }
-        let param_types: [utf8] = param_types_list.to_array()
-        let return_type: utf8 = self.valkyrie_substitute_type(chosen.return_type, params, args)
-        self._symbols.push(ValkyrieFunctionSymbol {
-            declaration_id: self._symbols.length() as i32,
-            provider_operation: chosen.provider_operation,
-            symbol: spec_symbol,
-            package_name: original_unit.package_name,
-            namespace_name: chosen.namespace_name,
-            owner_type: "",
-            name: new_name,
-            module_index: new_module_index,
-            function_index: 0,
-            param_names: chosen.param_names,
-            param_types: param_types,
-            return_type: return_type,
-            type_parameters: [],
-            is_private: chosen.is_private,
-            is_exported: false,
-            has_self: chosen.has_self
-        })
-        let new_symbol_index: i64 = self._symbols.length() as i64 - 1
-        # 合成特化实例不写回源码短名候选索引：它只能通过实例引用到达，
-        # 不能被普通名字解析命中；`_symbol_full_index` 仅保留显示/去重查询。
-        self._symbol_next.push(-1)
-        # 实例沿用来源符号显示名：不写回 `_symbol_full_index`，避免遮蔽原声明的全名条目；
-        # 特化实例只能经声明引用到达。
-        self._symbol_full_next.push(-1)
-        # 特化模块只有一个函数：来源索引追加对应槽位。
-        let mut specialized_origin: ArrayList<i32> = ArrayList::new(1)
-        specialized_origin.push(new_symbol_index as i32)
-        self._module_function_symbols.push(specialized_origin.to_array())
-        self._specialization_index.push(SpecializationInstanceEntry { key: instance_key, symbol_index: new_symbol_index })
-        return ValkyrieSpecializedTarget { declaration: new_symbol_index as i32 }
-    }
-
-    # Array syntax carries the same owner argument as the nominal Array declaration.
-    micro method_receiver_type_arguments(self, receiver_type: utf8, resolved_receiver: utf8) -> [utf8] {
-        if self.type_shape_is_array(resolved_receiver) {
-            return [self.type_inner_text(resolved_receiver)]
-        }
-        return valkyrie_type_arguments(receiver_type)
-    }
-
-    micro specialize_method_target(self, chosen: ValkyrieFunctionSymbol, receiver_type: utf8) -> ValkyrieSpecializedTarget {
-        let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
-        if owner_params.length() == 0 {
-            return valkyrie_no_specialized_target()
-        }
-        let mut method_params: ArrayList<utf8> = ArrayList::new(chosen.type_parameters.length())
-        let mut tp_index: usize = 0
-        while tp_index < chosen.type_parameters.length() {
-            let tp: utf8 = chosen.type_parameters⁅tp_index⁆
-            if valkan_string_list_index(owner_params, tp) < 0 {
-                method_params.push(tp)
-            }
-            tp_index = tp_index + 1
-        }
-        if method_params.length() > 0 {
-            return valkyrie_no_specialized_target()
-        }
-        let resolved_receiver: utf8 = self.valkyrie_unwrap_reference(self.resolve_transparent_alias(receiver_type))
-        let owner_args: [utf8] = self.method_receiver_type_arguments(receiver_type, resolved_receiver)
-        return self.ensure_specialized_function(chosen, owner_params, owner_args, valkyrie_type_canonical(receiver_type))
-    }
-
-    micro specialize_free_function_target(self, chosen: ValkyrieFunctionSymbol, argument_ids: [i32], argument_types: [utf8]) -> ValkyrieSpecializedTarget {
-        if chosen.type_parameters.length() == 0 {
-            return valkyrie_no_specialized_target()
-        }
-        let mut bindings: [utf8] = valkan_empty_strings(chosen.type_parameters.length())
-        let mut index: usize = 0
-        while index < chosen.param_types.length() && index < argument_types.length() {
-            let outcome: ValkyrieBindOutcome = self.bind_generic_pattern(
-                chosen.param_types⁅index⁆,
-                argument_types⁅index⁆,
-                argument_ids⁅index⁆,
-                chosen.type_parameters,
-                bindings)
-            if !outcome.ok {
+            if !type_table_is_closed(self._hir_types, receiver_id) {
                 return valkyrie_no_specialized_target()
             }
-            bindings = outcome.bindings
+            receiver_identity = Some(receiver_id)
+        }
+        let mut argument_identities: ArrayList<TypeId> = ArrayList::new(args.length())
+        let mut bound: ArrayList<Option<TypeId>> = ArrayList::new(args.length())
+        let mut argument_index: usize = 0
+        while argument_index < args.length() {
+            let identity: TypeId = if argument_index < resolved_arguments.length() && resolved_arguments⁅argument_index⁆.is_some() {
+                resolved_arguments⁅argument_index⁆.unwrap()
+            } else { self.hir_type_id(args⁅argument_index⁆) }
+            if !type_table_is_closed(self._hir_types, identity) {
+                return valkyrie_no_specialized_target()
+            }
+            argument_identities.push(identity)
+            bound.push(Some(identity))
+            argument_index = argument_index + 1
+        }
+        # 证据身份包含规范 trait 与匹配到的实现声明坐标；不同实际实现不得合并同一特化实例。
+        let mut constraint_evidence: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(decl.bounds.length())
+        match receiver_evidence {
+            case Some(proof): constraint_evidence.push(proof)
+            case None: ()
+        }
+        let evidence: ValkyrieBoundEvidence = match self.solve_call_bounds(chosen, params, bound.to_array(), true) {
+            case Some(result): result
+            case None: return valkyrie_no_specialized_target()
+        }
+        let mut evidence_index: usize = 0
+        while evidence_index < evidence.proofs.length() {
+            constraint_evidence.push(evidence.proofs⁅evidence_index⁆)
+            evidence_index = evidence_index + 1
+        }
+        let instance_key: SpecializationInstanceKey = SpecializationInstanceKey {
+            declaration: DeclarationId { index: chosen.declaration_id as usize },
+            receiver_type: receiver_identity,
+            argument_types: argument_identities.to_array(),
+            evidence: constraint_evidence.to_array()
+        }
+        let target: ValkyrieSpecializedTarget = self.intern_closed_function(chosen, params, instance_key)
+        if contract && target.created {
+            self.publish_provider_candidates(DeclarationId { index: target.declaration as usize }, target.instance)
+        }
+        return target
+    }
+
+    # Interning neither selects nor expands providers. Contract and implementation
+    # share a structural substitution but have independent declaration IDs.
+    micro intern_closed_function(mut self, chosen: ValkyrieFunctionSymbol, params: [utf8],
+        instance_key: SpecializationInstanceKey) -> ValkyrieSpecializedTarget {
+        if params.length() != instance_key.argument_types.length() || chosen.declaration_id as usize != instance_key.declaration.index {
+            return valkyrie_no_specialized_target()
+        }
+        if self._applications.constrained {
+            let source: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
+            let env: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
+                parameters: params, arguments: instance_key.argument_types, projection_owner: None, receiver: instance_key.receiver_type
+            }
+            self.check_signature_applications(source, chosen.module_index, env)
+            if self._failed { return valkyrie_no_specialized_target() }
+        }
+        match self._instances.lookup(instance_key) {
+            case Some(id):
+                let prior: ValkyrieSpecializationRecord = self._instances.records⁅id.index⁆
+                return ValkyrieSpecializedTarget { declaration: prior.body.index as i32, instance: Some(id), created: false }
+            case None: ()
+        }
+        let decl: ValkyrieFunction = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆
+        if self._instances.records.length() >= self._instances.limit {
+            self.fail_at_with_arguments(
+                Typecheck,
+                "valkyrie.typecheck.specialization_limit",
+                "",
+                [DiagnosticArgument { name: "symbol", value: chosen.symbol }],
+                chosen.module_index,
+                decl.span
+            )
+            return valkyrie_no_specialized_target()
+        }
+        # Reserve identity before inspecting the body. A recursive demand reuses
+        # this record; a filtered provider needs no node projection at all.
+        let body: DeclarationId = DeclarationId { index: self._symbols.length() }
+        let mut symbol: ValkyrieFunctionSymbol = chosen
+        symbol.declaration_id = body.index as i32
+        symbol.type_parameters = []
+        symbol.is_exported = false
+        self._symbols.push(symbol)
+        self._symbol_next.push(-1)
+        let instance: ItemInstanceId = self._instances.intern(instance_key, body)
+        self._instance_bodies.schedule(instance, body, params)
+        return ValkyrieSpecializedTarget { declaration: symbol.declaration_id, instance: Some(instance), created: true }
+    }
+
+    # The winning candidate supplies method arguments. Receiver arguments are
+    # interleaved in declaration order so bound constraints use the same slots.
+    micro specialize_default_target(self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>, inherited: ValkyrieDefaultCandidate, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
+        let bindings: [utf8] = selected.bindings
+        let mut resolved: ArrayList<Option<TypeId>> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
+        let mut params: ArrayList<utf8> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
+        let mut args: ArrayList<utf8> = ArrayList::new(inherited.environment.parameters.length() + bindings.length())
+        let mut index: usize = 0
+        while index < inherited.environment.parameters.length() {
+            let parameter: utf8 = inherited.environment.parameters⁅index⁆
+            resolved.push(Some(inherited.environment.arguments⁅index⁆))
+            params.push(parameter)
+            args.push("")
             index = index + 1
         }
-        let mut concrete_list: ArrayList<utf8> = ArrayList::new(bindings.length())
-        let mut binding_index: usize = 0
-        while binding_index < bindings.length() {
-            let bound: utf8 = bindings⁅binding_index⁆
-            if bound.length() == 0 || valkan_string_list_contains(chosen.type_parameters, bound) {
+        let method_params: [utf8] = self._modules⁅chosen.module_index⁆.functions⁅chosen.function_index⁆.type_parameters
+        if method_params.length() != bindings.length() { return valkyrie_no_specialized_target() }
+        index = 0
+        while index < method_params.length() {
+            if bindings⁅index⁆.length() == 0 && (index >= selected.bound_types.length() || selected.bound_types⁅index⁆.is_none()) { return valkyrie_no_specialized_target() }
+            if index < selected.bound_types.length() { resolved.push(selected.bound_types⁅index⁆) } else { resolved.push(None) }
+            params.push(method_params⁅index⁆)
+            args.push(bindings⁅index⁆)
+            index = index + 1
+        }
+        let proof: Option<ValkyrieConstraintEvidence> = Some(inherited.proof)
+        return self.ensure_specialized_function(chosen, params.to_array(), args.to_array(), receiver, proof, identity, resolved.to_array())
+    }
+
+    micro specialize_member_target(self, chosen: ValkyrieFunctionSymbol, receiver: utf8, identity: Option<TypeId>, selected_match: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
+        let bindings: [utf8] = selected_match.bindings
+        if selected_match.bound_types.length() > 0 {
+            return self.ensure_specialized_function(chosen, chosen.type_parameters, bindings, receiver, None, identity, selected_match.bound_types)
+        }
+        let owner_params: [utf8] = valkyrie_owner_type_parameters(chosen.owner_type)
+        let canonical: utf8 = self.canonical_array_sugar(self.resolve_transparent_alias(receiver))
+        let owner_args: [utf8] = valkyrie_type_arguments(canonical)
+        let mut arguments: ArrayList<utf8> = ArrayList::new(chosen.type_parameters.length())
+        let mut index: usize = 0
+        let mut method_index: usize = 0
+        while index < chosen.type_parameters.length() {
+            let parameter: utf8 = chosen.type_parameters⁅index⁆
+            let owner_slot: i32 = valkan_string_list_index(owner_params, parameter)
+            let mut selected: utf8 = ""
+            if owner_slot >= 0 && (owner_slot as usize) < owner_args.length() {
+                selected = owner_args⁅owner_slot as usize⁆
+            }
+            else if bindings.length() == chosen.type_parameters.length() {
+                selected = bindings⁅index⁆
+            }
+            else if owner_slot < 0 && method_index < bindings.length() {
+                selected = bindings⁅method_index⁆
+                method_index = method_index + 1
+            }
+            if selected.length() == 0 {
                 return valkyrie_no_specialized_target()
             }
-            concrete_list.push(bound)
-            binding_index = binding_index + 1
+            arguments.push(selected)
+            index = index + 1
         }
-        return self.ensure_specialized_function(chosen, chosen.type_parameters, concrete_list.to_array(), "")
+        return self.ensure_specialized_function(chosen, chosen.type_parameters, arguments.to_array(), canonical, None, identity, [])
+    }
+
+    micro specialize_free_target(self, chosen: ValkyrieFunctionSymbol, selected: ValkyrieCandidateMatch) -> ValkyrieSpecializedTarget {
+        let substitutions: [utf8] = selected.bindings
+        if chosen.type_parameters.length() == 0 || substitutions.length() != chosen.type_parameters.length() {
+            return valkyrie_no_specialized_target()
+        }
+        let mut index: usize = 0
+        while index < substitutions.length() {
+            if substitutions⁅index⁆.length() == 0 && (index >= selected.bound_types.length() || selected.bound_types⁅index⁆.is_none()) { return valkyrie_no_specialized_target() }
+            index = index + 1
+        }
+        return self.ensure_specialized_function(chosen, chosen.type_parameters, substitutions, "", None, None, selected.bound_types)
     }
 }

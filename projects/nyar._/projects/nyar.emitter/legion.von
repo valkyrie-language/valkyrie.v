@@ -5,6 +5,7 @@
     type: "library",
     dependencies: {
         "std": { version: "workspace" },
+        "std.data.binary": { version: "workspace" },
         "std.data.binary.x64": { version: "workspace" },
         "std.data.binary.pe": { version: "workspace" }
     },

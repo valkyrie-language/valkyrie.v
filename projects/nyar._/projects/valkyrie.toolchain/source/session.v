@@ -1,0 +1,125 @@
+namespace valkyrie.toolchain;
+
+using valkyrie.toolchain;
+using nyar;
+using std.collection.{ArrayList};
+using nyar.language.valkyrie;
+using nyar.emitter.native.x64;
+using nyar.emitter.native.x64.abi;
+using nyar.emitter.native.x64.program;
+using nyar.emitter.native.link;
+using std.types.{Result, Fine, Fail, Option, Some, None};
+
+micro valkyrie_install_services(mut session: NyarSession) -> bool {
+    let checked: ValkyrieCheckStore = ValkyrieCheckStore::with_body_query([], micro(mut reads: SessionReads, conditions: ProviderConditions) -> bool {
+        return provider_body_required(reads, conditions)
+    })
+    if !valkyrie_register_frontend(session, checked) { return false }
+    let implementation: utf8 = "valkyrie.toolchain.win64.node"
+    let provider: SessionBuildProvider = SessionBuildProvider {
+        language: "valkyrie", dialect: "", version: 3,
+        target: win64_node_platform(), host_abi: target_host_contract_text(NodeApi),
+        implementation: implementation,
+        run: micro(request: SessionBuildRequest) -> BuildResult {
+            return build_node_addon(request, checked, "node.exe")
+        }
+    }
+    return session.register_build_provider(provider)
+}
+
+micro node_projection_failure(request: SessionBuildRequest, stage: utf8, detail: utf8) -> BuildResult {
+    let diagnostic: SessionDiagnostic = SessionDiagnostic {
+        owner: "valkyrie.toolchain.win64.node", code: "valkyrie.target.unsupported",
+        stage: stage, severity: Error, location: None, related: [],
+        arguments: [SessionOption { name: "detail", value: detail }]
+    }
+    return BuildResult { revision: Some(request.snapshot.revision), diagnostics: [diagnostic], artifacts: [], statistics: [] }
+}
+
+micro node_provider_failure(request: SessionBuildRequest, checked: ValkyrieVerifiedModules, error: ProviderFailure) -> BuildResult {
+    let mut related: ArrayList<SessionLocation> = ArrayList::new(error.candidates.length())
+    let mut i: usize = 0
+    while i < error.candidates.length() {
+        let item: ValkyrieProviderCandidate = checked.provider_candidates⁅error.candidates⁅i⁆⁆
+        match checked.source_location(request.snapshot, item.implementation_id, item.origin) {
+            case Some(location): related.push(location)
+            case None: ()
+        }
+        i = i + 1
+    }
+    let primary: Option<SessionLocation> = match error.origin {
+        case Some(site): checked.source_location(request.snapshot, site.caller, site.instruction.span)
+        case None: None
+    }
+    let diagnostic: SessionDiagnostic = SessionDiagnostic {
+        owner: "valkyrie.toolchain.win64.node", code: error.code, stage: "link", severity: Error,
+        location: primary, related: related.to_array(), arguments: [
+            SessionOption { name: "contract", value: "{error.contract_id.index}" },
+            SessionOption { name: "target", value: request.options.target },
+            SessionOption { name: "host_abi", value: request.options.host_abi }
+        ]
+    }
+    return BuildResult { revision: Some(request.snapshot.revision), diagnostics: [diagnostic], artifacts: [], statistics: [] }
+}
+
+micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, library: utf8) -> BuildResult {
+    let checked: Option<ValkyrieVerifiedModules> = store.checked(request.snapshot, request.root_package_id)
+    if checked.is_none() { return node_projection_failure(request, "check", "missing verified modules") }
+    let target: CanonicalTarget = match parse_target_resolution(request.options.target) {
+        case Resolved { target }: target
+        else: return node_projection_failure(request, "link", "invalid target")
+    }
+    if request.options.host_abi != target_host_contract_text(NodeApi) {
+        return node_projection_failure(request, "link", "invalid host contract")
+    }
+    let feature_prefix: utf8 = "feature."
+    let mut features: ArrayList<utf8> = ArrayList::new(0)
+    let mut i: usize = 0
+    while i < request.snapshot.options.length() {
+        let option: SessionOption = request.snapshot.options⁅i⁆
+        if option.name.starts_with(feature_prefix) {
+            if option.name.length() <= feature_prefix.length() || (option.value != "true" && option.value != "false") {
+                return node_projection_failure(request, "link", "invalid feature option")
+            }
+            if option.value == "true" { features.push(option.name.slice(feature_prefix.length(), option.name.length() - feature_prefix.length())) }
+        }
+        i = i + 1
+    }
+    let environment: ProviderEnvironment = ProviderEnvironment {
+        target: target, host: NodeApi, features: features.to_array()
+    }
+    let plan: ProviderPlan = match link_node_providers(checked.unwrap(), environment) {
+        case Fine(linked): linked
+        case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
+    }
+    let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, plan) {
+        case Fine(value): value
+        case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
+    }
+    # Link the original graph first. A constant result cannot discharge a
+    # missing implementation, and the checked session remains reusable.
+    let input: ValkyrieVerifiedModules = match checked.unwrap().prepare_source_calls(request.snapshot) {
+        case Fine(reduced): reduced
+        case Fail(error): return node_projection_failure(request, "optimize", error)
+    }
+    let program: X64Module = match project_node_module(input, linked, request.root_package_id, library) {
+        case Fine(value): value
+        case Fail(error): return node_projection_failure(request, "projection", error)
+    }
+    let artifact: NativeX64Artifact = match native_x64_emit_module(program, x64_win64_abi(), program.exports) {
+        case Fine(value): value
+        case Fail(error): return node_projection_failure(request, "emit", error)
+    }
+    let name: utf8 = request.options.product_name ++ ".win32-x64-msvc.node"
+    let bytes: [u8] = match native_pe_link_dll(artifact, name) {
+        case Fine(value): value
+        case Fail(error): return node_projection_failure(request, "link", error)
+    }
+    return BuildResult {
+        revision: Some(request.snapshot.revision), diagnostics: [], statistics: [],
+        artifacts: [SessionBuildArtifact {
+            owner: "valkyrie.toolchain.win64.node", file_name: name,
+            target: request.options.target, format: "node", bytes: bytes, metadata: []
+        }]
+    }
+}

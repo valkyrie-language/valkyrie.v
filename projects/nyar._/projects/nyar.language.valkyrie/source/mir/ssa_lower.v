@@ -2,46 +2,92 @@ namespace nyar.language.valkyrie.mir;
 
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
+using nyar.analysis.integer.{IntegerMagnitude};
 
 using std.collection.{ArrayList};
+using std.types.{Option, Some, None};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table;
 
 class MirLowerer {
     _hir: HirModule
+    _types: TypeRemap
     _blocks: ArrayList<MirBlock>
     _instructions: ArrayList<MirInstruction>
-    _current_block: u32
+    _current_block: MirBlockId
     _current_label: utf8
     _next_block: u32
     _next_value: u32
+    _next_local: usize
+    _function: Option<DeclarationId>
     _terminated: bool
     _failed: bool
     _error_code: utf8
     _error_arguments: [DiagnosticArgument]
-    _loop_headers: [u32]
-    _loop_exits: [u32]
-    _current_owner_type: utf8
+    _loop_headers: [MirBlockId]
+    _loop_exits: [MirBlockId]
 }
 
 imply MirLowerer {
-    micro new(hir: HirModule) -> Self {
+    micro new(hir: HirModule, destination: TypeTable) -> Self {
         return MirLowerer {
             _hir: hir,
+            _types: TypeRemap::new(hir.types, destination),
             _blocks: ArrayList::new(0),
             _instructions: ArrayList::new(0),
-            _current_block: 0,
+            _current_block: MirBlockId { index: 0 },
             _current_label: "entry",
             _next_block: 1,
             _next_value: 0,
+            _next_local: 0,
+            _function: None,
             _terminated: false,
             _failed: false,
             _error_code: "",
             _error_arguments: [],
             _loop_headers: [],
-            _loop_exits: [],
-            _current_owner_type: ""
+            _loop_exits: []
         }
+    }
+
+    micro lower_type(mut self, id: TypeId) -> TypeId {
+        match self._types.transfer(id) {
+            case Some(mapped): return mapped
+            case None:
+                self.fail_code("valkyrie.mir.invalid_source_type", [])
+                return type_table_error(self._types.destination, "")
+        }
+    }
+
+    micro unit_type(mut self) -> TypeId {
+        return type_table_intern(self._types.destination, TypeRecord {
+            kind: Unit,
+            child_ids: [],
+            tuple_labels: [],
+            mutable: false,
+            parameter_index: 0,
+            binder_kind: TypeDeclaration,
+            binder_id: 0,
+            unknown_token: 0,
+            declaration: TypeDeclId { value: 0 },
+            display: "unit"
+        })
+    }
+
+    micro unknown_type(mut self, display: utf8) -> TypeId {
+        return type_table_intern(self._types.destination, TypeRecord {
+            kind: Unknown,
+            child_ids: [],
+            tuple_labels: [],
+            mutable: false,
+            parameter_index: 0,
+            binder_kind: TypeDeclaration,
+            binder_id: 0,
+            unknown_token: 0,
+            declaration: TypeDeclId { value: 0 },
+            display: display
+        })
     }
 
     micro failed(self) -> bool {
@@ -71,13 +117,13 @@ imply MirLowerer {
         return id
     }
 
-    micro alloc_block(mut self) -> u32 {
+    micro alloc_block(mut self) -> MirBlockId {
         let id: u32 = self._next_block
         self._next_block = self._next_block + 1
-        return id
+        return MirBlockId { index: id }
     }
 
-    micro open_block(mut self, block_id: u32, label: utf8) -> unit {
+    micro open_block(mut self, block_id: MirBlockId, label: utf8) -> unit {
         self._current_block = block_id
         self._current_label = label
         self._instructions = ArrayList::new(0)
@@ -99,7 +145,7 @@ imply MirLowerer {
         self._terminated = true
     }
 
-    micro emit(mut self, kind: MirInstructionKind, ty: utf8, span: ValkyrieSpan) -> u32 {
+    micro emit(mut self, kind: MirInstructionKind, ty: TypeId, span: ValkyrieSpan) -> u32 {
         let result: u32 = self.alloc_value()
         self._instructions.push(MirInstruction {
             result: result,
@@ -117,11 +163,12 @@ imply MirLowerer {
         return self._hir.expressions⁅expr_id as usize⁆.span
     }
 
-    micro hir_expr_type(self, expr_id: i32) -> utf8 {
+    micro hir_expr_type(mut self, expr_id: i32) -> TypeId {
         if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
-            return "unit"
+            return self.unit_type()
         }
-        return self._hir.expressions⁅expr_id as usize⁆.ty
+        let hir_type: TypeId = self._hir.expressions⁅expr_id as usize⁆.ty
+        return self.lower_type(hir_type)
     }
 
     micro lower_module(mut self) -> MirModule {
@@ -141,26 +188,22 @@ imply MirLowerer {
         while struct_index < self._hir.structures.length() {
             let item: HirStruct = self._hir.structures⁅struct_index⁆
             let mut fields: [MirField] = []
-            let mut field_references: [u32] = []
             let mut field_index: usize = 0
             while field_index < item.fields.length() {
                 let f: HirField = item.fields⁅field_index⁆
-                fields = mir_push_item(fields, MirField { name: f.name, ty: f.ty, is_mutable: f.is_mutable })
-                if mir_type_is_reference(f.ty) {
-                    field_references = mir_push_item(field_references, (field_index * 8) as u32)
-                }
+                let field_type: TypeId = self.lower_type(f.ty)
+                fields = mir_push_item(fields, MirField { name: f.name, ty: field_type, is_mutable: f.is_mutable })
                 field_index = field_index + 1
             }
             types_builder.push(MirTypeDecl {
+                declaration: item.declaration,
                 name: item.name,
                 namespace_name: item.namespace_name,
-                kind: Structure,
+                kind: if item.is_class { Class } else { Structure },
                 fields: fields,
                 variants: [],
                 variant_decls: [],
-                member_values: [],
-                reference_offsets: field_references,
-                carrier_reference_offsets: []
+                member_values: []
             })
             struct_index = struct_index + 1
         }
@@ -174,36 +217,31 @@ imply MirLowerer {
                 let variant: HirVariant = item.variants⁅variant_index⁆
                 variant_names = mir_push_item(variant_names, variant.name)
                 let mut field_names: [utf8] = []
-                let mut field_types: [utf8] = []
-                let mut variant_references: [u32] = []
+                let mut field_types: [TypeId] = []
                 let mut field_index: usize = 0
                 while field_index < variant.fields.length() {
                     let variant_field: HirField = variant.fields⁅field_index⁆
                     field_names = mir_push_item(field_names, variant_field.name)
-                    field_types = mir_push_item(field_types, variant_field.ty)
-                    if mir_type_is_reference(variant_field.ty) {
-                        variant_references = mir_push_item(variant_references, (field_index * 8) as u32)
-                    }
+                    let variant_field_type: TypeId = self.lower_type(variant_field.ty)
+                    field_types = mir_push_item(field_types, variant_field_type)
                     field_index = field_index + 1
                 }
                 variant_decls = mir_push_item(variant_decls, MirVariantDecl {
                     name: variant.name,
                     fields: field_names,
-                    field_types: field_types,
-                    reference_offsets: variant_references
+                    field_types: field_types
                 })
                 variant_index = variant_index + 1
             }
             types_builder.push(MirTypeDecl {
+                declaration: item.declaration,
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Unite,
                 fields: [],
                 variants: variant_names,
                 variant_decls: variant_decls,
-                member_values: [],
-                reference_offsets: [],
-                carrier_reference_offsets: [8 as u32]
+                member_values: []
             })
             unite_index = unite_index + 1
         }
@@ -211,15 +249,14 @@ imply MirLowerer {
         while enum_index < self._hir.enum_declarations.length() {
             let item: HirEnum = self._hir.enum_declarations⁅enum_index⁆
             types_builder.push(MirTypeDecl {
+                declaration: item.declaration,
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Enum,
                 fields: [],
                 variants: item.variants,
                 variant_decls: [],
-                member_values: [],
-                reference_offsets: [],
-                carrier_reference_offsets: [8 as u32]
+                member_values: []
             })
             enum_index = enum_index + 1
         }
@@ -227,7 +264,7 @@ imply MirLowerer {
         while flag_index < self._hir.flags.length() {
             let item: HirFlags = self._hir.flags⁅flag_index⁆
             let mut member_names: [utf8] = []
-            let mut member_values: [utf8] = []
+            let mut member_values: [IntegerMagnitude] = []
             let mut member_index: usize = 0
             while member_index < item.members.length() {
                 let member: HirFlagMember = item.members⁅member_index⁆
@@ -236,62 +273,91 @@ imply MirLowerer {
                 member_index = member_index + 1
             }
             types_builder.push(MirTypeDecl {
+                declaration: item.declaration,
                 name: item.name,
                 namespace_name: item.namespace_name,
                 kind: Flags,
                 fields: [],
                 variants: member_names,
                 variant_decls: [],
-                member_values: member_values,
-                reference_offsets: [],
-                carrier_reference_offsets: []
+                member_values: member_values
             })
             flag_index = flag_index + 1
         }
         module.types = types_builder.to_array()
+        let mut present_builder: ArrayList<bool> = ArrayList::new(types_builder.length())
+        let mut present_index: usize = 0
+        while present_index < types_builder.length() {
+            present_builder.push(true)
+            present_index = present_index + 1
+        }
+        module.type_present = present_builder.to_array()
         let mut functions_builder: ArrayList<MirFunction> = ArrayList::new(self._hir.functions.length())
         let mut function_index: usize = 0
         while function_index < self._hir.functions.length() {
             let f: HirFunction = self._hir.functions⁅function_index⁆
-            let lowered: MirFunction = self.lower_function(f)
-            functions_builder.push(lowered)
+            functions_builder.push(self.lower_function(f))
             function_index = function_index + 1
         }
         module.functions = functions_builder.to_array()
+        module.type_table = self._types.destination
         return module
     }
 
-    micro lower_function(mut self, function: HirFunction) -> MirFunction {
-        self._current_owner_type = function.owner_type
-        let mut external_declaration: bool = function.body_block < 0
-        if !external_declaration && (function.body_block as usize) < self._hir.blocks.length() {
-            let mut is_host_contract: bool = false
-            let mut attr_index: usize = 0
-            while attr_index < function.attributes.length() {
-                if function.attributes⁅attr_index⁆.name == "host_contract" {
-                    is_host_contract = true
-                }
-                attr_index = attr_index + 1
-            }
-            let host_body: HirBlock = self._hir.blocks⁅function.body_block as usize⁆
-            if is_host_contract && host_body.statements.length() == 0 && !host_body.has_tail {
-                external_declaration = true
-            }
+    micro temporary(mut self) -> LocalId {
+        let local: LocalId = LocalId { owner: self._function.unwrap(), index: self._next_local }
+        self._next_local = self._next_local + 1
+        return local
+    }
+
+    micro lower_captures(mut self, captures: [HirCapture]) -> [MirCapture] {
+        let mut result: ArrayList<MirCapture> = ArrayList::new(captures.length())
+        let mut index: usize = 0
+        while index < captures.length() {
+            let item: HirCapture = captures⁅index⁆
+            result.push(MirCapture {
+                source: item.source, local: item.local, field: item.field,
+                ty: self.lower_type(item.ty), shared: item.shared
+            })
+            index = index + 1
         }
-        if external_declaration {
+        return result.to_array()
+    }
+
+    micro lower_function(mut self, function: HirFunction) -> MirFunction {
+        let mir_return_type: TypeId = self.lower_type(function.return_type)
+        self._function = Some(function.declaration)
+        self._next_local = function.local_count
+        let captures: [MirCapture] = self.lower_captures(function.captures)
+        let mut params: [MirParam] = []
+        let mut param_index: usize = 0
+        while param_index < function.params.length() {
+            let p: HirParam = function.params⁅param_index⁆
+            params = mir_push_item(params, MirParam {
+                local: p.local,
+                ty: self.lower_type(p.ty),
+                is_mutable: p.is_mutable,
+                is_self: p.is_self
+            })
+            param_index = param_index + 1
+        }
+        if function.body_block.is_none() {
             return MirFunction {
+                implementation: function.implementation,
                 declaration: function.declaration,
                 symbol: function.symbol,
                 name: function.name,
                 package_name: function.package_name,
                 namespace_name: function.namespace_name,
-                params: [],
-                return_type: function.return_type,
-                entry_block: 0,
+                params: params,
+                local_count: self._next_local,
+                captures: captures,
+                return_type: mir_return_type,
+                entry_block: None,
                 blocks: [],
                 value_count: 0,
                 is_exported: false,
-                attributes: function.attributes
+                export_case: function.export_case
             }
         }
         self._blocks = ArrayList::new(0)
@@ -302,23 +368,23 @@ imply MirLowerer {
         self._loop_headers = []
         self._loop_exits = []
         let entry_label: utf8 = "entry"
-        self._current_block = 0
+        self._current_block = MirBlockId { index: 0 }
         self._current_label = entry_label
-        self._current_block = 0
+        self._current_block = MirBlockId { index: 0 }
         self._instructions = ArrayList::new(0)
         self._terminated = false
 
         let span: ValkyrieSpan = function.span
-        self.lower_block_statements(function.body_block)
+        self.lower_block_statements(function.body_block.unwrap())
         if !self._failed && !self._terminated {
-            let body: HirBlock = self._hir.blocks⁅function.body_block as usize⁆
+            let body: HirBlock = self._hir.blocks⁅function.body_block.unwrap() as usize⁆
             if body.has_tail && body.tail >= 0 {
                 let value: u32 = self.lower_expr(body.tail)
-                if !self._failed {
+                if !self._failed && !self._terminated {
                     self.close_block(Return { value: value }, span)
                 }
             }
-            else if valkyrie_type_is_unit(function.return_type) || function.return_type == "" {
+            else if type_table_is_unit(self._types.destination, mir_return_type) {
                 self.close_block(ReturnVoid, span)
             }
             else {
@@ -332,31 +398,22 @@ imply MirLowerer {
             self.close_block(Unreachable, span)
         }
 
-        let mut params: [MirParam] = []
-        let mut param_index: usize = 0
-        while param_index < function.params.length() {
-            let p: HirParam = function.params⁅param_index⁆
-            params = mir_push_item(params, MirParam {
-                name: p.name,
-                ty: p.ty,
-                is_mutable: p.is_mutable,
-                is_self: p.is_self
-            })
-            param_index = param_index + 1
-        }
         return MirFunction {
+            implementation: function.implementation,
             declaration: function.declaration,
             symbol: function.symbol,
             name: function.name,
             package_name: function.package_name,
             namespace_name: function.namespace_name,
             params: params,
-            return_type: function.return_type,
-            entry_block: 0,
+            local_count: self._next_local,
+            captures: captures,
+            return_type: mir_return_type,
+            entry_block: Some(MirBlockId { index: 0 }),
             blocks: self._blocks.to_array(),
             value_count: self._next_value,
             is_exported: function.is_exported,
-            attributes: function.attributes
+            export_case: function.export_case
         }
     }
 
@@ -373,16 +430,10 @@ imply MirLowerer {
         }
     }
 
-    micro lower_block_value(mut self, block_id: i32, declared_type: utf8) -> u32 {
+    micro lower_block_value(mut self, block_id: i32, declared_type: TypeId) -> u32 {
         self.lower_block_statements(block_id)
-        if self._failed {
+        if self._failed || self._terminated {
             return 0
-        }
-        if self._terminated {
-            return self.alloc_value()
-        }
-        if block_id < 0 || block_id as usize >= self._hir.blocks.length() {
-            return self.alloc_value()
         }
         let block: HirBlock = self._hir.blocks⁅block_id as usize⁆
         if block.has_tail && block.tail >= 0 {
@@ -398,35 +449,33 @@ imply MirLowerer {
         }
         let stmt: HirStatement = self._hir.statements⁅stmt_id as usize⁆
         match stmt.kind {
-            case Let { is_mutable, name, ty, has_init, init }:
+            case Let { is_mutable, local, ty, has_init, init }:
+                let lowered_ty: TypeId = self.lower_type(ty)
                 let mut value: u32 = 0
                 if has_init && init >= 0 {
                     value = self.lower_expr(init)
                 }
                 else {
-                    value = self.emit(ConstNull, ty, stmt.span)
+                    value = self.emit(ConstNull, lowered_ty, stmt.span)
                 }
                 if !self._failed {
-                    let stored: u32 = self.emit(StoreLocal { name: name, value: value, ty: ty }, ty, stmt.span)
+                    let stored: u32 = self.emit(StoreLocal { local: local, value: value, ty: lowered_ty }, lowered_ty, stmt.span)
                 }
-            case Assign { target, op, value }:
+            case Assign { target, value }:
                 let target_expr: HirExpr = self._hir.expressions⁅target as usize⁆
+                let target_ty: TypeId = self.hir_expr_type(target)
                 let assign_rhs: i32 = value
                 match target_expr.kind {
-                    case Name { path }:
+                    case CaptureField { field }:
+                        let rhs: u32 = self.lower_expr(value)
+                        if self._failed { return }
+                        let stored: u32 = self.emit(StoreCapture { field: field, value: rhs }, target_ty, stmt.span)
+                    case Local { local }:
                         let rhs: u32 = self.lower_expr(value)
                         if self._failed {
                             return
                         }
-                        if valkyrie_assign_operator_is_plain(op) {
-                            let stored: u32 = self.emit(StoreLocal { name: path, value: rhs, ty: target_expr.ty }, target_expr.ty, stmt.span)
-                        }
-                        else {
-                            let loaded: u32 = self.emit(LoadLocal { name: path, ty: target_expr.ty }, target_expr.ty, target_expr.span)
-                            let operator: ValkyrieBinaryOperator = mir_compound_operator(op)
-                            let combined: u32 = self.emit(Binary { op: operator, left: loaded, right: rhs }, target_expr.ty, stmt.span)
-                            let stored: u32 = self.emit(StoreLocal { name: path, value: combined, ty: target_expr.ty }, target_expr.ty, stmt.span)
-                        }
+                        let stored: u32 = self.emit(StoreLocal { local: local, value: rhs, ty: target_ty }, target_ty, stmt.span)
                     case Field { object, field }:
                         let object_value: u32 = self.lower_expr(object)
                         if self._failed {
@@ -436,17 +485,11 @@ imply MirLowerer {
                         if self._failed {
                             return
                         }
-                        if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("valkyrie.mir.compound_field_assign", [
-                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
-                            ])
-                            return
-                        }
                         let stored: u32 = self.emit(FieldSet {
                             object: object_value,
                             field: field,
                             value: rhs
-                        }, target_expr.ty, stmt.span)
+                        }, target_ty, stmt.span)
                     case Deref { value, mutable }:
                         let pointer_value: u32 = self.lower_expr(value)
                         if self._failed {
@@ -456,41 +499,10 @@ imply MirLowerer {
                         if self._failed {
                             return
                         }
-                        if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("valkyrie.mir.compound_pointer_assign", [
-                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
-                            ])
-                            return
-                        }
                         let stored: u32 = self.emit(PointerStore {
                             pointer: pointer_value,
                             value: rhs
-                        }, target_expr.ty, stmt.span)
-                    case Index { object, index, cardinal }:
-                        let object_value: u32 = self.lower_expr(object)
-                        if self._failed {
-                            return
-                        }
-                        let index_value: u32 = self.lower_expr(index)
-                        if self._failed {
-                            return
-                        }
-                        let rhs: u32 = self.lower_expr(value)
-                        if self._failed {
-                            return
-                        }
-                        if !valkyrie_assign_operator_is_plain(op) {
-                            self.fail_code("valkyrie.mir.compound_index_assign", [
-                                DiagnosticArgument { name: "operator", value: valkyrie_assign_operator_text(op) }
-                            ])
-                            return
-                        }
-                        let stored: u32 = self.emit(ArraySet {
-                            object: object_value,
-                            index: index_value,
-                            value: rhs,
-                            cardinal: cardinal
-                        }, target_expr.ty, stmt.span)
+                        }, target_ty, stmt.span)
                     else:
                         self.fail_code("valkyrie.mir.invalid_assign_target", [])
                 }
@@ -499,7 +511,7 @@ imply MirLowerer {
             case Return { has_value, value }:
                 if has_value && value >= 0 {
                     let result: u32 = self.lower_expr(value)
-                    if !self._failed {
+                    if !self._failed && !self._terminated {
                         self.close_block(Return { value: result }, stmt.span)
                     }
                 }
@@ -510,21 +522,26 @@ imply MirLowerer {
                 self.lower_if_statement(condition, then_block, has_else, else_block, stmt.span)
             case While { condition, body }:
                 self.lower_while_statement(condition, body, stmt.span)
-            case LoopIn { name, iterable, body }:
-                self.lower_loop_in_statement(name, iterable, body, stmt.span)
+            case LoopIn { local, iterable, body, iterator_type, item_type, option_type, condition_type, into_iterator_declaration, next_declaration, some_variant, some_field }:
+                self.lower_loop_in_statement(local, iterable, body, iterator_type, item_type, option_type, condition_type, into_iterator_declaration, next_declaration, some_variant, some_field, stmt.span)
+            case Raise { value }:
+                let payload: u32 = self.lower_expr(value)
+                if !self._failed {
+                    self.close_block(Raise { value: payload }, stmt.span)
+                }
             case Break:
                 if self._loop_exits.length() == 0 {
                     self.fail_code("valkyrie.mir.break_outside_loop", [])
                     return
                 }
-                let exit_id: u32 = self._loop_exits⁅self._loop_exits.length() - 1⁆
+                let exit_id: MirBlockId = self._loop_exits⁅self._loop_exits.length() - 1⁆
                 self.close_block(Jump { target: exit_id }, stmt.span)
             case Continue:
                 if self._loop_headers.length() == 0 {
                     self.fail_code("valkyrie.mir.continue_outside_loop", [])
                     return
                 }
-                let header_id: u32 = self._loop_headers⁅self._loop_headers.length() - 1⁆
+                let header_id: MirBlockId = self._loop_headers⁅self._loop_headers.length() - 1⁆
                 self.close_block(Jump { target: header_id }, stmt.span)
             case Nop:
                 ()
@@ -550,9 +567,9 @@ imply MirLowerer {
         if self._failed {
             return
         }
-        let then_id: u32 = self.alloc_block()
-        let else_id: u32 = self.alloc_block()
-        let join_id: u32 = self.alloc_block()
+        let then_id: MirBlockId = self.alloc_block()
+        let else_id: MirBlockId = self.alloc_block()
+        let join_id: MirBlockId = self.alloc_block()
         self.close_block(CondBranch { condition: condition_value, then_target: then_id, else_target: else_id }, span)
 
         self.open_block(then_id, "then")
@@ -579,28 +596,62 @@ imply MirLowerer {
         }
     }
 
-    micro lower_loop_in_statement(mut self, name: utf8, iterable: i32, body: i32, span: ValkyrieSpan) -> unit {
+    micro lower_loop_in_statement(
+        mut self,
+        local: LocalId,
+        iterable: i32,
+        body: i32,
+        iterator_type: TypeId,
+        item_type: TypeId,
+        option_type: TypeId,
+        condition_type: TypeId,
+        into_iterator_declaration: DeclarationId,
+        next_declaration: DeclarationId,
+        some_variant: TypeVariantId,
+        some_field: VariantFieldId,
+        span: ValkyrieSpan
+    ) -> unit {
         let iterable_value: u32 = self.lower_expr(iterable)
         if self._failed {
             return
         }
-        let stored: u32 = self.emit(StoreLocal { name: name, value: iterable_value, ty: "any" }, "any", span)
-        let header_id: u32 = self.alloc_block()
-        let body_id: u32 = self.alloc_block()
-        let exit_id: u32 = self.alloc_block()
+        let lowered_iterator_type: TypeId = self.lower_type(iterator_type)
+        let lowered_item_type: TypeId = self.lower_type(item_type)
+        let lowered_option_type: TypeId = self.lower_type(option_type)
+        let iterator_value: u32 = self.emit(InvokeDirect {
+            declaration: into_iterator_declaration,
+            arguments: [iterable_value]
+        }, lowered_iterator_type, span)
+        let iterator_local: LocalId = self.temporary()
+        let iterator_stored: u32 = self.emit(StoreLocal { local: iterator_local, value: iterator_value, ty: lowered_iterator_type }, lowered_iterator_type, span)
+        let header_id: MirBlockId = self.alloc_block()
+        let body_id: MirBlockId = self.alloc_block()
+        let exit_id: MirBlockId = self.alloc_block()
         self.close_block(Jump { target: header_id }, span)
         self.open_block(header_id, "loop_header")
-        self.close_block(Jump { target: body_id }, span)
+        let iterator_loaded: u32 = self.emit(LoadLocal { local: iterator_local, ty: lowered_iterator_type }, lowered_iterator_type, span)
+        let step: u32 = self.emit(InvokeDirect {
+            declaration: next_declaration,
+            arguments: [iterator_loaded]
+        }, lowered_option_type, span)
+        let step_local: LocalId = self.temporary()
+        let step_stored: u32 = self.emit(StoreLocal { local: step_local, value: step, ty: lowered_option_type }, lowered_option_type, span)
+        let test_type: TypeId = self.lower_type(condition_type)
+        let test_some: u32 = self.emit(VariantTest { value: step, variant: some_variant }, test_type, span)
+        self.close_block(CondBranch { condition: test_some, then_target: body_id, else_target: exit_id }, span)
         self._loop_headers = mir_push_item(self._loop_headers, header_id)
         self._loop_exits = mir_push_item(self._loop_exits, exit_id)
         self.open_block(body_id, "loop_body")
+        let step_loaded: u32 = self.emit(LoadLocal { local: step_local, ty: lowered_option_type }, lowered_option_type, span)
+        let item: u32 = self.emit(VariantField { value: step_loaded, field: some_field }, lowered_item_type, span)
+        let stored: u32 = self.emit(StoreLocal { local: local, value: item, ty: lowered_item_type }, lowered_item_type, span)
         self.lower_block_statements(body)
         self.lower_statement_block_tail(body)
         if !self._failed && !self._terminated {
-            self.close_block(Jump { target: exit_id }, span)
+            self.close_block(Jump { target: header_id }, span)
         }
-        self._loop_headers = mir_drop_last_u32(self._loop_headers)
-        self._loop_exits = mir_drop_last_u32(self._loop_exits)
+        self._loop_headers = mir_drop_last_block(self._loop_headers)
+        self._loop_exits = mir_drop_last_block(self._loop_exits)
         self.open_block(exit_id, "loop_exit")
     }
 
@@ -640,7 +691,7 @@ imply MirLowerer {
                 return false
             case While { condition, body }:
                 return self.hir_block_has_break(body)
-            case LoopIn { name, iterable, body }:
+            case LoopIn { local, iterable, body }:
                 return self.hir_block_has_break(body)
             case Expr { expr }:
                 return self.hir_expr_has_break(expr)
@@ -690,9 +741,9 @@ imply MirLowerer {
     }
 
     micro lower_while_statement(mut self, condition: i32, body: i32, span: ValkyrieSpan) -> unit {
-        let header_id: u32 = self.alloc_block()
-        let body_id: u32 = self.alloc_block()
-        let exit_id: u32 = self.alloc_block()
+        let header_id: MirBlockId = self.alloc_block()
+        let body_id: MirBlockId = self.alloc_block()
+        let exit_id: MirBlockId = self.alloc_block()
         self.close_block(Jump { target: header_id }, span)
 
         self.open_block(header_id, "while_cond")
@@ -710,8 +761,8 @@ imply MirLowerer {
         if !self._failed && !self._terminated {
             self.close_block(Jump { target: header_id }, span)
         }
-        self._loop_headers = mir_drop_last_u32(self._loop_headers)
-        self._loop_exits = mir_drop_last_u32(self._loop_exits)
+        self._loop_headers = mir_drop_last_block(self._loop_headers)
+        self._loop_exits = mir_drop_last_block(self._loop_exits)
 
         self.open_block(exit_id, "while_exit")
         let mut condition_is_true: bool = false

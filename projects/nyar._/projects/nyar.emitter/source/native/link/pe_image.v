@@ -1,228 +1,55 @@
 namespace nyar.emitter.native.link;
 
 using nyar.emitter.native.link;
-
+using nyar.emitter.native.x64.assembly.{X64EncodedModule};
+using nyar.emitter.native.x64.program.{X64ImportRequest};
+using nyar.emitter.native.x64.{X64TextPointerFixup};
 using std.collection.{ArrayList};
-using std.types.{Result};
-using std.data.binary.x64;
+using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.data.binary.{DataLabel, data_label_offset};
 using std.data.binary.pe;
+using std.data.binary.pe.{
+    PeNativeImportRequest, PeNativeExport, PeNativeImportTable, PeNativeLayout,
+    PeResourceSection, PeByteWriter, PeNativeImage, PeResourceEntry
+};
 
-# 原生 PE 镜像装配：把 x86-64 编码结果、数据段与导入请求编排为可执行文件或 DLL 字节。
-# 指令编码归 std.data.binary.x64，容器读写归 std.data.binary.pe，跨格式组合归本层。
-# 入口语义、导出集合与语言侧降低由上层适配器拥有，本层不认识任何语言 IR。
+# 原生 PE 镜像装配：仅负责把已编码的 x86-64 机器码、数据段与导入请求编排为 PE 字节。
+# 指令编码与汇编归 x64 目标层，容器读写归 std.data.binary.pe，跨格式组合归本层。
+# 本层不持有编码器，不认识任何语言 IR、ISA 指令选择或 ABI 帧布局。
 
-class EmitterPeImageBuilder {
-    encoder: X64Encoder
-    rdata: ArrayList<u8>
-    rdata_labels: ArrayList<X64Label>
-    data: ArrayList<u8>
-    data_labels: ArrayList<X64Label>
-    text_ptr_fixups: ArrayList<X64TextPtrFixup>
-    import_order: ArrayList<PeNativeImportRequest>
+# ── PE32+ 映像事实（具名零参函数，不散落裸数字） ──────────────────────────────
+
+# PE32+ 首选映像基址（Optional Header ImageBase）：本链接层唯一持有该事实。
+# std.data.binary.pe 容器头写出当前仍各自持有同一字面量；待该侧暴露结构化
+# ImageBase 字段后由其消费本事实，本层不保留第二份副本。
+micro emitter_pe_preferred_image_base() -> u64 {
+    return 0x180000000 as u64
 }
 
-imply EmitterPeImageBuilder {
-    micro new() -> Self {
-        return EmitterPeImageBuilder {
-            encoder: x64_encoder(),
-            rdata: ArrayList::new(0),
-            rdata_labels: ArrayList::new(0),
-            data: ArrayList::new(0),
-            data_labels: ArrayList::new(0),
-            text_ptr_fixups: ArrayList::new(0),
-            import_order: ArrayList::new(0)
-        }
-    }
-
-    micro push(mut self, instruction: X64Instruction) -> unit {
-        self.encoder.push(instruction)
-    }
-
-    micro add_data(mut self, label: LabelId, data: [u8]) -> u32 {
-        let offset: u32 = self.data.length() as u32
-        x64_set_label(self.data_labels, label, offset)
-        let mut index: usize = 0
-        while index < data.length() {
-            self.data.push(data⁅index⁆)
-            index = index + 1
-        }
-        return offset
-    }
-
-    # 注册导入并返回 IAT 槽索引；同一 `(dll, function)` 复用首个槽。
-    micro import_symbol(mut self, dll: utf8, function: utf8) -> usize {
-        let mut index: usize = 0
-        while index < self.import_order.length() {
-            let existing: PeNativeImportRequest = self.import_order⁅index⁆
-            if existing.dll == dll && existing.function == function {
-                return index
-            }
-            index = index + 1
-        }
-        self.import_order.push(PeNativeImportRequest { dll: dll, function: function })
-        return self.import_order.length() - 1
-    }
-
-    micro finish_encoded(self) -> Result<EncodedModule, utf8> {
-        return self.encoder.finish()
-    }
-
-    # 向 `.rdata` 追加数据并返回标签偏移；数据尾部补 NUL 分隔。
-    micro add_rdata(mut self, label: LabelId, data: [u8]) -> u32 {
-        let offset: u32 = self.rdata.length() as u32
-        x64_set_label(self.rdata_labels, label, offset)
-        let mut index: usize = 0
-        while index < data.length() {
-            self.rdata.push(data⁅index⁆)
-            index = index + 1
-        }
-        self.rdata.push(0 as u8)
-        return offset
-    }
-
-    # 在 `.rdata` 追加指向 `.text` 标签的 8 字节指针槽。
-    micro add_rdata_text_ptr(mut self, slot_label: LabelId, text_label: LabelId) -> u32 {
-        let offset: u32 = self.rdata.length() as u32
-        x64_set_label(self.rdata_labels, slot_label, offset)
-        let mut index: usize = 0
-        while index < 8 {
-            self.rdata.push(0 as u8)
-            index = index + 1
-        }
-        self.text_ptr_fixups.push(X64TextPtrFixup { offset: offset, label: text_label })
-        return offset
-    }
-
-    # 在 `.rdata` 追加连续 qword 槽位，各指向 `.text` 标签；`base_label` 标记首槽。
-    micro add_rdata_text_ptr_sequence(mut self, base_label: LabelId, text_labels: [LabelId]) -> u32 {
-        let offset: u32 = self.rdata.length() as u32
-        x64_set_label(self.rdata_labels, base_label, offset)
-        let mut index: usize = 0
-        while index < text_labels.length() {
-            let slot_offset: u32 = self.rdata.length() as u32
-            let mut byte_index: usize = 0
-            while byte_index < 8 {
-                self.rdata.push(0 as u8)
-                byte_index = byte_index + 1
-            }
-            self.text_ptr_fixups.push(X64TextPtrFixup {
-                offset: slot_offset,
-                label: text_labels⁅index⁆
-            })
-            index = index + 1
-        }
-        return offset
-    }
-
-    # 写出 PE32+ 可执行文件；入口标签必须存在于 `.text`。
-    micro build_executable(self, entry_label: LabelId) -> Result<[u8], utf8> {
-        let encoded: EncodedModule = match self.encoder.finish() {
-            case Fine(module):
-                module
-            case Fail(error):
-                return Fail(error)
-        }
-        let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
-        if entry_offset < 0 {
-            return Fail("缺少入口标签：{entry_label.value}")
-        }
-        let empty_exports: [PeNativeExport] = []
-        return emitter_build_pe_image(
-            encoded,
-            self.rdata.to_array(),
-            self.data.to_array(),
-            self.rdata_labels.to_array(),
-            self.data_labels.to_array(),
-            self.text_ptr_fixups.to_array(),
-            self.import_order.to_array(),
-            false,
-            "",
-            empty_exports,
-            entry_offset as u32,
-            [])
-    }
-
-    # 写出 PE32+ DLL；导出符号的偏移由调用方给出。
-    micro build_dll(self, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
-        let encoded: EncodedModule = match self.encoder.finish() {
-            case Fine(module):
-                module
-            case Fail(error):
-                return Fail(error)
-        }
-        return emitter_build_pe_image(
-            encoded,
-            self.rdata.to_array(),
-            self.data.to_array(),
-            self.rdata_labels.to_array(),
-            self.data_labels.to_array(),
-            self.text_ptr_fixups.to_array(),
-            self.import_order.to_array(),
-            true,
-            module_name,
-            exports,
-            0 as u32,
-            [])
-    }
-
-    # 由已编码模块直接写出 DLL（供上层适配器接入自己的编码结果）。
-    micro build_encoded_dll(self, encoded: EncodedModule, module_name: utf8, exports: [PeNativeExport]) -> Result<[u8], utf8> {
-        return emitter_build_pe_image(
-            encoded,
-            self.rdata.to_array(),
-            self.data.to_array(),
-            self.rdata_labels.to_array(),
-            self.data_labels.to_array(),
-            self.text_ptr_fixups.to_array(),
-            self.import_order.to_array(),
-            true,
-            module_name,
-            exports,
-            0 as u32,
-            [])
-    }
-
-    # 由已编码模块直接写出可执行文件。
-    micro build_encoded_executable(self, encoded: EncodedModule, entry_label: LabelId) -> Result<[u8], utf8> {
-        let entry_offset: i32 = x64_label_offset(encoded.labels, entry_label)
-        if entry_offset < 0 {
-            return Fail("缺少入口标签：{entry_label.value}")
-        }
-        let empty_exports: [PeNativeExport] = []
-        return emitter_build_pe_image(
-            encoded,
-            self.rdata.to_array(),
-            self.data.to_array(),
-            self.rdata_labels.to_array(),
-            self.data_labels.to_array(),
-            self.text_ptr_fixups.to_array(),
-            self.import_order.to_array(),
-            false,
-            "",
-            empty_exports,
-            entry_offset as u32,
-            [])
-    }
+# 由首选基址、节 RVA 与标签偏移计算机器码绝对地址；调用方只消费该结构化结果。
+micro emitter_pe_text_absolute_address(text_rva: u32, text_offset: u32) -> u64 {
+    return emitter_pe_preferred_image_base() + (text_rva + text_offset) as u64
 }
 
-micro emitter_find_import_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> i32 {
+micro emitter_find_import_slot(table: PeNativeImportTable, dll: utf8, function: utf8) -> Option<u32> {
     let mut index: usize = 0
     while index < table.slot_offsets.length() {
         if table.slot_dlls⁅index⁆ == dll && table.slot_functions⁅index⁆ == function {
-            return table.slot_offsets⁅index⁆ as i32
+            return Some(table.slot_offsets⁅index⁆ as u32)
         }
         index = index + 1
     }
-    return -1
+    return None
 }
 
 micro emitter_build_pe_image(
-    encoded: EncodedModule,
+    encoded: X64EncodedModule,
+    imports: [X64ImportRequest],
     rdata_bytes: [u8],
     data_bytes: [u8],
-    rdata_labels: [X64Label],
-    data_labels: [X64Label],
-    text_ptr_fixups: [X64TextPtrFixup],
+    rdata_labels: [DataLabel],
+    data_labels: [DataLabel],
+    text_ptr_fixups: [X64TextPointerFixup],
     import_order: [PeNativeImportRequest],
     is_dll: bool,
     module_name: utf8,
@@ -235,7 +62,10 @@ micro emitter_build_pe_image(
     }
     let table: PeNativeImportTable = pe_native_build_import_table(import_order)
     let edata_preview: [u8] = pe_native_build_export_directory(module_name, exports)
-    let resource_section: PeResourceSection = pe_native_build_resource_section(resource_entries)
+    let resource_section: PeResourceSection = match pe_native_build_resource_section(resource_entries) {
+        case Fine(section): section
+        case Fail(error): return Fail(error)
+    }
     let layout: PeNativeLayout = pe_native_layout_compute(
         encoded.text.length() as u32,
         rdata_bytes.length() as u32,
@@ -250,15 +80,17 @@ micro emitter_build_pe_image(
     let mut order_index: usize = 0
     while order_index < import_order.length() {
         let request: PeNativeImportRequest = import_order⁅order_index⁆
-        let slot_offset: i32 = emitter_find_import_slot(table, request.dll, request.function)
-        if slot_offset < 0 {
-            return Fail("缺少导入槽：" ++ request.dll ++ "!" ++ request.function)
+        match emitter_find_import_slot(table, request.dll, request.function) {
+            case Some(slot_offset):
+                iat_rvas.push(idata_rva + slot_offset)
+            case None:
+                return Fail("缺少导入槽：" ++ request.dll ++ "!" ++ request.function)
         }
-        iat_rvas.push(idata_rva + slot_offset as u32)
         order_index = order_index + 1
     }
     let text: [u8] = match native_link_apply_x64_relocations(
         encoded,
+        imports,
         layout.text.rva,
         rdata_labels,
         rdata_rva,
@@ -274,18 +106,21 @@ micro emitter_build_pe_image(
     rdata_writer.push_bytes(rdata_bytes)
     let mut ptr_index: usize = 0
     while ptr_index < text_ptr_fixups.length() {
-        let fixup: X64TextPtrFixup = text_ptr_fixups⁅ptr_index⁆
-        let text_offset: i32 = x64_label_offset(encoded.labels, fixup.label)
-        if text_offset < 0 {
-            return Fail("缺少 .text 标签：{fixup.label.value}")
+        let fixup: X64TextPointerFixup = text_ptr_fixups⁅ptr_index⁆
+        match data_label_offset(encoded.labels, fixup.label) {
+            case Some(text_offset):
+                let value: u64 = emitter_pe_text_absolute_address(layout.text.rva, text_offset)
+                rdata_writer.patch_u64_le(fixup.offset as usize, value)
+            case None:
+                return Fail("缺少 .text 标签：{fixup.label.value}")
         }
-        let value: u64 = 0x180000000 as u64
-            + (layout.text.rva + text_offset as u32) as u64
-        rdata_writer.patch_u64_le(fixup.offset as usize, value)
         ptr_index = ptr_index + 1
     }
     let rsrc_bytes: [u8] = if layout.has_rsrc {
-        pe_native_patch_resource_rvas(resource_section.bytes, layout.rsrc.rva, resource_entries)
+        match pe_native_patch_resource_rvas(resource_section, layout.rsrc.rva) {
+            case Fine(patched): patched
+            case Fail(error): return Fail(error)
+        }
     }
     else {
         resource_section.bytes

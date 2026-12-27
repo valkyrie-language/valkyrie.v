@@ -2,163 +2,195 @@ namespace nyar;
 
 using nyar;
 
-using std.collection::{ArrayList};
+using std.collection.{ArrayList, HashMap};
+using std.types.{Option, None};
+using std.text.{Utf8Builder};
 
-# Nyar 通用增量查询缓存：只依赖输入身份与依赖集合，不感知具体语言或包管理器。
-# 每次查询记录自身身份、值身份和依赖身份；源身份变化时按依赖精确失效。
-# 该结构可进程内独立使用，不要求 Legion 或任何工程清单存在。
+# Nyar 通用失效图：只记录查询读取了哪些结构化依赖身份，以及谁依赖它。
+# 本文件不感知具体语言、包管理器或结果类型；语言/分析/目标各自拥有自己的结果、
+# 等价性与诊断。失效沿实际读取的依赖边传播，禁止整库重算。
+#
+# 历史版本曾用 utf8 值 + utf8 依赖列表 + 线性包含扫描充当增量（字符串键伪增量），
+# 已物理废除：查询结果不再是 utf8 载体，依赖身份是结构化的 DependencyId，
+# 从属边经 HashMap 索引，失效不再线性扫描每条查询的依赖列表。
 
-structure IncrementalQueryEntry {
-    key: utf8
-    generation: u64
-    value: utf8
-    dependencies: [utf8]
+enums DependencyKind {
+    Source
+    Edge
+    Option
+    DeclSpace
+    ChildQuery
+    PackageFiles
+    PackageEdges
+}
+
+# 结构化依赖身份。Nyar 只持有身份键，不持有依赖指向的语言事实。
+# package_id 标识所属包实例；local 是包内可读名（路径、导入名、选项名、句柄名）；
+# detail 区分同一 local 下的不同观测面（接收者、子查询阶段等）。
+structure DependencyId {
+    kind: DependencyKind
+    package_id: utf8
+    local: utf8
+    detail: utf8
+}
+
+micro dependency_kind_code(kind: DependencyKind) -> u64 {
+    match kind {
+        case Source:
+            return 1
+        case Edge:
+            return 2
+        case Option:
+            return 3
+        case DeclSpace:
+            return 4
+        case ChildQuery:
+            return 5
+        case PackageFiles: return 6
+        case PackageEdges: return 7
+    }
+}
+
+micro dependency_equal(a: DependencyId, b: DependencyId) -> bool {
+    if dependency_kind_code(a.kind) != dependency_kind_code(b.kind) {
+        return false
+    }
+    return a.package_id == b.package_id && a.local == b.local && a.detail == b.detail
+}
+
+# Prefix variable fields by their byte length; package names and handles
+# are opaque and may themselves contain separators.
+micro dependency_key(id: DependencyId) -> utf8 {
+    let mut builder: Utf8Builder = Utf8Builder::new(32)
+    builder.append_u64(dependency_kind_code(id.kind))
+    builder.append(':' as char)
+    builder.append_u64(id.package_id.byte_length() as u64)
+    builder.append(':' as char)
+    builder.append(id.package_id)
+    builder.append_u64(id.local.byte_length() as u64)
+    builder.append(':' as char)
+    builder.append(id.local)
+    builder.append(id.detail)
+    return builder.build()
+}
+
+structure InvalidationNode {
+    deps: [DependencyId]
+    output: DependencyId
     valid: bool
 }
 
-structure IncrementalCacheStats {
-    total: usize
-    valid: usize
-    invalidated: usize
+class InvalidationGraph {
+    _nodes: HashMap<u64, InvalidationNode>
+    _producers: HashMap<utf8, u64>
+    _dependents: HashMap<utf8, ArrayList<u64>>
+    _invalidated: usize
 }
 
-class IncrementalCache {
-    _entries: ArrayList<IncrementalQueryEntry>
-    _generation: u64
-}
-
-imply IncrementalCache {
+imply InvalidationGraph {
     micro new() -> Self {
-        return IncrementalCache {
-            _entries: ArrayList::new(0),
-            _generation: 1
+        return InvalidationGraph {
+            _nodes: HashMap::new(0), _producers: HashMap::new(0),
+            _dependents: HashMap::new(0), _invalidated: 0
         }
     }
 
-    micro generation(self) -> u64 {
-        return self._generation
+    micro invalidated_count(self) -> usize { return self._invalidated }
+
+    micro is_valid(self, query_key: u64) -> bool {
+        let existing: Option<InvalidationNode> = self._nodes.get(query_key)
+        return existing.is_some() && existing.unwrap().valid
     }
 
-    micro lookup(self, key: utf8) -> IncrementalQueryEntry {
+    micro producer(self, output: DependencyId) -> Option<u64> {
+        if output.local == "" { return None }
+        return self._producers.get(dependency_key(output))
+    }
+
+    micro detach(mut self, query_key: u64, node: InvalidationNode) -> unit {
         let mut index: usize = 0
-        while index < self._entries.length() {
-            let entry: IncrementalQueryEntry = self._entries⁅index⁆
-            if entry.key == key {
-                return entry
-            }
-            index = index + 1
-        }
-        return IncrementalQueryEntry {
-            key: key,
-            generation: 0,
-            value: "",
-            dependencies: [],
-            valid: false
-        }
-    }
-
-    micro store(mut self, key: utf8, value: utf8, dependencies: [utf8]) -> unit {
-        let mut index: usize = 0
-        while index < self._entries.length() {
-            let entry: IncrementalQueryEntry = self._entries⁅index⁆
-            if entry.key == key {
-                self._entries⁅index⁆ = IncrementalQueryEntry {
-                    key: key,
-                    generation: self._generation,
-                    value: value,
-                    dependencies: dependencies,
-                    valid: true
+        while index < node.deps.length() {
+            let key: utf8 = dependency_key(node.deps⁅index⁆)
+            let readers: Option<ArrayList<u64>> = self._dependents.get(key)
+            if readers.is_some() {
+                let mut list: ArrayList<u64> = readers.unwrap()
+                let mut pos: usize = 0
+                while pos < list.length() {
+                    if list⁅pos⁆ == query_key {
+                        list.remove(pos + 1)
+                        break
+                    }
+                    pos = pos + 1
                 }
-                return
+                if list.length() == 0 { self._dependents.remove(key) }
             }
             index = index + 1
         }
-        self._entries.push(IncrementalQueryEntry {
-            key: key,
-            generation: self._generation,
-            value: value,
-            dependencies: dependencies,
-            valid: true
-        })
+        if node.output.local != "" {
+            self._producers.remove(dependency_key(node.output))
+            self.invalidate(node.output)
+        }
     }
 
-    # 失效所有直接或间接依赖指定身份的查询；返回被标记失效的条目数。
-    micro invalidate(mut self, identity: utf8) -> usize {
-        let mut count: usize = 0
+    # Only committed result handles are legal child edges. Diagnostics with
+    # no result may be memoized but cannot become another query's input.
+    micro record(mut self, query_key: u64, output: DependencyId, deps: [DependencyId]) -> bool {
+        let previous: Option<u64> = self.producer(output)
+        if previous.is_some() && previous.unwrap() != query_key { return false }
+        let existing: Option<InvalidationNode> = self._nodes.get(query_key)
+        if existing.is_some() { self.detach(query_key, existing.unwrap()) }
         let mut index: usize = 0
-        while index < self._entries.length() {
-            let entry: IncrementalQueryEntry = self._entries⁅index⁆
-            if entry.valid && incremental_list_contains(entry.dependencies, identity) {
-                self._entries⁅index⁆ = IncrementalQueryEntry {
-                    key: entry.key,
-                    generation: entry.generation,
-                    value: entry.value,
-                    dependencies: entry.dependencies,
-                    valid: false
-                }
-                count = count + 1
+        while index < deps.length() {
+            let key: utf8 = dependency_key(deps⁅index⁆)
+            let readers: Option<ArrayList<u64>> = self._dependents.get(key)
+            if readers.is_some() {
+                let mut list: ArrayList<u64> = readers.unwrap()
+                if !list.contains(query_key) { list.push(query_key) }
+            }
+            else {
+                let mut list: ArrayList<u64> = ArrayList::new(1)
+                list.push(query_key)
+                self._dependents.insert(key, list)
             }
             index = index + 1
         }
-        return count
+        if output.local != "" { self._producers.insert(dependency_key(output), query_key) }
+        self._nodes.insert(query_key, InvalidationNode { deps: deps, output: output, valid: true })
+        return true
     }
 
-    micro invalidate_all(mut self) -> unit {
-        let mut index: usize = 0
-        while index < self._entries.length() {
-            let entry: IncrementalQueryEntry = self._entries⁅index⁆
-            if entry.valid {
-                self._entries⁅index⁆ = IncrementalQueryEntry {
-                    key: entry.key,
-                    generation: entry.generation,
-                    value: entry.value,
-                    dependencies: entry.dependencies,
-                    valid: false
-                }
+    # Follow outputs, never the other inputs of a reader. A query sharing
+    # an unchanged input with an invalidated sibling remains valid.
+    micro invalidate(mut self, dep: DependencyId) -> usize {
+        let mut queue: ArrayList<DependencyId> = ArrayList::new(1)
+        queue.push(dep)
+        let mut newly: usize = 0
+        let mut cursor: usize = 0
+        while cursor < queue.length() {
+            let readers: Option<ArrayList<u64>> = self._dependents.get(dependency_key(queue⁅cursor⁆))
+            cursor = cursor + 1
+            if readers.is_none() { continue }
+            let list: ArrayList<u64> = readers.unwrap()
+            let mut index: usize = 0
+            while index < list.length() {
+                let key: u64 = list⁅index⁆
+                index = index + 1
+                let existing: Option<InvalidationNode> = self._nodes.get(key)
+                if existing.is_none() || !existing.unwrap().valid { continue }
+                let node: InvalidationNode = existing.unwrap()
+                self._nodes.insert(key, InvalidationNode { deps: node.deps, output: node.output, valid: false })
+                newly = newly + 1
+                if node.output.local != "" { queue.push(node.output) }
             }
-            index = index + 1
         }
-        self._generation = self._generation + 1
+        self._invalidated = self._invalidated + newly
+        return newly
     }
 
-    micro stats(self) -> IncrementalCacheStats {
-        let mut valid_count: usize = 0
-        let mut index: usize = 0
-        while index < self._entries.length() {
-            if self._entries⁅index⁆.valid {
-                valid_count = valid_count + 1
-            }
-            index = index + 1
-        }
-        return IncrementalCacheStats {
-            total: self._entries.length(),
-            valid: valid_count,
-            invalidated: self._entries.length() - valid_count
-        }
+    micro clear(mut self) -> unit {
+        self._nodes.clear()
+        self._dependents.clear()
+        self._producers.clear()
+        self._invalidated = 0
     }
-}
-
-micro incremental_list_contains(items: [utf8], value: utf8) -> bool {
-    let mut index: usize = 0
-    while index < items.length() {
-        if items⁅index⁆ == value {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-# 由有序输入身份合成稳定查询身份；分隔符避免相邻段拼接歧义。
-micro incremental_identity(parts: [utf8]) -> utf8 {
-    let mut identity: utf8 = ""
-    let mut index: usize = 0
-    while index < parts.length() {
-        if index > 0 {
-            identity = identity ++ "\u001f"
-        }
-        identity = identity ++ parts⁅index⁆
-        index = index + 1
-    }
-    return identity
 }

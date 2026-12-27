@@ -1,160 +1,91 @@
 namespace nyar.emitter.native.x64;
 
 using nyar.emitter.native.x64;
-using nyar.emitter.native.machine;
-using nyar.emitter.native.builder;
-using nyar.emitter.native.abi;
-using nyar.emitter.native.link;
-using std.data.binary.pe.{PeNativeExport};
-using std.collection.{ArrayList};
-using std.types.{Result};
+using nyar.emitter.native.x64.program;
+using nyar.emitter.native.x64.abi.{X64Abi, X64CallLayout, X64ParamPlacement, Register, Stack, x64_abi_call_layout, x64_abi_layout_for_count};
+using nyar.emitter.native.x64.frame.{X64FramePlan, x64_plan_frame, x64_frame_local_offset, x64_frame_parameter_offset, x64_frame_call_stack_offset};
+using std.collection.{ArrayList, HashMap};
+using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.binary.x64.{
-    LabelId, label_id, X64Instruction, Label, EncodedModule, x64_label_offset,
-    SubRsp, AddRsp, Ret, Jmp, Je, Jne, CallLabel, CallImport, LeaRipRelative, LeaDataRelative,
+    SubRsp, AddRsp, CallReg, Ret, LeaRipRelative, LeaRspOffset,
     MovRegImm64, MovRegImm32, MovRegReg, MovRegRspOffset, MovRspOffsetReg32,
     MovRegMemReg, MovMemRegReg,
     MovzxRegMem8, MovzxRegMem16, MovzxRegMem32, MovMem8Reg, MovMem16Reg, MovMem32Reg,
-    XorReg, CmpRegReg, CmpRegImm32, SetccRax, AddRegReg, SubRegReg, ImulRegReg,
+    XorReg, CmpRegReg, CmpRegImm32, Setcc, MovzxRegReg8, AddRegReg, SubRegReg, ImulRegReg,
     AndRegReg, OrRegReg, XorReg64, ShiftLeftCl, ShiftRightArithmeticCl, ShiftRightLogicalCl,
     NotReg, NegReg, Cqo, IdivReg, DivReg,
     SignExtend8, SignExtend16, SignExtend32, ZeroExtend8, ZeroExtend16, ZeroExtend32,
     ConditionCode, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     Below, BelowEqual, Above, AboveEqual, Rax, Rcx, Rdx, R8, R9
 };
+using std.data.binary.{LabelId, data_label_id};
 
-# Native 机器表示 → x86-64 指令选择与帧计划。
-# 本模块只认识 Native 机器表示、Native ABI 和 x64 编码器，不依赖任何语言前端类型。
-
-structure NativeX64FunctionLabel {
-    function: NativeFunctionId
-    label: LabelId
-}
-
-structure NativeX64BlockLabel {
-    function: NativeFunctionId
-    block: NativeBlockId
-    label: LabelId
-}
-
-structure NativeX64ValueSlot {
-    value: NativeValueId
-    slot: u32
-}
+# x64 机器表示 → x86-64 指令选择与帧计划。
+# 本模块只认识 x64 程序表示、x64 ABI 和 x64 指令编码器，不依赖任何语言前端类型。
 
 structure NativeX64DataLabel {
-    data: NativeDataId
     label: LabelId
     writable: bool
 }
 
 class NativeX64Codegen {
     next_label: u32
-    function_labels: ArrayList<NativeX64FunctionLabel>
-    block_labels: ArrayList<NativeX64BlockLabel>
-    data_labels: ArrayList<NativeX64DataLabel>
+    function_labels: HashMap<u64, LabelId>
+    block_labels: HashMap<u64, LabelId>
+    data_labels: HashMap<u64, NativeX64DataLabel>
 }
 
 micro native_x64_codegen() -> NativeX64Codegen {
     return NativeX64Codegen {
         next_label: 0 as u32,
-        function_labels: ArrayList::new(0),
-        block_labels: ArrayList::new(0),
-        data_labels: ArrayList::new(0)
+        function_labels: HashMap::new(0),
+        block_labels: HashMap::new(0),
+        data_labels: HashMap::new(0)
     }
-}
-
-micro native_x64_data_label(mut codegen: NativeX64Codegen, data: NativeDataId, writable: bool) -> LabelId {
-    let mut index: usize = 0
-    while index < codegen.data_labels.length() {
-        if codegen.data_labels⁅index⁆.data.value == data.value {
-            return codegen.data_labels⁅index⁆.label
-        }
-        index = index + 1
-    }
-    let label: LabelId = native_x64_new_label(codegen)
-    codegen.data_labels.push(NativeX64DataLabel { data: data, label: label, writable: writable })
-    return label
-}
-
-micro native_x64_data_is_writable(codegen: NativeX64Codegen, data: NativeDataId) -> bool {
-    let mut index: usize = 0
-    while index < codegen.data_labels.length() {
-        if codegen.data_labels⁅index⁆.data.value == data.value {
-            return codegen.data_labels⁅index⁆.writable
-        }
-        index = index + 1
-    }
-    return false
 }
 
 micro native_x64_new_label(mut codegen: NativeX64Codegen) -> LabelId {
-    let result: LabelId = label_id(codegen.next_label)
+    let result: LabelId = data_label_id(codegen.next_label)
     codegen.next_label = codegen.next_label + 1 as u32
     return result
 }
 
-micro native_x64_function_label(mut codegen: NativeX64Codegen, function: NativeFunctionId) -> LabelId {
-    let mut index: usize = 0
-    while index < codegen.function_labels.length() {
-        let entry: NativeX64FunctionLabel = codegen.function_labels⁅index⁆
-        if entry.function.value == function.value {
-            return entry.label
-        }
-        index = index + 1
+micro native_x64_function_label(mut codegen: NativeX64Codegen, function: X64FunctionId) -> LabelId {
+    let key: u64 = function.value as u64
+    match codegen.function_labels.get(key) {
+        case Some(existing): return existing
+        case None: ()
     }
     let label: LabelId = native_x64_new_label(codegen)
-    codegen.function_labels.push(NativeX64FunctionLabel { function: function, label: label })
+    let previous: Option<LabelId> = codegen.function_labels.insert(key, label)
     return label
 }
 
-micro native_x64_block_label(
-    mut codegen: NativeX64Codegen,
-    function: NativeFunctionId,
-    block: NativeBlockId
-) -> LabelId {
-    let mut index: usize = 0
-    while index < codegen.block_labels.length() {
-        let entry: NativeX64BlockLabel = codegen.block_labels⁅index⁆
-        if entry.function.value == function.value && entry.block.value == block.value {
-            return entry.label
-        }
-        index = index + 1
+micro native_x64_block_label(mut codegen: NativeX64Codegen, function: X64FunctionId, basic_block: X64BlockId) -> LabelId {
+    let key: u64 = ((function.value as u64) << 32) | (basic_block.value as u64)
+    match codegen.block_labels.get(key) {
+        case Some(existing): return existing
+        case None: ()
     }
     let label: LabelId = native_x64_new_label(codegen)
-    codegen.block_labels.push(NativeX64BlockLabel {
-        function: function,
-        block: block,
-        label: label
-    })
+    let previous: Option<LabelId> = codegen.block_labels.insert(key, label)
     return label
 }
 
-micro native_x64_value_slot(slots: [NativeX64ValueSlot], value: NativeValueId) -> i32 {
-    let mut index: usize = 0
-    while index < slots.length() {
-        if slots⁅index⁆.value.value == value.value {
-            return slots⁅index⁆.slot as i32
-        }
-        index = index + 1
-    }
-    return -1
+micro native_x64_add_value_slot(mut slots: HashMap<u64, u32>, value: X64ValueId) -> unit {
+    let key: u64 = value.value as u64
+    if slots.contains_key(key) { return }
+    let previous: Option<u32> = slots.insert(key, slots.length() as u32)
 }
 
-micro native_x64_add_value_slot(mut slots: ArrayList<NativeX64ValueSlot>, value: NativeValueId) -> unit {
-    if native_x64_value_slot(slots.to_array(), value) >= 0 {
-        return
-    }
-    slots.push(NativeX64ValueSlot { value: value, slot: slots.length() as u32 })
-}
-
-micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot] {
-    let mut slots: ArrayList<NativeX64ValueSlot> = ArrayList::new(0)
+micro native_x64_function_slots(function: X64Function) -> HashMap<u64, u32> {
+    let mut slots: HashMap<u64, u32> = HashMap::new(0)
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
-        let block: NativeBlock = function.blocks⁅block_index⁆
+        let basic_block: X64Block = function.blocks⁅block_index⁆
         let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            match block.instructions⁅instruction_index⁆ {
+        while instruction_index < basic_block.instructions.length() {
+            match basic_block.instructions⁅instruction_index⁆ {
                 case Parameter { index, scalar, result }:
                     native_x64_add_value_slot(slots, result)
                 case IntegerConstant { value, result }:
@@ -177,12 +108,24 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
                         argument_index = argument_index + 1
                     }
                     native_x64_add_value_slot(slots, result)
+                case CallIndirect { address, arguments, result }:
+                    native_x64_add_value_slot(slots, address)
+                    let mut argument_index: usize = 0
+                    while argument_index < arguments.length() {
+                        native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
+                        argument_index = argument_index + 1
+                    }
+                    native_x64_add_value_slot(slots, result)
                 case CallImport { import_id, arguments, result }:
                     let mut argument_index: usize = 0
                     while argument_index < arguments.length() {
                         native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
                         argument_index = argument_index + 1
                     }
+                    native_x64_add_value_slot(slots, result)
+                case FunctionAddress { callee, result }:
+                    native_x64_add_value_slot(slots, result)
+                case StackArea { slot_count, result }:
                     native_x64_add_value_slot(slots, result)
                 case DataAddress { data, offset, result }:
                     native_x64_add_value_slot(slots, result)
@@ -198,7 +141,7 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
             }
             instruction_index = instruction_index + 1
         }
-        match block.terminator {
+        match basic_block.terminator {
             case BranchIfZero { condition, then_block, else_block }:
                 native_x64_add_value_slot(slots, condition)
             case ReturnValue { value }:
@@ -208,18 +151,24 @@ micro native_x64_function_slots(function: NativeFunction) -> [NativeX64ValueSlot
         }
         block_index = block_index + 1
     }
-    return slots.to_array()
+    return slots
 }
 
-micro native_x64_max_call_args(function: NativeFunction) -> usize {
+micro native_x64_max_call_args(function: X64Function) -> usize {
     let mut max_args: usize = 0
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
-        let block: NativeBlock = function.blocks⁅block_index⁆
+        let basic_block: X64Block = function.blocks⁅block_index⁆
         let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            match block.instructions⁅instruction_index⁆ {
+        while instruction_index < basic_block.instructions.length() {
+            match basic_block.instructions⁅instruction_index⁆ {
                 case Call { callee, arguments, result }:
+                    if arguments.length() > max_args {
+                        max_args = arguments.length()
+                    }
+                case CallIndirect { address, arguments, result }:
+                    if arguments.length() > max_args { max_args = arguments.length() }
+                case CallImport { import_id, arguments, result }:
                     if arguments.length() > max_args {
                         max_args = arguments.length()
                     }
@@ -233,12 +182,13 @@ micro native_x64_max_call_args(function: NativeFunction) -> usize {
     return max_args
 }
 
-micro native_x64_value_offset(slots: [NativeX64ValueSlot], value: NativeValueId, frame_base: u32) -> i32 {
-    let slot: i32 = native_x64_value_slot(slots, value)
-    if slot < 0 {
-        return -1
+micro native_x64_value_offset(slots: HashMap<u64, u32>, value: X64ValueId, plan: X64FramePlan, missing: utf8) -> Result<i32, utf8> {
+    match slots.get(value.value as u64) {
+        case Some(slot):
+            return Fine(x64_frame_local_offset(plan, slot))
+        case None:
+            return Fail(missing)
     }
-    return frame_base as i32 + slot * 8
 }
 
 micro native_x64_condition(operation: NativeCompareOperation) -> ConditionCode {
@@ -266,57 +216,98 @@ micro native_x64_condition(operation: NativeCompareOperation) -> ConditionCode {
     }
 }
 
-micro native_x64_import_request(imports: [NativeImportRequest], import_id: NativeImportId) -> i32 {
+micro native_x64_import_request(imports: [X64ImportRequest], import_id: X64ImportId) -> Result<X64ImportRequest, utf8> {
     let mut index: usize = 0
     while index < imports.length() {
         if imports⁅index⁆.id.value == import_id.value {
-            return index as i32
+            return Fine(imports⁅index⁆)
         }
         index = index + 1
     }
-    return -1
+    return Fail("x64 外部调用缺少导入声明：{import_id.value}")
+}
+
+private micro native_x64_place_arguments(
+    mut builder: NativeX64ModuleEmitter,
+    slots: HashMap<u64, u32>,
+    plan: X64FramePlan,
+    abi: X64Abi,
+    arguments: [X64ValueId]
+) -> Result<bool, utf8> {
+    let call_layout: X64CallLayout = x64_abi_layout_for_count(abi, arguments.length())
+    let mut argument_index: usize = 0
+    while argument_index < arguments.length() {
+        let argument_offset: i32 = match native_x64_value_offset(slots, arguments⁅argument_index⁆, plan, "x64 值缺少栈槽") {
+            case Fine(displacement): displacement
+            case Fail(error): return Fail(error)
+        }
+        let placement: X64ParamPlacement = call_layout.placements⁅argument_index⁆
+        match placement {
+            case Register { reg }:
+                builder.push(MovRegRspOffset { dst: reg, offset: argument_offset })
+            case Stack { entry_rsp_offset }:
+                let stack_offset: i32 = match x64_frame_call_stack_offset(placement) {
+                    case Fine(displacement): displacement
+                    case Fail(error): return Fail(error)
+                }
+                builder.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
+                builder.push(MovRspOffsetReg32 { offset: stack_offset, src: Rax })
+        }
+        argument_index = argument_index + 1
+    }
+    return Fine(true)
 }
 
 micro native_x64_emit_instruction(
     mut codegen: NativeX64Codegen,
-    mut builder: EmitterPeImageBuilder,
-    slots: [NativeX64ValueSlot],
-    imports: [NativeImportRequest],
-    frame_base: u32,
-    abi: NativeAbi,
-    instruction: NativeInstruction
+    mut builder: NativeX64ModuleEmitter,
+    slots: HashMap<u64, u32>,
+    imports: [X64ImportRequest],
+    plan: X64FramePlan,
+    abi: X64Abi,
+    signature: X64Signature,
+    instruction: X64Operation,
+    area_slot: u32
 ) -> Result<bool, utf8> {
     match instruction {
         case Parameter { index, scalar, result }:
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if result_offset < 0 {
-                return Fail("Native 参数结果缺少栈槽")
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
-            let stack_index: i32 = native_abi_arg_stack_index(abi, index as usize)
-            if stack_index < 0 {
-                builder.push(MovRspOffsetReg32 {
-                    offset: result_offset,
-                    src: native_abi_arg_register(abi, index as usize)
-                })
-            } else {
-                let incoming: i32 = native_abi_stack_arg_base(abi) + stack_index * 8
-                builder.push(MovRegRspOffset { dst: Rax, offset: incoming })
-                builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            let layout: X64CallLayout = x64_abi_call_layout(abi, signature)
+            if index as usize >= layout.placements.length() {
+                return Fail("x64 参数索引超出函数签名")
+            }
+            let placement: X64ParamPlacement = layout.placements⁅index as usize⁆
+            match placement {
+                case Register { reg }:
+                    builder.push(MovRspOffsetReg32 { offset: result_offset, src: reg })
+                case Stack { entry_rsp_offset }:
+                    let incoming: i32 = match x64_frame_parameter_offset(plan, placement) {
+                        case Fine(displacement): displacement
+                        case Fail(error): return Fail(error)
+                    }
+                    builder.push(MovRegRspOffset { dst: Rax, offset: incoming })
+                    builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             }
             return Fine(true)
         case IntegerConstant { value, result }:
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if result_offset < 0 {
-                return Fail("Native 常量结果缺少栈槽")
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegImm64 { reg: Rax, imm: value as u64 })
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case IntegerUnary { operation, scalar, operand, result }:
-            let operand_offset: i32 = native_x64_value_offset(slots, operand, frame_base)
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if operand_offset < 0 || result_offset < 0 {
-                return Fail("Native 整数一元运算操作数缺少栈槽")
+            let operand_offset: i32 = match native_x64_value_offset(slots, operand, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: operand_offset })
             match operation {
@@ -334,11 +325,17 @@ micro native_x64_emit_instruction(
                 else:
                     return Fail("x64 仅实现 Wrap 溢出行为")
             }
-            let lhs_offset: i32 = native_x64_value_offset(slots, lhs, frame_base)
-            let rhs_offset: i32 = native_x64_value_offset(slots, rhs, frame_base)
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if lhs_offset < 0 || rhs_offset < 0 || result_offset < 0 {
-                return Fail("Native 整数运算操作数缺少栈槽")
+            let lhs_offset: i32 = match native_x64_value_offset(slots, lhs, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let rhs_offset: i32 = match native_x64_value_offset(slots, rhs, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: lhs_offset })
             builder.push(MovRegRspOffset { dst: Rcx, offset: rhs_offset })
@@ -379,93 +376,109 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case Compare { operation, scalar, lhs, rhs, result }:
-            let lhs_offset: i32 = native_x64_value_offset(slots, lhs, frame_base)
-            let rhs_offset: i32 = native_x64_value_offset(slots, rhs, frame_base)
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if lhs_offset < 0 || rhs_offset < 0 || result_offset < 0 {
-                return Fail("Native 比较操作数缺少栈槽")
+            let lhs_offset: i32 = match native_x64_value_offset(slots, lhs, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let rhs_offset: i32 = match native_x64_value_offset(slots, rhs, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: lhs_offset })
             builder.push(MovRegRspOffset { dst: Rcx, offset: rhs_offset })
             builder.push(CmpRegReg { dst: Rax, src: Rcx })
-            builder.push(SetccRax { cc: native_x64_condition(operation) })
+            let condition: ConditionCode = native_x64_condition(operation)
+            builder.push(Setcc { cc: condition, dst: Rax })
+            builder.push(MovzxRegReg8 { dst: Rax, src: Rax })
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case Call { callee, arguments, result }:
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if result_offset < 0 {
-                return Fail("Native 调用结果缺少栈槽")
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
-            let mut argument_index: usize = 0
-            while argument_index < arguments.length() {
-                let argument_offset: i32 = native_x64_value_offset(slots, arguments⁅argument_index⁆, frame_base)
-                if argument_offset < 0 {
-                    return Fail("Native 调用实参缺少栈槽")
-                }
-                let stack_index: i32 = native_abi_arg_stack_index(abi, argument_index)
-                if stack_index < 0 {
-                    builder.push(MovRegRspOffset {
-                        dst: native_abi_arg_register(abi, argument_index),
-                        offset: argument_offset
-                    })
-                } else {
-                    builder.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
-                    builder.push(MovRspOffsetReg32 {
-                        offset: native_abi_stack_arg_base(abi) + stack_index * 8,
-                        src: Rax
-                    })
-                }
-                argument_index = argument_index + 1
+            match native_x64_place_arguments(builder, slots, plan, abi, arguments) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
             }
-            builder.push(CallLabel { label: native_x64_function_label(codegen, callee) })
+            builder.call_label(native_x64_function_label(codegen, callee))
+            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
+            return Fine(true)
+        case CallIndirect { address, arguments, result }:
+            let target_offset: i32 = match native_x64_value_offset(slots, address, plan, "missing call target") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "missing result slot") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            match native_x64_place_arguments(builder, slots, plan, abi, arguments) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            # RAX is scratch while moving stack arguments. Load the target last.
+            builder.push(MovRegRspOffset { dst: Rax, offset: target_offset })
+            builder.push(CallReg { reg: Rax })
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case CallImport { import_id, arguments, result }:
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if result_offset < 0 {
-                return Fail("Native 外部调用结果缺少栈槽")
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
-            let import_index: i32 = native_x64_import_request(imports, import_id)
-            if import_index < 0 {
-                return Fail("Native 外部调用缺少导入声明")
+            let request: X64ImportRequest = match native_x64_import_request(imports, import_id) {
+                case Fine(value):
+                    value
+                case Fail(error):
+                    return Fail(error)
             }
-            let request: NativeImportRequest = imports⁅import_index as usize⁆
-            let slot: usize = builder.import_symbol(request.library, request.symbol)
-            let mut argument_index: usize = 0
-            while argument_index < arguments.length() {
-                let argument_offset: i32 = native_x64_value_offset(slots, arguments⁅argument_index⁆, frame_base)
-                if argument_offset < 0 {
-                    return Fail("Native 外部调用实参缺少栈槽")
-                }
-                let stack_index: i32 = native_abi_arg_stack_index(abi, argument_index)
-                if stack_index < 0 {
-                    builder.push(MovRegRspOffset {
-                        dst: native_abi_arg_register(abi, argument_index),
-                        offset: argument_offset
-                    })
-                } else {
-                    builder.push(MovRegRspOffset { dst: Rax, offset: argument_offset })
-                    builder.push(MovRspOffsetReg32 {
-                        offset: native_abi_stack_arg_base(abi) + stack_index * 8,
-                        src: Rax
-                    })
-                }
-                argument_index = argument_index + 1
+            match builder.import_slot(request.id) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
             }
-            builder.push(CallImport { slot: slot })
+            match native_x64_place_arguments(builder, slots, plan, abi, arguments) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            builder.call_import(import_id)
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
-        case DataAddress { data, offset, result }:
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if result_offset < 0 {
-                return Fail("Native 数据地址结果缺少栈槽")
+        case FunctionAddress { callee, result }:
+            let destination: i32 = match native_x64_value_offset(slots, result, plan, "missing callback slot") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
-            let label: LabelId = native_x64_data_label(codegen, data, native_x64_data_is_writable(codegen, data))
-            if native_x64_data_is_writable(codegen, data) {
-                builder.push(LeaDataRelative { dst: Rax, label: label })
+            builder.lea_text(Rax, native_x64_function_label(codegen, callee))
+            builder.push(MovRspOffsetReg32 { offset: destination, src: Rax })
+            return Fine(true)
+        case StackArea { slot_count, result }:
+            let destination: i32 = match native_x64_value_offset(slots, result, plan, "missing area slot") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            builder.push(LeaRspOffset { dst: Rax, offset: x64_frame_local_offset(plan, area_slot) })
+            builder.push(MovRspOffsetReg32 { offset: destination, src: Rax })
+            return Fine(true)
+        case DataAddress { data, offset, result }:
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let section: NativeX64DataLabel = match codegen.data_labels.get(data.value as u64) {
+                case Some(found): found
+                case None: return Fail("unknown data identity")
+            }
+            let label: LabelId = section.label
+            if section.writable {
+                builder.lea_data(Rax, label)
             }
             else {
-                builder.push(LeaRipRelative { dst: Rax, label: label })
+                builder.lea_rdata(Rax, label)
             }
             if offset > 0 as u32 {
                 builder.push(MovRegImm32 { reg: Rcx, imm: offset })
@@ -474,10 +487,13 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case IntegerCast { value, from, to, kind, result }:
-            let value_offset: i32 = native_x64_value_offset(slots, value, frame_base)
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if value_offset < 0 || result_offset < 0 {
-                return Fail("Native 整数转换操作数缺少栈槽")
+            let value_offset: i32 = match native_x64_value_offset(slots, value, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
             match kind {
@@ -512,10 +528,13 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case Load { base, offset, scalar, result }:
-            let base_offset: i32 = native_x64_value_offset(slots, base, frame_base)
-            let result_offset: i32 = native_x64_value_offset(slots, result, frame_base)
-            if base_offset < 0 || result_offset < 0 {
-                return Fail("Native 访存读取操作数缺少栈槽")
+            let base_offset: i32 = match native_x64_value_offset(slots, base, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: base_offset })
             match scalar {
@@ -529,10 +548,13 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case Store { base, offset, scalar, value }:
-            let base_offset: i32 = native_x64_value_offset(slots, base, frame_base)
-            let value_offset: i32 = native_x64_value_offset(slots, value, frame_base)
-            if base_offset < 0 || value_offset < 0 {
-                return Fail("Native 访存写入操作数缺少栈槽")
+            let base_offset: i32 = match native_x64_value_offset(slots, base, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
+            }
+            let value_offset: i32 = match native_x64_value_offset(slots, value, plan, "x64 值缺少栈槽") {
+                case Fine(displacement): displacement
+                case Fail(error): return Fail(error)
             }
             builder.push(MovRegRspOffset { dst: Rax, offset: base_offset })
             builder.push(MovRegRspOffset { dst: Rcx, offset: value_offset })
@@ -550,77 +572,112 @@ micro native_x64_emit_instruction(
 
 micro native_x64_emit_function(
     mut codegen: NativeX64Codegen,
-    mut builder: EmitterPeImageBuilder,
-    imports: [NativeImportRequest],
-    function: NativeFunction,
-    abi: NativeAbi
+    mut builder: NativeX64ModuleEmitter,
+    imports: [X64ImportRequest],
+    function: X64Function,
+    abi: X64Abi
 ) -> Result<bool, utf8> {
-    let slots: [NativeX64ValueSlot] = native_x64_function_slots(function)
+    let slots: HashMap<u64, u32> = native_x64_function_slots(function)
     let max_call_args: usize = native_x64_max_call_args(function)
-    let frame_base: u32 = native_abi_frame_base_offset(abi, max_call_args)
-    let frame_size: u32 = native_abi_frame_size(frame_base, slots.length())
-    builder.push(Label { id: native_x64_function_label(codegen, function.id) })
+    # Addressable storage follows value slots and is private to this activation.
+    let mut local_count: usize = slots.length()
+    let mut scan: usize = 0
+    while scan < function.blocks.length() {
+        let instructions: [X64Operation] = function.blocks⁅scan⁆.instructions
+        let mut item: usize = 0
+        while item < instructions.length() {
+            match instructions⁅item⁆ {
+                case StackArea { slot_count, result }:
+                    if slot_count == 0 { return Fail("invalid stack area") }
+                    let total: usize = local_count + (slot_count as usize)
+                    if total < local_count { return Fail("stack area overflow") }
+                    local_count = total
+                else: ()
+            }
+            item = item + 1
+        }
+        scan = scan + 1
+    }
+    let plan: X64FramePlan = match x64_plan_frame(abi, max_call_args, local_count) {
+        case Fine(layout): layout
+        case Fail(reason): return Fail(reason)
+    }
+    let mut area_slot: u32 = slots.length() as u32
+    let frame_size: i32 = plan.frame_size
+    builder.label(native_x64_function_label(codegen, function.id))
     builder.push(SubRsp { imm: frame_size })
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
-        let block: NativeBlock = function.blocks⁅block_index⁆
-        builder.push(Label { id: native_x64_block_label(codegen, function.id, block.id) })
+        let basic_block: X64Block = function.blocks⁅block_index⁆
+        builder.label(native_x64_block_label(codegen, function.id, basic_block.id))
         let mut instruction_index: usize = 0
-        while instruction_index < block.instructions.length() {
-            match native_x64_emit_instruction(codegen, builder, slots, imports, frame_base, abi, block.instructions⁅instruction_index⁆) {
+        while instruction_index < basic_block.instructions.length() {
+            match native_x64_emit_instruction(codegen, builder, slots, imports, plan, abi, function.signature, basic_block.instructions⁅instruction_index⁆, area_slot) {
                 case Fine(_):
                     ()
                 case Fail(error):
                     return Fail(error)
             }
+            match basic_block.instructions⁅instruction_index⁆ {
+                case StackArea { slot_count, result }: area_slot = area_slot + slot_count
+                else: ()
+            }
             instruction_index = instruction_index + 1
         }
-        match block.terminator {
+        match basic_block.terminator {
             case Jump { target }:
-                builder.push(Jmp { label: native_x64_block_label(codegen, function.id, target) })
+                builder.jump(native_x64_block_label(codegen, function.id, target))
             case BranchIfZero { condition, then_block, else_block }:
-                let condition_offset: i32 = native_x64_value_offset(slots, condition, frame_base)
-                if condition_offset < 0 {
-                    return Fail("Native 分支条件缺少栈槽")
+                let condition_offset: i32 = match native_x64_value_offset(slots, condition, plan, "x64 值缺少栈槽") {
+                    case Fine(offset): offset
+                    case Fail(error): return Fail(error)
                 }
                 builder.push(MovRegRspOffset { dst: Rax, offset: condition_offset })
-                builder.push(CmpRegImm32 { reg: Rax, imm: 0 as u32 })
-                builder.push(Je { label: native_x64_block_label(codegen, function.id, then_block) })
-                builder.push(Jmp { label: native_x64_block_label(codegen, function.id, else_block) })
+                builder.push(CmpRegImm32 { reg: Rax, imm: 0 as i32 })
+                builder.branch(Equal, native_x64_block_label(codegen, function.id, then_block))
+                builder.jump(native_x64_block_label(codegen, function.id, else_block))
             case ReturnValue { value }:
-                let value_offset: i32 = native_x64_value_offset(slots, value, frame_base)
-                if value_offset < 0 {
-                    return Fail("Native 返回值缺少栈槽")
+                let value_offset: i32 = match native_x64_value_offset(slots, value, plan, "x64 值缺少栈槽") {
+                    case Fine(offset): offset
+                    case Fail(error): return Fail(error)
                 }
                 builder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
                 builder.push(AddRsp { imm: frame_size })
                 builder.push(Ret)
             case Unreachable:
-                return Fail("Native 基本块缺少终结符")
+                return Fail("x64 基本块缺少终结符")
         }
         block_index = block_index + 1
     }
     return Fine(true)
 }
 
-micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result<[u8], utf8> {
+# 把 x64 模块发射为容器中立的 x86-64 产物；导出按传入集合解析为标签。
+micro native_x64_emit_module(module: X64Module, abi: X64Abi, exports_in: [X64Export]) -> Result<NativeX64Artifact, utf8> {
     let mut codegen: NativeX64Codegen = native_x64_codegen()
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
+    let mut emitter: NativeX64ModuleEmitter = native_x64_module_emitter()
+    let mut import_index: usize = 0
+    while import_index < module.imports.length() {
+        emitter.import_request(module.imports⁅import_index⁆)
+        import_index = import_index + 1
+    }
     let mut data_index: usize = 0
     while data_index < module.data_sections.length() {
-        let section: NativeDataSection = module.data_sections⁅data_index⁆
-        let label: LabelId = native_x64_data_label(codegen, section.id, section.writable)
+        let section: X64DataSection = module.data_sections⁅data_index⁆
+        let label: LabelId = native_x64_new_label(codegen)
+        let old: Option<NativeX64DataLabel> = codegen.data_labels.insert(section.id.value as u64, NativeX64DataLabel { label: label, writable: section.writable })
+        if old.is_some() { return Fail("duplicate data identity") }
         if section.writable {
-            builder.add_data(label, section.bytes)
+            emitter.add_data(label, section.bytes)
         }
         else {
-            builder.add_rdata(label, section.bytes)
+            emitter.add_rdata(label, section.bytes)
         }
         data_index = data_index + 1
     }
     let mut function_index: usize = 0
     while function_index < module.functions.length() {
-        match native_x64_emit_function(codegen, builder, module.imports, module.functions⁅function_index⁆, abi) {
+        match native_x64_emit_function(codegen, emitter, module.imports, module.functions⁅function_index⁆, abi) {
             case Fine(_):
                 ()
             case Fail(error):
@@ -629,50 +686,15 @@ micro native_x64_emit_executable(module: NativeModule, abi: NativeAbi) -> Result
         function_index = function_index + 1
     }
     let entry_label: LabelId = native_x64_function_label(codegen, module.entry)
-    return builder.build_executable(entry_label)
-}
-
-micro native_x64_emit_dll(module: NativeModule, abi: NativeAbi, module_name: utf8) -> Result<[u8], utf8> {
-    let mut codegen: NativeX64Codegen = native_x64_codegen()
-    let mut builder: EmitterPeImageBuilder = EmitterPeImageBuilder::new()
-    let mut data_index: usize = 0
-    while data_index < module.data_sections.length() {
-        let section: NativeDataSection = module.data_sections⁅data_index⁆
-        let label: LabelId = native_x64_data_label(codegen, section.id, section.writable)
-        if section.writable {
-            builder.add_data(label, section.bytes)
-        }
-        else {
-            builder.add_rdata(label, section.bytes)
-        }
-        data_index = data_index + 1
-    }
-    let mut function_index: usize = 0
-    while function_index < module.functions.length() {
-        match native_x64_emit_function(codegen, builder, module.imports, module.functions⁅function_index⁆, abi) {
-            case Fine(_):
-                ()
-            case Fail(error):
-                return Fail(error)
-        }
-        function_index = function_index + 1
-    }
-    let encoded: EncodedModule = match builder.finish_encoded() {
-        case Fine(value):
-            value
-        case Fail(error):
-            return Fail(error)
-    }
-    let mut exports: ArrayList<PeNativeExport> = ArrayList::new(module.exports.length())
+    let mut exports: ArrayList<NativeX64Export> = ArrayList::new(exports_in.length())
     let mut export_index: usize = 0
-    while export_index < module.exports.length() {
-        let export_item: NativeExport = module.exports⁅export_index⁆
-        let offset: i32 = x64_label_offset(encoded.labels, native_x64_function_label(codegen, export_item.function))
-        if offset < 0 {
-            return Fail("Native 导出函数缺少标签")
-        }
-        exports.push(PeNativeExport { name: export_item.name, offset: offset as u32 })
+    while export_index < exports_in.length() {
+        let export_item: X64Export = exports_in⁅export_index⁆
+        exports.push(NativeX64Export {
+            name: export_item.name,
+            label: native_x64_function_label(codegen, export_item.function)
+        })
         export_index = export_index + 1
     }
-    return builder.build_encoded_dll(encoded, module_name, exports.to_array())
+    return emitter.finish(entry_label, exports.to_array())
 }

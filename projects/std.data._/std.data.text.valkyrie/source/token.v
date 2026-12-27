@@ -22,6 +22,8 @@ structure ValkyrieToken {
     span: ValkyrieSpan
     line: usize
     column: usize
+    # 反引号包裹的非普通标识符按运算符拼写保留，供成员查询区分语法形式。
+    operator_name: bool
 }
 
 micro new_valkyrie_token(
@@ -37,7 +39,26 @@ micro new_valkyrie_token(
         text: text,
         span: ValkyrieSpan { start: start, stop: stop },
         line: line,
-        column: column
+        column: column,
+        operator_name: false
+    }
+}
+
+micro new_valkyrie_operator_token(
+    kind: ValkyrieTokenKind,
+    text: utf8,
+    start: usize,
+    stop: usize,
+    line: usize,
+    column: usize
+) -> ValkyrieToken {
+    return ValkyrieToken {
+        kind: kind,
+        text: text,
+        span: ValkyrieSpan { start: start, stop: stop },
+        line: line,
+        column: column,
+        operator_name: true
     }
 }
 
@@ -47,7 +68,8 @@ micro eof_valkyrie_token(position: usize, line: usize, column: usize) -> Valkyri
         text: "",
         span: ValkyrieSpan { start: position, stop: position },
         line: line,
-        column: column
+        column: column,
+        operator_name: false
     }
 }
 

@@ -8,6 +8,7 @@ using std.collection::{ArrayList};
 using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table.{TypeTable, TypeRemap, type_table_for_module};
 using nyar.language.valkyrie.mir;
 
 # Valkyrie 编译器生产入口。
@@ -28,6 +29,10 @@ micro valkyrie_collect_exports(symbols: [ValkyrieFunctionSymbol]) -> [utf8] {
     return result.to_array()
 }
 
+micro valkyrie_stage_trace(message: utf8) -> unit {
+    std.io.print_line(message)
+}
+
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
     let no_ids: [utf8] = []
     let no_edges: [ValkyriePackageEdge] = []
@@ -39,6 +44,13 @@ micro valkyrie_run_frontend_with_graph(
     unit_package_ids: [utf8],
     package_edges: [ValkyriePackageEdge],
     stage_log: bool
+) -> ValkyrieCompileResult {
+    return valkyrie_run_frontend_with_analysis(units, unit_package_ids, package_edges, stage_log, [])
+}
+
+micro valkyrie_run_frontend_with_analysis(
+    units: [ValkyrieSourceUnit], unit_package_ids: [utf8], package_edges: [ValkyriePackageEdge],
+    stage_log: bool, extensions: [AnalysisExtension]
 ) -> ValkyrieCompileResult {
     if units.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
@@ -53,9 +65,9 @@ micro valkyrie_run_frontend_with_graph(
             1))
     }
 
-    let parse_started: i64 = std.io.monotonic()
+    let parse_started: i64 = if stage_log { std.io.monotonic() } else { 0 }
     if stage_log {
-        std.io.print_line("valkyrie.stage parse.begin units={units.length()}")
+        valkyrie_stage_trace("valkyrie.stage parse.begin units={units.length()}")
     }
     let mut parsed_modules_list: ArrayList<ValkyrieModule> = ArrayList::new(units.length())
     let mut unit_index: usize = 0
@@ -63,7 +75,7 @@ micro valkyrie_run_frontend_with_graph(
         let unit: ValkyrieSourceUnit = units⁅unit_index⁆
         match parse_valkyrie(unit.path, unit.source) {
             case Fine(module):
-                parsed_modules_list.push(module)
+                parsed_modules_list.push(valkyrie_desugar_module_interpolations(module))
             case Fail(diagnostic):
                 let error: ValkyrieCompileError = compile_error_with_owner(
                     Parse,
@@ -82,14 +94,49 @@ micro valkyrie_run_frontend_with_graph(
 
     let parsed_modules: [ValkyrieModule] = parsed_modules_list.to_array()
     if stage_log {
-        std.io.print_line("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
+        valkyrie_stage_trace("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
     }
+    return valkyrie_analyze_modules(units, parsed_modules, unit_package_ids, package_edges, stage_log, ValkyrieBodyDemand::all(), valkyrie_default_instance_budget(), extensions)
+}
+
+private micro mir_type_failure_span(analyzer: ValkyrieAnalyzer, failure: MirTypeFailure) -> ValkyrieSpan {
+    let slot: usize = failure.declaration.value as usize
+    let missing: ValkyrieSpan = ValkyrieSpan { start: 0, stop: 0 }
+    if slot >= analyzer._type_entries.length() { return missing }
+    let entry: ValkyrieTypeIndexEntry = analyzer._type_entries⁅slot⁆
+    if entry.module_index != failure.module_index { return missing }
+    let source: ValkyrieModule = analyzer._modules⁅entry.module_index⁆
+    match entry.kind {
+        case Structure: return source.structures⁅entry.decl_index⁆.span
+        case Unite: return source.unites⁅entry.decl_index⁆.span
+        case Enum: return source.enum_declarations⁅entry.decl_index⁆.span
+        case Flag:
+            let item: ValkyrieFlags = source.flag_declarations⁅entry.decl_index⁆
+            if failure.member.is_some() && failure.member.unwrap() < item.members.length() {
+                return item.members⁅failure.member.unwrap()⁆.span
+            }
+            return item.span
+        else: return missing
+    }
+}
+
+micro valkyrie_analyze_modules(
+    units: [ValkyrieSourceUnit],
+    parsed_modules: [ValkyrieModule],
+    unit_package_ids: [utf8],
+    package_edges: [ValkyriePackageEdge],
+    stage_log: bool,
+    demand: ValkyrieBodyDemand, instance_budget: usize, extensions: [AnalysisExtension]
+) -> ValkyrieCompileResult {
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
+    analyzer._analysis.install_analysis(extensions)
+    analyzer._demand = demand
+    analyzer._instances.limit = instance_budget
     analyzer._stage_log = stage_log
     analyzer.configure_package_graph(unit_package_ids, package_edges)
-    let analyze_started: i64 = std.io.monotonic()
+    let analyze_started: i64 = if stage_log { std.io.monotonic() } else { 0 }
     if stage_log {
-        std.io.print_line("valkyrie.stage analyze.begin")
+        valkyrie_stage_trace("valkyrie.stage analyze.begin")
     }
     if !analyzer.analyze() {
         return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
@@ -101,23 +148,40 @@ micro valkyrie_run_frontend_with_graph(
     }
 
     if stage_log {
-        std.io.print_line("valkyrie.stage analyze.end {std.io.monotonic() - analyze_started}ms")
+        valkyrie_stage_trace("valkyrie.stage analyze.end {std.io.monotonic() - analyze_started}ms")
     }
-    let hir_started: i64 = std.io.monotonic()
+    let hir_started: i64 = if stage_log { std.io.monotonic() } else { 0 }
     let hir_modules: [HirModule] = analyzer.build_hir_modules()
-    if stage_log {
-        std.io.print_line("valkyrie.stage hir.end {std.io.monotonic() - hir_started}ms modules={hir_modules.length()}")
+    if analyzer.failed() {
+        return failed_compile_result_with_stats(analyzer.error(), ValkyrieCompileStats {
+            specialization_instances: analyzer.specialization_count(),
+            specialization_reused: analyzer.specialization_reused(),
+            specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+            specialization_map_slots: analyzer.specialization_map_slots()
+        })
     }
-    let mir_started: i64 = std.io.monotonic()
+    if stage_log {
+        valkyrie_stage_trace("valkyrie.stage hir.end {std.io.monotonic() - hir_started}ms modules={hir_modules.length()}")
+    }
+    let mir_started: i64 = if stage_log { std.io.monotonic() } else { 0 }
+    # IR fragments refer to the defining input; they are not new source files.
+    let mut owners: ArrayList<utf8> = ArrayList::new(hir_modules.length())
+    let mut fragment: usize = 0
+    while fragment < hir_modules.length() {
+        owners.push(analyzer._unit_package_ids⁅hir_modules⁅fragment⁆.source_index⁆)
+        fragment = fragment + 1
+    }
+    let module_package_ids: [utf8] = owners.to_array()
+    let mut linked_types: TypeTable = type_table_for_module(analyzer._hir_types)
     let mut mir_modules_list: ArrayList<MirModule> = ArrayList::new(hir_modules.length())
     let mut hir_index: usize = 0
     while hir_index < hir_modules.length() {
-        let outcome: MirLowerOutcome = mir_lower_hir_module(hir_modules⁅hir_index⁆)
+        let outcome: MirLowerOutcome = mir_lower_hir_module(hir_modules⁅hir_index⁆, linked_types)
         if !outcome.ok {
-            let source: utf8 = if hir_index < units.length() { units⁅hir_index⁆.source } else { "" }
-            let path: utf8 = if hir_index < units.length() { units⁅hir_index⁆.path } else { "" }
+            let source: utf8 = units⁅hir_modules⁅hir_index⁆.source_index⁆.source
+            let path: utf8 = units⁅hir_modules⁅hir_index⁆.source_index⁆.path
             let position: TextPosition = valkyrie_position_at(source, outcome.error_span.start)
-            let error: ValkyrieCompileError = compile_error_with_owner(
+            let mut error: ValkyrieCompileError = compile_error_with_owner(
                 Mir,
                 "nyar.language.valkyrie",
                 outcome.error_code,
@@ -127,6 +191,7 @@ micro valkyrie_run_frontend_with_graph(
                 outcome.error_span,
                 position.line,
                 position.column)
+            error.package_id = module_package_ids⁅hir_index⁆
             return failed_compile_result_with_stats(error, ValkyrieCompileStats {
                 specialization_instances: analyzer.specialization_count(),
                 specialization_reused: analyzer.specialization_reused(),
@@ -134,24 +199,99 @@ micro valkyrie_run_frontend_with_graph(
                 specialization_map_slots: analyzer.specialization_map_slots()
             })
         }
+        linked_types = outcome.module.type_table
         mir_modules_list.push(outcome.module)
         hir_index = hir_index + 1
     }
 
-    if stage_log {
-        std.io.print_line("valkyrie.stage mir.end {std.io.monotonic() - mir_started}ms modules={mir_modules_list.length()}")
+    let mut mapping: TypeRemap = TypeRemap::new(analyzer._hir_types, linked_types)
+    let instances: [ValkyrieSpecializationRecord] = analyzer.export_instances(mapping)
+    if analyzer.failed() { return failed_compile_result(analyzer.error()) }
+    let applications: [TypeApplicationEvidence] = analyzer.export_type_applications(mapping)
+    if analyzer.failed() { return failed_compile_result(analyzer.error()) }
+    linked_types = mapping.destination
+    # Publish the final table only after every module has contributed its
+    # referenced types. Earlier table snapshots may have different buckets.
+    let mut mir_lowered: [MirModule] = mir_modules_list.to_array()
+    let mut m: usize = 0
+    while m < mir_lowered.length() {
+        let mut module: MirModule = mir_lowered⁅m⁆
+        module.type_table = linked_types
+        mir_lowered⁅m⁆ = module
+        m = m + 1
     }
-    let mir_modules: [MirModule] = mir_modules_list.to_array()
+    let global_types: MirGlobalTypeSlots = match mir_collect_global_type_slots(mir_lowered, analyzer._type_entries.length()) {
+        case Fine(slots): slots
+        case Fail(failure):
+            let index: usize = failure.module_index
+            let span: ValkyrieSpan = mir_type_failure_span(analyzer, failure)
+            let position: TextPosition = valkyrie_position_at(units⁅hir_modules⁅index⁆.source_index⁆.source, span.start)
+            let mut error: ValkyrieCompileError = compile_error_with_owner(Mir, "nyar.language.valkyrie", failure.code, "",
+                [DiagnosticArgument { name: "declaration", value: "{failure.declaration.value}" }],
+                units⁅hir_modules⁅index⁆.source_index⁆.path, span, position.line, position.column)
+            error.package_id = module_package_ids⁅index⁆
+            return failed_compile_result_with_stats(error, ValkyrieCompileStats {
+                specialization_instances: analyzer.specialization_count(),
+                specialization_reused: analyzer.specialization_reused(),
+                specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+                specialization_map_slots: analyzer.specialization_map_slots()
+            })
+    }
+    let callables: MirCallableIndex = match mir_index_callables(mir_lowered) {
+        case Fine(bound): bound
+        case Fail(error):
+            return failed_compile_result(compile_error_with_owner(Mir, "nyar.language.valkyrie", error.code, "",
+                error.arguments, "", ValkyrieSpan { start: 0, stop: 0 }, 1, 1))
+    }
+    let mut verify_index: usize = 0
+    while verify_index < mir_lowered.length() {
+        let verify_module: MirModule = mir_lowered⁅verify_index⁆
+        let mut verify_function_index: usize = 0
+        while verify_function_index < verify_module.functions.length() {
+            let function: MirFunction = verify_module.functions⁅verify_function_index⁆
+            let type_failure: MirVerifyFailure = mir_verify_linked(function, linked_types, callables, global_types)
+            if type_failure.code.length() > 0 {
+                let path: utf8 = units⁅hir_modules⁅verify_index⁆.source_index⁆.path
+                let position: TextPosition = valkyrie_position_at(units⁅hir_modules⁅verify_index⁆.source_index⁆.source, type_failure.span.start)
+                let mut error: ValkyrieCompileError = compile_error_with_owner(
+                    Mir,
+                    "nyar.language.valkyrie",
+                    type_failure.code,
+                    "",
+                    type_failure.arguments,
+                    path,
+                    type_failure.span,
+                    position.line,
+                    position.column)
+                error.package_id = module_package_ids⁅verify_index⁆
+                return failed_compile_result_with_stats(error, ValkyrieCompileStats {
+                    specialization_instances: analyzer.specialization_count(),
+                    specialization_reused: analyzer.specialization_reused(),
+                    specialization_touched_nodes: analyzer.specialization_touched_nodes(),
+                    specialization_map_slots: analyzer.specialization_map_slots()
+                })
+            }
+            verify_function_index = verify_function_index + 1
+        }
+        verify_index = verify_index + 1
+    }
+    if stage_log {
+        valkyrie_stage_trace("valkyrie.stage mir.end {std.io.monotonic() - mir_started}ms modules={mir_modules_list.length()}")
+    }
+    let mir_modules: [MirModule] = mir_lowered
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
     return ValkyrieCompileResult {
         success: true,
         stage: Complete,
         error: empty_compile_error(),
         parsed_modules: parsed_modules,
+        module_package_ids: module_package_ids,
         hir_modules: hir_modules,
         mir_modules: mir_modules,
         exported_symbols: exported,
-        artifact: [],
+        provider_candidates: analyzer._closed_providers.to_array(),
+        instances: instances,
+        type_applications: applications,
         stats: ValkyrieCompileStats {
             specialization_instances: analyzer.specialization_count(),
             specialization_reused: analyzer.specialization_reused(),
@@ -232,35 +372,4 @@ micro valkyrie_run_frontend_with_locale(
             1))
     }
     return frontend
-}
-
-micro valkyrie_merge_mir_functions(modules: [MirModule]) -> [MirFunction] {
-    let mut functions: ArrayList<MirFunction> = ArrayList::new(0)
-    let mut module_index: usize = 0
-    while module_index < modules.length() {
-        let module: MirModule = modules⁅module_index⁆
-        let mut function_index: usize = 0
-        while function_index < module.functions.length() {
-            functions.push(module.functions⁅function_index⁆)
-            function_index = function_index + 1
-        }
-        module_index = module_index + 1
-    }
-    return functions.to_array()
-}
-
-# 合并各模块的类型声明，供机器发射按结构名解析字段布局。
-micro valkyrie_merge_mir_types(modules: [MirModule]) -> [MirTypeDecl] {
-    let mut types: ArrayList<MirTypeDecl> = ArrayList::new(0)
-    let mut module_index: usize = 0
-    while module_index < modules.length() {
-        let module: MirModule = modules⁅module_index⁆
-        let mut type_index: usize = 0
-        while type_index < module.types.length() {
-            types.push(module.types⁅type_index⁆)
-            type_index = type_index + 1
-        }
-        module_index = module_index + 1
-    }
-    return types.to_array()
 }

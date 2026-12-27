@@ -4,6 +4,8 @@ using nyar.language.valkyrie;
 
 using std.data.text.valkyrie;
 using std.collection::{ArrayList};
+using nyar.analysis.integer.{integer_magnitude_is_single_bit};
+using std.types.{Some, None};
 
 # 语义 lint 初筛：基于解析后的 AST 与绑定前的结构事实，不按字段名或正则定罪。
 # 首条规则 `valkyrie.prefer-match` 只报告同一稳定绑定在同一个块内对三个及以上
@@ -26,20 +28,20 @@ micro valkyrie_lint_comparison_name(module: ValkyrieModule, expr_id: i32) -> utf
     }
     let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
     match expr.kind {
-        case Binary { op, left, right }:
-            if !valkyrie_binary_operator_is_equal(op) {
+        case InfixCall { spelling, operator_span, left, right }:
+            if spelling != "==" {
                 return ""
             }
             let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
             match left_expr.kind {
-                case Name { path }:
+                case Name { path, applied_types }:
                     return path
                 else:
                     ()
             }
             let right_expr: ValkyrieExpression = module.expressions⁅right as usize⁆
             match right_expr.kind {
-                case Name { path }:
+                case Name { path, applied_types }:
                     return path
                 else:
                     ()
@@ -56,8 +58,8 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
     }
     let expr: ValkyrieExpression = module.expressions⁅expr_id as usize⁆
     match expr.kind {
-        case Binary { op, left, right }:
-            if !valkyrie_binary_operator_is_equal(op) {
+        case InfixCall { spelling, operator_span, left, right }:
+            if spelling != "==" {
                 return ""
             }
             let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
@@ -100,7 +102,7 @@ micro valkyrie_lint_comparison_literal(module: ValkyrieModule, expr_id: i32) -> 
 micro valkyrie_lint_contains_pair(names: ArrayList<utf8>, literals: ArrayList<utf8>, name: utf8, literal: utf8) -> bool {
     let mut index: usize = 0
     while index < names.length() {
-        if names.get((index + 1) as isize).unwrap() == name && literals.get((index + 1) as isize).unwrap() == literal {
+        if names⁅index⁆ == name && literals⁅index⁆ == literal {
             return true
         }
         index = index + 1
@@ -112,7 +114,7 @@ micro valkyrie_lint_count_literals(names: ArrayList<utf8>, literals: ArrayList<u
     let mut count: usize = 0
     let mut index: usize = 0
     while index < names.length() {
-        if names.get((index + 1) as isize).unwrap() == name {
+        if names⁅index⁆ == name {
             count = count + 1
         }
         index = index + 1
@@ -123,8 +125,8 @@ micro valkyrie_lint_count_literals(names: ArrayList<utf8>, literals: ArrayList<u
 micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: ArrayList<utf8>, spans: ArrayList<ValkyrieSpan>, name: utf8) -> ValkyrieSpan {
     let mut index: usize = 0
     while index < names.length() {
-        if names.get((index + 1) as isize).unwrap() == name {
-            return spans.get((index + 1) as isize).unwrap()
+        if names⁅index⁆ == name {
+            return spans⁅index⁆
         }
         index = index + 1
     }
@@ -134,7 +136,7 @@ micro valkyrie_lint_span_for_name(module: ValkyrieModule, names: ArrayList<utf8>
 micro valkyrie_lint_contains_text(items: ArrayList<utf8>, value: utf8) -> bool {
     let mut index: usize = 0
     while index < items.length() {
-        if items.get((index + 1) as isize).unwrap() == value {
+        if items⁅index⁆ == value {
             return true
         }
         index = index + 1
@@ -214,11 +216,10 @@ micro valkyrie_lint_block(
 }
 
 micro valkyrie_lint_single_bit_mask(text: utf8) -> bool {
-    let value: i64 = valkyrie_flags_parse_int(text)
-    if value <= 0 {
-        return false
+    match valkyrie_integer_magnitude(text) {
+        case Some(value): return integer_magnitude_is_single_bit(value)
+        case None: return false
     }
-    return (value & (value - (1 as i64))) == 0
 }
 
 micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, source: utf8) -> [ValkyrieLintFinding] {
@@ -231,14 +232,14 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
     while expr_index < module.expressions.length() {
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
         match expr.kind {
-            case Binary { op, left, right }:
-                if valkyrie_binary_operator_is_bit_and(op) {
+            case InfixCall { spelling, operator_span, left, right }:
+                if spelling == "&" {
                     let mut name: utf8 = ""
                     let mut literal: utf8 = ""
                     let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
                     let right_expr: ValkyrieExpression = module.expressions⁅right as usize⁆
                     match left_expr.kind {
-                        case Name { path }:
+                        case Name { path, applied_types }:
                             name = path
                         else:
                             ()
@@ -257,7 +258,7 @@ micro valkyrie_lint_raw_flags_findings(module: ValkyrieModule, path: utf8, sourc
                                 ()
                         }
                         match right_expr.kind {
-                            case Name { path }:
+                            case Name { path, applied_types }:
                                 name = path
                             else:
                                 ()
@@ -308,14 +309,14 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
     while expr_index < module.expressions.length() {
         let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
         match expr.kind {
-            case Binary { op, left, right }:
-                if valkyrie_binary_operator_is_equality(op) {
+            case InfixCall { spelling, operator_span, left, right }:
+                if spelling == "==" || spelling == "!=" || spelling == "===" || spelling == "=!=" || spelling == "!==" {
                     let mut name: utf8 = ""
                     let mut literal: utf8 = ""
                     let left_expr: ValkyrieExpression = module.expressions⁅left as usize⁆
                     let right_expr: ValkyrieExpression = module.expressions⁅right as usize⁆
                     match left_expr.kind {
-                        case Name { path }:
+                        case Name { path, applied_types }:
                             name = path
                         else:
                             ()
@@ -348,7 +349,7 @@ micro valkyrie_lint_raw_discriminant_findings(module: ValkyrieModule, path: utf8
                                 ()
                         }
                         match right_expr.kind {
-                            case Name { path }:
+                            case Name { path, applied_types }:
                                 name = path
                             else:
                                 ()

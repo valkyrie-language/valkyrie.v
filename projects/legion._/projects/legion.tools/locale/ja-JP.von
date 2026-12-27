@@ -157,6 +157,14 @@
         "ソースファイルがパッケージディレクトリ外にあります：{0}",
     "legion.plan.freeze_source_failed":
         "ソース入力を固定できません：{0}",
+    "legion.manifest.invalid_dependency":
+        "依存関係が無効または重複しています: {0}。",
+    "legion.manifest.name_required":
+        "パッケージ名を宣言してください。",
+    "legion.plan.dependency_ambiguous":
+        "依存関係 {0} が曖昧です：{1} と {2}。",
+    "legion.plan.dependency_unsatisfied":
+        "バージョン {1} と ABI {2} を満たす {0} がありません。",
     "legion.plan.dependency_dir_missing":
         "依存パッケージのディレクトリが見つかりません：{0}",
     "legion.plan.no_sources":

@@ -1,19 +1,14 @@
 {
     name: "legion.tools",
+    type: "library",
     version: "workspace",
     description: "Legion 构造工具",
     dependencies: { "std": { version: "workspace" },
         "nyar": { version: "workspace" },
-        "nyar.analyzer": { version: "workspace" },
-        "nyar.optimizer": { version: "workspace" },
-        "nyar.language.valkyrie": { version: "workspace" },
-        "nyar.emitter": { version: "workspace" },
-        "nyar.language.native": { version: "workspace" },
         "nyar.package_manager": { version: "workspace" },
         "nyar.package_registry": { version: "workspace" },
         "std.data.digest": { version: "workspace" },
         "std.data.binary": { version: "workspace" },
-        "std.data.text.valkyrie": { version: "workspace" },
         "std.data.text.von": { version: "workspace" }
     },
     build: [
@@ -54,4 +49,3 @@
         },
     ]
 }
-

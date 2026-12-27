@@ -22,10 +22,6 @@ micro is_val_digit(ch: char) -> bool {
     return ch >= '0' && ch <= '9'
 }
 
-micro is_val_hex_digit(ch: char) -> bool {
-    return is_val_digit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
-}
-
 micro is_val_identifier_start(ch: char) -> bool {
     return (ch >= 'a' && ch <= 'z')
         || (ch >= 'A' && ch <= 'Z')
@@ -287,7 +283,8 @@ imply ValLexCursor {
                 if marker == 'x' || marker == 'X' || marker == 'b' || marker == 'B' || marker == 'o' || marker == 'O' {
                     self.advance()
                     self.advance()
-                    while !self.at_end() && (is_val_hex_digit(self.current) || self.peek_is('_')) {
+                    # Keep the suffix with its radix literal. An f here can be a digit.
+                    while !self.at_end() && is_val_identifier_continue(self.current) {
                         self.advance()
                     }
                     let text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
@@ -328,7 +325,10 @@ imply ValLexCursor {
                     }
                 }
             }
-            while !self.at_end() && (is_val_identifier_continue(self.current)) {
+            if self.peek_is('f') && self.peek_after().is_some() && is_val_digit(self.peek_after().unwrap()) {
+                is_float = true
+            }
+            while !self.at_end() && is_val_identifier_continue(self.current) {
                 self.advance()
             }
             let number_text: utf8 = val_lexeme(self.source, start_byte, self.byte_offset)
@@ -343,7 +343,18 @@ imply ValLexCursor {
         if ch == '`' {
             self.advance()
             let content_start: usize = self.byte_offset
+            let mut ordinary_name: bool = true
+            let mut first_char: bool = true
             while !self.at_end() && !self.peek_is('`') {
+                if first_char {
+                    if !is_val_identifier_start(self.current) {
+                        ordinary_name = false
+                    }
+                    first_char = false
+                }
+                else if !is_val_identifier_continue(self.current) {
+                    ordinary_name = false
+                }
                 self.advance()
             }
             if self.at_end() {
@@ -351,6 +362,9 @@ imply ValLexCursor {
             }
             let text: utf8 = val_lexeme(self.source, content_start, self.byte_offset)
             self.advance()
+            if first_char || !ordinary_name {
+                return Fine(Some(new_valkyrie_operator_token(Identifier, text, start, self.position, start_line, start_col)))
+            }
             return Fine(Some(new_valkyrie_token(Identifier, text, start, self.position, start_line, start_col)))
         }
 
@@ -447,6 +461,12 @@ imply ValLexCursor {
         }
 
         if ch == '<' {
+            if self.next_ascii_is(1, '=') && self.next_ascii_is(2, '>') {
+                self.advance()
+                self.advance()
+                self.advance()
+                return Fine(Some(new_valkyrie_token(Symbol, "<=>", start, self.position, start_line, start_col)))
+            }
             if self.next_ascii_is(1, '=') {
                 self.advance()
                 self.advance()
@@ -549,6 +569,12 @@ imply ValLexCursor {
 
         if ch == '.' {
             if self.next_ascii_is(1, '.') {
+                if self.next_ascii_is(2, '=') {
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return Fine(Some(new_valkyrie_token(Symbol, "..=", start, self.position, start_line, start_col)))
+                }
                 self.advance()
                 self.advance()
                 return Fine(Some(new_valkyrie_token(Symbol, "..", start, self.position, start_line, start_col)))
@@ -578,7 +604,7 @@ imply ValLexCursor {
 
         if ch == '×' {
             self.advance()
-            return Fine(Some(new_valkyrie_token(Symbol, "*", start, self.position, start_line, start_col)))
+            return Fine(Some(new_valkyrie_token(Symbol, "×", start, self.position, start_line, start_col)))
         }
 
         if ch == '∧' {

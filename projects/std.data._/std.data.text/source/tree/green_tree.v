@@ -107,15 +107,20 @@ imply GreenBuilder {
             text_length = text_length + entry.node.text_length
             remaining = entry.previous
         }
-        let mut children: ArrayStorage<GreenNode> = ArrayStorage::with_capacity(count)
-        let mut index: usize = count
-        while index > 0 {
-            index = index - 1
-            children.initialize(reversed.read_initialized(index))
+        # The linked list is newest first. Reverse the fully initialized array
+        # in place without exposing a partially initialized slot to readers.
+        let mut children: [GreenNode] = reversed.finalize()
+        let mut left: usize = 0
+        while left < count / 2 {
+            let right: usize = count - left - 1
+            let saved: GreenNode = children⁅left⁆
+            children⁅left⁆ = children⁅right⁆
+            children⁅right⁆ = saved
+            left = left + 1
         }
         self._children = frame.outer_children
         self._frame = frame.outer_frame
-        let node: GreenNode = GreenNode { kind: frame.kind, text_length: text_length, children: children.finalize() }
+        let node: GreenNode = GreenNode { kind: frame.kind, text_length: text_length, children: children }
         self.attach(node)
         return node
     }

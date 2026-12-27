@@ -4,10 +4,27 @@ using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 
 using std.collection.{ArrayList};
+using std.types.{Option, Some, None};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table;
+
+structure MirValueJoin {
+    destination: MirBlockId
+    local: LocalId
+}
 
 imply MirLowerer {
+    micro lower_invocation_arguments(mut self, arguments: [i32]) -> [u32] {
+        let mut lowered: ArrayList<u32> = ArrayList::new(arguments.length())
+        let mut index: usize = 0
+        while index < arguments.length() && !self._failed {
+            lowered.push(self.lower_expr(arguments⁅index⁆))
+            index = index + 1
+        }
+        return lowered.to_array()
+    }
+
     micro lower_expr(mut self, expr_id: i32) -> u32 {
         if expr_id < 0 || expr_id as usize >= self._hir.expressions.length() {
             self.fail_code("valkyrie.mir.unknown_expr", [])
@@ -15,7 +32,7 @@ imply MirLowerer {
         }
         let expr: HirExpr = self._hir.expressions⁅expr_id as usize⁆
         let span: ValkyrieSpan = expr.span
-        let expr_type: utf8 = expr.ty
+        let expr_type: TypeId = self.lower_type(expr.ty)
         match expr.kind {
             case IntegerLiteral { value }:
                 return self.emit(ConstInt { value: value }, expr_type, span)
@@ -31,65 +48,51 @@ imply MirLowerer {
                 return self.emit(ConstUnit, expr_type, span)
             case NullLiteral:
                 return self.emit(ConstNull, expr_type, span)
-            case Name { path }:
-                return self.emit(LoadLocal { name: path, ty: expr_type }, expr_type, span)
-            case Unary { op, operand }:
-                let value: u32 = self.lower_expr(operand)
+            case CaptureField { field }:
+                return self.emit(LoadCapture { field: field }, expr_type, span)
+            case Local { local }:
+                return self.emit(LoadLocal { local: local, ty: expr_type }, expr_type, span)
+            case InvokeDirect { declaration, arguments }:
+                let lowered: [u32] = self.lower_invocation_arguments(arguments)
+                if self._failed { return 0 }
+                return self.emit(InvokeDirect { declaration: declaration, arguments: lowered }, expr_type, span)
+            case MessageReference { key, arguments }:
+                let lowered: [u32] = self.lower_invocation_arguments(arguments)
+                if self._failed { return 0 }
+                return self.emit(MessageReference { key: key, arguments: lowered }, expr_type, span)
+            case InvokeValue { callee, arguments }:
+                let callee_value: u32 = self.lower_expr(callee)
                 if self._failed {
                     return 0
                 }
-                return self.emit(Unary { op: op, operand: value }, expr_type, span)
-            case Binary { op, left, right }:
-                let left_value: u32 = self.lower_expr(left)
-                if self._failed {
-                    return 0
-                }
-                let right_value: u32 = self.lower_expr(right)
-                if self._failed {
-                    return 0
-                }
-                return self.emit(Binary { op: op, left: left_value, right: right_value }, expr_type, span)
-            case Call { arguments, declaration, provider }:
-                let mut argument_values: [u32] = []
-                let mut index: usize = 0
-                while index < arguments.length() && !self._failed {
-                    let arg_value: u32 = self.lower_expr(arguments⁅index⁆)
-                    argument_values = mir_push_item(argument_values, arg_value)
-                    index = index + 1
-                }
-                if self._failed {
-                    return 0
-                }
-                return self.emit(Call { declaration: declaration, arguments: argument_values, provider: provider }, expr_type, span)
+                let lowered: [u32] = self.lower_invocation_arguments(arguments)
+                if self._failed { return 0 }
+                return self.emit(InvokeValue { callee: callee_value, arguments: lowered }, expr_type, span)
             case Field { object, field }:
                 let object_value: u32 = self.lower_expr(object)
                 if self._failed {
                     return 0
                 }
                 return self.emit(FieldGet { object: object_value, field: field }, expr_type, span)
+            case TupleField { object, index }:
+                let object_value: u32 = self.lower_expr(object)
+                if self._failed {
+                    return 0
+                }
+                return self.emit(TupleField { object: object_value, index: index }, expr_type, span)
             case Deref { value, mutable }:
                 let pointer_value: u32 = self.lower_expr(value)
                 if self._failed {
                     return 0
                 }
                 return self.emit(PointerLoad { pointer: pointer_value }, expr_type, span)
-            case Index { object, index, cardinal }:
-                let object_value: u32 = self.lower_expr(object)
-                if self._failed {
-                    return 0
-                }
-                let index_value: u32 = self.lower_expr(index)
-                if self._failed {
-                    return 0
-                }
-                return self.emit(ArrayGet { object: object_value, index: index_value, cardinal: cardinal }, expr_type, span)
             case Cast { value, ty }:
                 let inner: u32 = self.lower_expr(value)
                 if self._failed {
                     return 0
                 }
-                return self.emit(Cast { value: inner, ty: ty }, expr_type, span)
-            case StructLiteral { type_name, field_names, field_values }:
+                return self.emit(Cast { value: inner, ty: self.lower_type(ty) }, expr_type, span)
+            case StructLiteral { declaration, field_ids, field_values }:
                 let mut values: [u32] = []
                 let mut index: usize = 0
                 while index < field_values.length() && !self._failed {
@@ -100,16 +103,15 @@ imply MirLowerer {
                 if self._failed {
                     return 0
                 }
-                let resolved_type_name: utf8 = if type_name == "Self" { self._current_owner_type } else { type_name }
                 return self.emit(StructNew {
-                    type_name: resolved_type_name,
-                    field_names: field_names,
+                    declaration: declaration,
+                    field_ids: field_ids,
                     field_values: values
                 }, expr_type, span)
             case Block { block }:
                 return self.lower_block_value(block, expr_type)
             case If { condition, then_block, has_else, else_block }:
-                return self.lower_if_expression(expr_id, condition, then_block, has_else, else_block, expr_type, span)
+                return self.lower_if_expression(condition, then_block, has_else, else_block, expr_type, span)
             case ArrayLiteral { elements }:
                 let mut values_builder: ArrayList<u32> = ArrayList::new(elements.length())
                 let mut element_index: usize = 0
@@ -134,12 +136,14 @@ imply MirLowerer {
                     return 0
                 }
                 return self.emit(TupleLiteral { elements: tuple_values }, expr_type, span)
-            case Lambda { declaration }:
-                return self.emit(Closure { declaration: declaration }, expr_type, span)
-            case EnumVariant { type_name, variant }:
-                let resolved_variant_type: utf8 = if type_name == "Self" { self._current_owner_type } else { type_name }
-                return self.emit(EnumVariant { type_name: resolved_variant_type, variant: variant }, expr_type, span)
-            case VariantConstruct { type_name, variant, field_names, field_values }:
+            case CallableReference { declaration, captures }:
+                let environment: [MirCapture] = self.lower_captures(captures)
+                return self.emit(Closure { declaration: declaration, captures: environment }, expr_type, span)
+            case FlagRead { member }:
+                return self.emit(LoadFlag { member: member }, expr_type, span)
+            case EnumVariant { variant }:
+                return self.emit(EnumVariant { variant: variant }, expr_type, span)
+            case VariantConstruct { variant, field_ids, field_values }:
                 let mut values: [u32] = []
                 let mut value_index: usize = 0
                 while value_index < field_values.length() && !self._failed {
@@ -150,38 +154,53 @@ imply MirLowerer {
                 if self._failed {
                     return 0
                 }
-                let resolved_type_name: utf8 = if type_name == "Self" { self._current_owner_type } else { type_name }
                 return self.emit(VariantConstruct {
-                    type_name: resolved_type_name,
                     variant: variant,
-                    field_names: field_names,
+                    field_ids: field_ids,
                     field_values: values
                 }, expr_type, span)
             case Match { scrutinee, arms }:
-                return self.lower_match_expression(expr_id, scrutinee, arms, expr_type, span)
+                return self.lower_match_expression(scrutinee, arms, expr_type, span)
             case Missing:
-                self.fail_code("valkyrie.mir.missing_expr", [])
+                self.fail_code("valkyrie.mir.missing_expr", [DiagnosticArgument { name: "expr_id", value: "{expr_id}" }, DiagnosticArgument { name: "start", value: "{span.start}" }, DiagnosticArgument { name: "stop", value: "{span.stop}" }])
                 return 0
         }
     }
 
-    micro lower_if_expression(mut self, expr_id: i32, condition: i32, then_block: i32, has_else: bool, else_block: i32, expr_type: utf8, span: ValkyrieSpan) -> u32 {
+    # 只有真实落入汇合点的分支才有结果值。已终止的分支没有后继，也不分配结果槽。
+    micro join_branch(mut self, join: Option<MirValueJoin>, value: u32, ty: TypeId, span: ValkyrieSpan) -> Option<MirValueJoin> {
+        if self._failed || self._terminated { return join }
+        let merge: MirValueJoin = match join {
+            case Some(existing): existing
+            case None: MirValueJoin { destination: self.alloc_block(), local: self.temporary() }
+        }
+        let stored: u32 = self.emit(StoreLocal { local: merge.local, value: value, ty: ty }, ty, span)
+        let destination: MirBlockId = merge.destination
+        self.close_block(Jump { target: destination }, span)
+        return Some(merge)
+    }
+
+    micro open_value_join(mut self, join: Option<MirValueJoin>, label: utf8, ty: TypeId, span: ValkyrieSpan) -> u32 {
+        if self._failed || join.is_none() { return 0 }
+        let merge: MirValueJoin = join.unwrap()
+        let destination: MirBlockId = merge.destination
+        self.open_block(destination, label)
+        return self.emit(LoadLocal { local: merge.local, ty: ty }, ty, span)
+    }
+
+    micro lower_if_expression(mut self, condition: i32, then_block: i32, has_else: bool, else_block: i32, expr_type: TypeId, span: ValkyrieSpan) -> u32 {
         let condition_value: u32 = self.lower_expr(condition)
-        if self._failed {
+        if self._failed || self._terminated {
             return 0
         }
-        let temp_name: utf8 = "$if_result_{expr_id}"
-        let then_id: u32 = self.alloc_block()
-        let else_id: u32 = self.alloc_block()
-        let join_id: u32 = self.alloc_block()
+        let mut join: Option<MirValueJoin> = None
+        let then_id: MirBlockId = self.alloc_block()
+        let else_id: MirBlockId = self.alloc_block()
         self.close_block(CondBranch { condition: condition_value, then_target: then_id, else_target: else_id }, span)
 
         self.open_block(then_id, "if_then")
         let then_value: u32 = self.lower_block_value(then_block, expr_type)
-        if !self._failed && !self._terminated {
-            let stored: u32 = self.emit(StoreLocal { name: temp_name, value: then_value, ty: expr_type }, expr_type, span)
-            self.close_block(Jump { target: join_id }, span)
-        }
+        join = self.join_branch(join, then_value, expr_type, span)
 
         self.open_block(else_id, "if_else")
         let mut else_value: u32 = 0
@@ -191,23 +210,17 @@ imply MirLowerer {
         else {
             else_value = self.emit(ConstNull, expr_type, span)
         }
-        if !self._failed && !self._terminated {
-            let stored: u32 = self.emit(StoreLocal { name: temp_name, value: else_value, ty: expr_type }, expr_type, span)
-            self.close_block(Jump { target: join_id }, span)
-        }
-
-        self.open_block(join_id, "if_join")
-        return self.emit(LoadLocal { name: temp_name, ty: expr_type }, expr_type, span)
+        join = self.join_branch(join, else_value, expr_type, span)
+        return self.open_value_join(join, "if_join", expr_type, span)
     }
 
     # match 表达式：顺序测试每个分支，命中后把分支结果写入临时局部并跳到汇合块。
-    micro lower_match_expression(mut self, expr_id: i32, scrutinee: i32, arms: [i32], expr_type: utf8, span: ValkyrieSpan) -> u32 {
+    micro lower_match_expression(mut self, scrutinee: i32, arms: [i32], expr_type: TypeId, span: ValkyrieSpan) -> u32 {
         let scrutinee_value: u32 = self.lower_expr(scrutinee)
-        if self._failed {
+        if self._failed || self._terminated {
             return 0
         }
-        let temp_name: utf8 = "$match_result_{expr_id}"
-        let join_id: u32 = self.alloc_block()
+        let mut join: Option<MirValueJoin> = None
         let mut index: usize = 0
         while index < arms.length() && !self._failed {
             let arm_id: i32 = arms⁅index⁆
@@ -216,11 +229,12 @@ imply MirLowerer {
                 return 0
             }
             let arm: HirMatchArm = self._hir.match_arms⁅arm_id as usize⁆
-            let body_id: u32 = self.alloc_block()
-            let next_id: u32 = self.alloc_block()
-            let mut pattern_index: i32 = arm.pattern
-            if pattern_index < 0 || pattern_index as usize >= self._hir.match_patterns.length() {
-                pattern_index = -1
+            let body_id: MirBlockId = self.alloc_block()
+            let next_id: MirBlockId = self.alloc_block()
+            let pattern_index: i32 = arm.pattern
+            if pattern_index >= 0 && pattern_index as usize >= self._hir.match_patterns.length() {
+                self.fail_code("valkyrie.mir.unknown_match_pattern", [])
+                return 0
             }
             if pattern_index < 0 {
                 self.close_block(Jump { target: body_id }, span)
@@ -228,33 +242,44 @@ imply MirLowerer {
             else {
                 let pattern: HirMatchPattern = self._hir.match_patterns⁅pattern_index as usize⁆
                 if hir_pattern_is_literal(pattern) {
-                    let literal_type: utf8 = if pattern.type_name.length() > 0 {
-                        pattern.type_name
+                    match pattern.literal {
+                        case Some(bound):
+                            self.close_block(LiteralBranch {
+                                value: scrutinee_value, literal: bound, then_target: body_id, else_target: next_id
+                            }, span)
+                        case None:
+                            self.fail_code("valkyrie.mir.unbound_literal_pattern", [])
+                            return 0
                     }
-                    else {
-                        self.hir_expr_type(scrutinee)
-                    }
-                    let literal_value: u32 = self.lower_literal_pattern(pattern.text, literal_type, span)
-                    if self._failed {
-                        return 0
-                    }
-                    let test: u32 = self.emit(Binary { op: Equal, left: scrutinee_value, right: literal_value }, "bool", span)
-                    self.close_block(CondBranch { condition: test, then_target: body_id, else_target: next_id }, span)
                 }
                 else {
-                    let test: u32 = self.emit(VariantTest {
-                        value: scrutinee_value,
-                        type_name: pattern.type_name,
-                        variant: pattern.text
-                    }, "bool", span)
-                    self.close_block(CondBranch { condition: test, then_target: body_id, else_target: next_id }, span)
+                    if hir_pattern_is_wildcard(pattern) {
+                        self.close_block(Jump { target: body_id }, span)
+                    }
+                    else {
+                        match pattern.variant {
+                            case Some(bound):
+                                let bool_type: TypeId = self.lower_type(bound.condition_type)
+                                let test: u32 = self.emit(VariantTest {
+                                    value: scrutinee_value,
+                                    variant: bound.variant
+                                }, bool_type, span)
+                                self.close_block(CondBranch { condition: test, then_target: body_id, else_target: next_id }, span)
+                            case None:
+                                self.fail_code("valkyrie.mir.missing_variant", [
+                                    DiagnosticArgument { name: "pattern", value: pattern.text },
+                                    DiagnosticArgument { name: "span", value: "{span.start}" }
+                                ])
+                                return 0
+                        }
+                    }
                 }
             }
 
             self.open_block(body_id, "match_arm")
             if pattern_index >= 0 {
                 let pattern: HirMatchPattern = self._hir.match_patterns⁅pattern_index as usize⁆
-                if !hir_pattern_is_literal(pattern) {
+                if !hir_pattern_is_literal(pattern) && !hir_pattern_is_wildcard(pattern) {
                     self.bind_match_pattern_fields(scrutinee_value, pattern, span)
                 }
             }
@@ -266,7 +291,7 @@ imply MirLowerer {
                 if self._failed {
                     return 0
                 }
-                let eval_id: u32 = self.alloc_block()
+                let eval_id: MirBlockId = self.alloc_block()
                 self.close_block(CondBranch { condition: guard_value, then_target: eval_id, else_target: next_id }, span)
                 self.open_block(eval_id, "match_guard")
             }
@@ -274,10 +299,7 @@ imply MirLowerer {
             if self._failed {
                 return 0
             }
-            if !self._terminated {
-                let stored: u32 = self.emit(StoreLocal { name: temp_name, value: body_value, ty: expr_type }, expr_type, span)
-                self.close_block(Jump { target: join_id }, span)
-            }
+            join = self.join_branch(join, body_value, expr_type, span)
             self.open_block(next_id, "match_next")
             index = index + 1
         }
@@ -287,99 +309,40 @@ imply MirLowerer {
         if !self._terminated {
             self.close_block(Unreachable, span)
         }
-        self.open_block(join_id, "match_join")
-        return self.emit(LoadLocal { name: temp_name, ty: expr_type }, expr_type, span)
+        return self.open_value_join(join, "match_join", expr_type, span)
     }
 
     micro bind_match_pattern_fields(mut self, scrutinee_value: u32, pattern: HirMatchPattern, span: ValkyrieSpan) -> unit {
         let mut index: usize = 0
         while index < pattern.bindings.length() && !self._failed {
-            let mut field_name: utf8 = ""
-            if index < pattern.binding_fields.length() && pattern.binding_fields⁅index⁆.length() > 0 {
-                field_name = pattern.binding_fields⁅index⁆
+            let binding: HirPatternBinding = pattern.bindings⁅index⁆
+            let field_id: VariantFieldId = binding.field
+            if pattern.variant.is_none() || pattern.variant.unwrap().variant.declaration.value != field_id.declaration.value
+                || pattern.variant.unwrap().variant.index != field_id.variant {
+                self.fail_code("valkyrie.mir.variant_field_owner_invalid", [])
+                return
             }
-            if field_name.length() == 0 {
-                # 位置绑定按声明字段顺序取源字段名，不能用绑定变量名充当字段名。
-                let mut unite_index: usize = 0
-                while unite_index < self._hir.unites.length() && field_name.length() == 0 {
-                    let item: HirUnite = self._hir.unites⁅unite_index⁆
-                    if item.name == pattern.type_name || valkyrie_namespace_path_equal(item.namespace_name ++ "." ++ item.name, pattern.type_name) {
-                        let mut variant_index: usize = 0
-                        while variant_index < item.variants.length() && field_name.length() == 0 {
-                            let variant: HirVariant = item.variants⁅variant_index⁆
-                            if variant.name == pattern.text && index < variant.fields.length() {
-                                field_name = variant.fields⁅index⁆.name
-                            }
-                            variant_index = variant_index + 1
-                        }
-                    }
-                    unite_index = unite_index + 1
-                }
-            }
-            if field_name.length() == 0 {
-                field_name = pattern.bindings⁅index⁆
-            }
-            let field_ty: utf8 = if index < pattern.binding_types.length() {
-                pattern.binding_types⁅index⁆
-            }
-            else {
-                "unit"
-            }
+            let field_ty: TypeId = self.lower_type(binding.ty)
             let field_value: u32 = self.emit(VariantField {
                 value: scrutinee_value,
-                type_name: pattern.type_name,
-                variant: pattern.text,
-                field: field_name
+                field: field_id
             }, field_ty, span)
             let stored: u32 = self.emit(StoreLocal {
-                name: pattern.bindings⁅index⁆,
+                local: binding.local,
                 value: field_value,
                 ty: field_ty
             }, field_ty, span)
             index = index + 1
         }
     }
-
-    micro lower_literal_pattern(mut self, text: utf8, ty: utf8, span: ValkyrieSpan) -> u32 {
-        if text.length() == 0 {
-            return self.emit(ConstNull, ty, span)
-        }
-        if valkyrie_text_encoding_for_key(ty).length() > 0 {
-            return self.emit(ConstString { value: text }, ty, span)
-        }
-        if valkyrie_type_is_char(ty) {
-            return self.emit(ConstChar { value: text }, ty, span)
-        }
-        let dot_index: i32 = valkyrie_last_separator_index(text)
-        if dot_index >= 0 || text.ends_with("f32") || text.ends_with("f64") {
-            return self.emit(ConstFloat { value: text }, ty, span)
-        }
-        return self.emit(ConstInt { value: text }, ty, span)
-    }
 }
 
-micro mir_compound_operator(op: ValkyrieAssignOperator) -> ValkyrieBinaryOperator {
-    match op {
-        case AddAssign:
-            return Add
-        case SubtractAssign:
-            return Subtract
-        case MultiplyAssign:
-            return Multiply
-        case DivideAssign:
-            return Divide
-        case RemainderAssign:
-            return Remainder
-        case Assign:
-            return Add
-    }
-}
 
-micro mir_drop_last_u32(items: [u32]) -> [u32] {
+micro mir_drop_last_block(items: [MirBlockId]) -> [MirBlockId] {
     if items.length() == 0 {
         return []
     }
-    let mut result: ArrayList<u32> = ArrayList::new(items.length())
+    let mut result: ArrayList<MirBlockId> = ArrayList::new(items.length())
     let mut index: usize = 0
     while index + 1 < items.length() {
         result.push(items⁅index⁆)
@@ -397,8 +360,8 @@ structure MirLowerOutcome {
     error_span: ValkyrieSpan
 }
 
-micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
-    let mut lowerer: MirLowerer = MirLowerer::new(hir)
+micro mir_lower_hir_module(hir: HirModule, destination: TypeTable) -> MirLowerOutcome {
+    let mut lowerer: MirLowerer = MirLowerer::new(hir, destination)
     let module: MirModule = lowerer.lower_module()
     if lowerer.failed() {
         let span: ValkyrieSpan = if hir.functions.length() > 0 { hir.functions⁅0⁆.span } else { ValkyrieSpan { start: 0, stop: 0 } }
@@ -409,36 +372,6 @@ micro mir_lower_hir_module(hir: HirModule) -> MirLowerOutcome {
             error_arguments: lowerer.error_arguments(),
             error_span: span
         }
-    }
-    # 对每个函数执行结构验证与目标块验证
-    let mut function_index: usize = 0
-    while function_index < module.functions.length() {
-        let f: MirFunction = module.functions⁅function_index⁆
-        if f.blocks.length() == 0 as usize {
-            function_index = function_index + 1
-            continue
-        }
-        let value_failure: MirVerifyFailure = mir_verify_function(f)
-        if value_failure.code.length() > 0 {
-            return MirLowerOutcome {
-                module: module,
-                ok: false,
-                error_code: value_failure.code,
-                error_arguments: value_failure.arguments,
-                error_span: ValkyrieSpan { start: 0, stop: 0 }
-            }
-        }
-        let target_failure: MirVerifyFailure = mir_verify_targets(f)
-        if target_failure.code.length() > 0 {
-            return MirLowerOutcome {
-                module: module,
-                ok: false,
-                error_code: target_failure.code,
-                error_arguments: target_failure.arguments,
-                error_span: ValkyrieSpan { start: 0, stop: 0 }
-            }
-        }
-        function_index = function_index + 1
     }
     return MirLowerOutcome {
         module: module,

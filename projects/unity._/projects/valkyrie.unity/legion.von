@@ -2,8 +2,7 @@
     name: "valkyrie.unity",
     version: "0.1.0",
     description: "Valkyrie Unity Editor + Runtime plugin (V → MSIL, DLL-only UPM)",
-    dependencies: { "std": { version: "workspace" },
-        "std": { version: "workspace" }
+    dependencies: { "std": { version: "workspace" }
     },
     build: [
         {

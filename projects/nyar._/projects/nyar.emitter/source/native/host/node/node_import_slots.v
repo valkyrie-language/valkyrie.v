@@ -1,52 +1,51 @@
 namespace nyar.emitter.native.host.node;
 
-using nyar.emitter.native.host.node;
-using nyar.emitter.native.link.{EmitterImportBinder};
+using nyar.emitter.native.x64.program.{X64ModuleBuilder, X64ImportId};
+using std.types.{Result, Fine, Fail};
 
-# Node-API 导入槽：宿主桥登记 N-API 符号到目标导入表，不涉及任何语言语义。
-
-structure NodeHostImportSlots {
-    create_function: usize
-    set_property: usize
-    create_bigint: usize
-    get_boolean: usize
-    get_cb_info: usize
-    get_bigint: usize
-    get_boolean_value: usize
-    get_array_length: usize
-    get_element: usize
-    create_array: usize
-    set_element: usize
-    get_string_utf8: usize
-    create_string_utf8: usize
-    throw_type_error: usize
-    throw_error: usize
-    get_instance_data: usize
-    set_instance_data: usize
+# 仅登记本组回调实际消费的宿主符号。导入身份由本模块的构建器统一分配。
+structure NodeCallbackImports {
+    create_function: X64ImportId
+    set_property: X64ImportId
+    create_bigint: X64ImportId
+    get_cb_info: X64ImportId
+    library: utf8
+    throw_type_error: X64ImportId
+    throw_error: X64ImportId
 }
 
-micro node_host_import_slot(imports: EmitterImportBinder, function: utf8) -> usize {
-    return imports.ensure("@node:" ++ function, "node.exe", function)
-}
-
-micro node_host_import_slots(imports: EmitterImportBinder) -> NodeHostImportSlots {
-    return NodeHostImportSlots {
-        create_function: node_host_import_slot(imports, "napi_create_function"),
-        set_property: node_host_import_slot(imports, "napi_set_named_property"),
-        create_bigint: node_host_import_slot(imports, "napi_create_bigint_int64"),
-        get_boolean: node_host_import_slot(imports, "napi_get_boolean"),
-        get_cb_info: node_host_import_slot(imports, "napi_get_cb_info"),
-        get_bigint: node_host_import_slot(imports, "napi_get_value_bigint_int64"),
-        get_boolean_value: node_host_import_slot(imports, "napi_get_value_bool"),
-        get_array_length: node_host_import_slot(imports, "napi_get_array_length"),
-        get_element: node_host_import_slot(imports, "napi_get_element"),
-        create_array: node_host_import_slot(imports, "napi_create_array_with_length"),
-        set_element: node_host_import_slot(imports, "napi_set_element"),
-        get_string_utf8: node_host_import_slot(imports, "napi_get_value_string_utf8"),
-        create_string_utf8: node_host_import_slot(imports, "napi_create_string_utf8"),
-        throw_type_error: node_host_import_slot(imports, "napi_throw_type_error"),
-        throw_error: node_host_import_slot(imports, "napi_throw_error"),
-        get_instance_data: node_host_import_slot(imports, "napi_get_instance_data"),
-        set_instance_data: node_host_import_slot(imports, "napi_set_instance_data")
+micro node_callback_imports(mut builder: X64ModuleBuilder, library: utf8) -> Result<NodeCallbackImports, utf8> {
+    let create_function: X64ImportId = match builder.declare_import(library, "napi_create_function") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
     }
+    let set_property: X64ImportId = match builder.declare_import(library, "napi_set_named_property") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let create_bigint: X64ImportId = match builder.declare_import(library, "napi_create_bigint_int64") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let get_cb_info: X64ImportId = match builder.declare_import(library, "napi_get_cb_info") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let throw_type_error: X64ImportId = match builder.declare_import(library, "napi_throw_type_error") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let throw_error: X64ImportId = match builder.declare_import(library, "napi_throw_error") {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    return Fine(NodeCallbackImports {
+        create_function: create_function,
+        set_property: set_property,
+        create_bigint: create_bigint,
+        get_cb_info: get_cb_info,
+        library: library,
+        throw_type_error: throw_type_error,
+        throw_error: throw_error
+    })
 }

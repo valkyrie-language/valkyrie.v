@@ -16,8 +16,11 @@ micro bare_nested_type_arguments_have_the_same_call_target_as_explicit_arguments
                             case Call { callee, arguments }:
                                 let target: ValkyrieExpression = module.expressions⁅callee as usize⁆
                                 match target.kind {
-                                    case Name { path }:
-                                        if path != "select<Box<Box<i64>>,i64>" { std::types::panic("type arguments changed the call target") }
+                                    case Name { path, applied_types }:
+                                        if path != "select" || applied_types.length() != 2 { std::types::panic("type arguments changed the call target") }
+                                        if applied_types⁅0⁆.text != "Box<Box<i64>>" || applied_types⁅1⁆.text != "i64" || applied_types⁅0⁆.syntax < 0 || applied_types⁅1⁆.syntax < 0 {
+                                            std::types::panic("missing type argument syntax")
+                                        }
                                         if target.span.stop + "(value)".length() != module.expressions⁅value as usize⁆.span.stop {
                                             std::types::panic("target span must end before the call arguments")
                                         }

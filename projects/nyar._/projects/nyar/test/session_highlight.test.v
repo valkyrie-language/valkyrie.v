@@ -5,6 +5,7 @@ using std.types.{None};
 
 micro session_highlight_input(file: SessionFileId, revision: u64, mode: utf8) -> SessionInput {
     return SessionInput {
+        demand: FullCheck,
         revision: revision, packages: ["pkg"], edges: [],
         sources: [SessionSource { file: file, version: 9, text: "word" }],
         options: [SessionOption { name: "demo.highlight.mode", value: mode }]

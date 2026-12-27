@@ -1,272 +1,54 @@
 namespace nyar.language.valkyrie;
+using nyar.language.valkyrie.type_table;
 
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
+using std.types.{Option};
 using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 
 imply ValkyrieAnalyzer {
-    micro check_binary_type(mut self, expr_id: i32, op: ValkyrieBinaryOperator, left_id: i32, left_type: utf8, right_id: i32, right_type: utf8) -> utf8 {
-        if valkyrie_binary_operator_is_logical(op) {
-            if !self.type_is_bool_identity(left_type) || !self.type_is_bool_identity(right_type) {
-                self.fail_at_with_arguments(
-                    Typecheck,
-                    "valkyrie.typecheck.binary_logical",
-                    "",
-                    [
-                        DiagnosticArgument { name: "left", value: left_type },
-                        DiagnosticArgument { name: "right", value: right_type }
-                    ],
-                    self._current_module,
-                    self.span_of_expr(left_id)
-                )
-                return ""
-            }
-            return "bool"
-        }
-        if valkyrie_binary_operator_is_comparison(op) {
-            # 内建标量比较之外，先收集自定义运算符声明：用户 `imply` 提供的 ==、< 等
-            # 必须在比较内建回退之前进入同一候选、声明与实例链，否则比较表达式会
-            # 直接按语法二元节点降成机器比较（01 §4.17）。
-            if !self.type_is_language_builtin(left_type) || !self.type_is_language_builtin(right_type) {
-                let custom_compare_type: utf8 = self.try_custom_binary_operator(expr_id, op, left_id, left_type, right_id, right_type)
-                if self._failed {
-                    return ""
-                }
-                if custom_compare_type.length() > 0 {
-                    return custom_compare_type
-                }
-            }
-            if left_type == right_type && self.flags_type_exists(left_type) {
-                if valkyrie_binary_operator_is_equality(op) {
-                    return "bool"
-                }
-                self.fail_at_with_arguments(
-                    Typecheck,
-                    "valkyrie.typecheck.binary_flags_eq",
-                    "",
-                    [DiagnosticArgument { name: "type", value: left_type }],
-                    self._current_module,
-                    self.span_of_expr(left_id)
-                )
-                return ""
-            }
-            let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
-            if common.length() == 0 {
-                self.fail_at_with_arguments(
-                    Typecheck,
-                    "valkyrie.typecheck.binary_compare",
-                    "",
-                    [
-                        DiagnosticArgument { name: "left", value: left_type },
-                        DiagnosticArgument { name: "right", value: right_type }
-                    ],
-                    self._current_module,
-                    self.span_of_expr(left_id)
-                )
-                return ""
-            }
-            return "bool"
-        }
-        if valkyrie_binary_operator_is_range(op) {
-            return "range"
-        }
-        if valkyrie_binary_operator_is_concat(op) {
-            let left_encoding: utf8 = self.type_text_encoding(left_type)
-            if left_encoding.length() > 0 && left_encoding == self.type_text_encoding(right_type) {
-                return left_encoding
-            }
-            let left_array: utf8 = self.resolve_transparent_alias(left_type)
-            let right_array: utf8 = self.resolve_transparent_alias(right_type)
-            if left_array == right_array && self.type_shape_is_array(left_array) {
-                return left_type
-            }
-            self.fail_at_with_arguments(
-                Typecheck,
-                "valkyrie.typecheck.binary_concat",
-                "",
-                [
-                    DiagnosticArgument { name: "left", value: left_type },
-                    DiagnosticArgument { name: "right", value: right_type }
-                ],
-                self._current_module,
-                self.span_of_expr(left_id)
-            )
-            return ""
-        }
-        # 算术与位运算
-        if self.type_is_numeric_identity(left_type) && self.type_is_numeric_identity(right_type) {
-            let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
-            if common.length() > 0 {
-                return common
-            }
-        }
-        if valkyrie_binary_operator_is_bitwise(op) && self.type_is_integer_identity(left_type) && self.type_is_integer_identity(right_type) {
-            let common: utf8 = self.normalize_common_type(left_id, left_type, right_id, right_type)
-            if common.length() > 0 {
-                return common
-            }
-        }
-        if valkyrie_binary_operator_is_flags_combine(op) && left_type == right_type && self.flags_type_exists(left_type) {
-            return left_type
-        }
-        let custom_type: utf8 = self.try_custom_binary_operator(expr_id, op, left_id, left_type, right_id, right_type)
-        if self._failed {
-            return ""
-        }
-        if custom_type.length() > 0 {
-            return custom_type
-        }
-        self.fail_at_with_arguments(
-            Typecheck,
-            "valkyrie.typecheck.binary_operands",
-            "",
-            [
-                DiagnosticArgument { name: "left", value: left_type },
-                DiagnosticArgument { name: "op", value: valkyrie_binary_operator_text(op) },
-                DiagnosticArgument { name: "right", value: right_type }
-            ],
-            self._current_module,
-            self.span_of_expr(left_id)
-        )
-        return ""
-    }
-
-    # 开放类型与自定义运算符：按左操作数所有者、运算符符号与参数实例解析，不按短名猜。
-    micro try_custom_binary_operator(
-        mut self,
-        expr_id: i32,
-        op: ValkyrieBinaryOperator,
-        left_id: i32,
-        left_type: utf8,
-        right_id: i32,
-        right_type: utf8
-    ) -> utf8 {
-        let op_text: utf8 = valkyrie_binary_operator_text(op)
-        let left_base: utf8 = self.method_owner_key_resolved(self.valkyrie_unwrap_reference(left_type))
-        let mut selected: i32 = -1
-        let mut selected_return: utf8 = ""
-        let mut symbol_cursor: i64 = self.method_candidates_head(left_base, op_text)
-        while symbol_cursor >= 0 {
-            let symbol_index: usize = self._method_entries⁅symbol_cursor as usize⁆ as usize
-            let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
-            if symbol.param_types.length() == 2 && self.symbol_visible_from(symbol, self._current_module) {
-                let owner_params: [utf8] = valkyrie_owner_type_parameters(symbol.owner_type)
-                let owner_args: [utf8] = valkyrie_type_arguments(self.valkyrie_unwrap_reference(left_type))
-                let mut combined_params: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                combined_params.push("Self")
-                let mut combined_args: ArrayList<utf8> = ArrayList::new(owner_params.length() + 1)
-                combined_args.push(left_type)
-                let mut owner_index: usize = 0
-                while owner_index < owner_params.length() {
-                    combined_params.push(owner_params⁅owner_index⁆)
-                    owner_index = owner_index + 1
-                }
-                owner_index = 0
-                while owner_index < owner_params.length() && owner_index < owner_args.length() {
-                    combined_args.push(owner_args⁅owner_index⁆)
-                    owner_index = owner_index + 1
-                }
-                let combined_params_array: [utf8] = combined_params.to_array()
-                let combined_args_array: [utf8] = combined_args.to_array()
-                let self_param: utf8 = self.valkyrie_substitute_type(symbol.param_types⁅0⁆, combined_params_array, combined_args_array)
-                let other_param: utf8 = self.valkyrie_substitute_type(symbol.param_types⁅1⁆, combined_params_array, combined_args_array)
-                if self.types_compatible(self_param, left_type, left_id) && self.types_compatible(other_param, right_type, right_id) {
-                    if selected >= 0 {
-                        self.fail_at_with_arguments(
-                            Typecheck,
-                            "valkyrie.typecheck.ambiguous_operator",
-                            "",
-                            [
-                                DiagnosticArgument { name: "op", value: op_text },
-                                DiagnosticArgument { name: "type", value: left_type }
-                            ],
-                            self._current_module,
-                            self.span_of_expr(expr_id)
-                        )
-                        return ""
-                    }
-                    selected = symbol_index as i32
-                    selected_return = self.valkyrie_substitute_type(symbol.return_type, combined_params_array, combined_args_array)
-                }
-            }
-            symbol_cursor = self._method_next⁅symbol_cursor as usize⁆
-        }
-        if selected < 0 {
-            return ""
-        }
-        let chosen: ValkyrieFunctionSymbol = self._symbols⁅selected as usize⁆
-        # 与显式成员调用同一目标链：先解析声明目标，泛型所有者在具体接收者下取特化实例；
-        # 特化目标携带实例声明身份，不再经符号文本反查。
-        let mut declaration: i32 = chosen.declaration_id
-        let specialized_target: ValkyrieSpecializedTarget = self.specialize_method_target(chosen, self.valkyrie_unwrap_reference(left_type))
-        if specialized_target.declaration >= 0 {
-            declaration = specialized_target.declaration
-        }
-        if expr_id >= 0 && expr_id < self._call_declarations.length() as i32 {
-            self._call_declarations⁅expr_id as usize⁆ = declaration
-        }
-        if expr_id >= 0 && expr_id < self._method_receivers.length() as i32 {
-            self._method_receivers⁅expr_id as usize⁆ = left_id
-        }
-        return selected_return
-    }
-
     micro span_of_expr(self, expr_id: i32) -> ValkyrieSpan {
-        if expr_id < 0 || expr_id as usize >= self._modules⁅self._current_module⁆.expressions.length() {
+        if expr_id < 0 || expr_id as usize >= self._body.expressions.length() {
             return ValkyrieSpan { start: 0, stop: 0 }
         }
-        return self._modules⁅self._current_module⁆.expressions⁅expr_id as usize⁆.span
+        return self._body.expressions⁅expr_id as usize⁆.span
     }
 
     micro check_array_literal(mut self, expr_id: i32, elements: [i32], span: ValkyrieSpan) -> utf8 {
-        if elements.length() == 0 {
-            self.set_expr_type(expr_id, "[]")
-            return "[]"
-        }
-        let saved_array_hint: utf8 = self._expected_type_hint
-        let array_hint: utf8 = valkyrie_trim_type_text(saved_array_hint)
-        let mut element_hint: utf8 = ""
-        if self.type_shape_is_array(array_hint) {
-            element_hint = self.type_inner_text(array_hint)
-        }
-        if element_hint.length() > 0 {
-            self._expected_type_hint = element_hint
-        }
-        let mut element_type: utf8 = self.check_expr(elements⁅0⁆)
-        self._expected_type_hint = saved_array_hint
-        if self._failed {
-            return ""
-        }
-        let mut index: usize = 1
-        while index < elements.length() && !self._failed {
-            if element_hint.length() > 0 {
-                self._expected_type_hint = element_hint
-            }
-            let current: utf8 = self.check_expr(elements⁅index⁆)
-            self._expected_type_hint = saved_array_hint
-            if self._failed {
+        let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
+        let mut element_type: utf8 = ""
+        if self.type_shape_is_array(hint) { element_type = self.type_inner_text(hint) }
+        else if self.type_is_array_sugar_identity(hint) { element_type = valkyrie_type_arguments(hint)⁅0⁆ }
+        # Delay bare numbers until a concrete sibling or an outer annotation
+        # supplies their type. The original expression order is unchanged.
+        let mut anchor: usize = 0
+        if element_type.length() == 0 {
+            if elements.length() == 0 {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.array_element_infer", "", [], self._current_module, span)
                 return ""
             }
-            if !self.types_compatible(element_type, current, elements⁅index⁆) {
-                let unified: utf8 = self.normalize_common_type(elements⁅0⁆, element_type, elements⁅index⁆, current)
-                if unified.length() == 0 {
-                    self.fail_at_with_arguments(
-                        Typecheck,
-                        "valkyrie.typecheck.array_literal",
-                        "",
-                        [
-                            DiagnosticArgument { name: "first", value: element_type },
-                            DiagnosticArgument { name: "second", value: current }
-                        ],
-                        self._current_module,
-                        span
-                    )
+            while anchor < elements.length() && self.pending_number(elements⁅anchor⁆) { anchor = anchor + 1 }
+            if anchor == elements.length() { anchor = 0 }
+            element_type = self.check_with_hint(elements⁅anchor⁆, "")
+            if self._failed { return "" }
+        }
+        else { anchor = elements.length() }
+        let mut index: usize = 0
+        while index < elements.length() {
+            let id: i32 = elements⁅index⁆
+            if index != anchor {
+                let current: utf8 = self.check_with_hint(id, element_type)
+                if self._failed { return "" }
+                if !self.types_compatible(element_type, current) {
+                    self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.array_literal", "", [
+                        DiagnosticArgument { name: "first", value: element_type },
+                        DiagnosticArgument { name: "second", value: current }
+                    ], self._current_module, span)
                     return ""
                 }
-                element_type = unified
             }
             index = index + 1
         }
@@ -276,35 +58,14 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_tuple_literal(mut self, expr_id: i32, elements: [i32]) -> utf8 {
-        let hint: utf8 = valkyrie_trim_type_text(self._expected_type_hint)
-        let mut hint_parts: [utf8] = []
-        let mut has_hint_tuple: bool = false
-        if hint.length() >= 3 && hint.starts_with("(") && hint.ends_with(")") {
-            hint_parts = valkyrie_split_type_list(hint.slice(1, hint.length() - 2))
-            if hint_parts.length() == elements.length() {
-                has_hint_tuple = true
-            }
-        }
+        let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
+        let has_hint_tuple: bool = self.type_shape_is_tuple(hint) && self.type_parameter_count(hint) == elements.length()
         let mut tuple_type: utf8 = "("
         let mut index: usize = 0
         while index < elements.length() {
-            let saved_hint: utf8 = self._expected_type_hint
-            if has_hint_tuple {
-                self._expected_type_hint = hint_parts⁅index⁆.trim()
-            }
-            let mut element_type: utf8 = self.check_expr(elements⁅index⁆)
-            self._expected_type_hint = saved_hint
-            if self._failed {
-                return ""
-            }
-            if has_hint_tuple {
-                let expected_element: utf8 = valkyrie_trim_type_text(hint_parts⁅index⁆)
-                if self.type_is_numeric_identity(expected_element) && valkyrie_type_is_default_integer(element_type)
-                    && self.ast_expr_is_unsuffixed_integer(elements⁅index⁆) {
-                    element_type = expected_element
-                    self.set_expr_type(elements⁅index⁆, expected_element)
-                }
-            }
+            let expected: utf8 = if has_hint_tuple { self.type_parameter_text(hint, index) } else { "" }
+            let element_type: utf8 = self.check_with_hint(elements⁅index⁆, expected)
+            if self._failed { return "" }
             if index > 0 {
                 tuple_type = tuple_type ++ ","
             }
@@ -319,141 +80,32 @@ imply ValkyrieAnalyzer {
         return tuple_type
     }
 
-    micro try_bare_variant(mut self, expr_id: i32, path: utf8) -> utf8 {
+    micro try_bare_variant(mut self, expr_id: i32, path: utf8, projected: Option<TypeId>) -> utf8 {
         self._prof_variant_count = self._prof_variant_count + 1
-        return self.try_bare_variant_impl(expr_id, path)
+        if self._variant_index.lookup(path) < 0 { return "" }
+        return self.try_construct_variant(expr_id, path, "", BareMember, [], [], projected)
     }
 
-    micro try_bare_variant_impl(mut self, expr_id: i32, path: utf8) -> utf8 {
-        let normalized: utf8 = valkyrie_normalize_separators(path)
-        if valkyrie_last_separator_index(normalized) >= 0 {
-            return ""
+    micro variant_expected_type(self) -> utf8 {
+        let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
+        if self._current_owner_type.length() > 0 {
+            let parameters: [utf8] = ["Self"]
+            let arguments: [utf8] = [self._current_owner_type]
+            return self.valkyrie_substitute_type(hint, parameters, arguments)
         }
-        let mut matches: i32 = 0
-        let mut found_type: utf8 = ""
-        # 结果类型保留声明限定名：与提示类型按同一身份键比较，不再退回短名。
-        let mut found_key: utf8 = ""
-        let mut candidate_types: ArrayList<utf8> = ArrayList::new(4)
-        # 候选类型的声明身份键（命名空间.名字）：期望类型按声明消歧，不按短名。
-        let mut candidate_keys: ArrayList<utf8> = ArrayList::new(4)
-        let mut variant_cursor: i64 = self._variant_index.lookup(normalized)
-        while variant_cursor >= 0 {
-            let variant_entry: ValkyrieVariantIndexEntry = self._variant_entries⁅variant_cursor as usize⁆
-            if variant_entry.name == normalized {
-                let module: ValkyrieModule = self._modules⁅variant_entry.module_index⁆
-                let item: ValkyrieUnite = module.unites⁅variant_entry.unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, variant_entry.module_index) {
-                    let variant: ValkyrieVariant = item.variants⁅variant_entry.variant_index⁆
-                    if variant.name == normalized && variant.fields.length() == 0 {
-                        matches = matches + 1
-                        found_type = item.name.name
-                        found_key = valkyrie_normalize_separators(self.module_namespace(variant_entry.module_index)) ++ "." ++ item.name.name
-                        candidate_types.push(item.name.name)
-                        candidate_keys.push(found_key)
-                    }
-                }
-            }
-            variant_cursor = self._variant_next⁅variant_cursor as usize⁆
-        }
-        let mut enum_cursor: i64 = self._enum_variant_index.lookup(normalized)
-        while enum_cursor >= 0 {
-            let enum_entry: ValkyrieVariantIndexEntry = self._enum_variant_entries⁅enum_cursor as usize⁆
-            if enum_entry.name == normalized {
-                let module: ValkyrieModule = self._modules⁅enum_entry.module_index⁆
-                let item: ValkyrieEnum = module.enum_declarations⁅enum_entry.unite_index⁆
-                if self.variant_namespace_allowed(module.namespace_path, item.name.name, normalized, enum_entry.module_index) {
-                    matches = matches + 1
-                    found_type = item.name.name
-                    found_key = valkyrie_normalize_separators(self.module_namespace(enum_entry.module_index)) ++ "." ++ item.name.name
-                    candidate_types.push(item.name.name)
-                    candidate_keys.push(found_key)
-                }
-            }
-            enum_cursor = self._enum_variant_next⁅enum_cursor as usize⁆
-        }
-        if matches > 1 && self._expected_type_hint.length() > 0 {
-            let mut filtered: i32 = 0
-            let mut filtered_type: utf8 = ""
-            let mut filtered_key: utf8 = ""
-            let hint_key: utf8 = self.type_declaration_key(self._expected_type_hint)
-            let mut candidate_index: usize = 0
-            while candidate_index < candidate_types.length() {
-                let candidate: utf8 = candidate_types⁅candidate_index⁆
-                if hint_key.length() > 0 && candidate_keys⁅candidate_index⁆ == hint_key {
-                    filtered = filtered + 1
-                    filtered_type = candidate
-                    filtered_key = candidate_keys⁅candidate_index⁆
-                }
-                candidate_index = candidate_index + 1
-            }
-            if filtered == 1 {
-                matches = 1
-                found_type = filtered_type
-                found_key = filtered_key
-            }
-        }
-        if matches != 1 {
-            return ""
-        }
-        let result_type: utf8 = if found_key.length() > 0 { found_key } else { found_type }
-        self.set_expr_type(expr_id, result_type)
-        if expr_id >= 0 && expr_id < self._variant_types.length() as i32 {
-            self._variant_types⁅expr_id as usize⁆ = result_type
-            self._variant_names⁅expr_id as usize⁆ = normalized
-        }
-        return result_type
+        return hint
     }
 
-    micro iterable_element_type(self, iterable_id: i32, iterable_type: utf8) -> utf8 {
-        let module: ValkyrieModule = self._modules⁅self._current_module⁆
-        let expr_count: i32 = module.expressions.length() as i32
-        if iterable_id >= 0 && iterable_id < expr_count {
-            let expr: ValkyrieExpression = module.expressions⁅iterable_id as usize⁆
-            match expr.kind {
-                case Binary { op, left, right }:
-                    match op {
-                        case Range:
-                            let left_type: utf8 = self.expr_type(left)
-                            if left_type.length() > 0 {
-                                return left_type
-                            }
-                            return "usize"
-                        else:
-                            ()
-                    }
-                else:
-                    ()
-            }
-        }
-        let ty: utf8 = valkyrie_trim_type_text(iterable_type)
-        if self.type_shape_is_array(ty) {
-            return self.type_inner_text(ty)
-        }
-        if self.type_is_std_array_container(ty) {
-            return valkyrie_type_generic_first_arg(ty)
-        }
-        if self.type_is_integer_identity(ty) {
-            return ty
-        }
-        return "any"
-    }
-
-    micro lambda_expression_type(self, function_index: i32) -> utf8 {
-        if function_index < 0 || function_index as usize >= self._modules⁅self._current_module⁆.functions.length() {
-            return "unit"
-        }
-        let fn_decl: ValkyrieFunction = self._modules⁅self._current_module⁆.functions⁅function_index as usize⁆
-        let mut text: utf8 = "micro("
+    micro lambda_expression_type(mut self, function_index: i32) -> ValkyrieCheckedType {
+        let decl: ValkyrieFunction = self._body.functions⁅function_index as usize⁆
+        let mut parameters: ArrayList<TypeId> = ArrayList::new(decl.parameters.length())
         let mut index: usize = 0
-        while index < fn_decl.parameters.length() {
-            if index > 0 {
-                text = text ++ ","
-            }
-            text = text ++ valkyrie_trim_type_text(fn_decl.parameters⁅index⁆.ty)
+        while index < decl.parameters.length() {
+            parameters.push(self.hir_type_id(decl.parameters⁅index⁆.ty))
             index = index + 1
         }
-        text = text ++ ")->" ++ valkyrie_trim_type_text(fn_decl.return_type)
-        return text
+        let result: TypeId = self.checked_id(self._closure_returns⁅function_index as usize⁆)
+        return self.checked_signature(parameters.to_array(), result)
     }
 
     # 变体短名可见性：同文件（含特化实例）、主空间或显式导入的命名空间；绑定导入需引入类型名或变体名。
@@ -462,12 +114,12 @@ imply ValkyrieAnalyzer {
             return true
         }
         let shared: i64 = self.primary_shared_module(self._current_module)
-        if shared >= 0 && (self.import_path_allows_name(shared as usize, item_ns, variant_name)
-            || self.import_path_allows_name(shared as usize, item_ns, type_name)) {
+        if shared >= 0 && (self.import_path_allows_name(shared as usize, item_ns, variant_name, module_index)
+            || self.import_path_allows_name(shared as usize, item_ns, type_name, module_index)) {
             return true
         }
-        if self.import_path_allows_name(self._current_module, item_ns, variant_name)
-            || self.import_path_allows_name(self._current_module, item_ns, type_name) {
+        if self.import_path_allows_name(self._current_module, item_ns, variant_name, module_index)
+            || self.import_path_allows_name(self._current_module, item_ns, type_name, module_index) {
             return true
         }
         return false

@@ -3,7 +3,9 @@
     version: "workspace",
     description: "Nyar 核心库 — 目标三元组、构建矩阵、编译上下文等基础设施",
     type: "library",
-    dependencies: { "std": { version: "workspace" } },
+    dependencies: {
+        "std": { version: "workspace" }
+    },
     build: [
         { target: "x86_64-pc-windows-msvc" },
         { target: "x86_64-unknown-linux-gnu" },

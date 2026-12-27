@@ -1,0 +1,16 @@
+{
+    name: "legion.cli",
+    product: "legion",
+    version: "workspace",
+    dependencies: {
+        "std": { version: "workspace" },
+        "nyar": { version: "workspace" },
+        "valkyrie.toolchain": { version: "workspace" },
+        "legion.tools": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "wasm" }
+    ]
+}

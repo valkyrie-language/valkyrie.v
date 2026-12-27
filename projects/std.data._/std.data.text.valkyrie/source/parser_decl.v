@@ -14,7 +14,9 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        let type_params: [utf8] = self.parse_type_parameters()
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(0)
+        let type_params: [utf8] = self.parse_type_parameters(bounds)
+        self.parse_where_bounds(bounds)
         if self._failed {
             return
         }
@@ -112,6 +114,7 @@ imply ValkyrieParser {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
+            bounds: bounds.to_array(),
             variants: variants.to_array(),
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
@@ -262,14 +265,15 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        let type_params: [utf8] = self.parse_type_parameters()
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(0)
+        let type_params: [utf8] = self.parse_type_parameters(bounds)
         if self._failed {
             return
         }
         if self.consume_symbol(":") {
             let mut bound_depth: i32 = 0
             while !self._failed && !self.at_end() {
-                if bound_depth == 0 && self.is_symbol("\{") {
+                if bound_depth == 0 && (self.is_symbol("\{") || self.is_word("where")) {
                     break
                 }
                 if self.is_symbol("<") || self.is_symbol("⟨") || self.is_symbol("(") || self.is_symbol("[") {
@@ -283,6 +287,8 @@ imply ValkyrieParser {
                 self.advance()
             }
         }
+        self.parse_where_bounds(bounds)
+        if self._failed { return }
         if !self.expect_symbol("\{", "valkyrie.parse.trait_open") {
             return
         }
@@ -364,6 +370,7 @@ imply ValkyrieParser {
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
             type_parameters: type_params,
+            bounds: bounds.to_array(),
             assoc_names: assoc_names,
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
@@ -510,7 +517,7 @@ imply ValkyrieParser {
             }
             if self.is_word("micro") || self.is_word("mezzo") || self.is_word("macro")
                 || self.is_word("infix") || self.is_word("prefix") || self.is_word("postfix") || self.is_word("suffix") {
-                self.parse_function_declaration(member_attrs, member_private, owner_type, val_attributes_allow_bodyless(member_attrs))
+                self.parse_function_declaration(member_attrs, member_private, owner_type, true)
                 if self._failed {
                     return
                 }
@@ -559,6 +566,7 @@ imply ValkyrieParser {
         let mut trait_name_index: usize = 0
         while trait_name_index < trait_names.length() {
             self._trait_impls.push(ValkyrieTraitImpl {
+                span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() },
                 members: declared_members,
                 owner_type: owner_type,
                 trait_name: trait_names⁅trait_name_index⁆,
@@ -579,7 +587,10 @@ imply ValkyrieParser {
             return
         }
         self.advance()
-        let ignored_params: [utf8] = self.parse_type_parameters()
+        let mut bounds: ArrayList<ValkyrieTypeBound> = ArrayList::new(0)
+        let type_params: [utf8] = self.parse_type_parameters(bounds)
+        self.parse_where_bounds(bounds)
+        if self._failed { return }
         if !self.consume_symbol("=") {
             self.fail_with_arguments(self.current(), "valkyrie.parse.type_alias_equals", [])
             return
@@ -601,9 +612,11 @@ imply ValkyrieParser {
             span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
         })
         self._structures.push(ValkyrieStructure {
+            is_alias: true,
             name: IdentifierNode { name: name_tok.text, span: name_tok.span },
             namespace_path: self._namespace,
-            type_parameters: ignored_params,
+            type_parameters: type_params,
+            bounds: bounds.to_array(),
             fields: fields,
             is_class: false,
             attributes: [],
@@ -823,7 +836,7 @@ imply ValkyrieParser {
                     start: stmt_start_tok.span.start,
                     stop: self.previous_stop()
                 }
-                let sid: i32 = self.push_statement(Assign { target: lhs, op: parse_valkyrie_assign_operator(op_tok.text), value: rhs }, span)
+                let sid: i32 = self.push_assignment(lhs, op_tok, rhs, span)
                 stmt_ids.push(sid)
                 self.consume_symbol(";")
                 continue
@@ -849,12 +862,22 @@ imply ValkyrieParser {
         return -1
     }
 
-    micro is_assignment_operator(self) -> bool {
-        if self.is_symbol("=") || self.is_symbol("+=") || self.is_symbol("-=")
-            || self.is_symbol("*=") || self.is_symbol("/=") || self.is_symbol("%=") {
-            return true
+    micro push_assignment(mut self, lhs: i32, token: ValkyrieToken, rhs: i32, span: ValkyrieSpan) -> i32 {
+        if token.text == "=" {
+            return self.push_statement(Assign { target: lhs, value: rhs }, span)
         }
-        return false
+        let call: i32 = self.push_expression_form(InfixCall {
+            spelling: token.text, operator_span: token.span, left: lhs, right: rhs
+        }, span, Infix)
+        return self.push_statement(Expr { expr: call }, span)
+    }
+
+    micro is_assignment_operator(self) -> bool {
+        return valkyrie_token_is_symbol(self.current()) && self.assignment_spelling(self.current().text)
+    }
+
+    micro assignment_spelling(self, text: utf8) -> bool {
+        return text == "=" || text == "+=" || text == "-=" || text == "*=" || text == "/=" || text == "%="
     }
 
     micro parse_let_statement(mut self) -> i32 {

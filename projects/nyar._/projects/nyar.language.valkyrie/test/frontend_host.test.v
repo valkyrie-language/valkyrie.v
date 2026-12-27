@@ -4,6 +4,7 @@ using std.data.text.valkyrie;
 using nyar.language.valkyrie;
 using nyar;
 using nyar.language.valkyrie.mir;
+using nyar.analysis.integer.{IntegerMagnitude};
 
 # 独立宿主验收：显式内存输入直接驱动 Nyar 的 Valkyrie 前端，
 # 不安装 Legion、不读取 legion.von，也不依赖任何工程对象。
@@ -170,14 +171,14 @@ micro `enum match exhaustiveness rejects added variant unless else present`() {
 }
 
 [test]
-micro `flags members combine and reject cross type`() {
-    let source: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n    All = Read | Write\n\}\nflags Other \{\n    One = 1\n\}\nmicro choose() -> Permission \{ return Permission::Read | Permission::Write \}\nmicro ops(p: Permission, q: Permission) -> i32 \{\n    let mut value: Permission = p.insert(q)\n    if !value.contains(Permission::Read) \{ return 1 \}\n    if value.intersects(Permission::Write) \{ return 2 \}\n    value = value.remove(Permission::Write)\n    if value.is_empty() \{ return 3 \}\n    if value.bits() == 0 \{ return 4 \}\n    let parsed: Permission? = Permission.from_bits(3)\n    if parsed.is_none() \{ return 5 \}\n    return 0\n\}\n"
-    let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source)])
+micro `flags retain wide values and require declared operations`() {
+    let source: utf8 = r"flags Permission { READ = 1, WRITE = 2, ALL = 3, COPY = ALL, HIGH = 18446744073709551616 }"
+    let accepted: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source ++ r" micro high() -> Permission { return Permission::HIGH }")])
     if !accepted.success {
-        panic("flags member combination must compile")
+        panic("literal flags and same-domain references must compile")
     }
     let mut found_flags: bool = false
-    let mut flag_values: [utf8] = []
+    let mut flag_values: [IntegerMagnitude] = []
     let mut type_index: usize = 0
     while type_index < accepted.mir_modules⁅0⁆.types.length() {
         let decl: MirTypeDecl = accepted.mir_modules⁅0⁆.types⁅type_index⁆
@@ -190,10 +191,29 @@ micro `flags members combine and reject cross type`() {
         }
         type_index = type_index + 1
     }
-    if !found_flags || flag_values.length() != 3 || flag_values⁅2⁆ != "3" {
+    if !found_flags || flag_values.length() != 5 || flag_values⁅2⁆.limbs⁅0⁆ != 3 || flag_values⁅3⁆.limbs⁅0⁆ != 3
+        || flag_values⁅4⁆.bit_length != 65 || flag_values⁅4⁆.limbs⁅2⁆ != 1 {
         panic("MIR must carry resolved flags member bit values")
     }
-    let cross: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad() -> Permission \{ return Permission::Read | Other::One \}\n"
+    let mut found_read: bool = false
+    let block: MirBlock = accepted.mir_modules⁅0⁆.functions⁅0⁆.blocks⁅0⁆
+    let mut step: usize = 0
+    while step < block.instructions.length() {
+        match block.instructions⁅step⁆.kind {
+            case LoadFlag { member }:
+                if member.index != 4 || member.declaration.value != accepted.mir_modules⁅0⁆.types⁅0⁆.declaration.value { panic("wrong flag member identity") }
+                found_read = true
+            else: ()
+        }
+        step = step + 1
+    }
+    if !found_read { panic("flag member must retain its declaration and index") }
+    let use_op: utf8 = r" micro combine(p: Permission, q: Permission) -> Permission { return p | q }"
+    let no_op: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(source ++ use_op)])
+    if no_op.success || no_op.error.code != "valkyrie.typecheck.unresolved_method" { panic("flags cannot supply an implicit infix") }
+    let declared: utf8 = r" imply Permission { infix `|`(self, rhs: Permission): Permission { return rhs } }"
+    if !valkyrie_run_frontend([host_unit(source ++ declared ++ use_op)]).success { panic("declared flags infix must bind") }
+    let cross: utf8 = source ++ declared ++ r" flags Other { ONE = 1 } micro bad(p: Permission, q: Other) -> Permission { return p | q }"
     let rejected: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross)])
     if rejected.success {
         panic("cross-type flags combination must fail")
@@ -203,29 +223,20 @@ micro `flags members combine and reject cross type`() {
     if missing_result.success {
         panic("unknown flags member must fail")
     }
-    let cross_domain: utf8 = "flags Permission \{\n    Read = 1\n\}\nflags Other \{\n    One = 1\n\}\nmicro bad(p: Permission) -> bool \{ return p.contains(Other::One) \}\n"
-    let domain_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(cross_domain)])
-    if domain_result.success || domain_result.error.code != "valkyrie.typecheck.flags_domain" {
-        panic("cross-domain flags member test must fail with stable code")
-    }
-    let ordered: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission, q: Permission) -> bool \{ return p < q \}\n"
-    let ordered_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(ordered)])
-    if ordered_result.success || ordered_result.error.code != "valkyrie.typecheck.binary" {
-        panic("flags ordering comparison must fail with stable code")
-    }
+    let cycle: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"flags F { A = B, B = A }")])
+    if cycle.success || cycle.error.code != "valkyrie.typecheck.flags_value_invalid" { panic("cyclic flags must fail") }
+    let unbound: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"flags F { A = 1, B = 2, C = A | B }")])
+    if unbound.success || unbound.error.code != "valkyrie.typecheck.flags_value_invalid" { panic("flags must not evaluate an unbound operator") }
+    let missing_method: utf8 = source ++ r" micro bad(p: Permission) -> Permission { return p.insert(p) }"
+    if valkyrie_run_frontend([host_unit(missing_method)]).success { panic("flags cannot supply implicit methods") }
     let matched: utf8 = "flags Permission \{\n    Read = 1\n    Write = 2\n\}\nmicro bad(p: Permission) -> i32 \{\n    match p \{\n        case Read:\n            return 1\n        else:\n            return 0\n    \}\n\}\n"
     let matched_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(matched)])
     if matched_result.success || matched_result.error.code != "valkyrie.typecheck.flags_match" {
         panic("flags variant match must fail with stable code")
     }
-    let out_of_range: utf8 = "flags Permission \{\n    Read = 1\n\}\nmicro bad() -> Permission? \{ return Permission.from_bits(2) \}\n"
-    let range_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(out_of_range)])
-    if range_result.success || range_result.error.code != "valkyrie.typecheck.flags_out_of_range" {
-        panic("flags from_bits literal with undeclared bit must fail with stable code")
-    }
     let invalid_value: utf8 = "flags Permission \{\n    Read = Missing\n\}\nmicro ok() -> Permission \{ return Permission::Read \}\n"
     let invalid_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(invalid_value)])
-    if invalid_result.success || invalid_result.error.code != "valkyrie.typecheck.flags_value" {
+    if invalid_result.success || invalid_result.error.code != "valkyrie.typecheck.flags_value_invalid" {
         panic("unknown flags value expression must fail with stable code")
     }
     let duplicate_member: utf8 = "flags Permission \{\n    Read = 1\n    Read = 2\n\}\n"
@@ -233,7 +244,7 @@ micro `flags members combine and reject cross type`() {
     if duplicate_result.success || duplicate_result.error.code != "valkyrie.typecheck.flags_duplicate" {
         panic("duplicate flags member must fail with stable code")
     }
-    let duplicate_bit: utf8 = "flags Permission \{\n    Read = 1\n    Write = 1\n\}\n"
+    let duplicate_bit: utf8 = r"flags Permission { READ = 18446744073709551616, WRITE = 0x10000000000000000 }"
     let bit_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(duplicate_bit)])
     if bit_result.success || bit_result.error.code != "valkyrie.typecheck.flags_duplicate_bit" {
         panic("duplicate single-bit flags value must fail with stable code")
@@ -379,22 +390,22 @@ micro `assignment family diagnostics split into distinct structured codes`() {
     if !init_zh.contains("初始化类型不匹配：期望 i32，实际 utf8") {
         panic("zh-CN initialization mismatch must render from positional slots")
     }
-    let numeric_source: utf8 = "micro f() -> unit \{\n    let mut x: bool = false\n    x += 1\n\}\n"
-    let numeric_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(numeric_source)])
-    if numeric_result.success || numeric_result.error.code != "valkyrie.typecheck.compound_assignment_numeric_target" {
-        panic("non-numeric compound target must use its own stable code")
+    let missing: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"""micro f() -> unit {
+        let mut x: bool = false
+        x += 1
+    }""")])
+    if missing.success || missing.error.code != "valkyrie.typecheck.unresolved_method" {
+        panic("compound assignment requires a visible infix declaration")
     }
-    if numeric_result.error.arguments.length() != 1 || numeric_result.error.arguments⁅0⁆.name != "target" {
-        panic("numeric target diagnostic must carry target argument")
+    let mismatch: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"""imply i32 {
+        infix `+=`(mut self, other: i32): unit { }
     }
-    let compound_source: utf8 = """micro f() -> unit \{\n    let mut x: i32 = 1\n    x += \"a\"\n\}\n"""
-    let compound_result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(compound_source)])
-    if compound_result.success || compound_result.error.code != "valkyrie.typecheck.compound_assignment_mismatch" {
-        panic("compound mismatch must use its own stable code")
-    }
-    let compound_en: utf8 = format_compile_error_localized(compound_result.error, test_locale_entries(), "en-US")
-    if !compound_en.contains("Compound assignment type mismatch: i32 and utf8.") {
-        panic("en-US compound mismatch must render from positional slots")
+    micro f() -> unit {
+        let mut x: i32 = 1
+        x += "a"
+    }""")])
+    if mismatch.success || mismatch.error.code != "valkyrie.typecheck.method_call_args" {
+        panic("compound assignment must validate the declared argument type")
     }
 }
 
@@ -517,35 +528,22 @@ micro `match arms reject braced statement wrappers`() {
 }
 
 [test]
-micro `identity equality operators parse and lower`() {
-    let result: ValkyrieCompileResult = valkyrie_run_frontend([
-        host_unit("micro same(a: i64, b: i64) -> bool \{ return a === b \}\n"),
-        host_unit("micro diff(a: i64, b: i64) -> bool \{ return a =!= b \}\n"),
-        host_unit("micro compat(a: i64, b: i64) -> bool \{ return a !== b \}\n")
-    ])
-    if !result.success {
-        panic("identity equality operators must compile")
+micro `identity operators preserve the declared spelling`() {
+    let result: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"""imply i64 {
+        infix `===`(self, other: i64): bool { return true }
+        infix `=!=`(self, other: i64): bool { return false }
     }
-    let module: ValkyrieModule = result.parsed_modules⁅1⁆
-    let mut found_identity_not_equal: bool = false
-    let mut expr_index: usize = 0
-    while expr_index < module.expressions.length() {
-        let expr: ValkyrieExpression = module.expressions⁅expr_index⁆
-        match expr.kind {
-            case Binary { op, left, right }:
-                match op {
-                    case IdentityNotEqual:
-                        found_identity_not_equal = true
-                    else:
-                        ()
-                }
-            else:
-                ()
-        }
-        expr_index = expr_index + 1
+    micro same(a: i64, b: i64) -> bool { return a === b }
+    micro diff(a: i64, b: i64) -> bool { return a =!= b }
+    """)])
+    if !result.success { panic("identity operators must resolve declared members") }
+    let missing: ValkyrieCompileResult = valkyrie_run_frontend([host_unit(r"""imply i64 {
+        infix `=!=`(self, other: i64): bool { return false }
     }
-    if !found_identity_not_equal {
-        panic("identity not-equal must lower to IdentityNotEqual")
+    micro diff(a: i64, b: i64) -> bool { return a !== b }
+    """)])
+    if missing.success || missing.error.code != "valkyrie.typecheck.unresolved_method" {
+        panic("different operator spellings must not share a member implicitly")
     }
 }
 
@@ -555,7 +553,6 @@ micro test_locale_entries() -> [DiagnosticMessageEntry] {
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.assignment_mismatch", language: "zh-CN", template: "赋值类型不匹配：期望 \{0\}，实际 \{1\}" },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.assignment_mismatch", language: "en-US", template: "Cannot assign \{1\} to a value of type \{0\}." },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.initialization_mismatch", language: "zh-CN", template: "初始化类型不匹配：期望 \{0\}，实际 \{1\}" },
-        DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.compound_assignment_mismatch", language: "en-US", template: "Compound assignment type mismatch: \{0\} and \{1\}." },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.return_mismatch", language: "en-US", template: "Return type mismatch: expected \{0\}, found \{1\}." },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.if_condition", language: "zh-CN", template: "if 条件必须是 bool，实际 \{0\}" },
         DiagnosticMessageEntry { owner: "nyar.language.valkyrie", code: "valkyrie.typecheck.break", language: "en-US", template: "break is only allowed inside a loop." },
