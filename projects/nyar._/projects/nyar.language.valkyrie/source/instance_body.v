@@ -61,6 +61,14 @@ imply ValkyrieAnalyzer {
     }
 
     micro check_instance_body(mut self, id: ItemInstanceId) -> unit {
+        if !self._body_costs.active { self.check_instance_body_inner(id); return }
+        let started: i64 = self._body_costs.start()
+        self.check_instance_body_inner(id)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.instances = self._body_costs.instances + elapsed
+    }
+
+    micro check_instance_body_inner(mut self, id: ItemInstanceId) -> unit {
         let mut work: InstanceBodyWork = self._instance_bodies.items⁅id.index⁆
         match work.state {
             case PendingBody: work.state = CheckingBody

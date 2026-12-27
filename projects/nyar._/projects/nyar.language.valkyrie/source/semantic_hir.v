@@ -34,6 +34,15 @@ imply ValkyrieAnalyzer {
     }
 
     micro bind_type_syntax(mut self, ty: utf8, scope: usize, substitution: Option<ValkyrieInstanceBindings>) -> TypeId {
+        if !self._body_costs.active { return self.bind_type_syntax_inner(ty, scope, substitution) }
+        let started: i64 = self._body_costs.start()
+        let value: TypeId = self.bind_type_syntax_inner(ty, scope, substitution)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.binding = self._body_costs.binding + elapsed
+        return value
+    }
+
+    micro bind_type_syntax_inner(mut self, ty: utf8, scope: usize, substitution: Option<ValkyrieInstanceBindings>) -> TypeId {
         # A concrete substitution is not a source spelling cache entry.
         match substitution {
             case Some(bound):

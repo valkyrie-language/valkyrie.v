@@ -150,7 +150,12 @@ imply ValkyrieAnalyzer {
 
     micro bind_struct_field(mut self, raw_type: ValkyrieCheckedType, field: utf8) -> Option<ValkyrieBoundField> {
         self._prof_field_count = self._prof_field_count + 1
-        return self.struct_field_type_impl(raw_type, field)
+        if !self._body_costs.active { return self.struct_field_type_impl(raw_type, field) }
+        let started: i64 = self._body_costs.start()
+        let value: Option<ValkyrieBoundField> = self.struct_field_type_impl(raw_type, field)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.fields = self._body_costs.fields + elapsed
+        return value
     }
 
     micro struct_field_type_impl(mut self, raw_type: ValkyrieCheckedType, field: utf8) -> Option<ValkyrieBoundField> {

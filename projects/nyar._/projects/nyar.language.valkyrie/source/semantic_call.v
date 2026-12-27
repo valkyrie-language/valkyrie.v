@@ -324,6 +324,16 @@ imply ValkyrieAnalyzer {
 
     micro visible_receiver_methods(mut self, identity: TypeId, method_name: utf8, arity: usize,
         form: ValkyrieFunctionForm) -> ArrayList<ValkyrieMemberCandidate> {
+        if !self._body_costs.active { return self.visible_receiver_methods_inner(identity, method_name, arity, form) }
+        let started: i64 = self._body_costs.start()
+        let value: ArrayList<ValkyrieMemberCandidate> = self.visible_receiver_methods_inner(identity, method_name, arity, form)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.lookup = self._body_costs.lookup + elapsed
+        return value
+    }
+
+    micro visible_receiver_methods_inner(mut self, identity: TypeId, method_name: utf8, arity: usize,
+        form: ValkyrieFunctionForm) -> ArrayList<ValkyrieMemberCandidate> {
         let mut candidates: ArrayList<ValkyrieMemberCandidate> = ArrayList::new(4)
         let mut cursor: i64 = self.method_candidates_head(identity, method_name)
         while cursor >= 0 {

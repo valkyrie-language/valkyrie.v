@@ -8,6 +8,40 @@ using std.collection.{ArrayList, HashMap};
 using std.data.text.valkyrie;
 using std.types.{Option, Some, None};
 
+# Exclusive elapsed time on the single analysis thread. Each scope starts
+# with all completed intervals removed. Its children settle before it finishes,
+# so recursion and nested queries cannot charge the same interval twice.
+class BodyCosts {
+    active: bool
+    charged: i64
+    binding: i64
+    lookup: i64
+    calls: i64
+    matching: i64
+    fields: i64
+    specialization: i64
+    instances: i64
+}
+
+imply BodyCosts {
+    micro new() -> Self {
+        return BodyCosts { active: false, charged: 0, binding: 0, lookup: 0,
+            calls: 0, matching: 0, fields: 0, specialization: 0, instances: 0 }
+    }
+
+    micro start(self) -> i64 { return std.io.monotonic_ns() - self.charged }
+
+    micro finish(mut self, started: i64) -> i64 {
+        let elapsed: i64 = std.io.monotonic_ns() - self.charged - started
+        self.charged = self.charged + elapsed
+        return elapsed
+    }
+
+    micro report(self, visited: usize) -> unit {
+        valkyrie_stage_trace("valkyrie.stage body_cost_ns visited={visited} binding={self.binding} lookup={self.lookup} calls={self.calls} matching={self.matching} fields={self.fields} specialization={self.specialization} instances={self.instances} charged={self.charged}")
+    }
+}
+
 # An adapter may request bodies for the current input. It gets no callable
 # IDs and cannot replace a declaration or resolve an overload.
 structure ProviderBodyQuery {
@@ -236,11 +270,13 @@ imply ValkyrieAnalyzer {
             return
         }
         let started: i64 = if self._stage_log { std.io.monotonic() } else { 0 }
+        self._body_costs.active = self._stage_log
         # Geometric checkpoints, independent of the number of functions in a module.
         let mut checkpoint: usize = 1
         while cursor < self._demand.pending.length() && !self._failed {
             if self._stage_log && cursor == checkpoint {
                 valkyrie_stage_trace("valkyrie.stage bodies {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()} types={self._hir_types.records.length()} calls={self._prof_call_count} methods={self._prof_method_count}")
+                self._body_costs.report(cursor)
                 checkpoint = checkpoint * 2
             }
             let id: DeclarationId = self._demand.pending⁅cursor⁆
@@ -257,13 +293,15 @@ imply ValkyrieAnalyzer {
             if self._modules⁅module_index⁆.functions⁅symbol.function_index⁆.is_lambda { continue }
             if symbol.type_parameters.length() == 0 {
                 self.publish_provider_candidates(id, None)
-                if self._failed { return }
+                if self._failed { break }
             }
             self.select_source_body(module_index)
             self.restore_annotations(self._annotations⁅module_index⁆)
             self.check_function(module_index, symbol.function_index)
             self._annotations⁅module_index⁆ = self.current_annotations()
         }
+        self._body_costs.active = false
+        if self._stage_log { self._body_costs.report(cursor) }
         if self._stage_log { valkyrie_stage_trace("valkyrie.stage bodies.end {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()}") }
     }
 }

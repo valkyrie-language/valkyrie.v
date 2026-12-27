@@ -505,6 +505,24 @@ imply ValkyrieAnalyzer {
         resolved_receiver: Option<TypeId>,
         resolved_arguments: [Option<TypeId>]
     ) -> ValkyrieSpecializedTarget {
+        if !self._body_costs.active { return self.ensure_specialized_function_inner(chosen, owner_params, owner_args, receiver_type, receiver_evidence, resolved_receiver, resolved_arguments) }
+        let started: i64 = self._body_costs.start()
+        let value: ValkyrieSpecializedTarget = self.ensure_specialized_function_inner(chosen, owner_params, owner_args, receiver_type, receiver_evidence, resolved_receiver, resolved_arguments)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.specialization = self._body_costs.specialization + elapsed
+        return value
+    }
+
+    micro ensure_specialized_function_inner(
+        mut self,
+        chosen: ValkyrieFunctionSymbol,
+        owner_params: [utf8],
+        owner_args: [utf8],
+        receiver_type: utf8,
+        receiver_evidence: Option<ValkyrieConstraintEvidence>,
+        resolved_receiver: Option<TypeId>,
+        resolved_arguments: [Option<TypeId>]
+    ) -> ValkyrieSpecializedTarget {
         if chosen.module_index >= self._modules.length() {
             return valkyrie_no_specialized_target()
         }

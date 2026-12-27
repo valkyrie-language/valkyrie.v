@@ -141,7 +141,12 @@ imply ValkyrieAnalyzer {
 
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32], projected: Option<TypeId>) -> utf8 {
         self._prof_call_count = self._prof_call_count + 1
-        return self.check_call_impl(call_expr_id, callee_expr_id, argument_ids, projected)
+        if !self._body_costs.active { return self.check_call_impl(call_expr_id, callee_expr_id, argument_ids, projected) }
+        let started: i64 = self._body_costs.start()
+        let value: utf8 = self.check_call_impl(call_expr_id, callee_expr_id, argument_ids, projected)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.calls = self._body_costs.calls + elapsed
+        return value
     }
 
     micro check_call_impl(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32], projected: Option<TypeId>) -> utf8 {
@@ -370,6 +375,15 @@ imply ValkyrieAnalyzer {
     }
 
     micro match_candidate(mut self, symbol: ValkyrieFunctionSymbol, identities: [TypeId], associated: Option<AssociatedCallContext>, explicit_types: [utf8], diagnose: bool, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieCandidateMatch {
+        if !self._body_costs.active { return self.match_candidate_inner(symbol, identities, associated, explicit_types, diagnose, inherited) }
+        let started: i64 = self._body_costs.start()
+        let value: ValkyrieCandidateMatch = self.match_candidate_inner(symbol, identities, associated, explicit_types, diagnose, inherited)
+        let elapsed: i64 = self._body_costs.finish(started)
+        self._body_costs.matching = self._body_costs.matching + elapsed
+        return value
+    }
+
+    micro match_candidate_inner(mut self, symbol: ValkyrieFunctionSymbol, identities: [TypeId], associated: Option<AssociatedCallContext>, explicit_types: [utf8], diagnose: bool, inherited: Option<ValkyrieDefaultCandidate>) -> ValkyrieCandidateMatch {
         if identities.length() != symbol.param_types.length() { return valkyrie_no_candidate() }
         let scope: usize = symbol.module_index
         let signature: OpenSignature = self.candidate_signature(symbol, inherited)
