@@ -60,7 +60,7 @@ imply Utf8Builder {
         self.bytes = merged
     }
 
-    micro append(mut self, text: &Utf8Text): unit {
+    micro append(mut self, text: Utf8Text): unit {
         let repr: [u8] = text.bytes()
         let mut index: usize = 0
         while index < repr.length() {
@@ -82,7 +82,7 @@ imply Utf8Builder {
 
     ⍝ 消耗构造器，生成不可变文本。
     ⍝ 类型不变量：字节只经三条通道进入——编码内核（`push_char`，标量已验证）、
-    ⍝ 已验证文本（`append(&Utf8Text)`）与十进制内核（ASCII 数字），
+    ⍝ 已验证文本（`append(Utf8Text)`）与十进制内核（ASCII 数字），
     ⍝ 故产物良构，直接走 unchecked 重建。
     micro build(self) -> Utf8Text {
         return Utf8Text::from_bytes_unchecked(self.bytes.to_array())
@@ -92,7 +92,7 @@ imply Utf8Builder {
         self.append(c)
     }
 
-    infix `+=`(mut self, text: &Utf8Text): unit {
+    infix `+=`(mut self, text: Utf8Text): unit {
         self.append(text)
     }
 

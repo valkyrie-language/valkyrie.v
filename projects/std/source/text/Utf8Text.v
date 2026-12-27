@@ -743,19 +743,19 @@ imply Utf8Text: std::operator::Ordinal {
 # 总代价 O(n)、均摊 O(1)/元素（解出字符后直接跳过整个码点，不重新从头扫）；
 # 产出的偏移是字节偏移，可直接用于 `slice` / `byte_at`。
 structure Utf8ByteIndicator {
-    text: &Utf8Text
+    text: Utf8Text
     offset: usize
     _peek: Option<(usize, char)>
     _peeked: bool
 }
 
-micro byte_indicates(text: &Utf8Text) -> Utf8ByteIndicator {
+micro byte_indicates(text: Utf8Text) -> Utf8ByteIndicator {
     return Utf8ByteIndicator { text: text, offset: 0, _peek: None, _peeked: false }
 }
 
 # 从指定字节偏移起步（切片/回退重扫用）：`offset` 必须落在码点边界；
 # 不在边界（指向续字节）或越出字节长度即结构化失败。
-micro byte_indicates_from(text: &Utf8Text, offset: usize) -> Utf8ByteIndicator {
+micro byte_indicates_from(text: Utf8Text, offset: usize) -> Utf8ByteIndicator {
     if offset > text.byte_length() {
         std::types::panic("byte_indicates_from 越界：offset 超出字节长度")
     }

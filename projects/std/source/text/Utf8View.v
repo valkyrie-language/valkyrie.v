@@ -26,14 +26,14 @@ unite Utf8ViewError {
 
 structure Utf8View {
     ⍝ 指向底层不可变文本，永远有效
-    text: &Utf8Text,
+    text: Utf8Text,
     ⍝ 窗口覆盖的字节范围：任意区间合法（构造时越界收敛到文本有效范围）
     span: TextSpan,
 }
 
 imply Utf8View {
     ⍝ 全区间窗口：整段文本本身就是窗口。
-    micro full(text: &Utf8Text) -> Self {
+    micro full(text: Utf8Text) -> Self {
         return Self {
             text: text,
             span: TextSpan {
@@ -47,7 +47,7 @@ imply Utf8View {
     ⍝ 越界区间收敛到文本有效范围（起点不越过文末，长度不越过剩余量）。
     ⍝ 长度只与「文末剩余量」比较，不与 `offset` 相加后再判界——
     ⍝ `offset + length` 的回绕路径不存在（01 §4.16）。
-    micro new(text: &Utf8Text, span: TextSpan) -> Self {
+    micro new(text: Utf8Text, span: TextSpan) -> Self {
         let full_length: usize = text.byte_length()
         if span.offset >= full_length {
             return Self {
@@ -76,7 +76,7 @@ imply Utf8View {
 
     ⍝ 显式严格构造：起点必须是码点边界、终点必须恰好与码点边界重合，
     ⍝ 否则结构化失败——不收敛、不截断、不漂移到最近边界。
-    micro try_new(text: &Utf8Text, span: TextSpan) -> Result<Self, Utf8ViewError> {
+    micro try_new(text: Utf8Text, span: TextSpan) -> Result<Self, Utf8ViewError> {
         let size: usize = text.byte_length()
         if span.offset > size {
             return Fail { error: BeyondText { position: span.offset } }

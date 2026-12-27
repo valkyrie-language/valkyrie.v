@@ -3,7 +3,7 @@ namespace std.text;
 using std.text;
 
 class Utf8Iterator {
-    _text: &Utf8Text,
+    _text: Utf8Text,
     _offset: usize,
     _peek: Option<char>,
     _peeked: bool,
@@ -12,7 +12,7 @@ class Utf8Iterator {
 imply Utf8Iterator: std::iterator::Iterator {
     type Item = char;
 
-    micro new(text: &Utf8Text) -> Self {
+    micro new(text: Utf8Text) -> Self {
         return Self {
             _text: text,
             _offset: 0,
