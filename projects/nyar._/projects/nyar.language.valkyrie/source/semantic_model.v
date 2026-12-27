@@ -134,6 +134,19 @@ structure ValkyrieTraitImplIndexEntry {
     impl_index: usize
 }
 
+# Open patterns belong to the analysis type table, not to exported evidence.
+structure IndexedImplementation {
+    origin: ValkyrieTraitImplIndexEntry
+    protocol: Option<TypeDeclId>
+    parameters: [utf8]
+    owner: TypeId
+}
+
+structure IndexedMethod {
+    declaration: DeclarationId
+    owner: TypeId
+}
+
 # Field positions correspond to source evaluation order.
 unite BoundConstruction {
     Member { variant: TypeVariantId }

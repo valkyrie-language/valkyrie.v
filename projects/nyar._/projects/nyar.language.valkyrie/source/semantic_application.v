@@ -237,12 +237,12 @@ imply ValkyrieAnalyzer {
         }
         i = 0
         while i < self._impl_entries.length() && !self._failed {
-            let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅i⁆
+            let indexed: IndexedImplementation = self._impl_entries⁅i⁆
+            let entry: ValkyrieTraitImplIndexEntry = indexed.origin
             let offered: ValkyrieTraitImpl = self._modules⁅entry.module_index⁆.trait_impls⁅entry.impl_index⁆
             self._current_module = entry.module_index
-            let names: [utf8] = self.owner_binders(offered.owner_type, entry.module_index)
-            let mut env: ValkyrieInstanceBindings = self.open_type_parameters(names, Implementation, i as u32)
-            let pattern: TypeId = self.bind_type_syntax(offered.owner_type, entry.module_index, Some(env))
+            let mut env: ValkyrieInstanceBindings = self.open_type_parameters(indexed.parameters, Implementation, i as u32)
+            let pattern: TypeId = indexed.owner
             env.projection_owner = Some(pattern)
             env.receiver = Some(pattern)
             self.check_application_syntax(offered.owner_type, entry.module_index, Some(env), offered.span)

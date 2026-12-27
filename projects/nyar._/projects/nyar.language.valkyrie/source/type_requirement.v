@@ -24,14 +24,14 @@ imply ValkyrieAnalyzer {
     # Match the owner in the implementation's environment, never by the display
     # of a receiver imported from another package or an earlier substitution.
     micro bind_implementation(mut self, candidate: usize, trait_id: TypeDeclId, actual: TypeId) -> Option<BoundImplementation> {
-        let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅candidate⁆
+        let indexed: IndexedImplementation = self._impl_entries⁅candidate⁆
+        if indexed.protocol.is_none() || indexed.protocol.unwrap().value != trait_id.value { return None }
+        let entry: ValkyrieTraitImplIndexEntry = indexed.origin
         let scope: usize = entry.module_index
         if !self.package_target_allowed(self._current_module, scope) { return None }
         let offered: ValkyrieTraitImpl = self._modules⁅scope⁆.trait_impls⁅entry.impl_index⁆
-        let names: [utf8] = self.owner_binders(offered.owner_type, scope)
-        if self.trait_slot(offered.trait_name, scope, names) != trait_id.value as i64 { return None }
-        let open: ValkyrieInstanceBindings = self.open_type_parameters(names, Implementation, candidate as u32)
-        let pattern: TypeId = self.bind_type_syntax(offered.owner_type, scope, Some(open))
+        let names: [utf8] = indexed.parameters
+        let pattern: TypeId = indexed.owner
         let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(names.length())
         if !self.unify_signature(pattern, actual, slots) { return None }
         let mut ids: ArrayList<TypeId> = ArrayList::new(names.length())
@@ -111,7 +111,7 @@ imply ValkyrieAnalyzer {
                         self.application_failure("valkyrie.typecheck.ambiguous_constraint", requirement, actual, span)
                         return None
                     }
-                    selected = Some(self._impl_entries⁅i⁆)
+                    selected = Some(self._impl_entries⁅i⁆.origin)
                     chosen = Some(bound.environment)
                 case None: ()
             }

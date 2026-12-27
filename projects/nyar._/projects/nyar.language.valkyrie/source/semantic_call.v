@@ -160,7 +160,7 @@ imply ValkyrieAnalyzer {
             }
             proofs.push(ValkyrieConstraintEvidence {
                 parameter_index: param, trait_declaration: TypeDeclId { value: slot as u32 },
-                implementation: self._impl_entries⁅selected as usize⁆
+                implementation: self._impl_entries⁅selected as usize⁆.origin
             })
             bindings = inferred
             i = i + 1
@@ -327,12 +327,13 @@ imply ValkyrieAnalyzer {
         let mut candidates: ArrayList<ValkyrieMemberCandidate> = ArrayList::new(4)
         let mut cursor: i64 = self.method_candidates_head(identity, method_name)
         while cursor >= 0 {
-            let id: usize = self._method_entries⁅cursor as usize⁆ as usize
+            let method: IndexedMethod = self._method_entries⁅cursor as usize⁆
+            let id: usize = method.declaration.index
             cursor = self._method_next⁅cursor as usize⁆
             self._prof_candidate_visits = self._prof_candidate_visits + 1
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅id⁆
             if !self.receiver_form_visible(symbol, arity, form) { continue }
-            if !self.match_receiver(symbol, symbol.owner_type, identity) { continue }
+            if !self.match_receiver(symbol, method.owner, identity) { continue }
             candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None })
             self._prof_candidate_hits = self._prof_candidate_hits + 1
         }
@@ -342,19 +343,19 @@ imply ValkyrieAnalyzer {
                 let symbol: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
                 cursor = self._symbol_next⁅cursor as usize⁆
                 if symbol.owner_type.length() > 0 || !self.receiver_form_visible(symbol, arity, form) { continue }
-                if self.match_receiver(symbol, symbol.param_types⁅0⁆, identity) { candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None }) }
+                let pattern: TypeId = self.signature_pattern(symbol, symbol.module_index, symbol.param_types⁅0⁆)
+                if self.match_receiver(symbol, pattern, identity) { candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None }) }
             }
         }
         cursor = self.impl_head(identity)
         while cursor >= 0 {
             let position: usize = cursor as usize
-            let entry: ValkyrieTraitImplIndexEntry = self._impl_entries⁅position⁆
-            cursor = self._impl_next⁅cursor as usize⁆
-            let implementation: ValkyrieTraitImpl = self._modules⁅entry.module_index⁆.trait_impls⁅entry.impl_index⁆
-            let slot: i64 = self.trait_slot(implementation.trait_name, entry.module_index, [])
-            if slot < 0 { continue }
-            match self.bind_implementation(position, TypeDeclId { value: slot as u32 }, identity) {
-                case Some(bound): self.collect_trait_members(entry, slot, method_name, arity, bound, form, false, candidates)
+            let entry: IndexedImplementation = self._impl_entries⁅position⁆
+            cursor = self._impl_next⁅position⁆
+            if entry.protocol.is_none() { continue }
+            let protocol: TypeDeclId = entry.protocol.unwrap()
+            match self.bind_implementation(position, protocol, identity) {
+                case Some(bound): self.collect_trait_members(entry.origin, protocol.value as i64, method_name, arity, bound, form, false, candidates)
                 case None: ()
             }
         }
@@ -676,7 +677,7 @@ imply ValkyrieAnalyzer {
         if !type_table_is_closed(self._hir_types, prefix_owner) { return "" }
         let mut method_cursor: i64 = self.method_candidates_head(prefix_owner, call_name)
         while method_cursor >= 0 {
-            let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆ as usize
+            let symbol_index: usize = self._method_entries⁅method_cursor as usize⁆.declaration.index
             self._prof_candidate_visits = self._prof_candidate_visits + 1
             let symbol: ValkyrieFunctionSymbol = self._symbols⁅symbol_index⁆
             if symbol.param_types.length() == argument_ids.length() && self.method_candidate_has_form(symbol, Ordinary)

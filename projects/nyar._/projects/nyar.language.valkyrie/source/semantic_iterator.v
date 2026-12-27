@@ -33,7 +33,7 @@ imply ValkyrieAnalyzer {
             }
             if chosen_proof.is_some() { return Fail("iterator protocol implementation is ambiguous") }
             chosen_proof = Some(proof)
-            self.collect_trait_members(self._impl_entries⁅index⁆, slot, selector, 0, proof, Ordinary, true, candidates)
+            self.collect_trait_members(self._impl_entries⁅index⁆.origin, slot, selector, 0, proof, Ordinary, true, candidates)
         }
         if candidates.length() == 0 { return Fail("iterator protocol implementation is missing") }
         if candidates.length() > 1 { return Fail("iterator protocol implementation is ambiguous") }

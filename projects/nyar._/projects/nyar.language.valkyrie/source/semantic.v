@@ -29,7 +29,7 @@ class ValkyrieAnalyzer {
     # 不再把 (模块, 函数) 拼成字符串键。
     _module_function_symbols: ArrayList<[i32]>
     # Declaration slot -> member name table -> candidate chain.
-    _method_entries: [i32]
+    _method_entries: [IndexedMethod]
     _method_owner_index: [i64]
     _method_owner_tables: [ValkyrieNameTable]
     _method_next: [i64]
@@ -95,7 +95,7 @@ class ValkyrieAnalyzer {
     _variant_index: ValkyrieNameTable
     _variant_next: [i64]
     # trait 实现索引：所有者类型键 → 实现声明链。
-    _impl_entries: [ValkyrieTraitImplIndexEntry]
+    _impl_entries: [IndexedImplementation]
     _impl_owner_index: [i64]
     _impl_next: [i64]
     # 主空间 `namespace!`：每个命名空间至多一个主空间文件，其普通 `using` 对该命名空间的所有文件共享。
@@ -551,7 +551,7 @@ imply ValkyrieAnalyzer {
     }
 
     micro collect_trait_impls(mut self) -> unit {
-        let mut entries: ArrayList<ValkyrieTraitImplIndexEntry> = ArrayList::new(0)
+        let mut entries: ArrayList<IndexedImplementation> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
         let mut index_table: [i64] = self.owner_heads()
         let mut module_index: usize = 0
@@ -566,9 +566,12 @@ imply ValkyrieAnalyzer {
                 let bucket: usize = self.owner_bucket(ty)
                 next_list.push(index_table⁅bucket⁆)
                 let entry_index: usize = entries.length()
-                entries.push(ValkyrieTraitImplIndexEntry {
-                    module_index: module_index,
-                    impl_index: impl_index
+                let slot: i64 = self.trait_slot(impl_item.trait_name, module_index, names)
+                let mut protocol: Option<TypeDeclId> = None
+                if slot >= 0 { protocol = Some(TypeDeclId { value: slot as u32 }) }
+                entries.push(IndexedImplementation {
+                    origin: ValkyrieTraitImplIndexEntry { module_index: module_index, impl_index: impl_index },
+                    protocol: protocol, parameters: names, owner: ty
                 })
                 index_table⁅bucket⁆ = entry_index as i64
                 impl_index = impl_index + 1
@@ -902,7 +905,7 @@ imply ValkyrieAnalyzer {
         self._symbol_index = symbol_index
         self._symbol_next = next_list
         self._module_function_symbols = module_function_symbols
-        let mut method_entries: ArrayList<i32> = ArrayList::new(symbol_count)
+        let mut method_entries: ArrayList<IndexedMethod> = ArrayList::new(symbol_count)
         let mut method_next_list: ArrayList<i64> = ArrayList::new(symbol_count)
         let mut method_owner_index: [i64] = self.owner_heads()
         let mut method_owner_tables: ArrayList<ValkyrieNameTable> = ArrayList::new(16)
@@ -922,7 +925,7 @@ imply ValkyrieAnalyzer {
                 let mut owner_table: ValkyrieNameTable = method_owner_tables⁅owner_slot as usize⁆
                 let previous: i64 = owner_table.lookup(method_symbol.name)
                 method_next_list.push(previous)
-                method_entries.push(method_cursor as i32)
+                method_entries.push(IndexedMethod { declaration: DeclarationId { index: method_cursor }, owner: pattern })
                 owner_table = owner_table.insert(method_symbol.name, entry_index as i64)
                 method_owner_tables.set((owner_slot + 1) as isize, owner_table)
             }

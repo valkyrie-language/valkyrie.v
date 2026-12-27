@@ -169,9 +169,8 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro match_receiver(mut self, symbol: ValkyrieFunctionSymbol, pattern: utf8, id: TypeId) -> bool {
+    micro match_receiver(self, symbol: ValkyrieFunctionSymbol, declared: TypeId, id: TypeId) -> bool {
         let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(symbol.type_parameters.length())
-        let declared: TypeId = self.signature_pattern(symbol, symbol.module_index, pattern)
         return self.unify_signature(declared, id, slots)
     }
 }
