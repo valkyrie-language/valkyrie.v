@@ -998,7 +998,7 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     if !entry_found {
         return mir_verify_function_failure("valkyrie.mir.missing_entry_block", function.symbol)
     }
-    return mir_verify_ok()
+    return mir_verify_variant_projections(function)
 }
 
 # 验证分支目标确实落在当前函数块集合中。

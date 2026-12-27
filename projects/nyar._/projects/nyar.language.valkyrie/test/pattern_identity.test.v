@@ -94,6 +94,62 @@ micro pattern_projection_probe() -> i64 {
     return 42
 }
 
+micro pattern_active_variant_probe() -> i64 {
+    let result: ValkyrieCompileResult = pattern_result(r"micro run(b:Box)->lib.Word{return match b.pair {case A(x):x case B(x):x}}")
+    if !result.success { return -1 }
+    let module: MirModule = result.mir_modules⁅1⁆
+    let index: MirCallableIndex = mir_index_callables(result.mir_modules).unwrap()
+    let mut function: MirFunction = module.functions⁅0⁆
+    if mir_verify_function(function, module.type_table, index).code != "" { return -2 }
+    let mut b: usize = 0
+    while b < function.blocks.length() {
+        let mut block: MirBlock = function.blocks⁅b⁆
+        let mut i: usize = 0
+        while i < block.instructions.length() {
+            let original: MirInstruction = block.instructions⁅i⁆
+            let mut instruction: MirInstruction = original
+            match instruction.kind {
+                case VariantField { value, field }:
+                    if field.variant == 0 {
+                        # Both alternatives have field zero of the same closed type.
+                        instruction.kind = VariantField { value: value, field: VariantFieldId {
+                            declaration: field.declaration, variant: 1, field: field.field } }
+                        block.instructions⁅i⁆ = instruction
+                        function.blocks⁅b⁆ = block
+                        if mir_verify_function(function, module.type_table, index).code != "valkyrie.mir.unproven_variant_projection" { return -3 }
+                        block.instructions⁅i⁆ = original
+                        function.blocks⁅b⁆ = block
+                        let mut p: usize = 0
+                        while p < function.blocks.length() {
+                            let mut predecessor: MirBlock = function.blocks⁅p⁆
+                            match predecessor.terminator {
+                                case CondBranch { condition, then_target, else_target }:
+                                    if then_target.index == block.id.index {
+                                        predecessor.terminator = CondBranch { condition: condition, then_target: then_target, else_target: then_target }
+                                        function.blocks⁅p⁆ = predecessor
+                                        if mir_verify_function(function, module.type_table, index).code != "valkyrie.mir.unproven_variant_projection" { return -5 }
+                                        return 42
+                                    }
+                                else: ()
+                            }
+                            p = p + 1
+                        }
+                        return -6
+                    }
+                else: ()
+            }
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return -4
+}
+
+[test]
+micro `payload extraction requires evidence for the same alternative`() {
+    if pattern_active_variant_probe() != 42 { panic("active variant evidence was lost") }
+}
+
 micro pattern_identity_probe() -> i64 {
     let projection: i64 = pattern_projection_probe()
     if projection != 42 { return projection }

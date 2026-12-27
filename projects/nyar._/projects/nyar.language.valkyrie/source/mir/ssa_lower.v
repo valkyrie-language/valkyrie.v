@@ -658,16 +658,13 @@ imply MirLowerer {
             declaration: next_declaration,
             arguments: [iterator_loaded]
         }, lowered_option_type, span)
-        let step_local: LocalId = self.temporary()
-        let step_stored: u32 = self.emit(StoreLocal { local: step_local, value: step, ty: lowered_option_type }, lowered_option_type, span)
         let test_type: TypeId = self.lower_type(condition_type)
         let test_some: u32 = self.emit(VariantTest { value: step, variant: some_variant }, test_type, span)
         self.close_block(CondBranch { condition: test_some, then_target: body_id, else_target: exit_id }, span)
         self._loop_headers = mir_push_item(self._loop_headers, header_id)
         self._loop_exits = mir_push_item(self._loop_exits, exit_id)
         self.open_block(body_id, "loop_body")
-        let step_loaded: u32 = self.emit(LoadLocal { local: step_local, ty: lowered_option_type }, lowered_option_type, span)
-        let item: u32 = self.emit(VariantField { value: step_loaded, field: some_field }, lowered_item_type, span)
+        let item: u32 = self.emit(VariantField { value: step, field: some_field }, lowered_item_type, span)
         let stored: u32 = self.emit(StoreLocal { local: local, value: item, ty: lowered_item_type }, lowered_item_type, span)
         self.lower_block_statements(body)
         self.lower_statement_block_tail(body)
