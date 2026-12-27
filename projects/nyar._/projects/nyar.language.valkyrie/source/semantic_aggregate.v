@@ -43,22 +43,6 @@ imply ValkyrieAnalyzer {
             )
             return ""
         }
-        let slot: i64 = self.value_declaration_slot(resolved_type)
-        if slot >= 0 && (slot as usize) < self._type_entries.length() {
-            let entry: ValkyrieTypeIndexEntry = self._type_entries⁅slot as usize⁆
-            if type_declaration_is_structure(entry.kind) {
-                let target: ValkyrieStructure = self._modules⁅entry.module_index⁆.structures⁅entry.decl_index⁆
-                let mut attr_index: usize = 0
-                while attr_index < target.attributes.length() {
-                    let attr: ValkyrieAttribute = target.attributes⁅attr_index⁆
-                    if attr.name == "opaque" || (attr.name == "primitive" && target.fields.length() == 0) {
-                        self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.hidden_representation", "", [], self._current_module, span)
-                        return ""
-                    }
-                    attr_index = attr_index + 1
-                }
-            }
-        }
         let mut owner_id: TypeId = self.hir_type_id(resolved_type)
         if valkyrie_type_arguments(resolved_type).length() == 0 && type_table_kind_is_nominal(self._hir_types, owner_id) {
             let context: Option<TypeId> = self.expected_nominal(projected)
@@ -67,6 +51,36 @@ imply ValkyrieAnalyzer {
                 resolved_type = type_table_display(self._hir_types, owner_id)
             }
         }
+        if !type_table_kind_is_nominal(self._hir_types, owner_id) || !type_table_is_closed(self._hir_types, owner_id) {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unknown_structure_type", "",
+                [DiagnosticArgument { name: "type", value: resolved_type }], self._current_module, span)
+            return ""
+        }
+        let declaration: TypeDeclId = self._hir_types.records⁅owner_id.value as usize⁆.declaration
+        let slot: usize = declaration.value as usize
+        if slot >= self._type_entries.length() || !type_declaration_is_structure(self._type_entries⁅slot⁆.kind) {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unknown_structure_type", "",
+                [DiagnosticArgument { name: "type", value: resolved_type }], self._current_module, span)
+            return ""
+        }
+        let entry: ValkyrieTypeIndexEntry = self._type_entries⁅slot⁆
+        let target: ValkyrieStructure = self._modules⁅entry.module_index⁆.structures⁅entry.decl_index⁆
+        let mut attr_index: usize = 0
+        while attr_index < target.attributes.length() {
+            let attr: ValkyrieAttribute = target.attributes⁅attr_index⁆
+            if attr.name == "opaque" || (attr.name == "primitive" && target.fields.length() == 0) {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.hidden_representation", "", [], self._current_module, span)
+                return ""
+            }
+            attr_index = attr_index + 1
+        }
+        if field_names.length() != field_values.length() || field_names.length() != target.fields.length() {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.struct_field_count", "",
+                [DiagnosticArgument { name: "type", value: resolved_type }], self._current_module, span)
+            return ""
+        }
+        let mut seen: ArrayList<bool> = ArrayList::new(target.fields.length())
+        while seen.length() < target.fields.length() { seen.push(false) }
         let owner: ValkyrieCheckedType = ValkyrieCheckedType { syntax: resolved_type, identity: Some(owner_id) }
         let mut fields: ArrayList<TypeFieldId> = ArrayList::new(field_names.length())
         let mut index: usize = 0
@@ -86,7 +100,14 @@ imply ValkyrieAnalyzer {
                 )
                 return ""
             }
-            fields.push(bound.unwrap().identity)
+            let identity: TypeFieldId = bound.unwrap().identity
+            if seen⁅identity.index as usize⁆ {
+                self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.duplicate_struct_field", "",
+                    [DiagnosticArgument { name: "field", value: field_names⁅index⁆ }], self._current_module, span)
+                return ""
+            }
+            seen⁅identity.index as usize⁆ = true
+            fields.push(identity)
             let declared: ValkyrieCheckedType = bound.unwrap().field_type
             let value_type: utf8 = self.check_bound_argument(field_values⁅index⁆, declared.syntax, declared.identity)
             if self._failed {
@@ -109,12 +130,7 @@ imply ValkyrieAnalyzer {
             }
             index = index + 1
         }
-        if !type_table_kind_is_nominal(self._hir_types, owner_id) || !type_table_is_closed(self._hir_types, owner_id) {
-            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unknown_structure_type", "",
-                [DiagnosticArgument { name: "type", value: resolved_type }], self._current_module, span)
-            return ""
-        }
-        self.record_construction(expr_id, Record { declaration: self._hir_types.records⁅owner_id.value as usize⁆.declaration, fields: fields.to_array(), values: field_values }, owner)
+        self.record_construction(expr_id, Record { declaration: declaration, fields: fields.to_array(), values: field_values }, owner)
         return resolved_type
     }
 

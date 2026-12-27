@@ -493,12 +493,22 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
                     if types⁅declaration.value as usize⁆.declaration.value != declaration.value || !mir_decl_kind_is_structure(types⁅declaration.value as usize⁆.kind) {
                         return mir_verify_function_failure("valkyrie.mir.struct_owner_invalid", function.symbol)
                     }
+                    let expected: usize = types⁅declaration.value as usize⁆.fields.length()
+                    if field_ids.length() != expected {
+                        return mir_instruction_failure("valkyrie.mir.struct_fields_invalid", function.symbol, instruction)
+                    }
+                    let mut seen: ArrayList<bool> = ArrayList::new(expected)
+                    while seen.length() < expected { seen.push(false) }
                     let mut field_index: usize = 0
                     while field_index < field_ids.length() {
                         let field: TypeFieldId = field_ids⁅field_index⁆
                         if field.declaration.value != declaration.value || !mir_type_field_valid(types, type_present, field) {
                             return mir_verify_function_failure("valkyrie.mir.struct_field_owner_invalid", function.symbol)
                         }
+                        if seen⁅field.index as usize⁆ {
+                            return mir_instruction_failure("valkyrie.mir.struct_fields_invalid", function.symbol, instruction)
+                        }
+                        seen⁅field.index as usize⁆ = true
                         let source: u32 = field_values⁅field_index⁆
                         let declared: TypeId = types⁅declaration.value as usize⁆.fields⁅field.index as usize⁆.ty
                         if !mir_has_value_ref(source, function.value_count) || value_types⁅source as usize⁆.is_none()
