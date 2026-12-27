@@ -22,6 +22,7 @@ structure LegionBuildContext {
     abi: utf8
     verbose: bool
     demand: SessionDemand
+    language_options: [SessionOption]
     include_test_sources: bool
     build_options: LegionBuildTargetOptions
     language: utf8
@@ -314,6 +315,7 @@ micro legion_build_contexts(
             abi: canonical_abi_text(parsed.abi),
             verbose: request.verbose,
             demand: demand,
+            language_options: request.language_options,
             include_test_sources: tests,
             build_options: declared_options,
             language: request.language

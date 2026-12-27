@@ -125,6 +125,19 @@ imply ValkyrieCheckStore {
     }
 }
 
+private micro session_work_budget(setting: Option<utf8>, fallback: usize) -> Option<usize> {
+    match setting {
+        case None: return Some(fallback)
+        case Some(value):
+            match valkyrie_parse_i64_literal(value) {
+                case Fine(limit):
+                    if limit < 0 || (limit as usize) as i64 != limit { return None }
+                    return Some(limit as usize)
+                case Fail(reason): return None
+            }
+    }
+}
+
 micro valkyrie_session_check(
     mut reads: SessionReads, request: SessionRequest,
     mut stages: StageQueryService, parses: ValkyrieParseStore, mut store: ValkyrieCheckStore
@@ -200,21 +213,17 @@ micro valkyrie_session_check(
     if store.stage_log {
         valkyrie_stage_trace("valkyrie.stage parse_queries.end {std.io.monotonic() - parse_started}ms units={units.length()}")
     }
-    let mut instance_budget: usize = valkyrie_default_instance_budget()
-    match reads.option("valkyrie.specialization_budget") {
-        case Some(value):
-            match valkyrie_parse_i64_literal(value) {
-                case Fine(limit):
-                    if limit < 0 || (limit as usize) as i64 != limit {
-                        return [valkyrie_request_diagnostic("check", "valkyrie.check.invalid_instance_budget", request.file)]
-                    }
-                    instance_budget = limit as usize
-                case Fail(reason): return [valkyrie_request_diagnostic("check", "valkyrie.check.invalid_instance_budget", request.file)]
-            }
-        case None: ()
+    let instances: Option<usize> = session_work_budget(reads.option("valkyrie.specialization_budget"), valkyrie_default_instance_budget())
+    if instances.is_none() {
+        return [valkyrie_request_diagnostic("check", "valkyrie.check.invalid_instance_budget", request.file)]
+    }
+    let applications: Option<usize> = session_work_budget(reads.option("valkyrie.type_application_budget"), valkyrie_default_application_budget())
+    if applications.is_none() {
+        return [valkyrie_request_diagnostic("check", "valkyrie.check.invalid_type_application_budget", request.file)]
     }
     let result: ValkyrieCompileResult = valkyrie_analyze_modules(
-        units.to_array(), modules.to_array(), ids.to_array(), edges.to_array(), store.stage_log, demand, instance_budget, store._extensions)
+        units.to_array(), modules.to_array(), ids.to_array(), edges.to_array(), store.stage_log, demand,
+        instances.unwrap(), applications.unwrap(), store._extensions)
     if !result.success {
         let error: ValkyrieCompileError = result.error
         let mut original: Option<SessionSource> = None
@@ -237,7 +246,7 @@ micro valkyrie_session_check(
 
 micro valkyrie_check_provider(stages: StageQueryService, parses: ValkyrieParseStore, store: ValkyrieCheckStore) -> SessionProvider {
     return SessionProvider {
-        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 18,
+        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 19,
         run: micro(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
             return valkyrie_session_check(reads, request, stages, parses, store)
         }

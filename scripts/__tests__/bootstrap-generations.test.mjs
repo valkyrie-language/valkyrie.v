@@ -26,4 +26,7 @@ test('G2 rejects missing provenance before staging inputs or loading an addon', 
     reject(['--previous-sha256', hash(receipt)], /Predecessor is incomplete/);
     reject(['--previous-sha256', hash(receipt + ' ')], /Predecessor receipt changed/);
     reject(['--previous-sha256', hash(receipt), '--seed', 'extra.node'], /Expected predecessor receipt hash only/);
+    for (const flag of ['--specialization-budget', '--type-application-budget']) {
+        reject(['--previous-sha256', hash(receipt), flag, '8192'], /Expected predecessor receipt hash only/);
+    }
 });

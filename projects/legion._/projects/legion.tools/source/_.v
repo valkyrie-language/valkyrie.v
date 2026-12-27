@@ -10,6 +10,7 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.diagnostic.{Diagnostic};
 
 structure BuildRequest {
+    language_options: [SessionOption]
     demand: SessionDemand
     project: utf8
     target: utf8
@@ -116,7 +117,7 @@ micro resolve_project_dir(project: utf8, language: utf8) -> Result<utf8, utf8> {
 
 micro parse_build_request(args: [utf8]) -> BuildRequest {
     let mut request: BuildRequest = BuildRequest {
-        demand: UnspecifiedDemand,
+        demand: UnspecifiedDemand, language_options: [],
         project: "",
         target: "",
         output: "",
@@ -643,7 +644,7 @@ micro parse_legion_request(command: LegionCommand, command_name: utf8, args: [ut
 micro execute_build_from_cli(project: utf8, target: utf8, output: utf8, verbose: bool, language: utf8, build_host: utf8, mut service: NyarSession) -> i32 {
     let request: BuildRequest = BuildRequest {
         project: project, target: target, output: output, verbose: verbose, language: language,
-        build_host: build_host, demand: UnspecifiedDemand
+        build_host: build_host, demand: UnspecifiedDemand, language_options: []
     }
     return execute_build_from_request(request, service)
 }

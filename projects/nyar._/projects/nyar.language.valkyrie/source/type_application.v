@@ -35,6 +35,7 @@ structure TypeApplicationWork {
 }
 
 class TypeApplications {
+    limit: usize
     projections: ArrayList<ProjectionObligation>
     solving: Option<usize>
     dependencies: ArrayList<ArrayList<usize>>
@@ -45,7 +46,7 @@ class TypeApplications {
 }
 
 micro type_applications() -> TypeApplications {
-    return TypeApplications { projections: ArrayList::new(0), solving: None, dependencies: ArrayList::new(0), declarations: ArrayList::new(0), work: ArrayList::new(0), resolved: ArrayList::new(0), constrained: false }
+    return TypeApplications { limit: valkyrie_default_application_budget(), projections: ArrayList::new(0), solving: None, dependencies: ArrayList::new(0), declarations: ArrayList::new(0), work: ArrayList::new(0), resolved: ArrayList::new(0), constrained: false }
 }
 
 imply ValkyrieAnalyzer {

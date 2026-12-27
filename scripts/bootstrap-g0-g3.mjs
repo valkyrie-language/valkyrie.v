@@ -14,13 +14,18 @@ import { sdkManifest } from './g0-check/host-sdk.mjs';
 // One process per generation. Each build has a fresh input and an exclusive
 // output directory. Only G1 accepts a seed or a host SDK.
 const cache = resolve(dirname(fileURLToPath(import.meta.url)), '../.cache/bootstrap');
+const workBudgets = new Map([
+    ['specialization-budget', 'specialization_budget'],
+    ['type-application-budget', 'type_application_budget'],
+]);
 const { positionals, values: args } = parseArgs({
     allowPositionals: true,
-    options: { seed: {type: 'string'}, check: {type: 'string'}, 'check-sha256': {type: 'string'}, 'previous-sha256': {type: 'string'} },
+    options: { ...Object.fromEntries([...workBudgets.keys()].map(key => [key, {type: 'string'}])),
+        seed: {type: 'string'}, check: {type: 'string'}, 'check-sha256': {type: 'string'}, 'previous-sha256': {type: 'string'} },
 });
 const [stage, name] = positionals;
 assert.ok(positionals.length === 2 && ['G1', 'G2', 'G3', 'verify'].includes(stage) && /^[a-zA-Z0-9_-]+$/.test(name),
-    'Usage: bootstrap-g0-g3.mjs G1 <run-name> --seed <addon> --check <checked-directory> --check-sha256 <hash> or G2|G3|verify <run-name> --previous-sha256 <report hash>');
+    'Usage: bootstrap-g0-g3.mjs G1 <run-name> --seed <addon> --check <checked-directory> --check-sha256 <hash> [--specialization-budget <count>] [--type-application-budget <count>] or G2|G3|verify <run-name> --previous-sha256 <report hash>');
 const output = join(cache, name);
 const target = 'x86_64-pc-windows-msvc';
 const hostAbi = 'node-api';
@@ -34,7 +39,11 @@ if (['NODE_OPTIONS', 'NODE_PATH', 'VALKYRIE_NATIVE'].some(key => process.env[key
     throw new Error('Run bootstrap without Node loader or native addon overrides');
 }
 if (stage === 'G1') {
-    assert.deepEqual(Object.keys(args).sort(), ['check', 'check-sha256', 'seed']);
+    assert.deepEqual(Object.keys(args).filter(key => !workBudgets.has(key)).sort(), ['check', 'check-sha256', 'seed']);
+    for (const key of workBudgets.keys()) {
+        const count = args[key];
+        if (count !== undefined) assert.ok(/^(0|[1-9][0-9]*)$/.test(count) && BigInt(count) <= 0x7fffffffffffffffn, 'Invalid ' + key);
+    }
     mkdirSync(output);
 } else {
     assert.deepEqual(Object.keys(args), ['previous-sha256'], 'Expected predecessor receipt hash only');
@@ -54,6 +63,8 @@ function predecessor() {
 }
 const report = stage === 'G1' ? {
     kind: 'valkyrie.bootstrap.g0-g3/v0', target, hostAbi, success: false,
+    languageOptions: Object.fromEntries([...workBudgets].filter(([key]) => args[key] !== undefined)
+        .map(([key, name]) => [name, args[key]])),
     generations: [], gates: [], hard_gates: [], advisory_evidence: [],
 } : predecessor();
 const expected = ['G1', 'G2', 'G3', 'verify'].indexOf(stage);
@@ -139,12 +150,15 @@ function field(text, name) {
     return values[0].slice(prefix.length);
 }
 
-function readVDelivery(out) {
+function readVDelivery(out, policy = report.languageOptions) {
     const dir = join(out, target);
     const request = readFileSync(join(dir, 'backend-request.txt'), 'utf8');
     const result = readFileSync(join(dir, 'backend-result.txt'), 'utf8');
     assert.equal(field(request, 'canonical_target'), target);
     assert.equal(field(request, 'host_abi'), hostAbi);
+    const options = request.split(/\r?\n/).filter(row => row.startsWith('language_option.'));
+    const expected = Object.entries(policy).map(([key, value]) => 'language_option.' + key + ': ' + value);
+    assert.deepEqual(options.sort(), expected.sort());
     assert.equal(field(result, 'success'), 'true');
     const { file, rel } = contained(dir, field(result, 'artifact_path'), '.node');
     const artifactDigest = hash(file);
@@ -157,7 +171,7 @@ function readVDelivery(out) {
 const buildProgram = [
     'const a = require(process.argv[1]);',
     'if (typeof a.buildProject !== "function") throw new Error("Missing buildProject export");',
-    'if (a.buildProject(process.argv[2], "node", process.argv[3], JSON.stringify({buildHost:process.argv[4],verbose:true})) !== 0n) process.exitCode = 1;',
+    'if (a.buildProject(process.argv[2], "node", process.argv[3], JSON.stringify({buildHost:process.argv[4],verbose:true,languageOptions:JSON.parse(process.argv[5])})) !== 0n) process.exitCode = 1;',
 ].join('');
 
 function buildWith(previous, generation, frozen) {
@@ -165,7 +179,7 @@ function buildWith(previous, generation, frozen) {
     const input = inputFor(generation);
     mkdirSync(out);
     assert.equal(hash(previous.file), previous.artifactDigest);
-    run(['-e', buildProgram, previous.file, projectIn(input), out, target], generation + ': build compiler');
+    run(['-e', buildProgram, previous.file, projectIn(input), out, target, JSON.stringify(report.languageOptions)], generation + ': build compiler');
     verifyInput(input);
     assert.equal(hash(previous.file), previous.artifactDigest);
     const delivery = readVDelivery(out);
@@ -292,9 +306,9 @@ function verify(g2, g3) {
         assert.equal(fixtureDigest, report.fixtureInputDigest, 'Fixture inputs differ');
         const fixtureOut = join(output, name + '-fixture');
         mkdirSync(fixtureOut);
-        run(['-e', buildProgram, item.file, fixture.app, fixtureOut, target], name + ': load and build a two-package fixture');
+        run(['-e', buildProgram, item.file, fixture.app, fixtureOut, target, '{}'], name + ': load and build a two-package fixture');
         assert.equal(digest(JSON.stringify(snapshotManifest(fixtureInput))), report.fixtureInputDigest, 'Fixture input changed');
-        const fixtureDelivery = readVDelivery(fixtureOut);
+        const fixtureDelivery = readVDelivery(fixtureOut, {});
         verifyBootstrapPackageGraph(fixtureDelivery.request, fixtureInput, fixture.app, new Map(fixtureManifest));
         run(['-e', 'const a=require(process.argv[1]); if (a.pickNumber(7n)!==42n) process.exitCode=1;', fixtureDelivery.file], name + ': execute fixture output');
     }

@@ -19,7 +19,8 @@ micro build_project(project: utf8, target: utf8, output: utf8, options: utf8) ->
     let language: utf8 = "en-US"
     let request: BuildRequest = BuildRequest {
         project: project, target: target, output: output, verbose: settings.verbose,
-        language: language, build_host: settings.build_host, demand: settings.demand
+        language: language, build_host: settings.build_host, demand: settings.demand,
+        language_options: settings.language_options
     }
     return legion.execute_build_from_request(request, service) as i64
 }

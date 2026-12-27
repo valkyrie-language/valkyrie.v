@@ -96,7 +96,7 @@ micro valkyrie_run_frontend_with_analysis(
     if stage_log {
         valkyrie_stage_trace("valkyrie.stage parse.end {std.io.monotonic() - parse_started}ms units={parsed_modules.length()}")
     }
-    return valkyrie_analyze_modules(units, parsed_modules, unit_package_ids, package_edges, stage_log, ValkyrieBodyDemand::all(), valkyrie_default_instance_budget(), extensions)
+    return valkyrie_analyze_modules(units, parsed_modules, unit_package_ids, package_edges, stage_log, ValkyrieBodyDemand::all(), valkyrie_default_instance_budget(), valkyrie_default_application_budget(), extensions)
 }
 
 private micro mir_type_failure_span(analyzer: ValkyrieAnalyzer, failure: MirTypeFailure) -> ValkyrieSpan {
@@ -126,12 +126,13 @@ micro valkyrie_analyze_modules(
     unit_package_ids: [utf8],
     package_edges: [ValkyriePackageEdge],
     stage_log: bool,
-    demand: ValkyrieBodyDemand, instance_budget: usize, extensions: [AnalysisExtension]
+    demand: ValkyrieBodyDemand, instance_budget: usize, application_budget: usize, extensions: [AnalysisExtension]
 ) -> ValkyrieCompileResult {
     let mut analyzer: ValkyrieAnalyzer = ValkyrieAnalyzer::new(units, parsed_modules)
     analyzer._analysis.install_analysis(extensions)
     analyzer._demand = demand
     analyzer._instances.limit = instance_budget
+    analyzer._applications.limit = application_budget
     analyzer._stage_log = stage_log
     analyzer.configure_package_graph(unit_package_ids, package_edges)
     let analyze_started: i64 = if stage_log { std.io.monotonic() } else { 0 }

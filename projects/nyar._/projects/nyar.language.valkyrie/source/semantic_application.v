@@ -47,8 +47,8 @@ imply ValkyrieAnalyzer {
             }
             i = i + 1
         }
-        if self._applications.work.length() >= self._instances.limit {
-            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.specialization_limit", "", [
+        if self._applications.work.length() >= self._applications.limit {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.type_application_limit", "", [
                 DiagnosticArgument { name: "symbol", value: self._type_entries⁅slot⁆.name }
             ], self._current_module, span)
             return

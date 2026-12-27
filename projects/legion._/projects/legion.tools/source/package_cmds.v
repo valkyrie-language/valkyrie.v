@@ -691,7 +691,7 @@ micro check_single_project(
     match legion_read_project_manifest(manifest_path, auto_link.core, auto_link.std, auto_link.has_default, language) {
         case Fine(manifest):
             let request: BuildRequest = BuildRequest {
-                demand: FullCheck,
+                demand: FullCheck, language_options: [],
                 project: project_dir,
                 target: requested_target,
                 output: "",

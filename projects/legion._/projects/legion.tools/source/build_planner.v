@@ -67,6 +67,7 @@ class SourceClosureState {
 }
 
 structure LegionCompilePlan {
+    language_options: [SessionOption]
     project_dir: utf8
     manifest_path: utf8
     project_name: utf8
@@ -101,6 +102,7 @@ micro legion_executor_mode_text(mode: LegionExecutorMode) -> utf8 {
 }
 
 structure LegionBackendExecutionRequest {
+    language_options: [SessionOption]
     project_dir: utf8
     manifest_path: utf8
     project_name: utf8
@@ -1049,6 +1051,7 @@ micro build_compile_plan_with_index(
                 dependency_order: legion_package_order(source_closure.packages),
                 abi: context.abi,
                 demand: context.demand,
+                language_options: context.language_options,
                 include_test_sources: context.include_test_sources,
                 build_options: context.build_options,
                 language: context.language,
@@ -1101,6 +1104,7 @@ micro write_compile_plan_snapshot(plan: LegionCompilePlan, session: LegionToolRe
     append_line(builder, "abi: " ++ plan.abi)
     append_line(builder, "backend_family: " ++ plan.resolved_target.family)
     append_line(builder, "demand: " ++ legion_demand_text(plan.demand))
+    append_language_options(builder, plan.language_options)
     append_line(builder, "include_test_sources: " ++ if plan.include_test_sources { "true" } else { "false" })
     append_line(builder, "build_options.source_map: " ++ if plan.build_options.source_map { "true" } else { "false" })
     append_line(builder, "build_options.type_script: " ++ if plan.build_options.type_script { "true" } else { "false" })
@@ -1133,6 +1137,15 @@ micro write_compile_plan_stats(plan: LegionCompilePlan) -> Result<usize, IoError
     return std.io.write_file_text(compile_plan_stats_path(plan.output_dir), builder.build())
 }
 
+private micro append_language_options(mut builder: Utf8Builder, options: [SessionOption]) -> unit {
+    let mut i: usize = 0
+    while i < options.length() {
+        let item: SessionOption = options⁅i⁆
+        append_line(builder, "language_option." ++ item.name ++ ": " ++ item.value)
+        i = i + 1
+    }
+}
+
 micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) -> LegionBackendExecutionRequest {
     return LegionBackendExecutionRequest {
         project_dir: plan.project_dir,
@@ -1150,6 +1163,7 @@ micro build_backend_execution_request(plan: LegionCompilePlan, verbose: bool) ->
         dependency_order: plan.dependency_order,
         abi: plan.abi,
         demand: plan.demand,
+        language_options: plan.language_options,
         include_test_sources: plan.include_test_sources,
         build_options: plan.build_options,
         package_count: plan.source_closure.package_names.length(),
@@ -1175,6 +1189,7 @@ micro write_backend_execution_request_snapshot(request: LegionBackendExecutionRe
     append_line(builder, "abi: " ++ request.abi)
     append_line(builder, "backend_family: " ++ request.resolved_target.family)
     append_line(builder, "demand: " ++ legion_demand_text(request.demand))
+    append_language_options(builder, request.language_options)
     append_line(builder, "include_test_sources: " ++ if request.include_test_sources { "true" } else { "false" })
     append_line(builder, "build_options.source_map: " ++ if request.build_options.source_map { "true" } else { "false" })
     append_line(builder, "build_options.type_script: " ++ if request.build_options.type_script { "true" } else { "false" })
@@ -1302,6 +1317,13 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
         package_index = package_index + 1
     }
     options.push(SessionOption { name: "locale_bundle_sha256", value: digest_hex_text(digest_sha256(request.locale_bundle)) })
+    let prefix: utf8 = legion_session_package_request(request).language ++ "."
+    let mut option_index: usize = 0
+    while option_index < request.language_options.length() {
+        let item: SessionOption = request.language_options⁅option_index⁆
+        options.push(SessionOption { name: prefix ++ item.name, value: item.value })
+        option_index = option_index + 1
+    }
     options.push(SessionOption { name: "language", value: request.language })
     options.push(SessionOption { name: "target", value: request.canonical_target })
     options.push(SessionOption { name: "arch_tag", value: request.resolved_target.architecture })
