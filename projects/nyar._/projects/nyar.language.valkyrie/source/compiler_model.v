@@ -11,11 +11,6 @@ using nyar.language.valkyrie.mir;
 
 # Default work budget for callers without a session policy.
 micro valkyrie_default_instance_budget() -> usize { return 4096 }
-micro valkyrie_stage_trace_function_ms() -> i64 { return 100 }
-micro valkyrie_stage_trace_sample_ms() -> i64 { return 20 }
-micro valkyrie_stage_trace_module_stride() -> usize { return 20 }
-micro valkyrie_stage_trace_tail_start() -> usize { return 210 }
-
 # Valkyrie 编译器阶段合同数据。阶段名固定为：
 # parse / bind / typecheck / hir / mir / target / emit / complete
 # 任一阶段失败都携带首个错误的阶段、源码路径与一基行列位置。

@@ -3,7 +3,6 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
-using std.io;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
@@ -336,15 +335,8 @@ imply ValkyrieAnalyzer {
             return
         }
 
-        let body_started: i64 = if self._stage_log { std.io.monotonic() } else { 0 }
         let body_type: ValkyrieCheckedType = self.check_bound_block(function_decl.body_block, self.return_constraint())
         self._local_frames.clear()
-        if self._stage_log {
-            let body_ms: i64 = std.io.monotonic() - body_started
-            if body_ms >= valkyrie_stage_trace_sample_ms() {
-                valkyrie_stage_trace("valkyrie.stage fnbody {module_index}/{function_index} {body_ms}ms {function_decl.name.name} exprs={self._body.expressions.length()} stmts={self._body.statements.length()}")
-            }
-        }
         if self._failed {
             return
         }

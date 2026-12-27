@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using nyar;
+using std.io;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir.{DeclarationId};
 using nyar.language.valkyrie.mir;
@@ -70,6 +71,8 @@ structure ValkyrieCheckedPackage {
 }
 
 class ValkyrieCheckStore {
+    # Observability belongs to this service, never to the semantic cache key.
+    stage_log: bool
     _packages: ArrayList<ValkyrieCheckedPackage>
     _extensions: [AnalysisExtension]
     _provider_body: micro(mut SessionReads, ProviderConditions) -> bool
@@ -91,7 +94,7 @@ imply ValkyrieCheckStore {
             frozen.push(extensions⁅i⁆)
             i = i + 1
         }
-        return ValkyrieCheckStore { _packages: ArrayList::new(0), _extensions: frozen.to_array(), _provider_body: required }
+        return ValkyrieCheckStore { stage_log: false, _packages: ArrayList::new(0), _extensions: frozen.to_array(), _provider_body: required }
     }
 
     micro publish(mut self, root: utf8, reads: SessionObservations, result: ValkyrieVerifiedModules) -> unit {
@@ -139,6 +142,8 @@ micro valkyrie_session_check(
                 demand.body_query = Some(ProviderBodyQuery { reads: reads, required: store._provider_body })
         }
     }
+    let parse_started: i64 = if store.stage_log { std.io.monotonic() } else { 0 }
+    if store.stage_log { valkyrie_stage_trace("valkyrie.stage parse_queries.begin") }
     let packages: [utf8] = session_project_packages(reads, root)
     let mut edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
@@ -192,6 +197,9 @@ micro valkyrie_session_check(
     if units.length() == 0 {
         return [valkyrie_session_error("valkyrie.parse.no_sources", request.file)]
     }
+    if store.stage_log {
+        valkyrie_stage_trace("valkyrie.stage parse_queries.end {std.io.monotonic() - parse_started}ms units={units.length()}")
+    }
     let mut instance_budget: usize = valkyrie_default_instance_budget()
     match reads.option("valkyrie.specialization_budget") {
         case Some(value):
@@ -206,7 +214,7 @@ micro valkyrie_session_check(
         case None: ()
     }
     let result: ValkyrieCompileResult = valkyrie_analyze_modules(
-        units.to_array(), modules.to_array(), ids.to_array(), edges.to_array(), false, demand, instance_budget, store._extensions)
+        units.to_array(), modules.to_array(), ids.to_array(), edges.to_array(), store.stage_log, demand, instance_budget, store._extensions)
     if !result.success {
         let error: ValkyrieCompileError = result.error
         let mut original: Option<SessionSource> = None

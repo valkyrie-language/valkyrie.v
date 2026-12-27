@@ -10,10 +10,11 @@ using nyar.emitter.native.x64.program;
 using nyar.emitter.native.link;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
-micro valkyrie_install_services(mut session: NyarSession) -> bool {
-    let checked: ValkyrieCheckStore = ValkyrieCheckStore::with_body_query([], micro(mut reads: SessionReads, conditions: ProviderConditions) -> bool {
+micro valkyrie_install_services(mut session: NyarSession, stage_log: bool) -> bool {
+    let mut checked: ValkyrieCheckStore = ValkyrieCheckStore::with_body_query([], micro(mut reads: SessionReads, conditions: ProviderConditions) -> bool {
         return provider_body_required(reads, conditions)
     })
+    checked.stage_log = stage_log
     if !valkyrie_register_frontend(session, checked) { return false }
     let implementation: utf8 = "valkyrie.toolchain.win64.node"
     let provider: SessionBuildProvider = SessionBuildProvider {

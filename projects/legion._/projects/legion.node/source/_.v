@@ -15,7 +15,7 @@ micro build_project(project: utf8, target: utf8, output: utf8, options: utf8) ->
             return 1
     }
     let mut service: NyarSession = nyar_session_empty()
-    if !valkyrie_install_services(service) { return 1 }
+    if !valkyrie_install_services(service, settings.verbose) { return 1 }
     let language: utf8 = "en-US"
     let request: BuildRequest = BuildRequest {
         project: project, target: target, output: output, verbose: settings.verbose,

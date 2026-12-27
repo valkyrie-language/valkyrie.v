@@ -1,6 +1,7 @@
 namespace nyar.language.valkyrie;
 
 using nyar;
+using std.io;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir;
 using std.collection.{ArrayList, HashMap};
@@ -234,7 +235,14 @@ imply ValkyrieAnalyzer {
             }
             return
         }
+        let started: i64 = if self._stage_log { std.io.monotonic() } else { 0 }
+        # Geometric checkpoints, independent of the number of functions in a module.
+        let mut checkpoint: usize = 1
         while cursor < self._demand.pending.length() && !self._failed {
+            if self._stage_log && cursor == checkpoint {
+                valkyrie_stage_trace("valkyrie.stage bodies {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()} types={self._hir_types.records.length()} calls={self._prof_call_count} methods={self._prof_method_count}")
+                checkpoint = checkpoint * 2
+            }
             let id: DeclarationId = self._demand.pending⁅cursor⁆
             cursor = cursor + 1
             match self._instance_bodies.by_callable.get(id.index) {
@@ -256,5 +264,6 @@ imply ValkyrieAnalyzer {
             self.check_function(module_index, symbol.function_index)
             self._annotations⁅module_index⁆ = self.current_annotations()
         }
+        if self._stage_log { valkyrie_stage_trace("valkyrie.stage bodies.end {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()}") }
     }
 }

@@ -1169,21 +1169,14 @@ imply ValkyrieAnalyzer {
             if self._demand.root.is_none() {
                 let mut function_index: usize = 0
                 while function_index < module.functions.length() && !self._failed {
-                    let function_started: i64 = if self._stage_log { std.io.monotonic() } else { 0 }
                     self.check_function(module_index, function_index)
-                    if self._stage_log {
-                        let elapsed: i64 = std.io.monotonic() - function_started
-                        if elapsed >= valkyrie_stage_trace_function_ms() {
-                            let name: utf8 = module.functions⁅function_index⁆.name.name
-                            valkyrie_stage_trace("valkyrie.stage slow_function module={module_index} name={name} elapsed={elapsed}ms")
-                        }
-                    }
                     function_index = function_index + 1
                 }
             }
             self._annotations.push(self.current_annotations())
             module_index = module_index + 1
         }
+        if self._stage_log { valkyrie_stage_trace("valkyrie.stage declarations.end roots={self._demand.roots.length()} types={self._hir_types.records.length()}") }
         self.check_pending_bodies()
         self._substitution = None
         self._hir_type_text_ids = ValkyrieNameTable::new(0)
