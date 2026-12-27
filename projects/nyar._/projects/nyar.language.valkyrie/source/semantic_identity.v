@@ -10,7 +10,7 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 class SemanticIdentities {
     origins: DeclarationOrigins
     files: [utf8]
-    table: TypeTable
+    members: TypeMemberTypes
     instances: HashMap<usize, SpecializationInstanceKey>
     declarations: MirGlobalTypeSlots
     types: HashMap<u32, Option<utf8>>
@@ -31,7 +31,8 @@ micro semantic_identities(checked: ValkyrieVerifiedModules, files: [utf8]) -> Re
         case Fine(slots): slots
         case Fail(_): return Fail("invalid linked declarations")
     }
-    return Fine(SemanticIdentities { origins: checked.origins, files: files, table: checked.mir_modules⁅0⁆.type_table,
+    let members: TypeMemberTypes = TypeMemberTypes::new(checked.mir_modules⁅0⁆.type_table)
+    return Fine(SemanticIdentities { origins: checked.origins, files: files, members: members,
         instances: instances, declarations: declarations, types: HashMap::new(0),
         type_references: HashMap::new(0), functions: HashMap::new(0) })
 }
@@ -71,14 +72,15 @@ imply SemanticIdentities {
                 return
             case None: ()
         }
-        if id.value as usize >= self.table.records.length() {
+        let table: TypeTable = self.members.table
+        if id.value as usize >= table.records.length() {
             out.valid = false
             return
         }
         # A recursive inline value has no finite shape. An indirect type
         # records its referent by language identity without expanding fields.
         cache.insert(id.value, None)
-        let record: TypeRecord = self.table.records⁅id.value as usize⁆
+        let record: TypeRecord = table.records⁅id.value as usize⁆
         let mut shape: SemanticEncoding = SemanticEncoding::new()
         let mut inline_children: bool = inline_shape
         match record.kind {
@@ -104,28 +106,28 @@ imply SemanticIdentities {
                 let mut label: usize = 0
                 while label < record.tuple_labels.length() {
                     let slot: usize = record.tuple_labels⁅label⁆ as usize
-                    if slot > self.table.tuple_label_names.length() {
+                    if slot > table.tuple_label_names.length() {
                         out.valid = false
                         return
                     }
-                    if slot == 0 { shape.atom("") } else { shape.atom(self.table.tuple_label_names⁅slot - 1⁆) }
+                    if slot == 0 { shape.atom("") } else { shape.atom(table.tuple_label_names⁅slot - 1⁆) }
                     label = label + 1
                 }
             case Nominal:
                 shape.atom("nominal")
                 self.nominal(shape, record.declaration)
-                if inline_shape && record.declaration.value as usize >= self.table.products.length() {
+                if inline_shape && record.declaration.value as usize >= table.products.length() {
                     out.valid = false
                     return
                 }
-                if inline_shape { match self.table.products⁅record.declaration.value as usize⁆ {
+                if inline_shape { match table.products⁅record.declaration.value as usize⁆ {
                     case Some(product):
                         shape.atom("product")
                         shape.flag(product.is_class)
                         shape.number(product.field_count)
                         if product.field_count != 0 {
                             let slot: usize = record.declaration.value as usize
-                            if product.is_class || record.child_ids.length() != 0 || slot >= self.declarations.types.length() || !self.declarations.type_present⁅slot⁆ {
+                            if product.is_class || slot >= self.declarations.types.length() || !self.declarations.type_present⁅slot⁆ {
                                 out.valid = false
                                 return
                             }
@@ -137,28 +139,33 @@ imply SemanticIdentities {
                             let mut f: usize = 0
                             while f < fields.length() {
                                 shape.flag(fields⁅f⁆.is_mutable)
-                                self.encode_type(shape, fields⁅f⁆.ty)
+                                match self.members.field(record.declaration, record.child_ids, fields⁅f⁆.ty) {
+                                    case Some(ty): self.encode_type(shape, ty)
+                                    case None:
+                                        out.valid = false
+                                        return
+                                }
                                 f = f + 1
                             }
                         }
                     case None: shape.atom("other")
                 } }
-                match self.table.integers.lookup(type_model(self.table, id)) {
+                match table.integers.lookup(type_model(table, id)) {
                     case Some(integer):
                         shape.atom("integer")
                         shape.flag(integer.signed)
                         shape.number(integer.width)
                     case None: ()
                 }
-                match self.table.floating.lookup(type_model(self.table, id)) {
+                match table.floating.lookup(type_model(table, id)) {
                     case Some(domain):
                         shape.atom("floating")
                         shape.number(domain.exponent_bits)
                         shape.number(domain.precision)
                     case None: ()
                 }
-                shape.flag(type_table_is_bool(self.table, id))
-                shape.flag(type_table_is_utf8(self.table, id))
+                shape.flag(type_table_is_bool(table, id))
+                shape.flag(type_table_is_utf8(table, id))
             else:
                 out.valid = false
                 return

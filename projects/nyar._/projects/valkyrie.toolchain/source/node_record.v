@@ -13,11 +13,13 @@ structure NodeRecordLayouts {
     declarations: HashMap<u64, MirTypeDecl>
     computed: HashMap<u64, NodeRecord>
     representations: NodeTypeHosts
+    members: TypeMemberTypes
 }
 
 # All modules of a verified snapshot use the same linked TypeTable. Index
 # declarations by their owner, but cache physical layouts by closed TypeId.
 micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts) -> Result<NodeRecordLayouts, utf8> {
+    if modules.length() == 0 { return Fail("missing linked type table") }
     let mut declarations: HashMap<u64, MirTypeDecl> = HashMap::new(0)
     let mut m: usize = 0
     while m < modules.length() {
@@ -34,7 +36,8 @@ micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts)
         }
         m = m + 1
     }
-    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), representations: representations })
+    let members: TypeMemberTypes = TypeMemberTypes::new(modules⁅0⁆.type_table)
+    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), representations: representations, members: members })
 }
 
 # A payload-free enum uses its declaration-local ordinal internally. This
@@ -77,7 +80,7 @@ micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, curren
 
 structure NodeRecord {
     owner: TypeDeclId
-    declarations: [MirField]
+    field_types: [TypeId]
     layout: X64WordRecord
 }
 
@@ -86,7 +89,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    if !type_table_kind_is_nominal(table, ty) || record.declaration.value != owner.value || record.child_ids.length() != 0 {
+    if !type_table_kind_is_nominal(table, ty) || record.declaration.value != owner.value || !type_table_is_closed(table, ty) {
         return Fail("missing closed record declaration")
     }
     let mut item: MirTypeDecl = match bindings.declarations.get(owner.value as u64) {
@@ -97,10 +100,15 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Some(existing): return Fine(existing)
         case None: ()
     }
+    let mut arguments: [u32] = record.child_ids
     match bindings.representations.bindings.get(ty.value as u64) {
         case Some(choice):
             match choice {
                 case ProvidedRepresentation { candidate }:
+                    match provider_representation_arguments(candidate, arguments) {
+                        case Some(mapped): arguments = mapped
+                        case None: return Fail("invalid representation type arguments")
+                    }
                     match bindings.declarations.get(candidate.implementation.value as u64) {
                         case Some(found): item = found
                         case None: return Fail("missing selected type declaration")
@@ -114,14 +122,19 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         else: return Fail("expected value record")
     }
     let mut widths: ArrayList<usize> = ArrayList::new(item.fields.length())
+    let mut field_types: ArrayList<TypeId> = ArrayList::new(item.fields.length())
     let mut i: usize = 0
     while i < item.fields.length() {
-        let field: TypeId = item.fields⁅i⁆.ty
-        if !type_table_is_closed(table, field) { return Fail("open record field") }
-        if node_data_pointer(table, field, false).is_some() { widths.push(64) }
-        else if x64_word_boolean(table, field) { widths.push(1) }
+        let field: TypeId = match bindings.members.field(item.declaration, arguments, item.fields⁅i⁆.ty) {
+            case Some(closed): closed
+            case None: return Fail("open record field")
+        }
+        field_types.push(field)
+        let field_table: TypeTable = bindings.members.table
+        if node_data_pointer(field_table, field, false).is_some() { widths.push(64) }
+        else if x64_word_boolean(field_table, field) { widths.push(1) }
         else {
-            match x64_word_domain(table, field) {
+            match x64_word_domain(field_table, field) {
                 case Fine(domain): widths.push(domain.width)
                 case Fail(error): return Fail(error)
             }
@@ -132,7 +145,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let result: NodeRecord = NodeRecord { owner: item.declaration, declarations: item.fields, layout: layout }
+    let result: NodeRecord = NodeRecord { owner: item.declaration, field_types: field_types.to_array(), layout: layout }
     bindings.computed.insert(ty.value as u64, result)
     return Fine(result)
 }
@@ -146,7 +159,7 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
         case Fail(error): return Fail(error)
     }
     if shape.owner.value != owner.value { return Fail("fallback constructor unavailable for selected representation") }
-    if ids.length() != shape.declarations.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
+    if ids.length() != shape.field_types.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
     # Operand values are already evaluated. Reorder only the resulting SSA
     # references, never the source expressions that produced them.
     let mut assigned: HashMap<u64, X64ValueId> = HashMap::new(ids.length())
@@ -154,12 +167,12 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     while i < ids.length() {
         let field: TypeFieldId = ids⁅i⁆
         let index: usize = field.index as usize
-        if field.declaration.value != owner.value || index >= shape.declarations.length() { return Fail("invalid record field owner") }
+        if field.declaration.value != owner.value || index >= shape.field_types.length() { return Fail("invalid record field owner") }
         let source: NodeValue = match node_value(values, sources⁅i⁆) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        if shape.declarations⁅index⁆.ty.value != source.ty.value || source.words.length() != 1 { return Fail("record field type mismatch") }
+        if shape.field_types⁅index⁆.value != source.ty.value || source.words.length() != 1 { return Fail("record field type mismatch") }
         if assigned.insert(field.index as u64, source.words⁅0⁆).is_some() { return Fail("duplicate record field") }
         i = i + 1
     }
@@ -187,7 +200,7 @@ micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     }
     if shape.owner.value != field.declaration.value { return Fail("fallback field unavailable for selected representation") }
     let index: usize = field.index as usize
-    if index >= shape.declarations.length() || shape.declarations⁅index⁆.ty.value != ty.value { return Fail("record field type mismatch") }
+    if index >= shape.field_types.length() || shape.field_types⁅index⁆.value != ty.value { return Fail("record field type mismatch") }
     match x64_unpack_field(builder, target, current, shape.layout, source.words, index) {
         case Fine(word): return Fine(NodeValue { ty: ty, words: [word] })
         case Fail(error): return Fail(error)

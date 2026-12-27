@@ -446,12 +446,10 @@ private micro type_projection_equal(table: TypeTable, owner: TypeRecord, field: 
     let children: [u32] = pattern.child_ids
     match pattern.kind {
         case Parameter:
-            if !type_binder_kind_equal(pattern.binder_kind, TypeDeclaration) || pattern.binder_id != owner.declaration.value {
-                return false
+            match type_member_argument(owner.declaration, owner.child_ids, pattern) {
+                case Some(argument): return argument.value == actual.value
+                case None: return false
             }
-            let slot: usize = pattern.parameter_index as usize
-            if slot >= owner.child_ids.length() { return false }
-            return owner.child_ids⁅slot⁆ == actual.value
         case Optional:
             if children.length() != 1 { return false }
             let child: TypeId = TypeId { value: children⁅0⁆ }
@@ -472,6 +470,90 @@ private micro type_projection_equal(table: TypeTable, owner: TypeRecord, field: 
         index = index + 1
     }
     return true
+}
+
+private micro type_member_argument(owner: TypeDeclId, arguments: [u32], parameter: TypeRecord) -> Option<TypeId> {
+    let slot: usize = parameter.parameter_index as usize
+    if !type_binder_kind_equal(parameter.binder_kind, TypeDeclaration) || parameter.binder_id != owner.value
+        || slot >= arguments.length() { return None }
+    return Some(TypeId { value: arguments⁅slot⁆ })
+}
+
+# A demand-local extension of a verified table. Existing TypeIds and their
+# identities are unchanged. New field types never enter the checked snapshot.
+class TypeMemberTypes {
+    table: TypeTable
+    private _isolated: bool
+}
+
+imply TypeMemberTypes {
+    micro new(table: TypeTable) -> Self {
+        return TypeMemberTypes { table: table, _isolated: false }
+    }
+
+    micro field(mut self, owner: TypeDeclId, arguments: [u32], declared: TypeId) -> Option<TypeId> {
+        if type_table_is_closed(self.table, declared) { return Some(declared) }
+        return self.substitute(owner, arguments, declared)
+    }
+
+    private micro substitute(mut self, owner: TypeDeclId, arguments: [u32], id: TypeId) -> Option<TypeId> {
+        let mut record: TypeRecord = match type_table_record(self.table, id) {
+            case Fine(value): value
+            case Fail(_): return None
+        }
+        match record.kind {
+            case Parameter:
+                match type_member_argument(owner, arguments, record) {
+                    case Some(argument):
+                        if type_table_is_closed(self.table, argument) { return Some(argument) }
+                        return None
+                    case None: return None
+                }
+            case AssociatedProjection: return None
+            case Unknown: return None
+            case Error: return None
+            else: ()
+        }
+        let mut changed: bool = false
+        let mut children: ArrayList<u32> = ArrayList::new(record.child_ids.length())
+        let mut i: usize = 0
+        while i < record.child_ids.length() {
+            let prior: u32 = record.child_ids⁅i⁆
+            if prior >= id.value { return None }
+            match self.substitute(owner, arguments, TypeId { value: prior }) {
+                case Some(child):
+                    if child.value != prior { changed = true }
+                    children.push(child.value)
+                case None: return None
+            }
+            i = i + 1
+        }
+        if !changed { return Some(id) }
+        record.child_ids = children.to_array()
+        match type_table_lookup(self.table, record) {
+            case Some(value): return Some(value)
+            case None: ()
+        }
+        if !self._isolated {
+            let mut extended: TypeTable = self.table
+            extended.records = copy_type_slots(self.table.records)
+            extended.buckets = copy_type_slots(self.table.buckets)
+            extended.next_entries = copy_type_slots(self.table.next_entries)
+            self.table = extended
+            self._isolated = true
+        }
+        return Some(type_table_intern(self.table, record))
+    }
+}
+
+private micro copy_type_slots<T>(source: ArrayList<T>) -> ArrayList<T> {
+    let mut copy: ArrayList<T> = ArrayList::new(source.length())
+    let mut i: usize = 0
+    while i < source.length() {
+        copy.push(source⁅i⁆)
+        i = i + 1
+    }
+    return copy
 }
 
 micro type_hash_mix(current: i64, value: i64) -> i64 {
@@ -577,6 +659,18 @@ micro type_record_hash(record: TypeRecord) -> i64 {
 # 驻留一条类型记录：结构身份相同则复用同一 TypeId，display 不参与相等。
 # 未解 Unknown 的 token=0 由表分配独立身份，禁止把不同推断变量合并。
 private micro type_table_initial_capacity() -> usize { return 64 }
+
+private micro type_table_lookup(table: TypeTable, key: TypeRecord) -> Option<TypeId> {
+    if table.buckets.length() == 0 { return None }
+    let bucket: usize = (type_record_hash(key) % table.buckets.length() as i64) as usize
+    let mut entry: i64 = table.buckets⁅bucket⁆
+    while entry >= 0 {
+        let index: usize = entry as usize
+        if type_record_equal(table.records⁅index⁆, key) { return Some(TypeId { value: index as u32 }) }
+        entry = table.next_entries⁅index⁆
+    }
+    return None
+}
 
 micro type_table_intern(mut table: TypeTable, record: TypeRecord) -> TypeId {
     let mut normalized: TypeRecord = record

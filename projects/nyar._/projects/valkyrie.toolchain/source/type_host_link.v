@@ -21,7 +21,7 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
             match choice {
                 case ProvidedRepresentation { candidate }:
                     let contract: TypeHostContract = link.contracts.get(candidate.contract.value as u64).unwrap()
-                    if contract.arity != 0 || contract.is_class || candidate.opaque {
+                    if contract.is_class || candidate.opaque {
                         let related: [DeclarationSite] = [candidate.origin]
                         return Fail(TypeHostFailure {code: "valkyrie.target.unsupported_type_provider",
                             contract: contract.origin, candidates: related})
@@ -49,6 +49,21 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
 
 structure NodeTypeHosts {
     bindings: HashMap<u64, TypeHostChoice>
+}
+
+# For each parameter of the providing declaration, use the corresponding
+# argument of the language contract. No new language equality is implied.
+micro provider_representation_arguments(candidate: TypeHostCandidate, arguments: [u32]) -> Option<[u32]> {
+    if candidate.parameter_positions.length() != arguments.length() { return None }
+    let mut mapped: ArrayList<u32> = ArrayList::new(arguments.length())
+    let mut i: usize = 0
+    while i < candidate.parameter_positions.length() {
+        let position: usize = candidate.parameter_positions⁅i⁆
+        if position >= arguments.length() { return None }
+        mapped.push(arguments⁅position⁆)
+        i = i + 1
+    }
+    return Some(mapped.to_array())
 }
 
 micro empty_node_type_hosts() -> NodeTypeHosts {
