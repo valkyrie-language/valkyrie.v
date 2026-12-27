@@ -154,10 +154,6 @@ imply ValkyrieAnalyzer {
         return fallback
     }
 
-    micro type_is_char_identity(self, type_name: utf8) -> bool {
-        return self._hir_types.characters.contains(self.bound_model(type_name))
-    }
-
     micro declared_null_identity(self, type_name: utf8, scope: usize) -> bool {
         let slot: i64 = self.declaration_slot(type_name, scope)
         if slot < 0 { return false }
@@ -178,9 +174,6 @@ imply ValkyrieAnalyzer {
         return self._hir_types.floating.lookup(self.bound_model(type_name)).is_some()
     }
 
-    micro type_is_numeric_identity(self, type_name: utf8) -> bool {
-        return self.type_is_integer_identity(type_name) || self.type_is_float_identity(type_name)
-    }
 }
 
 micro model_has_owner(module: ValkyrieModule, attr: ValkyrieAttribute) -> bool {

@@ -8,6 +8,14 @@ using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
 using std.types.{Option, Some, None};
 
+private micro explicit_cast_operand(table: TypeTable, id: TypeId) -> bool {
+    if !type_table_is_closed(table, id) { return false }
+    match table.records⁅id.value as usize⁆.kind {
+        case Pointer: return true
+        else: return type_table_is_integer(table, id) || type_table_is_float(table, id) || type_table_is_char(table, id)
+    }
+}
+
 imply ValkyrieAnalyzer {
     micro function_value_signature(mut self, symbol: ValkyrieFunctionSymbol) -> ValkyrieCheckedType {
         let mut parameters: ArrayList<TypeId> = ArrayList::new(symbol.param_types.length())
@@ -296,19 +304,15 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                let value_castable: bool = self.type_is_numeric_identity(value_type)
-                    || self.type_is_char_identity(value_type)
-                    || self.type_shape_is_pointer(value_type)
-                let target_castable: bool = self.type_is_numeric_identity(target_type)
-                    || self.type_is_char_identity(target_type)
-                    || self.type_shape_is_pointer(target_type)
-                if !value_castable || !target_castable {
+                let source: TypeId = self.checked_id(self.checked_result(value, value_type))
+                let target: TypeId = self.hir_type_id(target_type)
+                if !explicit_cast_operand(self._hir_types, source) || !explicit_cast_operand(self._hir_types, target) {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.cast",
                         "",
                         [
-                            DiagnosticArgument { name: "from", value: value_type },
+                            DiagnosticArgument { name: "from", value: type_table_display(self._hir_types, source) },
                             DiagnosticArgument { name: "to", value: target_type }
                         ],
                         self._current_module,
@@ -316,7 +320,7 @@ imply ValkyrieAnalyzer {
                     )
                     return ""
                 }
-                self.set_expr_type(expr_id, target_type)
+                self.set_checked_type(expr_id, ValkyrieCheckedType { syntax: target_type, identity: Some(target) })
                 return target_type
             case StructLiteral { type_name, field_names, field_values }:
                 return self.check_struct_literal(expr_id, type_name, field_names, field_values, expr.span, projected)

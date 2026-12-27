@@ -844,7 +844,8 @@ imply ValkyrieAnalyzer {
                 }
                 return hir_expr_call([object, index], index_declaration)
             case Cast { value, ty }:
-                return hir_expr_cast(value, self.hir_type_id(self.resolve_transparent_alias(ty)))
+                if selected.is_none() { return Missing }
+                return hir_expr_cast(value, self.lower_checked_type(annotation.expr_types⁅expr_id as usize⁆, mapping))
             case StructLiteral { type_name, field_names, field_values }:
                 return hir_expr_missing()
             case ArrayLiteral { elements }:

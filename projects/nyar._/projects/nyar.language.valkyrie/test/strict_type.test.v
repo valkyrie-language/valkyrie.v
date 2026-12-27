@@ -193,6 +193,9 @@ imply Box { private infix `++`(self,x:Box):Box {return x} }
     if !strict_fixture(context ++ r"micro run()->i64{return Table::take([])}").success { return -36 }
     if strict_fixture(context ++ r"micro run(x:i64)->i64{return Table::take([x])}").success { return -37 }
     if strict_fixture(context ++ r"micro run()->i64{let xs = []; return 42}").success { return -38 }
+    let generic: utf8 = r"namespace sample; using std.primitive; micro keep<T>(x:T)->T{return x} "
+    if !strict_fixture(generic ++ r"structure T {} micro run(x:u8)->i32{return keep(x) as i32}").success { return -39 }
+    if strict_fixture(generic ++ r"type T = u8; structure Box {} micro run(x:Box)->i32{return keep(x) as i32}").success { return -40 }
     return 42
 }
 
