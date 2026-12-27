@@ -188,6 +188,8 @@
     "valkyrie.mir.index_set_out_of_range": "MIR インデックス書き込みの参照が範囲外です：{0}",
     "valkyrie.mir.struct_new_out_of_range": "MIR 構造体構築の参照が範囲外です：{0}",
     "valkyrie.mir.array_literal_out_of_range": "MIR 配列リテラルの参照が範囲外です：{0}",
+    "valkyrie.mir.array_literal_type": "MIR 配列リテラルには束縛済みの配列型が必要です：{0}",
+    "valkyrie.mir.array_element_type": "MIR 配列要素が未定義か、型が束縛済みの要素型と一致しません：{0}",
     "valkyrie.mir.tuple_literal_out_of_range": "MIR タプルリテラルの参照が範囲外です：{0}",
     "valkyrie.mir.variant_construct_out_of_range": "MIR 変異体構築の参照が範囲外です：{0}",
     "valkyrie.mir.variant_test_out_of_range": "MIR 変異体判定の参照が範囲外です：{0}",

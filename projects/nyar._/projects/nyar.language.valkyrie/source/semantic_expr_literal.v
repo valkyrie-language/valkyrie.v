@@ -23,8 +23,8 @@ imply ValkyrieAnalyzer {
         match context {
             case Some(array):
                 let record: TypeRecord = self._hir_types.records⁅array.value as usize⁆
-                let standard: i64 = self.standard_declaration_slot("std.collection.Array", self._current_module)
-                let nominal: bool = type_table_kind_is_nominal(self._hir_types, array) && standard >= 0 && record.declaration.value == standard as u32
+                let standard: Option<TypeDeclId> = self.bind_standard_array(self._current_module)
+                let nominal: bool = type_table_kind_is_nominal(self._hir_types, array) && standard.is_some() && record.declaration.value == standard.unwrap().value
                 if record.child_ids.length() == 1 && (nominal || type_table_kind_is_array_syntax(self._hir_types, array)) {
                     let child: TypeId = TypeId { value: record.child_ids⁅0⁆ }
                     if type_table_is_closed(self._hir_types, child) {

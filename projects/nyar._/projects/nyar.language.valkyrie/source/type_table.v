@@ -89,6 +89,7 @@ structure ProductShape {
 
 structure TypeTable {
     products: ArrayList<Option<ProductShape>>
+    array_declarations: ArrayList<TypeDeclId>
     models: ArrayList<Option<AnalysisModelId>>
     integers: IntegerFacts
     floating: FloatingFacts
@@ -111,6 +112,7 @@ structure TypeTable {
 micro type_table_new() -> TypeTable {
     return TypeTable {
         products: ArrayList::new(0), models: ArrayList::new(0), integers: IntegerFacts::new(), floating: FloatingFacts::new(),
+        array_declarations: ArrayList::new(0),
         truth: ModelSet::new(),
         unit_values: ModelSet::new(),
         void_values: ModelSet::new(),
@@ -132,6 +134,7 @@ micro type_table_new() -> TypeTable {
 micro type_table_for_module(source: TypeTable) -> TypeTable {
     return TypeTable {
         products: source.products, models: source.models, integers: source.integers, floating: source.floating,
+        array_declarations: source.array_declarations,
         truth: source.truth,
         unit_values: source.unit_values,
         void_values: source.void_values,
@@ -144,6 +147,33 @@ micro type_table_for_module(source: TypeTable) -> TypeTable {
         records: ArrayList::new(0), tuple_label_names: ArrayList::new(0),
         next_unknown_token: 0, buckets: ArrayList::new(0), next_entries: ArrayList::new(0)
     }
+}
+
+# Only the binder registers a standard declaration selected through the dependency graph.
+micro type_table_is_array_declaration(table: TypeTable, declaration: TypeDeclId) -> bool {
+    let mut i: usize = 0
+    while i < table.array_declarations.length() {
+        if table.array_declarations⁅i⁆.value == declaration.value { return true }
+        i = i + 1
+    }
+    return false
+}
+
+# Structural syntax without a standard library still has a typed element.
+# This query supplies no layout or provider evidence to the target.
+micro type_table_array_element(table: TypeTable, id: TypeId) -> Option<TypeId> {
+    if id.value as usize >= table.records.length() { return None }
+    let record: TypeRecord = table.records⁅id.value as usize⁆
+    if record.child_ids.length() != 1 { return None }
+    match record.kind {
+        case ArraySyntax: ()
+        case Nominal:
+            if !type_table_is_array_declaration(table, record.declaration) { return None }
+        else: return None
+    }
+    let child: TypeId = TypeId { value: record.child_ids⁅0⁆ }
+    if !type_table_is_closed(table, child) { return None }
+    return Some(child)
 }
 
 # A remap belongs to one pair of tables within a declaration universe.

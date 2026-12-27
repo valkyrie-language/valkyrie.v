@@ -42,13 +42,24 @@ imply ValkyrieAnalyzer {
         return value
     }
 
-    micro array_from_element(mut self, child: TypeId, scope: usize, display: utf8) -> TypeId {
+    micro bind_standard_array(mut self, scope: usize) -> Option<TypeDeclId> {
         let slot: i64 = self.standard_declaration_slot("std.collection.Array", scope)
+        if slot < 0 { return None }
+        let declaration: TypeDeclId = TypeDeclId { value: slot as u32 }
+        if !type_table_is_array_declaration(self._hir_types, declaration) {
+            self._hir_types.array_declarations.push(declaration)
+        }
+        return Some(declaration)
+    }
+
+    micro array_from_element(mut self, child: TypeId, scope: usize, display: utf8) -> TypeId {
         let mut kind: TypeKind = ArraySyntax
         let mut declaration: u32 = 0
-        if slot >= 0 {
-            kind = Nominal
-            declaration = slot as u32
+        match self.bind_standard_array(scope) {
+            case Some(bound):
+                kind = Nominal
+                declaration = bound.value
+            case None: ()
         }
         let children: [u32] = [child.value]
         let record: TypeRecord = TypeRecord {

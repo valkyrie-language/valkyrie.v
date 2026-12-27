@@ -188,6 +188,8 @@
     "valkyrie.mir.index_set_out_of_range": "MIR 索引写入引用越界：{0}",
     "valkyrie.mir.struct_new_out_of_range": "MIR 结构构造引用越界：{0}",
     "valkyrie.mir.array_literal_out_of_range": "MIR 数组字面量引用越界：{0}",
+    "valkyrie.mir.array_literal_type": "MIR 数组字面量需要已绑定的数组类型：{0}",
+    "valkyrie.mir.array_element_type": "MIR 数组元素未定义或类型与绑定的元素类型不符：{0}",
     "valkyrie.mir.tuple_literal_out_of_range": "MIR 元组字面量引用越界：{0}",
     "valkyrie.mir.variant_construct_out_of_range": "MIR 变体构造引用越界：{0}",
     "valkyrie.mir.variant_test_out_of_range": "MIR 变体判定引用越界：{0}",

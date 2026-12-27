@@ -813,10 +813,18 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                         field_index = field_index + 1
                     }
                 case ArrayLiteral { elements }:
+                    let item: TypeId = match type_table_array_element(table, instruction.ty) {
+                        case Some(child): child
+                        case None: return mir_instruction_failure("valkyrie.mir.array_literal_type", function.symbol, instruction)
+                    }
                     let mut array_index: usize = 0
                     while array_index < elements.length() {
                         if !mir_has_value_ref(elements⁅array_index⁆, function.value_count) {
-                            return mir_verify_function_failure("valkyrie.mir.array_literal_out_of_range", function.symbol)
+                            return mir_instruction_failure("valkyrie.mir.array_literal_out_of_range", function.symbol, instruction)
+                        }
+                        let actual: Option<TypeId> = value_types⁅elements⁅array_index⁆ as usize⁆
+                        if actual.is_none() || actual.unwrap().value != item.value {
+                            return mir_instruction_failure("valkyrie.mir.array_element_type", function.symbol, instruction)
                         }
                         array_index = array_index + 1
                     }
