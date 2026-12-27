@@ -48,7 +48,7 @@ private micro win64_c_result(mut builder: X64ModuleBuilder, target: X64FunctionI
 micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     values: HashMap<u64, NodeValue>, arguments: [u32], ty: TypeId,
     function: MirFunction, entry: Win64Import
-) -> Result<NodeValue, utf8> {
+) -> Result<X64ValueId, utf8> {
     if entry.declaration.index != function.declaration.index || function.params.length() != arguments.length()
         || entry.parameters.length() != arguments.length() || entry.parameter_types.length() != arguments.length() {
         return Fail("invalid Win64 C declaration or arity")
@@ -89,8 +89,5 @@ micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    match win64_c_result(builder, target, current, raw, entry.result) {
-        case Fine(result): return Fine(NodeValue { ty: ty, words: [result] })
-        case Fail(error): return Fail(error)
-    }
+    return win64_c_result(builder, target, current, raw, entry.result)
 }

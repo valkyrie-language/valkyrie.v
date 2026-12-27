@@ -282,7 +282,12 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             let module: MirModule = modules⁅binding.module_index⁆
             let function: MirFunction = module.functions⁅binding.function_index⁆
             match binding.external_import {
-                case Some(entry): return win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry)
+                case Some(entry):
+                    let word: X64ValueId = match win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error)
+                    }
+                    return Fine(NodeValue { ty: instruction.ty, words: [word] })
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
             if instruction.ty.value != function.return_type.value || !node_word_result(records, table, instruction.ty) { return Fail("unsupported call result") }
@@ -396,6 +401,9 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                     let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction) {
                         case Fine(value): value
                         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+                    }
+                    if projected.ty.value != instruction.ty.value {
+                        return Fail("projected value type mismatch: " ++ function.symbol)
                     }
                     if values.insert(instruction.result as u64, projected).is_some() { return Fail("duplicate SSA definition") }
                     i = i + 1
