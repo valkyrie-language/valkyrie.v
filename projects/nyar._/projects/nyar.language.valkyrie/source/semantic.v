@@ -1201,7 +1201,7 @@ imply ValkyrieAnalyzer {
         if !self._failed { self.check_application_fields() }
     }
 
-    micro check_type_declarations(self, module_index: usize) -> unit {
+    micro check_type_declarations(mut self, module_index: usize) -> unit {
         let module: ValkyrieModule = self._modules⁅module_index⁆
         let mut index: usize = 0
         while index < module.structures.length() {

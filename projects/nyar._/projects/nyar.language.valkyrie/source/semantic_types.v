@@ -71,12 +71,12 @@ imply ValkyrieAnalyzer {
         return unresolved
     }
 
-    micro type_is_known(self, raw_type: utf8) -> bool {
+    micro type_is_known(mut self, raw_type: utf8) -> bool {
         self._prof_known_count = self._prof_known_count + 1
         return self.type_is_known_impl(raw_type)
     }
 
-    micro type_is_known_impl(self, raw_type: utf8) -> bool {
+    micro type_is_known_impl(mut self, raw_type: utf8) -> bool {
         let ty: utf8 = valkyrie_trim_type_text(raw_type)
         if ty.length() == 0 {
             return true
