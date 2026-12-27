@@ -21,9 +21,11 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
             match choice {
                 case ProvidedRepresentation { candidate }:
                     let contract: TypeHostContract = link.contracts.get(candidate.contract.value as u64).unwrap()
-                    let related: [DeclarationSite] = [candidate.origin]
-                    return Fail(TypeHostFailure {code: "valkyrie.target.unsupported_type_provider",
-                        contract: contract.origin, candidates: related})
+                    if contract.arity != 0 || contract.is_class || candidate.opaque {
+                        let related: [DeclarationSite] = [candidate.origin]
+                        return Fail(TypeHostFailure {code: "valkyrie.target.unsupported_type_provider",
+                            contract: contract.origin, candidates: related})
+                    }
                 else: ()
             }
     }
@@ -45,11 +47,17 @@ private micro check_node_type_host(mut link: TypeHostLink, mut seen: HashMap<u64
     return Fine(true)
 }
 
-# Win64 does not yet project any replacement representation. Check the original
-# reachable graph so neither optimization nor the existing record path can hide
-# this missing capability by consuming a contract's default fields.
-micro check_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) -> Result<bool, TypeHostFailure> {
-    if input.type_hosts.contracts.length() == 0 { return Fine(true) }
+structure NodeTypeHosts {
+    bindings: HashMap<u64, TypeHostChoice>
+}
+
+micro empty_node_type_hosts() -> NodeTypeHosts {
+    return NodeTypeHosts {bindings: HashMap::new(0)}
+}
+
+# Freeze choices from the original reachable graph, before optimization.
+micro link_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) -> Result<NodeTypeHosts, TypeHostFailure> {
+    if input.type_hosts.contracts.length() == 0 { return Fine(empty_node_type_hosts()) }
     let mut link: TypeHostLink = TypeHostLink::new(input.type_hosts, plan.environment)
     let mut seen: HashMap<u64, bool> = HashMap::new(0)
     let mut i: usize = 0
@@ -70,13 +78,48 @@ micro check_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) 
             j = j + 1
         }
         j = 0
+        let mut values: HashMap<u64, TypeId> = HashMap::new(body.value_count as usize)
         while j < body.blocks.length() {
             let block: MirBlock = body.blocks⁅j⁆
             let mut k: usize = 0
             while k < block.instructions.length() {
-                match check_node_type_host(link, seen, file.type_table, block.instructions⁅k⁆.ty) {
+                let instruction: MirInstruction = block.instructions⁅k⁆
+                values.insert(instruction.result as u64, instruction.ty)
+                k = k + 1
+            }
+            j = j + 1
+        }
+        j = 0
+        while j < body.blocks.length() {
+            let block: MirBlock = body.blocks⁅j⁆
+            let mut k: usize = 0
+            while k < block.instructions.length() {
+                let instruction: MirInstruction = block.instructions⁅k⁆
+                match check_node_type_host(link, seen, file.type_table, instruction.ty) {
                     case Fine(_): ()
                     case Fail(error): return Fail(error)
+                }
+                let fallback_owner: Option<TypeId> = match instruction.kind {
+                    case StructNew { declaration, field_ids, field_values }: Some(instruction.ty)
+                    case FieldGet { object, field }: values.get(object as u64)
+                    case FieldSet { object, field, value }: values.get(object as u64)
+                    else: None
+                }
+                match fallback_owner {
+                    case Some(ty):
+                        match link.resolve(file.type_table, ty) {
+                            case Fail(error): return Fail(error)
+                            case Fine(choice):
+                                match choice {
+                                    case ProvidedRepresentation { candidate }:
+                                        let contract: TypeHostContract = link.contracts.get(candidate.contract.value as u64).unwrap()
+                                        let related: [DeclarationSite] = [candidate.origin]
+                                        return Fail(TypeHostFailure {code: "valkyrie.target.unavailable_fallback_member",
+                                            contract: contract.origin, candidates: related})
+                                    else: ()
+                                }
+                        }
+                    case None: ()
                 }
                 k = k + 1
             }
@@ -84,7 +127,7 @@ micro check_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan) 
         }
         i = i + 1
     }
-    return Fine(true)
+    return Fine(NodeTypeHosts {bindings: link.resolved})
 }
 
 structure TypeHostFailure {

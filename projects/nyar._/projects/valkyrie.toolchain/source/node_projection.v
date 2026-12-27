@@ -152,7 +152,7 @@ structure NodeProjection {
     roots: [DeclarationId]
 }
 
-micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifiedModules, linked: Win64Link, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
+micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifiedModules, linked: Win64Link, representations: NodeTypeHosts, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
     let plan: ProviderPlan = linked.providers
     if !win64_node_environment(plan.environment) { return Fail("wrong Node environment") }
     let modules: [MirModule] = checked.mir_modules
@@ -160,7 +160,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
         case Fine(entries): entries
         case Fail(reason): return Fail(reason)
     }
-    let records: HashMap<u64, NodeRecordBinding> = match node_record_bindings(modules) {
+    let records: HashMap<u64, NodeRecordBinding> = match node_record_bindings(modules, representations) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

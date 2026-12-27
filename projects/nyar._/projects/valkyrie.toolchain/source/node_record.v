@@ -13,11 +13,13 @@ class NodeRecordBinding {
     table: TypeTable
     item: MirTypeDecl
     computed: Option<NodeRecord>
+    representations: NodeTypeHosts
+    computed_type: Option<TypeId>
 }
 
 # The index is private to a single verified snapshot. It only computes the
 # physical layout of declarations reached from projected code.
-micro node_record_bindings(modules: [MirModule]) -> Result<HashMap<u64, NodeRecordBinding>, utf8> {
+micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts) -> Result<HashMap<u64, NodeRecordBinding>, utf8> {
     let mut declarations: HashMap<u64, NodeRecordBinding> = HashMap::new(0)
     let mut m: usize = 0
     while m < modules.length() {
@@ -27,7 +29,8 @@ micro node_record_bindings(modules: [MirModule]) -> Result<HashMap<u64, NodeReco
         while i < module.types.length() {
             if module.type_present⁅i⁆ {
                 let item: MirTypeDecl = module.types⁅i⁆
-                let binding: NodeRecordBinding = NodeRecordBinding { table: module.type_table, item: item, computed: None }
+                let binding: NodeRecordBinding = NodeRecordBinding { table: module.type_table, item: item,
+                    representations: representations, computed: None, computed_type: None }
                 let old: Option<NodeRecordBinding> = declarations.insert(item.declaration.value as u64, binding)
                 if old.is_some() { return Fail("ambiguous type declaration") }
             }
@@ -77,6 +80,7 @@ micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, curren
 }
 
 structure NodeRecord {
+    owner: TypeDeclId
     declarations: [MirField]
     layout: X64WordRecord
 }
@@ -94,11 +98,26 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
         case None: return Fail("missing record declaration")
     }
     match binding.computed {
-        case Some(existing): return Fine(existing)
+        case Some(existing):
+            if binding.computed_type.unwrap().value != ty.value { return Fail("record layout used by a different type") }
+            return Fine(existing)
         case None: ()
     }
-    let table: TypeTable = binding.table
-    let item: MirTypeDecl = binding.item
+    let mut physical: NodeRecordBinding = binding
+    match binding.representations.bindings.get(ty.value as u64) {
+        case Some(choice):
+            match choice {
+                case ProvidedRepresentation { candidate }:
+                    match bindings.get(candidate.implementation.value as u64) {
+                        case Some(found): physical = found
+                        case None: return Fail("missing selected type declaration")
+                    }
+                else: ()
+            }
+        case None: ()
+    }
+    let table: TypeTable = physical.table
+    let item: MirTypeDecl = physical.item
     match item.kind {
         case Structure: ()
         else: return Fail("expected value record")
@@ -122,7 +141,8 @@ micro node_record_layout(bindings: HashMap<u64, NodeRecordBinding>, source: Type
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let result: NodeRecord = NodeRecord { declarations: item.fields, layout: layout }
+    let result: NodeRecord = NodeRecord { owner: item.declaration, declarations: item.fields, layout: layout }
+    binding.computed_type = Some(ty)
     binding.computed = Some(result)
     return Fine(result)
 }
@@ -135,6 +155,7 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
+    if shape.owner.value != owner.value { return Fail("fallback constructor unavailable for selected representation") }
     if ids.length() != shape.declarations.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
     # Operand values are already evaluated. Reorder only the resulting SSA
     # references, never the source expressions that produced them.
@@ -174,6 +195,7 @@ micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
+    if shape.owner.value != field.declaration.value { return Fail("fallback field unavailable for selected representation") }
     let index: usize = field.index as usize
     if index >= shape.declarations.length() || shape.declarations⁅index⁆.ty.value != ty.value { return Fail("record field type mismatch") }
     match x64_unpack_field(builder, target, current, shape.layout, source.words, index) {

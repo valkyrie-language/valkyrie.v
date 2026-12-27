@@ -112,8 +112,8 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(linked): linked
         case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
     }
-    match check_node_type_hosts(checked.unwrap(), plan) {
-        case Fine(_): ()
+    let representations: NodeTypeHosts = match link_node_type_hosts(checked.unwrap(), plan) {
+        case Fine(value): value
         case Fail(error): return node_type_host_failure(request, checked.unwrap().origins, error)
     }
     let mut builder: X64ModuleBuilder = x64_builder()
@@ -131,7 +131,7 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(reduced): reduced
         case Fail(error): return node_projection_failure(request, "optimize", error)
     }
-    let projection: NodeProjection = match project_node_module(builder, input, linked, request.root_package_id, library) {
+    let projection: NodeProjection = match project_node_module(builder, input, linked, representations, request.root_package_id, library) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "projection", error)
     }
