@@ -419,12 +419,42 @@ imply ValkyrieAnalyzer {
         }
         if !informed && result.is_none() { return context }
         let mut hint: ValkyrieCheckedType = valkyrie_type_syntax("")
+        let mut candidates: ArrayList<ValkyrieMemberCandidate> = ArrayList::new(0)
+        let mut has_defaults: bool = false
         let mut cursor: i64 = self._symbol_index.lookup(method_name)
         while cursor >= 0 {
-            let candidate: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
+            let symbol: ValkyrieFunctionSymbol = self._symbols⁅cursor as usize⁆
             cursor = self._symbol_next⁅cursor as usize⁆
-            if !self.receiver_form_visible(candidate, arguments.length(), form) { continue }
-            let signature: OpenSignature = self.candidate_signature(candidate, None)
+            if self.trait_member_template(symbol.module_index, symbol.function_index) {
+                let member: ValkyrieFunction = self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆
+                if member.has_body && self.accepts_member_form(member, form) { has_defaults = true }
+            }
+            else if self.receiver_form_visible(symbol, arguments.length(), form) {
+                candidates.push(ValkyrieMemberCandidate { signature: symbol, inherited: None })
+            }
+        }
+        # A protocol body is a candidate only through a visible, applicable
+        # implementation. Use the same override filter as ordinary lookup.
+        if has_defaults {
+            let mut position: usize = 0
+            while position < self._model_impls.length() {
+                let current: usize = self._model_impls⁅position⁆
+                let entry: IndexedImplementation = self._impl_entries⁅current⁆
+                position = position + 1
+                if !self.literal_has_domain(receiver_id, entry.owner) { continue }
+                let protocol: TypeDeclId = entry.protocol.unwrap()
+                match self.bind_implementation(current, protocol, entry.owner) {
+                    case Some(bound): self.collect_trait_members(entry.origin, protocol.value as i64, method_name, arguments.length(), bound, form, false, candidates)
+                    case None: ()
+                }
+            }
+        }
+        let mut position: usize = 0
+        while position < candidates.length() {
+            let item: ValkyrieMemberCandidate = candidates⁅position⁆
+            position = position + 1
+            let candidate: ValkyrieFunctionSymbol = item.signature
+            let signature: OpenSignature = self.candidate_signature(candidate, item.inherited)
             let mut slots: [Option<TypeId>] = valkyrie_empty_type_slots(candidate.type_parameters.length())
             if result.is_some() {
                 let output: TypeId = signature.result
@@ -440,19 +470,16 @@ imply ValkyrieAnalyzer {
                 i = i + 1
             }
             if i < arguments.length() { continue }
-            let receiver: utf8 = candidate.param_types⁅0⁆
-            let binder: i32 = valkan_string_list_index(candidate.type_parameters, receiver)
-            let mut owner: TypeId = signature.parameters⁅0⁆
-            if binder >= 0 {
-                if slots⁅binder as usize⁆.is_none() { continue }
-                owner = slots⁅binder as usize⁆.unwrap()
+            let owner: TypeId = match self.project_argument(signature.parameters⁅0⁆, candidate.declaration_id as u32, slots) {
+                case Some(ty): ty
+                case None: continue
             }
             if !self.literal_has_domain(receiver_id, owner) { continue }
             if hint.identity.is_some() && hint.identity.unwrap().value != owner.value {
                 self.ambiguous_member(method_name, self._expected_type_hint, span)
                 return valkyrie_type_syntax("")
             }
-            if hint.identity.is_none() { hint = ValkyrieCheckedType { syntax: receiver, identity: Some(owner) } }
+            if hint.identity.is_none() { hint = ValkyrieCheckedType { syntax: type_table_display(self._hir_types, owner), identity: Some(owner) } }
         }
         if hint.identity.is_some() { return hint }
         return context

@@ -98,6 +98,7 @@ class ValkyrieAnalyzer {
     _variant_next: [i64]
     # trait 实现索引：所有者类型键 → 实现声明链。
     _impl_entries: [IndexedImplementation]
+    _model_impls: [usize]
     _impl_owner_index: [i64]
     _impl_next: [i64]
     # 主空间 `namespace!`：每个命名空间至多一个主空间文件，其普通 `using` 对该命名空间的所有文件共享。
@@ -205,6 +206,7 @@ imply ValkyrieAnalyzer {
             _variant_index: ValkyrieNameTable::new(0),
             _variant_next: [],
             _impl_entries: [],
+            _model_impls: [],
             _impl_owner_index: [],
             _impl_next: [],
             _primary_module_index: ValkyrieNameTable::new(0),
@@ -558,6 +560,7 @@ imply ValkyrieAnalyzer {
 
     micro collect_trait_impls(mut self) -> unit {
         let mut entries: ArrayList<IndexedImplementation> = ArrayList::new(0)
+        let mut modeled: ArrayList<usize> = ArrayList::new(0)
         let mut next_list: ArrayList<i64> = ArrayList::new(0)
         let mut index_table: [i64] = self.owner_heads()
         let mut module_index: usize = 0
@@ -579,12 +582,14 @@ imply ValkyrieAnalyzer {
                     origin: ValkyrieTraitImplIndexEntry { module_index: module_index, impl_index: impl_index },
                     protocol: protocol, parameters: names, owner: ty
                 })
+                if protocol.is_some() && type_model(self._hir_types, ty).is_some() { modeled.push(entry_index) }
                 index_table⁅bucket⁆ = entry_index as i64
                 impl_index = impl_index + 1
             }
             module_index = module_index + 1
         }
         self._impl_entries = entries.to_array()
+        self._model_impls = modeled.to_array()
         self._impl_next = next_list.to_array()
         self._impl_owner_index = index_table
     }
