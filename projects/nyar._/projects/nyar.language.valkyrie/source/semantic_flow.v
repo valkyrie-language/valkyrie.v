@@ -15,6 +15,8 @@ imply ValkyrieAnalyzer {
             let statement: ValkyrieStatement = module.statements⁅block.statements⁅i⁆ as usize⁆
             match statement.kind {
                 case Return { has_value, value }: return true
+                # The current statement form lowers to a terminating MIR edge.
+                case Raise { value }: return true
                 case Expr { expr }:
                     if self.expression_exits(module, expr) { return true }
                 case If { condition, then_block, has_else, else_block }:

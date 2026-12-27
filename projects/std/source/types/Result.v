@@ -31,7 +31,7 @@ imply Result<T, E> {
             case Fine(value):
                 value
             case Fail(error):
-                panic(error)
+                raise (error)
         }
     }
 
@@ -39,7 +39,7 @@ imply Result<T, E> {
     micro unwrap_fail(self): E {
         match self {
             case Fine(value):
-                panic(value)
+                raise (value)
             case Fail(error):
                 error
         }

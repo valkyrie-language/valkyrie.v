@@ -53,7 +53,7 @@ imply Option<T> {
             case Some(value):
                 value
             case None:
-                panic("unwrap on `None` value")
+                raise ("unwrap on `None` value")
         }
     }
 
