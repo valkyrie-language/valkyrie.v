@@ -62,6 +62,13 @@ micro node_word_result(records: HashMap<u64, NodeRecordBinding>, table: TypeTabl
         || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 
+micro node_return_carrier(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<Option<X64Scalar>, utf8> {
+    if !type_table_is_closed(table, ty) { return Fail("open return type") }
+    if type_table_is_unit(table, ty) { return Fine(None) }
+    if node_word_result(records, table, ty) { return Fine(Some(I64)) }
+    return Fail("unsupported return layout")
+}
+
 micro node_enum_tag(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId, variant: TypeVariantId) -> Result<X64ValueId, utf8> {
     if variant.index as usize >= node_enum_size(records, table, ty) { return Fail("missing enum member") }

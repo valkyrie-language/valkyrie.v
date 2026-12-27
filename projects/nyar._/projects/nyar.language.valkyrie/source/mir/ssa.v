@@ -724,6 +724,10 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                                 return mir_instruction_failure("valkyrie.mir.invalid_float_value", function.symbol, instruction)
                             }
                     }
+                case ConstUnit:
+                    if !type_table_is_unit(table, instruction.ty) {
+                        return mir_instruction_failure("valkyrie.mir.invalid_unit_type", function.symbol, instruction)
+                    }
                 case InvokeDirect { declaration, arguments }:
                     if !mir_refs_in_range(arguments, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.call_argument_out_of_range", function.symbol)

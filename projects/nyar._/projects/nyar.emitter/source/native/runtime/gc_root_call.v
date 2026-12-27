@@ -34,7 +34,8 @@ micro native_gc_emit_register_root(
     }
     let signature: X64Signature = builder.functions⁅position as usize⁆.signature
     if signature.parameters.length() != 3 { return Fail("invalid root service arity") }
-    match signature.returns {
+    if signature.returns.is_none() { return Fail("missing root status carrier") }
+    match signature.returns.unwrap() {
         case I64: ()
         else: return Fail("invalid root status carrier")
     }

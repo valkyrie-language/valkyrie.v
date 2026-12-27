@@ -2,7 +2,7 @@ namespace nyar.emitter.native.host.node;
 
 using nyar.emitter.native.host.node;
 using nyar.emitter.native.x64.program;
-using std.types.{Result, Fine, Fail};
+using std.types.{Some, Result, Fine, Fail};
 
 micro node_expect_invalid_export(result: Result<bool, utf8>) -> unit {
     match result {
@@ -22,7 +22,7 @@ micro test_node_host_names() -> unit {
 micro test_node_i64_export_contract() -> unit {
     let mut builder: X64ModuleBuilder = x64_builder()
     let inputs: [X64Scalar] = [I64]
-    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: I64 })
+    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: Some(I64) })
     let block: X64BlockId = builder.create_block(function).unwrap()
     let value: X64ValueId = builder.parameter(function, block, 0, I64).unwrap()
     builder.terminate(function, block, ReturnValue { value: value }).unwrap()
@@ -54,14 +54,14 @@ micro test_node_utf8_requires_two_words() -> unit {
     let mut builder: X64ModuleBuilder = x64_builder()
     let text: [NodeParameter] = [BorrowedUtf8]
     let incomplete: [X64Scalar] = [I64]
-    let bad: X64FunctionId = builder.declare_function(X64Signature { parameters: incomplete, returns: I64 })
+    let bad: X64FunctionId = builder.declare_function(X64Signature { parameters: incomplete, returns: Some(I64) })
     let start: X64BlockId = builder.create_block(bad).unwrap()
     let zero: X64ValueId = builder.integer_constant(bad, start, 0).unwrap()
     builder.terminate(bad, start, ReturnValue { value: zero }).unwrap()
     let wrong: [NodeExport] = [NodeExport { name: "bad", function: bad, parameters: text }]
     node_expect_invalid_export(node_wrap_exports(builder, wrong, "host"))
     let words: [X64Scalar] = [I64, I64]
-    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: I64 })
+    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: Some(I64) })
     let entry: X64BlockId = builder.create_block(function).unwrap()
     let length: X64ValueId = builder.parameter(function, entry, 1, I64).unwrap()
     builder.terminate(function, entry, ReturnValue { value: length }).unwrap()

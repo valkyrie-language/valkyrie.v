@@ -1,7 +1,7 @@
 namespace nyar.emitter.native.x64.program.test;
 
 using nyar.emitter.native.x64.program;
-using std.types.{Fine, Fail};
+using std.types.{Some, Fine, Fail};
 
 micro word_record_probe() -> i64 {
     let widths: [usize] = [1, 3, 16, 24, 64]
@@ -23,7 +23,7 @@ micro word_record_probe() -> i64 {
         case Fail(_): ()
     }
     let mut builder: X64ModuleBuilder = x64_builder()
-    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: [], returns: I64 })
+    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: [], returns: Some(I64) })
     let block: X64BlockId = builder.create_block(function).unwrap()
     let input: X64ValueId = builder.integer_constant(function, block, -1).unwrap()
     let words: [X64ValueId] = x64_pack_words(builder, function, block, shape, [input, input, input, input, input]).unwrap()

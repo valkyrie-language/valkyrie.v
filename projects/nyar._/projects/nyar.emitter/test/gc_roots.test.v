@@ -43,8 +43,8 @@ micro test_gc_service_uses_target_call() -> unit {
     let mut builder: X64ModuleBuilder = x64_builder()
     let inputs: [X64Scalar] = [I64, I64]
     let params: [X64Scalar] = [I64, I64, I64]
-    let caller: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: I64 })
-    let service: X64FunctionId = builder.declare_function(X64Signature { parameters: params, returns: I64 })
+    let caller: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: Some(I64) })
+    let service: X64FunctionId = builder.declare_function(X64Signature { parameters: params, returns: Some(I64) })
     let block: X64BlockId = builder.create_block(caller).unwrap()
     let frame: NativeGcActiveFrame = NativeGcActiveFrame {
         id: NativeGcRootFrameId { value: 42 }, owner: caller,
@@ -95,9 +95,9 @@ micro test_gc_rejects_truncated_service_signature() -> unit {
     let mut builder: X64ModuleBuilder = x64_builder()
     let words: [X64Scalar] = [I64, I64, I64]
     let truncated: [X64Scalar] = [I64, I64, I32]
-    let caller: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: I64 })
-    let bad_input: X64FunctionId = builder.declare_function(X64Signature { parameters: truncated, returns: I64 })
-    let bad_output: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: Bool })
+    let caller: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: Some(I64) })
+    let bad_input: X64FunctionId = builder.declare_function(X64Signature { parameters: truncated, returns: Some(I64) })
+    let bad_output: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: Some(Bool) })
     let block: X64BlockId = builder.create_block(caller).unwrap()
     let frame: NativeGcActiveFrame = NativeGcActiveFrame {
         id: NativeGcRootFrameId { value: 1 }, owner: caller,

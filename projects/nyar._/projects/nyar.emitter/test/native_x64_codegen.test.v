@@ -4,7 +4,7 @@ using nyar.emitter.native.x64;
 using nyar.emitter.native.x64.program;
 using nyar.emitter.native.x64.abi.{x64_win64_abi};
 using nyar.emitter.native.link.{native_pe_link_executable, native_pe_link_dll};
-using std.types.{Result};
+using std.types.{Some, Result};
 
 # 案例 A：完全没有 Valkyrie 参与的 Native 发射闭环。
 # 用受检构造接口直接构造五参数函数、比较分支、跨调用存活值，并完成 x64 发射与 PE 链接。
@@ -39,7 +39,7 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
     let add_two_parameters: [X64Scalar] = [I64, I64]
     let add_two: X64FunctionId = builder.declare_function(X64Signature {
         parameters: add_two_parameters,
-        returns: I64
+        returns: Some(I64)
     })
     let add_block: X64BlockId = match builder.create_block(add_two) {
         case Fine(block):
@@ -76,7 +76,7 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
     let target_parameters: [X64Scalar] = [I64, I64, I64, I64, I64]
     let target: X64FunctionId = builder.declare_function(X64Signature {
         parameters: target_parameters,
-        returns: I64
+        returns: Some(I64)
     })
     let entry_block: X64BlockId = match builder.create_block(target) {
         case Fine(block):
@@ -189,7 +189,7 @@ micro test_native_x64_builds_five_argument_branching_module_without_language_typ
     let entry_parameters: [X64Scalar] = []
     let entry: X64FunctionId = builder.declare_function(X64Signature {
         parameters: entry_parameters,
-        returns: I64
+        returns: Some(I64)
     })
     let entry_code: X64BlockId = match builder.create_block(entry) {
         case Fine(block):
@@ -271,7 +271,7 @@ micro test_native_x64_builds_bitwise_unary_and_shift_module() -> unit {
     let function_id_parameters: [X64Scalar] = [I64, I64]
     let function_id: X64FunctionId = builder.declare_function(X64Signature {
         parameters: function_id_parameters,
-        returns: I64
+        returns: Some(I64)
     })
     let block: X64BlockId = match builder.create_block(function_id) {
         case Fine(value):
@@ -372,7 +372,7 @@ micro test_native_x64_builds_import_and_readonly_data_module() -> unit {
     let function_id_parameters: [X64Scalar] = []
     let function_id: X64FunctionId = builder.declare_function(X64Signature {
         parameters: function_id_parameters,
-        returns: I64
+        returns: Some(I64)
     })
     let block: X64BlockId = match builder.create_block(function_id) {
         case Fine(value):

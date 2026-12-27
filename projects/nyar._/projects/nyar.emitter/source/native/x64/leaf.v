@@ -47,7 +47,7 @@ micro assemble_win64_leaf(mut builder: X64ModuleBuilder, leaf: Win64Leaf) -> Res
     if leaf.parameters > 4 || leaf.instructions.length() < 2 { return Fail("unsupported leaf signature or body") }
     let mut types: ArrayList<X64Scalar> = ArrayList::new(leaf.parameters)
     while types.length() < leaf.parameters { types.push(I64) }
-    let target: X64FunctionId = builder.declare_function(X64Signature { parameters: types.to_array(), returns: I64 })
+    let target: X64FunctionId = builder.declare_function(X64Signature { parameters: types.to_array(), returns: Some(I64) })
     let block: X64BlockId = match builder.create_block(target) {
         case Fine(value): value
         case Fail(error): return Fail(error)

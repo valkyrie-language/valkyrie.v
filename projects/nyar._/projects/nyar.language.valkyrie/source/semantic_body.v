@@ -102,6 +102,7 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
             out.atom(value)
         case ConstNullDataPointer:
             out.atom("null-data-pointer")
+        case ConstUnit: out.atom("unit")
         case LoadLocal { local, ty }:
             out.atom("load")
             slots.local(out, local.index)
@@ -203,6 +204,7 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
                 slots.visit(then_target)
                 slots.visit(else_target)
             case Return { value }: ()
+            case ReturnVoid: ()
             case Unreachable: ()
             else: return Fail("unsupported control transfer")
         }
@@ -263,6 +265,7 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
             case Return { value }:
                 out.atom("return")
                 slots.operand(out, value)
+            case ReturnVoid: out.atom("return-void")
             case Unreachable: out.atom("unreachable")
             else: return Fail("unsupported terminator")
         }

@@ -107,7 +107,7 @@ micro native_x64_function_slots(function: X64Function) -> HashMap<u64, u32> {
                         native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
                         argument_index = argument_index + 1
                     }
-                    native_x64_add_value_slot(slots, result)
+                    if result.is_some() { native_x64_add_value_slot(slots, result.unwrap()) }
                 case CallIndirect { address, arguments, result }:
                     native_x64_add_value_slot(slots, address)
                     let mut argument_index: usize = 0
@@ -115,7 +115,7 @@ micro native_x64_function_slots(function: X64Function) -> HashMap<u64, u32> {
                         native_x64_add_value_slot(slots, arguments⁅argument_index⁆)
                         argument_index = argument_index + 1
                     }
-                    native_x64_add_value_slot(slots, result)
+                    if result.is_some() { native_x64_add_value_slot(slots, result.unwrap()) }
                 case CallImport { import_id, arguments, result }:
                     let mut argument_index: usize = 0
                     while argument_index < arguments.length() {
@@ -254,6 +254,18 @@ private micro native_x64_place_arguments(
                 builder.push(MovRspOffsetReg32 { offset: stack_offset, src: Rax })
         }
         argument_index = argument_index + 1
+    }
+    return Fine(true)
+}
+
+private micro native_x64_save_call_result(mut builder: NativeX64ModuleEmitter, slots: HashMap<u64, u32>, plan: X64FramePlan, result: Option<X64ValueId>) -> Result<bool, utf8> {
+    match result {
+        case Some(value):
+            match native_x64_value_offset(slots, value, plan, "missing result slot") {
+                case Fine(offset): builder.push(MovRspOffsetReg32 { offset: offset, src: Rax })
+                case Fail(error): return Fail(error)
+            }
+        case None: ()
     }
     return Fine(true)
 }
@@ -411,23 +423,14 @@ micro native_x64_emit_instruction(
             builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
             return Fine(true)
         case Call { callee, arguments, result }:
-            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
-                case Fine(displacement): displacement
-                case Fail(error): return Fail(error)
-            }
             match native_x64_place_arguments(builder, slots, plan, abi, arguments) {
                 case Fine(_): ()
                 case Fail(error): return Fail(error)
             }
             builder.call_label(native_x64_function_label(codegen, callee))
-            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
-            return Fine(true)
+            return native_x64_save_call_result(builder, slots, plan, result)
         case CallIndirect { address, arguments, result }:
             let target_offset: i32 = match native_x64_value_offset(slots, address, plan, "missing call target") {
-                case Fine(displacement): displacement
-                case Fail(error): return Fail(error)
-            }
-            let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "missing result slot") {
                 case Fine(displacement): displacement
                 case Fail(error): return Fail(error)
             }
@@ -438,8 +441,7 @@ micro native_x64_emit_instruction(
             # RAX is scratch while moving stack arguments. Load the target last.
             builder.push(MovRegRspOffset { dst: Rax, offset: target_offset })
             builder.push(CallReg { reg: Rax })
-            builder.push(MovRspOffsetReg32 { offset: result_offset, src: Rax })
-            return Fine(true)
+            return native_x64_save_call_result(builder, slots, plan, result)
         case CallImport { import_id, arguments, result }:
             let result_offset: i32 = match native_x64_value_offset(slots, result, plan, "x64 值缺少栈槽") {
                 case Fine(displacement): displacement
@@ -651,11 +653,16 @@ micro native_x64_emit_function(
                 builder.branch(Equal, native_x64_block_label(codegen, function.id, then_block))
                 builder.jump(native_x64_block_label(codegen, function.id, else_block))
             case ReturnValue { value }:
+                if function.signature.returns.is_none() { return Fail("void function returns a value") }
                 let value_offset: i32 = match native_x64_value_offset(slots, value, plan, "x64 值缺少栈槽") {
                     case Fine(offset): offset
                     case Fail(error): return Fail(error)
                 }
                 builder.push(MovRegRspOffset { dst: Rax, offset: value_offset })
+                builder.push(AddRsp { imm: frame_size })
+                builder.push(Ret)
+            case ReturnVoid:
+                if function.signature.returns.is_some() { return Fail("missing function result") }
                 builder.push(AddRsp { imm: frame_size })
                 builder.push(Ret)
             case TrapInvalidControl: builder.push(Ud2)

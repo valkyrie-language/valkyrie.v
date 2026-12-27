@@ -63,7 +63,8 @@ micro node_validate_exports(builder: X64ModuleBuilder, exports: [NodeExport]) ->
         if words != signature.parameters.length() || words > 268435455 {
             return Fail("Node 参数个数与签名不符或参数区偏移溢出")
         }
-        match signature.returns {
+        if signature.returns.is_none() { return Fail("Node BigInt export has no result") }
+        match signature.returns.unwrap() {
             case I64: ()
             case _: return Fail("Node BigInt 返回槽必须为 I64")
         }

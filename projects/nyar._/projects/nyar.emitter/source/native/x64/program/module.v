@@ -1,10 +1,11 @@
 namespace nyar.emitter.native.x64.program;
 
 using nyar.emitter.native.x64.program;
+using std.types.{Option};
 
 structure X64Signature {
     parameters: [X64Scalar]
-    returns: X64Scalar
+    returns: Option<X64Scalar>
 }
 
 structure X64Function {

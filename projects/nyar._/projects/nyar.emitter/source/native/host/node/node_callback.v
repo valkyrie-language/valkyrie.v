@@ -3,7 +3,7 @@ namespace nyar.emitter.native.host.node;
 using nyar.emitter.native.host.node;
 using nyar.emitter.native.x64.program;
 using std.collection.{ArrayList};
-using std.types.{Result, Fine, Fail};
+using std.types.{Some, Result, Fine, Fail};
 
 # N-API 状态码只有低 32 位有定义。每个非零返回值先进入异常路径再返回空句柄。
 micro node_checked_call(
@@ -68,5 +68,5 @@ micro node_error_block(
 
 micro node_callback_function(mut builder: X64ModuleBuilder) -> X64FunctionId {
     let parameters: [X64Scalar] = [I64, I64]
-    return builder.declare_function(X64Signature { parameters: parameters, returns: I64 })
+    return builder.declare_function(X64Signature { parameters: parameters, returns: Some(I64) })
 }

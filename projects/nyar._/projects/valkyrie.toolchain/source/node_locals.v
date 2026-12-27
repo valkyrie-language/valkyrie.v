@@ -13,7 +13,7 @@ using std.collection.{ArrayList, HashMap};
 # the checked declaration, never from a spelling or the last projected branch.
 structure NodeLocal {
     ty: TypeId
-    base: X64ValueId
+    base: Option<X64ValueId>
     width: usize
 }
 
@@ -40,6 +40,17 @@ micro node_function_value(table: TypeTable, ty: TypeId) -> bool {
     }
 }
 
+micro node_call_result(table: TypeTable, ty: TypeId, result: Option<X64ValueId>) -> Result<NodeValue, utf8> {
+    let empty: bool = type_table_is_unit(table, ty)
+    match result {
+        case Some(word):
+            if !empty { return Fine(NodeValue { ty: ty, words: [word] }) }
+        case None:
+            if empty { return Fine(NodeValue { ty: ty, words: [] }) }
+    }
+    return Fail("call result contradicts language type")
+}
+
 # A borrowed byte span does not construct a managed object or its fields.
 micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
     return type_table_fieldless_value(table, ty) && type_table_is_utf8(table, ty)
@@ -47,6 +58,7 @@ micro node_utf8_span(table: TypeTable, ty: TypeId) -> bool {
 
 micro node_value_width(records: HashMap<u64, NodeRecordBinding>, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open value layout") }
+    if type_table_is_unit(table, ty) { return Fine(0) }
     let shape: TypeRecord = table.records⁅ty.value as usize⁆
     match shape.kind {
         case Tuple:
@@ -83,9 +95,12 @@ micro node_store_local(mut builder: X64ModuleBuilder, target: X64FunctionId, ent
     let slot: NodeLocal = match locals.get(key) {
         case Some(found): found
         case None:
-            let area: X64ValueId = match builder.stack_area(target, entry, assigned.words.length() as u32) {
-                case Fine(value): value
-                case Fail(error): return Fail(error)
+            let mut area: Option<X64ValueId> = None
+            if assigned.words.length() != 0 {
+                match builder.stack_area(target, entry, assigned.words.length() as u32) {
+                    case Fine(value): area = Some(value)
+                    case Fail(error): return Fail(error)
+                }
             }
             let fresh: NodeLocal = NodeLocal { ty: assigned.ty, base: area, width: assigned.words.length() }
             let old: Option<NodeLocal> = locals.insert(key, fresh)
@@ -98,7 +113,7 @@ micro node_store_local(mut builder: X64ModuleBuilder, target: X64FunctionId, ent
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        match builder.store(target, current, slot.base, displacement, I64, assigned.words⁅i⁆) {
+        match builder.store(target, current, slot.base.unwrap(), displacement, I64, assigned.words⁅i⁆) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
@@ -123,7 +138,7 @@ micro node_load_local(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        let loaded: X64ValueId = match builder.load(target, current, slot.base, displacement, I64) {
+        let loaded: X64ValueId = match builder.load(target, current, slot.base.unwrap(), displacement, I64) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }

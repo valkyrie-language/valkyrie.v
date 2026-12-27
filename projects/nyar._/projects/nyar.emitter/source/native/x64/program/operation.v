@@ -1,6 +1,7 @@
 namespace nyar.emitter.native.x64.program;
 
 using nyar.emitter.native.x64.program;
+using std.types.{Option};
 
 enums NativeOverflowBehavior {
     Wrap
@@ -78,9 +79,9 @@ unite X64Operation {
         result: X64ValueId
     }
     [constructor]
-    Call { callee: X64FunctionId, arguments: [X64ValueId], result: X64ValueId }
+    Call { callee: X64FunctionId, arguments: [X64ValueId], result: Option<X64ValueId> }
     [constructor]
-    CallIndirect { address: X64ValueId, arguments: [X64ValueId], result: X64ValueId }
+    CallIndirect { address: X64ValueId, arguments: [X64ValueId], result: Option<X64ValueId> }
     [constructor]
     CallImport { import_id: X64ImportId, arguments: [X64ValueId], result: X64ValueId }
     [constructor]

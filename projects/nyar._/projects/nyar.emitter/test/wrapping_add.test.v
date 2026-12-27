@@ -3,13 +3,13 @@ namespace nyar.emitter.native.x64.program;
 using nyar.emitter.native.x64.program;
 using nyar.emitter.native.x64.{NativeX64Artifact, native_x64_emit_module};
 using nyar.emitter.native.x64.abi.{x64_win64_abi, x64_sysv_abi};
-using std.types.{Fine, Fail};
+using std.types.{Some, Fine, Fail};
 
 [test]
 micro test_wrapping_add_rejects_before_emission() -> unit {
     let mut builder: X64ModuleBuilder = x64_builder()
     let inputs: [X64Scalar] = [I64, I64]
-    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: I64 })
+    let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: Some(I64) })
     let block: X64BlockId = builder.create_block(function).unwrap()
     let a: X64ValueId = builder.parameter(function, block, 0, I64).unwrap()
     let b: X64ValueId = builder.parameter(function, block, 1, I64).unwrap()
@@ -38,7 +38,7 @@ micro test_wrapping_add_emits_without_runtime_helpers() -> unit {
     while i < widths.length() {
         let mut builder: X64ModuleBuilder = x64_builder()
         let inputs: [X64Scalar] = [I64, I64]
-        let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: I64 })
+        let function: X64FunctionId = builder.declare_function(X64Signature { parameters: inputs, returns: Some(I64) })
         let block: X64BlockId = builder.create_block(function).unwrap()
         let a: X64ValueId = builder.parameter(function, block, 0, I64).unwrap()
         let b: X64ValueId = builder.parameter(function, block, 1, I64).unwrap()

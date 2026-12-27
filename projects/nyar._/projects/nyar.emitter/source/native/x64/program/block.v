@@ -8,6 +8,7 @@ unite X64Terminator {
     BranchIfZero { condition: X64ValueId, then_block: X64BlockId, else_block: X64BlockId }
     [constructor]
     ReturnValue { value: X64ValueId }
+    ReturnVoid
     TrapInvalidControl
     Unreachable
 }

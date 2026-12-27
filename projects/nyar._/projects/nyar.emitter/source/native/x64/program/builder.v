@@ -377,6 +377,23 @@ imply X64ModuleBuilder {
         callee: X64FunctionId,
         arguments: [X64ValueId]
     ) -> Result<X64ValueId, utf8> {
+        let position: i32 = x64_builder_function_index(self, callee)
+        if position < 0 || self.functions⁅position as usize⁆.signature.returns.is_none() {
+            return Fail("local call does not produce a value")
+        }
+        match self.call_local(function, block, callee, arguments) {
+            case Fine(result): return Fine(result.unwrap())
+            case Fail(error): return Fail(error)
+        }
+    }
+
+    micro call_local(
+        mut self,
+        function: X64FunctionId,
+        block: X64BlockId,
+        callee: X64FunctionId,
+        arguments: [X64ValueId]
+    ) -> Result<Option<X64ValueId>, utf8> {
         let function_index: i32 = x64_builder_function_index(self, function)
         if function_index < 0 {
             return Fail("调用引用不存在的调用者函数身份")
@@ -394,7 +411,8 @@ imply X64ModuleBuilder {
         if arguments.length() != callee_draft.signature.parameters.length() {
             return Fail("调用实参数量与目标函数签名不符")
         }
-        let result: X64ValueId = x64_builder_allocate_value(self)
+        let mut result: Option<X64ValueId> = None
+        if callee_draft.signature.returns.is_some() { result = Some(x64_builder_allocate_value(self)) }
         draft.blocks⁅block_index as usize⁆.instructions.push(Call {
             callee: callee,
             arguments: arguments,
@@ -408,14 +426,16 @@ imply X64ModuleBuilder {
         function: X64FunctionId,
         block: X64BlockId,
         address: X64ValueId,
-        arguments: [X64ValueId]
-    ) -> Result<X64ValueId, utf8> {
+        arguments: [X64ValueId],
+        returns: Option<X64Scalar>
+    ) -> Result<Option<X64ValueId>, utf8> {
         let function_index: i32 = x64_builder_function_index(self, function)
         if function_index < 0 || address.value >= self.next_value { return Fail("invalid indirect call") }
         let draft: X64FunctionDraft = self.functions⁅function_index as usize⁆
         let block_index: i32 = x64_builder_block_index(draft, block)
         if block_index < 0 { return Fail("missing indirect call block") }
-        let result: X64ValueId = x64_builder_allocate_value(self)
+        let mut result: Option<X64ValueId> = None
+        if returns.is_some() { result = Some(x64_builder_allocate_value(self)) }
         draft.blocks⁅block_index as usize⁆.instructions.push(CallIndirect {
             address: address, arguments: arguments, result: result
         })
@@ -620,6 +640,10 @@ imply X64ModuleBuilder {
                 return Fail("基本块已有终结符，禁止覆盖")
         }
         match terminator {
+            case ReturnVoid:
+                if draft.signature.returns.is_some() { return Fail("missing return value") }
+            case ReturnValue { value }:
+                if draft.signature.returns.is_none() || value.value >= self.next_value { return Fail("invalid return value") }
             case BranchIfZero { then_block, else_block }:
                 if x64_builder_block_index(draft, then_block) < 0 {
                     return Fail("Native 分支 then 目标不属于当前函数")
