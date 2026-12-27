@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSy
 import { createRequire } from 'node:module';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBootstrapSemanticEvidence, verifyBootstrapPackageGraph } from './bootstrap-semantic-evidence.mjs';
+import { readArtifactEvidence, verifyBootstrapPackageGraph } from './bootstrap-semantic-evidence.mjs';
 import { writeNodeArithmeticFixture } from './bootstrap-lib.mjs';
 import { parseArgs } from 'node:util';
 import { sdkManifest } from './g0-check/host-sdk.mjs';
@@ -149,7 +149,9 @@ function readVDelivery(out) {
     const { file, rel } = contained(dir, field(result, 'artifact_path'), '.node');
     const artifactDigest = hash(file);
     assert.equal(artifactDigest, field(result, 'artifact_sha256'));
-    return { file, rel: target + '/' + rel, artifactDigest, request };
+    const evidence = readArtifactEvidence(result, target, hostAbi);
+    const evidenceDigest = digest(JSON.stringify(evidence));
+    return { file, rel: target + '/' + rel, artifactDigest, request, evidence, evidenceDigest };
 }
 
 const buildProgram = [
@@ -171,6 +173,7 @@ function buildWith(previous, generation, frozen) {
     assert.notEqual(delivery.artifactDigest, report.generations[0].artifactDigest, 'Seed artifact substituted');
     report.generations.push({
         generation, artifact: delivery.rel, artifactDigest: delivery.artifactDigest,
+        evidenceDigest: delivery.evidenceDigest, graphDigest: digest(JSON.stringify(graph)),
         compilerDigest: previous.artifactDigest, inputDigest: report.inputDigest,
     });
     return { ...delivery, out, graph };
@@ -267,7 +270,9 @@ function previous(index, frozen) {
     verifyInput(input);
     const delivery = readVDelivery(out);
     assert.equal(delivery.file, file);
+    assert.equal(delivery.evidenceDigest, entry.evidenceDigest, 'Semantic receipt changed after build');
     const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen);
+    assert.equal(digest(JSON.stringify(graph)), entry.graphDigest, 'Package graph changed after build');
     return {...delivery, out, graph};
 }
 
@@ -296,8 +301,7 @@ function verify(g2, g3) {
     gates.execution = true;
     save('Compare G2 and G3 semantic evidence');
     for (const [index, item] of [[2, g2], [3, g3]]) {
-        const path = join(item.out, target, 'bootstrap-semantics.txt');
-        const evidence = readBootstrapSemanticEvidence(readFileSync(path, 'utf8'));
+        const {evidence} = item;
         const loadedNames = evidence.exports.map(([name]) => name);
         run(['-e', 'const a=require(process.argv[1]); const names=JSON.parse(process.argv[2]); if(JSON.stringify(Object.keys(a).sort())!==JSON.stringify(names)||names.some(n=>typeof a[n]!=="function")) process.exitCode=1;', item.file, JSON.stringify(loadedNames.sort())], 'G' + index + ': verify loaded export surface');
         report.generations[index].semanticDigest = digest(JSON.stringify([

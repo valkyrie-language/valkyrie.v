@@ -11,6 +11,7 @@ using std.data.text.valkyrie;
 # A projection can borrow verified modules only from a successful package
 # check whose observed inputs still match the requested snapshot.
 structure ValkyrieVerifiedModules {
+    origins: DeclarationOrigins
     roots: [DeclarationId]
     module_package_ids: [utf8]
     mir_modules: [MirModule]
@@ -216,6 +217,7 @@ micro valkyrie_session_check(
     }
     if request.is_package() {
         store.publish(root, reads.observations(), ValkyrieVerifiedModules {
+            origins: result.origins,
             roots: demand.roots.to_array(),
             module_package_ids: result.module_package_ids, mir_modules: result.mir_modules,
             type_applications: result.type_applications,
@@ -227,7 +229,7 @@ micro valkyrie_session_check(
 
 micro valkyrie_check_provider(stages: StageQueryService, parses: ValkyrieParseStore, store: ValkyrieCheckStore) -> SessionProvider {
     return SessionProvider {
-        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 16,
+        language: "valkyrie", dialect: "", implementation: "nyar.language.valkyrie.check", version: 18,
         run: micro(mut reads: SessionReads, request: SessionRequest) -> [SessionDiagnostic] {
             return valkyrie_session_check(reads, request, stages, parses, store)
         }

@@ -135,7 +135,15 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     return Fine(target)
 }
 
-micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, root: utf8, library: utf8) -> Result<X64Module, utf8> {
+structure NodeProjection {
+    program: X64Module
+    projected: [NodeBody]
+    bindings: HashMap<u64, NodeBodyBinding>
+    exports: [NodeExport]
+    roots: [DeclarationId]
+}
+
+micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
     let plan: ProviderPlan = linked.providers
     if !win64_node_environment(plan.environment) { return Fail("wrong Node environment") }
     let modules: [MirModule] = checked.mir_modules
@@ -151,6 +159,7 @@ micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, r
     }
     let mut pending: ArrayList<NodeBody> = ArrayList::new(0)
     let mut exports: ArrayList<NodeExport> = ArrayList::new(0)
+    let mut roots: ArrayList<DeclarationId> = ArrayList::new(0)
     let mut m: usize = 0
     while m < modules.length() {
         if checked.module_package_ids⁅m⁆ == root {
@@ -169,6 +178,7 @@ micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, r
                         case Fail(error): return Fail(error)
                     }
                     exports.push(NodeExport { name: node_host_public_name(function.name, CamelCase), function: target, parameters: parameters })
+                    roots.push(function.declaration)
                 }
                 i = i + 1
             }
@@ -185,8 +195,14 @@ micro project_node_module(checked: ValkyrieVerifiedModules, linked: Win64Link, r
         }
         next = next + 1
     }
-    match node_wrap_exports(builder, exports.to_array(), library) {
+    let surface: [NodeExport] = exports.to_array()
+    match node_wrap_exports(builder, surface, library) {
         case Fail(error): return Fail(error)
-        case Fine(_): return builder.finish()
+        case Fine(_): ()
+    }
+    match builder.finish() {
+        case Fail(error): return Fail(error)
+        case Fine(program): return Fine(NodeProjection { program: program, projected: pending.to_array(), bindings: bodies,
+            exports: surface, roots: roots.to_array() })
     }
 }

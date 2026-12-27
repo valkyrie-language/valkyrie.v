@@ -98,6 +98,7 @@ structure ValkyrieProviderCandidate {
 }
 
 structure ValkyrieCompileResult {
+    origins: DeclarationOrigins
     success: bool
     stage: CompilationStage
     error: ValkyrieCompileError
@@ -182,6 +183,7 @@ micro failed_compile_result(error: ValkyrieCompileError) -> ValkyrieCompileResul
 
 micro failed_compile_result_with_stats(error: ValkyrieCompileError, stats: ValkyrieCompileStats) -> ValkyrieCompileResult {
     return ValkyrieCompileResult {
+        origins: empty_declaration_origins(),
         success: false,
         stage: error.stage,
         error: error,

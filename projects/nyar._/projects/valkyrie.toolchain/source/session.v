@@ -17,7 +17,7 @@ micro valkyrie_install_services(mut session: NyarSession) -> bool {
     if !valkyrie_register_frontend(session, checked) { return false }
     let implementation: utf8 = "valkyrie.toolchain.win64.node"
     let provider: SessionBuildProvider = SessionBuildProvider {
-        language: "valkyrie", dialect: "", version: 3,
+        language: "valkyrie", dialect: "", version: 5,
         target: win64_node_platform(), host_abi: target_host_contract_text(NodeApi),
         implementation: implementation,
         run: micro(request: SessionBuildRequest) -> BuildResult {
@@ -102,10 +102,11 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(reduced): reduced
         case Fail(error): return node_projection_failure(request, "optimize", error)
     }
-    let program: X64Module = match project_node_module(input, linked, request.root_package_id, library) {
+    let projection: NodeProjection = match project_node_module(input, linked, request.root_package_id, library) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "projection", error)
     }
+    let program: X64Module = projection.program
     let artifact: NativeX64Artifact = match native_x64_emit_module(program, x64_win64_abi(), program.exports) {
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "emit", error)
@@ -115,11 +116,18 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
         case Fine(value): value
         case Fail(error): return node_projection_failure(request, "link", error)
     }
+    let mut metadata: [SessionOption] = []
+    if request.options.stage_log {
+        match node_semantic_receipt(request, input, projection, library) {
+            case Fine(receipt): metadata = [SessionOption { name: "valkyrie.bootstrap-semantics/v0", value: receipt }]
+            case Fail(error): return node_projection_failure(request, "evidence", error)
+        }
+    }
     return BuildResult {
         revision: Some(request.snapshot.revision), diagnostics: [], statistics: [],
         artifacts: [SessionBuildArtifact {
             owner: "valkyrie.toolchain.win64.node", file_name: name,
-            target: request.options.target, format: "node", bytes: bytes, metadata: []
+            target: request.options.target, format: "node", bytes: bytes, metadata: metadata
         }]
     }
 }

@@ -133,6 +133,7 @@ structure LegionBackendExecutionResult {
     diagnostics: [LegionBuildDiagnostic]
     artifact_path: utf8
     artifact_sha256: utf8
+    metadata: [SessionOption]
 }
 
 structure LegionBuildDiagnostic {
@@ -1218,6 +1219,13 @@ micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBa
     if result.success {
         append_line(builder, "artifact_path: " ++ result.artifact_path)
         append_line(builder, "artifact_sha256: " ++ result.artifact_sha256)
+        # Opaque provider metadata travels with its artifact, never as paths.
+        let mut item: usize = 0
+        while item < result.metadata.length() {
+            let entry: SessionOption = result.metadata⁅item⁆
+            append_line(builder, "artifact_metadata: " ++ digest_hex_text(entry.name.bytes()) ++ " " ++ digest_hex_text(entry.value.bytes()))
+            item = item + 1
+        }
     }
     let mut index: usize = 0
     while index < result.diagnostics.length() {
@@ -1387,7 +1395,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest, mut servic
         return LegionBackendExecutionResult {
             executor_kind: "emitter", success: false, error: "",
             diagnostics: legion_map_session_diagnostics(gate_diagnostics, request.packages),
-            artifact_path: "", artifact_sha256: ""
+            artifact_path: "", artifact_sha256: "", metadata: []
         }
     }
     let options: SessionBuildOptions = legion_session_build_options(request)
@@ -1396,7 +1404,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest, mut servic
         return LegionBackendExecutionResult {
             executor_kind: "emitter", success: false, error: "",
             diagnostics: legion_map_session_diagnostics(built.diagnostics, request.packages),
-            artifact_path: "", artifact_sha256: ""
+            artifact_path: "", artifact_sha256: "", metadata: []
         }
     }
     if built.artifacts.length() != 1 {
@@ -1437,7 +1445,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest, mut servic
             return LegionBackendExecutionResult {
                 executor_kind: "emitter", success: true, error: "", diagnostics: [],
                 artifact_path: artifact_path,
-                artifact_sha256: artifact_sha256
+                artifact_sha256: artifact_sha256, metadata: artifact.metadata
             }
         case Fail(error):
             return legion_backend_failure(legion_resource_message("legion.backend.artifact_write_failed", [
@@ -1449,7 +1457,7 @@ micro execute_backend_request(request: LegionBackendExecutionRequest, mut servic
 micro legion_backend_failure(message: utf8) -> LegionBackendExecutionResult {
     return LegionBackendExecutionResult {
         executor_kind: "emitter", success: false, error: message, diagnostics: [],
-        artifact_path: "", artifact_sha256: ""
+        artifact_path: "", artifact_sha256: "", metadata: []
     }
 }
 

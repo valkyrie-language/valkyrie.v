@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join, resolve } from 'node:path';
-import { readBootstrapSemanticEvidence, verifyBootstrapPackageGraph } from '../bootstrap-semantic-evidence.mjs';
+import { readArtifactEvidence, readBootstrapSemanticEvidence, verifyBootstrapPackageGraph } from '../bootstrap-semantic-evidence.mjs';
 
 const row = (kind, ...fields) => [kind, ...fields.map(field => Buffer.from(field).toString('hex'))].join('\t');
-const surface = [row('export', 'execute', 'i64'), row('binding', 'clock', 'clock.native')];
-const body = (identity, character) => row('function', identity, character.repeat(64));
+const entry = '1'.repeat(64), callee = '2'.repeat(64), contract = '3'.repeat(64);
+const surface = [row('export', 'execute', entry, 'signed-bigint'), row('binding', 'target', 'win64'),
+    row('binding', 'host', 'node-api'), row('binding', 'library', 'node.exe'), row('binding', entry, 'body:' + entry)];
+const redirect = row('binding', contract, 'body:' + callee);
+const body = (identity, character, ...calls) => row('function', identity, character.repeat(64), ...calls);
 const receipt = (...rows) => ['valkyrie.bootstrap-semantics/v0', ...rows].join('\n');
 
 test('export-only receipts cannot establish convergence', () => {
@@ -13,9 +16,9 @@ test('export-only receipts cannot establish convergence', () => {
 });
 
 test('body changes remain visible with the same export and target surface', () => {
-    const original = readBootstrapSemanticEvidence(receipt(...surface, body('execute-id', 'a'), body('callee-id', 'b')));
-    const reordered = readBootstrapSemanticEvidence(receipt(body('callee-id', 'b'), ...surface, body('execute-id', 'a')));
-    const changed = readBootstrapSemanticEvidence(receipt(...surface, body('execute-id', 'a'), body('callee-id', 'c')));
+    const original = readBootstrapSemanticEvidence(receipt(...surface, redirect, body(entry, 'a', contract), body(callee, 'b')));
+    const reordered = readBootstrapSemanticEvidence(receipt(body(callee, 'b'), ...surface, redirect, body(entry, 'a', contract)));
+    const changed = readBootstrapSemanticEvidence(receipt(...surface, redirect, body(entry, 'a', contract), body(callee, 'c')));
     assert.deepEqual(reordered, original);
     assert.deepEqual(changed.exports, original.exports);
     assert.deepEqual(changed.bindings, original.bindings);
@@ -23,8 +26,35 @@ test('body changes remain visible with the same export and target surface', () =
 });
 
 test('duplicate or malformed function evidence is rejected', () => {
-    assert.throws(() => readBootstrapSemanticEvidence(receipt(...surface, body('callee-id', 'a'), body('callee-id', 'b'))), /duplicate function body/);
-    assert.throws(() => readBootstrapSemanticEvidence(receipt(...surface, row('function', 'callee-id', 'short'))), /function body/);
+    assert.throws(() => readBootstrapSemanticEvidence(receipt(...surface, body(callee, 'a'), body(callee, 'b'))), /duplicate function body/);
+    assert.throws(() => readBootstrapSemanticEvidence(receipt(...surface, row('function', callee, 'short'))), /function body/);
+});
+
+test('only the projected closure can satisfy a receipt', () => {
+    const root = body(entry, 'a', contract);
+    const leaf = body(callee, 'b');
+    const check = (...rows) => readBootstrapSemanticEvidence(receipt(...surface, ...rows));
+    const forwarded = (...rows) => readBootstrapSemanticEvidence(receipt(...surface.slice(0, -1), ...rows));
+    assert.throws(() => forwarded(leaf), /Missing export body binding/);
+    assert.doesNotThrow(() => forwarded(row('binding', entry, 'body:' + callee), leaf));
+    assert.throws(() => check(root, redirect), /No body/);
+    assert.throws(() => check(root, leaf), /Missing binding/);
+    assert.throws(() => check(body(entry, 'a'), leaf), /Unreachable body/);
+    assert.throws(() => check(body(entry, 'a'), redirect), /Unused binding/);
+    assert.doesNotThrow(() => check(root, redirect, body(callee, 'b', contract)));
+    assert.doesNotThrow(() => check(root, row('binding', contract, 'import:' + callee + ':' + 'c'.repeat(64))));
+});
+
+test('artifact metadata binds exactly one receipt to its target and host', () => {
+    const hex = value => Buffer.from(value).toString('hex');
+    const value = receipt(...surface, body(entry, 'a'));
+    const line = 'artifact_metadata: ' + hex('valkyrie.bootstrap-semantics/v0') + ' ' + hex(value);
+    const read = text => readArtifactEvidence(text, 'win64', 'node-api');
+    assert.deepEqual(read(line), readBootstrapSemanticEvidence(value));
+    assert.throws(() => read('success: true'), /one semantic receipt/);
+    assert.throws(() => read(line + '\n' + line), /one semantic receipt/);
+    assert.throws(() => readArtifactEvidence(line, 'another', 'node-api'), /Wrong projection/);
+    assert.throws(() => readArtifactEvidence(line, 'win64', 'another'), /Wrong host/);
 });
 
 test('package graph accepts only sources present in the frozen package closure', () => {

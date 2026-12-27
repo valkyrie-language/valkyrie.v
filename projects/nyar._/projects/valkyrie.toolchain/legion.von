@@ -4,6 +4,7 @@
     type: "library",
     dependencies: {
         "std": { version: "workspace" },
+        "std.data.digest": { version: "workspace" },
         "nyar": { version: "workspace" },
         "nyar.language.valkyrie": { version: "workspace" },
         "nyar.emitter": { version: "workspace" }

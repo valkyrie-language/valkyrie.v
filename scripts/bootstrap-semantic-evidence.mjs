@@ -1,35 +1,84 @@
 import assert from 'node:assert/strict';
 import {isAbsolute, relative, sep} from 'node:path';
 
-// Function identities are canonical declaration and instance keys. The digest
-// describes the actual canonical MIR body; neither field is a display name.
+const version = 'valkyrie.bootstrap-semantics/v0';
+const identityKey = /^[0-9a-f]{64}$/;
+const utf8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+function decode(field) {
+    assert.ok(field.length > 0 && field.length % 2 === 0 && !/[^0-9a-f]/.test(field), 'Invalid semantic evidence field');
+    return utf8.decode(Buffer.from(field, 'hex'));
+}
+
+export function readArtifactEvidence(result, target, host) {
+    const receipts = [];
+    for (const row of result.split(/\r?\n/)) {
+        if (!row.startsWith('artifact_metadata: ')) continue;
+        const fields = row.slice('artifact_metadata: '.length).split(' ');
+        assert.equal(fields.length, 2, 'Malformed artifact metadata');
+        if (decode(fields[0]) === version) receipts.push(decode(fields[1]));
+    }
+    assert.equal(receipts.length, 1, 'Expected one semantic receipt for this delivery');
+    const evidence = readBootstrapSemanticEvidence(receipts[0]);
+    const bindings = new Map(evidence.bindings);
+    assert.equal(bindings.get('target'), target, 'Wrong projection target');
+    assert.equal(bindings.get('host'), host, 'Wrong host ABI');
+    assert.equal(bindings.get('library'), 'node.exe', 'Wrong Node host library');
+    return evidence;
+}
+
+// Check reachability from the actual export roots, including recursive uses,
+// materialized closures and contracts redirected to concrete implementations.
 export function readBootstrapSemanticEvidence(text) {
-    const [version, ...rows] = text.trimEnd().split(/\r?\n/);
-    assert.equal(version, 'valkyrie.bootstrap-semantics/v0');
+    const [header, ...rows] = text.replace(/\r?\n$/, '').split(/\r?\n/);
+    assert.equal(header, version);
     const exports = new Map();
     const bindings = new Map();
     const functions = new Map();
     for (const row of rows) {
         const [tag, ...fields] = row.split('\t');
-        assert.ok(fields.every(field => /^(?:[0-9a-f]{2})+$/.test(field)), 'Invalid semantic evidence field');
-        const decoded = fields.map(field => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(field, 'hex')));
-        const identity = decoded[0];
+        const [key, ...data] = fields.map(decode);
         if (tag === 'export') {
-            assert.ok(decoded.length >= 2 && !exports.has(identity), 'Invalid or duplicate export evidence');
-            exports.set(identity, decoded.slice(1));
+            assert.ok(key && identityKey.test(data[0]) && data[1] === 'signed-bigint'
+                && data.slice(2).every(p => ['signed-bigint', 'borrowed-utf8'].includes(p))
+                && !exports.has(key), 'Invalid or duplicate export evidence');
+            exports.set(key, data);
         } else if (tag === 'binding') {
-            assert.ok(decoded.length === 2 && !bindings.has(identity), 'Invalid or duplicate target binding evidence');
-            bindings.set(identity, decoded[1]);
+            assert.ok(data.length === 1 && !bindings.has(key), 'Invalid or duplicate target binding evidence');
+            bindings.set(key, data[0]);
         } else if (tag === 'function') {
-            assert.ok(decoded.length === 2 && /^[0-9a-f]{64}$/.test(decoded[1]) && !functions.has(identity),
+            assert.ok(identityKey.test(key) && data.length && data.every(field => identityKey.test(field)) && !functions.has(key),
                 'Invalid or duplicate function body evidence');
-            functions.set(identity, decoded[1]);
+            functions.set(key, data);
         } else {
             assert.fail('Unknown semantic evidence tag: ' + tag);
         }
     }
     assert.ok(exports.size > 0 && bindings.size > 0, 'Missing export or target binding evidence');
     assert.ok(functions.size > 0, 'Missing function body evidence');
+    const used = new Set(['target', 'host', 'library']);
+    for (const key of used) assert.ok(bindings.has(key), 'Missing host binding: ' + key);
+    const reached = new Set();
+    const pending = [...exports.values()].map(([id]) => {
+        const binding = bindings.get(id);
+        assert.match(binding ?? '', /^body:[0-9a-f]{64}$/, 'Missing export body binding: ' + id);
+        used.add(id);
+        return binding.slice(5);
+    });
+    while (pending.length) {
+        const id = pending.pop();
+        if (reached.has(id)) continue;
+        reached.add(id);
+        assert.ok(functions.has(id), 'No body for projected function: ' + id);
+        for (const call of functions.get(id).slice(1)) {
+            const target = bindings.get(call);
+            assert.ok(target, 'Missing binding for call: ' + call);
+            used.add(call);
+            if (/^body:[0-9a-f]{64}$/.test(target)) pending.push(target.slice(5));
+            else assert.match(target, /^import:[0-9a-f]{64}:[0-9a-f]{64}$/, 'Invalid projected binding');
+        }
+    }
+    assert.equal(reached.size, functions.size, 'Unreachable body in semantic receipt');
+    assert.equal(used.size, bindings.size, 'Unused binding in semantic receipt');
     const ordered = entries => Array.from(entries).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
     return { exports: ordered(exports), bindings: ordered(bindings), functions: ordered(functions) };
 }

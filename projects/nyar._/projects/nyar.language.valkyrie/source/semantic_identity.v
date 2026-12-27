@@ -1,0 +1,228 @@
+namespace nyar.language.valkyrie;
+
+using nyar.language.valkyrie;
+using nyar.language.valkyrie.hir.{DeclarationId};
+using nyar.language.valkyrie.mir;
+using nyar.language.valkyrie.type_table;
+using std.collection.{HashMap};
+using std.types.{Result, Fine, Fail, Option, Some, None};
+
+class SemanticIdentities {
+    origins: DeclarationOrigins
+    files: [utf8]
+    table: TypeTable
+    instances: HashMap<usize, SpecializationInstanceKey>
+    declarations: MirGlobalTypeSlots
+    types: HashMap<u32, Option<utf8>>
+    functions: HashMap<usize, utf8>
+}
+
+micro semantic_identities(checked: ValkyrieVerifiedModules, files: [utf8]) -> Result<SemanticIdentities, utf8> {
+    if checked.mir_modules.length() == 0 || files.length() != checked.origins.files.length() { return Fail("missing verified declaration origins") }
+    let mut instances: HashMap<usize, SpecializationInstanceKey> = HashMap::new(checked.instances.length())
+    let mut i: usize = 0
+    while i < checked.instances.length() {
+        let item: ValkyrieSpecializationRecord = checked.instances⁅i⁆
+        if instances.insert(item.body.index, item.key).is_some() { return Fail("ambiguous specialization") }
+        i = i + 1
+    }
+    let declarations: MirGlobalTypeSlots = match mir_collect_global_type_slots(checked.mir_modules, checked.origins.types.length()) {
+        case Fine(slots): slots
+        case Fail(_): return Fail("invalid linked declarations")
+    }
+    return Fine(SemanticIdentities { origins: checked.origins, files: files, table: checked.mir_modules⁅0⁆.type_table,
+        instances: instances, declarations: declarations, types: HashMap::new(0), functions: HashMap::new(0) })
+}
+
+imply SemanticIdentities {
+    micro site(self, mut out: SemanticEncoding, origin: DeclarationSite) -> unit {
+        if origin.source >= self.files.length() || origin.span.stop <= origin.span.start {
+            out.valid = false
+            return
+        }
+        out.atom(self.files⁅origin.source⁆)
+        out.number(origin.span.start)
+        out.number(origin.span.stop)
+    }
+
+    micro nominal(self, mut out: SemanticEncoding, id: TypeDeclId) -> unit {
+        if id.value as usize >= self.origins.types.length() {
+            out.valid = false
+            return
+        }
+        self.site(out, self.origins.types⁅id.value as usize⁆)
+    }
+
+    micro encode_type(mut self, mut out: SemanticEncoding, id: TypeId) -> unit {
+        match self.types.get(id.value) {
+            case Some(key):
+                match key {
+                    case Some(completed): out.atom(completed)
+                    case None: out.valid = false
+                }
+                return
+            case None: ()
+        }
+        if id.value as usize >= self.table.records.length() {
+            out.valid = false
+            return
+        }
+        # Reject a recursive value layout instead of hashing a temporary slot.
+        self.types.insert(id.value, None)
+        let record: TypeRecord = self.table.records⁅id.value as usize⁆
+        let mut shape: SemanticEncoding = SemanticEncoding::new()
+        match record.kind {
+            case Unit: shape.atom("unit")
+            case ArraySyntax: shape.atom("array")
+            case Reference:
+                shape.atom("reference")
+                shape.flag(record.mutable)
+            case Pointer:
+                shape.atom("pointer")
+                shape.flag(record.mutable)
+            case Optional: shape.atom("optional")
+            case Function: shape.atom("function")
+            case Tuple:
+                shape.atom("tuple")
+                shape.number(record.tuple_labels.length())
+                let mut label: usize = 0
+                while label < record.tuple_labels.length() {
+                    let slot: usize = record.tuple_labels⁅label⁆ as usize
+                    if slot > self.table.tuple_label_names.length() {
+                        out.valid = false
+                        return
+                    }
+                    if slot == 0 { shape.atom("") } else { shape.atom(self.table.tuple_label_names⁅slot - 1⁆) }
+                    label = label + 1
+                }
+            case Nominal:
+                shape.atom("nominal")
+                self.nominal(shape, record.declaration)
+                if record.declaration.value as usize >= self.table.products.length() {
+                    out.valid = false
+                    return
+                }
+                match self.table.products⁅record.declaration.value as usize⁆ {
+                    case Some(product):
+                        shape.atom("product")
+                        shape.flag(product.is_class)
+                        shape.number(product.field_count)
+                        if product.field_count != 0 {
+                            let slot: usize = record.declaration.value as usize
+                            if product.is_class || record.child_ids.length() != 0 || slot >= self.declarations.types.length() || !self.declarations.type_present⁅slot⁆ {
+                                out.valid = false
+                                return
+                            }
+                            let fields: [MirField] = self.declarations.types⁅slot⁆.fields
+                            if fields.length() != product.field_count {
+                                out.valid = false
+                                return
+                            }
+                            let mut f: usize = 0
+                            while f < fields.length() {
+                                shape.flag(fields⁅f⁆.is_mutable)
+                                self.encode_type(shape, fields⁅f⁆.ty)
+                                f = f + 1
+                            }
+                        }
+                    case None: shape.atom("other")
+                }
+                match self.table.integers.lookup(type_model(self.table, id)) {
+                    case Some(integer):
+                        shape.atom("integer")
+                        shape.flag(integer.signed)
+                        shape.number(integer.width)
+                    case None: ()
+                }
+                match self.table.floating.lookup(type_model(self.table, id)) {
+                    case Some(domain):
+                        shape.atom("floating")
+                        shape.number(domain.exponent_bits)
+                        shape.number(domain.precision)
+                    case None: ()
+                }
+                shape.flag(type_table_is_bool(self.table, id))
+                shape.flag(type_table_is_utf8(self.table, id))
+            else:
+                out.valid = false
+                return
+        }
+        shape.number(record.child_ids.length())
+        let mut i: usize = 0
+        while i < record.child_ids.length() {
+            let child: u32 = record.child_ids⁅i⁆
+            self.encode_type(shape, TypeId { value: child })
+            i = i + 1
+        }
+        match shape.digest() {
+            case Fine(digest):
+                self.types.insert(id.value, Some(digest))
+                out.atom(digest)
+            case Fail(_): out.valid = false
+        }
+    }
+
+    micro substitution(mut self, mut out: SemanticEncoding, key: SpecializationInstanceKey) -> unit {
+        match key.receiver_type {
+            case None: out.atom("free")
+            case Some(receiver):
+                out.atom("receiver")
+                self.encode_type(out, receiver)
+        }
+        out.number(key.argument_types.length())
+        let mut i: usize = 0
+        while i < key.argument_types.length() {
+            self.encode_type(out, key.argument_types⁅i⁆)
+            i = i + 1
+        }
+        out.number(key.evidence.length())
+        i = 0
+        while i < key.evidence.length() {
+            let proof: ValkyrieConstraintEvidence = key.evidence⁅i⁆
+            let module: usize = proof.implementation.module_index
+            let slot: usize = proof.implementation.impl_index
+            if module >= self.origins.implementations.length() || slot >= self.origins.implementations⁅module⁆.length() {
+                out.valid = false
+                return
+            }
+            out.atom("{proof.parameter_index}")
+            self.nominal(out, proof.trait_declaration)
+            self.site(out, DeclarationSite { source: module, span: self.origins.implementations⁅module⁆⁅slot⁆ })
+            i = i + 1
+        }
+    }
+
+    micro callable(mut self, id: DeclarationId) -> Result<utf8, utf8> {
+        match self.functions.get(id.index) {
+            case Some(value): return Fine(value)
+            case None: ()
+        }
+        let mut out: SemanticEncoding = SemanticEncoding::new()
+        if id.index >= self.origins.functions.length() { return Fail("missing callable origin") }
+        self.site(out, self.origins.functions⁅id.index⁆)
+        match self.instances.get(id.index) {
+            case Some(key):
+                if key.declaration.index >= self.origins.functions.length() { return Fail("missing template origin") }
+                out.atom("instance")
+                self.site(out, self.origins.functions⁅key.declaration.index⁆)
+                self.substitution(out, key)
+            case None:
+                match self.origins.enclosing_instances.get(id.index) {
+                    case Some(owner):
+                        if self.instances.get(owner.index).is_none() { return Fail("missing enclosing specialization") }
+                        out.atom("local")
+                        match self.callable(owner) {
+                            case Fine(parent): out.atom(parent)
+                            case Fail(error): return Fail(error)
+                        }
+                    case None: out.atom("declaration")
+                }
+        }
+        let digest: utf8 = match out.digest() {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        self.functions.insert(id.index, digest)
+        return Fine(digest)
+    }
+}

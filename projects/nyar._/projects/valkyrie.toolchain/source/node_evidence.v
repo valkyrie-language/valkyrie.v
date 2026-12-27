@@ -1,0 +1,156 @@
+namespace valkyrie.toolchain;
+
+using valkyrie.toolchain;
+using nyar.{SessionBuildRequest};
+using nyar.language.valkyrie;
+using nyar.language.valkyrie.hir.{DeclarationId};
+using nyar.language.valkyrie.mir;
+using nyar.emitter.native.host.node;
+using std.collection.{HashMap};
+using std.text.{Utf8Builder};
+using std.data.digest.{digest_hex_text};
+using std.types.{Some, None, Result, Fine, Fail};
+
+private micro receipt_text(mut rows: Utf8Builder, text: utf8) -> unit {
+    rows.append(text)
+}
+
+private micro receipt_field(mut rows: Utf8Builder, value: utf8) -> unit {
+    receipt_text(rows, "\t")
+    rows.append(digest_hex_text(value.bytes()))
+}
+
+private micro receipt_binding(mut rows: Utf8Builder, key: utf8, target: utf8) -> unit {
+    receipt_text(rows, "binding")
+    receipt_field(rows, key)
+    receipt_field(rows, target)
+    receipt_text(rows, "\n")
+}
+
+private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import) -> Result<utf8, utf8> {
+    let mut out: SemanticEncoding = SemanticEncoding::new()
+    out.atom("win64.c")
+    out.atom(entry.library)
+    out.atom(entry.source.symbol)
+    ids.encode_type(out, entry.return_type)
+    out.number(entry.parameter_types.length())
+    let mut i: usize = 0
+    while i < entry.parameter_types.length() {
+        ids.encode_type(out, entry.parameter_types⁅i⁆)
+        i = i + 1
+    }
+    return out.digest()
+}
+
+# The declaration used by MIR and the implementation selected for the machine
+# call need not coincide. Only record uses in successfully projected bodies.
+private micro receipt_target(mut ids: SemanticIdentities, checked: ValkyrieVerifiedModules,
+    projection: NodeProjection, source: DeclarationId) -> Result<utf8, utf8> {
+    let binding: NodeBodyBinding = match projection.bindings.get(source.index as u64) {
+        case Some(item): item
+        case None: return Fail("unbound projected call")
+    }
+    let target: MirFunction = checked.mir_modules⁅binding.module_index⁆.functions⁅binding.function_index⁆
+    let key: utf8 = match ids.callable(target.declaration) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    match binding.external_import {
+        case Some(entry):
+            match imported_signature(ids, entry) {
+                case Fine(digest): return Fine("import:" ++ key ++ ":" ++ digest)
+                case Fail(error): return Fail(error)
+            }
+        case None:
+            if binding.target.is_none() { return Fail("unprojected call target") }
+            return Fine("body:" ++ key)
+    }
+}
+
+micro node_semantic_receipt(request: SessionBuildRequest, checked: ValkyrieVerifiedModules,
+    projection: NodeProjection, library: utf8) -> Result<utf8, utf8> {
+    let files: [utf8] = match evidence_files(request.snapshot, request.root_package_id, checked.origins) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let mut ids: SemanticIdentities = match semantic_identities(checked, files) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let mut rows: Utf8Builder = Utf8Builder::new(256)
+    receipt_text(rows, "valkyrie.bootstrap-semantics/v0\n")
+    receipt_binding(rows, "target", request.options.target)
+    receipt_binding(rows, "host", request.options.host_abi)
+    receipt_binding(rows, "library", library)
+    if projection.exports.length() != projection.roots.length() { return Fail("missing export declaration") }
+    let mut bound: HashMap<usize, utf8> = HashMap::new(0)
+    let mut i: usize = 0
+    while i < projection.exports.length() {
+        let surface: NodeExport = projection.exports⁅i⁆
+        let root: DeclarationId = projection.roots⁅i⁆
+        let original: utf8 = match ids.callable(root) {
+            case Fine(key): key
+            case Fail(error): return Fail(error)
+        }
+        if bound.get(root.index).is_none() {
+            match receipt_target(ids, checked, projection, root) {
+                case Fine(target): receipt_binding(rows, original, target)
+                case Fail(error): return Fail(error)
+            }
+            bound.insert(root.index, original)
+        }
+        receipt_text(rows, "export")
+        receipt_field(rows, surface.name)
+        receipt_field(rows, original)
+        receipt_field(rows, "signed-bigint")
+        let mut p: usize = 0
+        while p < surface.parameters.length() {
+            match surface.parameters⁅p⁆ {
+                case SignedBigInt: receipt_field(rows, "signed-bigint")
+                case BorrowedUtf8: receipt_field(rows, "borrowed-utf8")
+            }
+            p = p + 1
+        }
+        receipt_text(rows, "\n")
+        i = i + 1
+    }
+    let mut seen: HashMap<utf8, bool> = HashMap::new(0)
+    i = 0
+    while i < projection.projected.length() {
+        let item: NodeBody = projection.projected⁅i⁆
+        let body: MirFunction = checked.mir_modules⁅item.module_index⁆.functions⁅item.function_index⁆
+        let key: utf8 = match ids.callable(body.declaration) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        if seen.insert(key, true).is_some() { return Fail("duplicate projected body identity") }
+        let evidence: BodyEvidence = match semantic_body(ids, body) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let mut j: usize = 0
+        while j < evidence.calls.length() {
+            let call: DeclarationId = evidence.calls⁅j⁆
+            if bound.get(call.index).is_none() {
+                let original: utf8 = ids.callable(call).unwrap()
+                match receipt_target(ids, checked, projection, call) {
+                    case Fine(target): receipt_binding(rows, original, target)
+                    case Fail(error): return Fail(error)
+                }
+                bound.insert(call.index, original)
+            }
+            j = j + 1
+        }
+        receipt_text(rows, "function")
+        receipt_field(rows, key)
+        receipt_field(rows, evidence.digest)
+        j = 0
+        while j < evidence.calls.length() {
+            receipt_field(rows, bound.get(evidence.calls⁅j⁆.index).unwrap())
+            j = j + 1
+        }
+        receipt_text(rows, "\n")
+        i = i + 1
+    }
+    return Fine(rows.build())
+}

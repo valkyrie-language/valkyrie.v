@@ -281,6 +281,7 @@ micro valkyrie_analyze_modules(
     let mir_modules: [MirModule] = mir_lowered
     let exported: [utf8] = valkyrie_collect_exports(analyzer.symbols())
     return ValkyrieCompileResult {
+        origins: analyzer.declaration_origins(),
         success: true,
         stage: Complete,
         error: empty_compile_error(),
