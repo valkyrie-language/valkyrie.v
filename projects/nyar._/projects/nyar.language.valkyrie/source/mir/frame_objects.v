@@ -9,9 +9,9 @@ structure MirFrameObjects {
     constructors: [u32]
 }
 
-# A deliberately small proof: all definitions and uses of these references
-# are in the entry block, which has no incoming edge. The local state here
-# describes definite initialization and is independent of target storage.
+# Constructors and reference-slot writes are limited to a non-reentered
+# entry. Other blocks may reload those initialized slots, but only use
+# reference values defined earlier in their own block.
 micro mir_frame_objects(function: MirFunction, table: TypeTable) -> Result<MirFrameObjects, utf8> {
     if type_table_is_class(table, function.return_type) { return Fail("class result needs a lifetime beyond the frame") }
     let mut i: usize = 0
@@ -43,18 +43,27 @@ micro mir_frame_objects(function: MirFunction, table: TypeTable) -> Result<MirFr
 private micro mir_frame_object_uses(function: MirFunction, table: TypeTable, references: HashMap<u64, TypeId>, entry: MirBlockId) -> Result<MirFrameObjects, utf8> {
     let mut constructors: ArrayList<u32> = ArrayList::new(0)
     let mut locals: HashMap<u64, TypeId> = HashMap::new(0)
-    let mut available: HashMap<u64, bool> = HashMap::new(0)
+    let mut first: Option<usize> = None
     let mut b: usize = 0
     while b < function.blocks.length() {
         let block: MirBlock = function.blocks⁅b⁆
-        let in_entry: bool = block.id.index == entry.index
         if mir_frame_block_reenters(block.terminator, entry) { return Fail("class frame entry can repeat") }
         if mir_frame_terminator_uses(block.terminator, references) { return Fail("class reference escapes frame operations") }
-        let mut i: usize = 0
-        while i < block.instructions.length() {
-            let instruction: MirInstruction = block.instructions⁅i⁆
-            i = i + 1
-            match mir_frame_visit(instruction, in_entry, table, references, constructors, locals, available) {
+        if block.id.index == entry.index {
+            if first.is_some() { return Fail("duplicate class frame entry") }
+            first = Some(b)
+        }
+        b = b + 1
+    }
+    if first.is_none() { return Fail("missing class frame entry") }
+    match mir_frame_visit_block(function.blocks⁅first.unwrap()⁆, true, table, references, constructors, locals) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    b = 0
+    while b < function.blocks.length() {
+        if b != first.unwrap() {
+            match mir_frame_visit_block(function.blocks⁅b⁆, false, table, references, constructors, locals) {
                 case Fine(_): ()
                 case Fail(error): return Fail(error)
             }
@@ -64,14 +73,19 @@ private micro mir_frame_object_uses(function: MirFunction, table: TypeTable, ref
     return Fine(MirFrameObjects { constructors: constructors.to_array() })
 }
 
-private micro mir_frame_visit(instruction: MirInstruction, in_entry: bool, table: TypeTable, references: HashMap<u64, TypeId>,
-    mut constructors: ArrayList<u32>, mut locals: HashMap<u64, TypeId>, mut available: HashMap<u64, bool>
+private micro mir_frame_visit_block(block: MirBlock, in_entry: bool, table: TypeTable, references: HashMap<u64, TypeId>,
+    mut constructors: ArrayList<u32>, mut locals: HashMap<u64, TypeId>
 ) -> Result<bool, utf8> {
-    let reference: bool = references.contains_key(instruction.result as u64)
-    if reference && !in_entry { return Fail("class reference outside the frame entry block") }
-    let supported: bool = mir_frame_instruction(instruction, in_entry, table, references, constructors, locals, available)
-    if !supported { return Fail("class reference escapes frame operations or lacks initialization") }
-    if reference { available.insert(instruction.result as u64, true) }
+    let mut available: HashMap<u64, bool> = HashMap::new(0)
+    let mut i: usize = 0
+    while i < block.instructions.length() {
+        let instruction: MirInstruction = block.instructions⁅i⁆
+        if !mir_frame_instruction(instruction, in_entry, table, references, constructors, locals, available) {
+            return Fail("class reference escapes frame operations or lacks initialization")
+        }
+        if references.contains_key(instruction.result as u64) { available.insert(instruction.result as u64, true) }
+        i = i + 1
+    }
     return Fine(true)
 }
 
@@ -82,22 +96,31 @@ private micro mir_frame_instruction(instruction: MirInstruction, in_entry: bool,
     match instruction.kind {
         case StructNew { declaration, field_ids, field_values }:
             if mir_frame_uses_any(references, field_values) { return false }
-            if reference { constructors.push(instruction.result) }
+            if reference {
+                if !in_entry { return false }
+                constructors.push(instruction.result)
+            }
             return true
         case LoadLocal { local, ty }:
-            if !reference { return true }
+            if !reference { return !locals.contains_key(local.index as u64) }
             let bound: Option<TypeId> = locals.get(local.index as u64)
             if bound.is_none() { return false }
             return bound.unwrap().value == ty.value
         case StoreLocal { local, value, ty }:
             if !reference { return !references.contains_key(value as u64) && !locals.contains_key(local.index as u64) }
-            if !available.contains_key(value as u64) { return false }
+            if !in_entry || !available.contains_key(value as u64) { return false }
+            if references.get(value as u64).unwrap().value != ty.value { return false }
+            match locals.get(local.index as u64) {
+                case Some(bound):
+                    if bound.value != ty.value { return false }
+                case None: ()
+            }
             locals.insert(local.index as u64, ty)
             return true
         case FieldGet { object, field }:
-            return !reference && mir_frame_receiver_available(references, available, in_entry, object)
+            return !reference && mir_frame_receiver_available(references, available, object)
         case FieldSet { object, field, value }:
-            return !reference && !references.contains_key(value as u64) && mir_frame_receiver_available(references, available, in_entry, object)
+            return !reference && !references.contains_key(value as u64) && mir_frame_receiver_available(references, available, object)
         case Closure { declaration, captures }:
             return !reference && !mir_frame_captures_class(table, locals, captures)
         else:
@@ -105,8 +128,8 @@ private micro mir_frame_instruction(instruction: MirInstruction, in_entry: bool,
     }
 }
 
-private micro mir_frame_receiver_available(references: HashMap<u64, TypeId>, available: HashMap<u64, bool>, in_entry: bool, object: u32) -> bool {
-    return !references.contains_key(object as u64) || (in_entry && available.contains_key(object as u64))
+private micro mir_frame_receiver_available(references: HashMap<u64, TypeId>, available: HashMap<u64, bool>, object: u32) -> bool {
+    return !references.contains_key(object as u64) || available.contains_key(object as u64)
 }
 
 private micro mir_frame_captures_class(table: TypeTable, locals: HashMap<u64, TypeId>, captures: [MirCapture]) -> bool {

@@ -956,6 +956,9 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                     if !mir_has_value_ref(value, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.store_local_out_of_range", function.symbol)
                     }
+                    if !mir_value_has_type(value_types, value, ty) {
+                        return mir_instruction_failure("valkyrie.mir.local_type_mismatch", function.symbol, instruction)
+                    }
                 else:
                     ()
             }
@@ -998,7 +1001,9 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     if !entry_found {
         return mir_verify_function_failure("valkyrie.mir.missing_entry_block", function.symbol)
     }
-    return mir_verify_variant_projections(function)
+    let variants: MirVerifyFailure = mir_verify_variant_projections(function)
+    if variants.code.length() != 0 { return variants }
+    return mir_verify_availability(function)
 }
 
 # 验证分支目标确实落在当前函数块集合中。

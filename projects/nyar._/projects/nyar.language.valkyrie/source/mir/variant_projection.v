@@ -5,15 +5,6 @@ using nyar.language.valkyrie.type_table.{VariantFieldId};
 using std.collection.{ArrayList, HashMap};
 using std.types.{Option, Some, None};
 
-private micro mir_variant_successors(terminator: MirTerminator) -> [MirBlockId] {
-    match terminator {
-        case CondBranch { condition, then_target, else_target }: return [then_target, else_target]
-        case LiteralBranch { value, literal, then_target, else_target }: return [then_target, else_target]
-        case Jump { target }: return [target]
-        else: return []
-    }
-}
-
 # Different blocks: a route from entry to the test that avoids the
 # definition proves non-dominance. Mark visited before following loop edges.
 private micro mir_variant_definition_dominates(function: MirFunction, positions: HashMap<u32, usize>,
@@ -32,7 +23,7 @@ private micro mir_variant_definition_dominates(function: MirFunction, positions:
             case Some(value): value
             case None: return false
         }
-        let successors: [MirBlockId] = mir_variant_successors(function.blocks⁅position⁆.terminator)
+        let successors: [MirBlockId] = mir_successor_blocks(function.blocks⁅position⁆.terminator)
         let mut j: usize = 0
         while j < successors.length() {
             work.push(successors⁅j⁆)
@@ -100,7 +91,7 @@ micro mir_verify_variant_projections(function: MirFunction) -> MirVerifyFailure 
         if positions.insert(block.id.index, b).is_some() {
             return mir_verify_function_failure("valkyrie.mir.duplicate_block", function.symbol)
         }
-        let successors: [MirBlockId] = mir_variant_successors(block.terminator)
+        let successors: [MirBlockId] = mir_successor_blocks(block.terminator)
         let mut i: usize = 0
         while i < successors.length() {
             let id: u32 = successors⁅i⁆.index

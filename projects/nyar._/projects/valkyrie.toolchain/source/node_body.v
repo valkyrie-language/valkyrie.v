@@ -440,6 +440,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         case Fail(error): return Fail(error)
     }
     let mut blocks: HashMap<u64, X64BlockId> = HashMap::new(function.blocks.length())
+    let mut entry_position: usize = function.blocks.length()
     let mut b: usize = 0
     while b < function.blocks.length() {
         let body: MirBlock = function.blocks⁅b⁆
@@ -450,10 +451,11 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                 case Fail(error): return Fail(error)
             }
         }
+        else { entry_position = b }
         if blocks.insert(body.id.index as u64, destination).is_some() { return Fail("duplicate block") }
         b = b + 1
     }
-    if !blocks.get(first.index as u64).is_some() { return Fail("unreachable entry") }
+    if entry_position == function.blocks.length() { return Fail("unreachable entry") }
     let transport: X64InternalReturn = item.return_transport
     let first_parameter: u32 = transport.result_parameter_count()
     let mut area: Option<X64ValueId> = None
@@ -471,7 +473,11 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
     let mut values: HashMap<u64, NodeValue> = HashMap::new(function.value_count as usize)
     b = 0
     while b < function.blocks.length() {
-        let body: MirBlock = function.blocks⁅b⁆
+        # Entry-local storage must exist before projecting any successor.
+        let mut position: usize = b
+        if b == 0 { position = entry_position }
+        else if b <= entry_position { position = b - 1 }
+        let body: MirBlock = function.blocks⁅position⁆
         match blocks.get(body.id.index as u64) {
             case None: ()
             case Some(current):
