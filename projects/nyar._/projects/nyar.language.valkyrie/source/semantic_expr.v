@@ -321,7 +321,7 @@ imply ValkyrieAnalyzer {
             case StructLiteral { type_name, field_names, field_values }:
                 return self.check_struct_literal(expr_id, type_name, field_names, field_values, expr.span, projected)
             case ArrayLiteral { elements }:
-                return self.check_array_literal(expr_id, elements, expr.span)
+                return self.check_array_literal(expr_id, elements, expr.span, projected)
             case TupleLiteral { elements }:
                 return self.check_tuple_literal(expr_id, elements)
             case Lambda { function_index }:

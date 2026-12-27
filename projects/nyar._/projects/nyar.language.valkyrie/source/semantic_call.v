@@ -677,6 +677,8 @@ imply ValkyrieAnalyzer {
         if candidate_indices.length() == 0 {
             return ""
         }
+        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_types)
+        if self._failed { return "" }
         let operands: [TypeId] = self.operand_types(argument_ids)
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()

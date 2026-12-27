@@ -4,7 +4,7 @@ using nyar.language.valkyrie.type_table;
 using nyar.language.valkyrie;
 
 using std.collection::{ArrayList};
-using std.types.{Option};
+using std.types.{Option, Some, None};
 using std.io;
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
@@ -17,7 +17,34 @@ imply ValkyrieAnalyzer {
         return self._body.expressions⁅expr_id as usize⁆.span
     }
 
-    micro check_array_literal(mut self, expr_id: i32, elements: [i32], span: ValkyrieSpan) -> utf8 {
+    micro check_array_literal(mut self, expr_id: i32, elements: [i32], span: ValkyrieSpan, projected: Option<TypeId>) -> utf8 {
+        match projected {
+            case Some(array):
+                let record: TypeRecord = self._hir_types.records⁅array.value as usize⁆
+                let standard: i64 = self.standard_declaration_slot("std.collection.Array", self._current_module)
+                let nominal: bool = type_table_kind_is_nominal(self._hir_types, array) && standard >= 0 && record.declaration.value == standard as u32
+                if record.child_ids.length() == 1 && (nominal || type_table_kind_is_array_syntax(self._hir_types, array)) {
+                    let child: TypeId = TypeId { value: record.child_ids⁅0⁆ }
+                    let mut i: usize = 0
+                    while i < elements.length() {
+                        let id: i32 = elements⁅i⁆
+                        let syntax: utf8 = self.check_bound_argument(id, "", Some(child))
+                        if self._failed { return "" }
+                        if self.checked_id(self.checked_result(id, syntax)).value != child.value {
+                            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.array_literal", "", [
+                                DiagnosticArgument { name: "first", value: type_table_display(self._hir_types, child) },
+                                DiagnosticArgument { name: "second", value: syntax }
+                            ], self._current_module, self.span_of_expr(id))
+                            return ""
+                        }
+                        i = i + 1
+                    }
+                    let syntax: utf8 = type_table_display(self._hir_types, array)
+                    self.set_checked_type(expr_id, ValkyrieCheckedType { syntax: syntax, identity: projected })
+                    return syntax
+                }
+            case None: ()
+        }
         let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
         let mut element_type: utf8 = ""
         if self.type_shape_is_array(hint) { element_type = self.type_inner_text(hint) }

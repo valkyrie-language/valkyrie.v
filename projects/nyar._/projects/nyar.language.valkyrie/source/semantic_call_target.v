@@ -105,6 +105,22 @@ imply ValkyrieAnalyzer {
         return types
     }
 
+    # Both free and associated calls must finish lookup before checking operands.
+    # A unique declaration supplies context in its own scope, never the caller's.
+    micro check_named_arguments(mut self, candidates: ArrayList<i32>, ids: [i32], explicit: [utf8]) -> [utf8] {
+        if candidates.length() != 1 { return self.check_call_arguments(ids, [], [], [], explicit, "", [], []) }
+        let symbol: ValkyrieFunctionSymbol = self._symbols⁅candidates⁅0⁆ as usize⁆
+        let env: ValkyrieInstanceBindings = self.candidate_environment(symbol, None)
+        let mut projections: [Option<TypeId>] = valkyrie_empty_type_slots(ids.length())
+        let mut i: usize = 0
+        while i < ids.length() {
+            let pattern: TypeId = self.bind_type_syntax(symbol.param_types⁅i⁆, symbol.module_index, Some(env))
+            if type_table_is_closed(self._hir_types, pattern) { projections⁅i⁆ = Some(pattern) }
+            i = i + 1
+        }
+        return self.check_call_arguments(ids, [], symbol.param_types, symbol.type_parameters, explicit, symbol.return_type, [], projections)
+    }
+
     micro check_call(mut self, call_expr_id: i32, callee_expr_id: i32, argument_ids: [i32], projected: Option<TypeId>) -> utf8 {
         self._prof_call_count = self._prof_call_count + 1
         return self.check_call_impl(call_expr_id, callee_expr_id, argument_ids, projected)
@@ -192,18 +208,6 @@ imply ValkyrieAnalyzer {
             }
             symbol_cursor = self._symbol_next⁅symbol_index⁆
         }
-        let mut patterns: [utf8] = []
-        let mut params: [utf8] = []
-        let mut result: utf8 = ""
-        if candidate_indices.length() == 1 {
-            let constraint: ValkyrieFunctionSymbol = self._symbols⁅candidate_indices⁅0⁆ as usize⁆
-            patterns = constraint.param_types
-            params = constraint.type_parameters
-            result = constraint.return_type
-        }
-        let argument_types: [utf8] = self.check_call_arguments(argument_ids, [], patterns, params, explicit_type_args, result, [], [])
-        if self._failed { return "" }
-
         if candidate_indices.length() > 1 {
             let mut local_indices: ArrayList<i32> = ArrayList::new(candidate_indices.length())
             let mut local_scan: usize = 0
@@ -238,6 +242,8 @@ imply ValkyrieAnalyzer {
             return ""
         }
 
+        let argument_types: [utf8] = self.check_named_arguments(candidate_indices, argument_ids, explicit_type_args)
+        if self._failed { return "" }
         let operands: [TypeId] = self.operand_types(argument_ids)
         let mut selected: i32 = -1
         let mut selected_match: ValkyrieCandidateMatch = valkyrie_no_candidate()

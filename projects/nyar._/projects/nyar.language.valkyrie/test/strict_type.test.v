@@ -189,6 +189,10 @@ imply Box { private infix `++`(self,x:Box):Box {return x} }
     if default_fixture(fallback ++ other, pick).success { return -33 }
     if !default_fixture(fallback ++ other, r"micro pick()->Tail { return 255 }").success { return -34 }
     if default_fixture(fallback, r"micro pick()->Tail { let n = 16777216; return n }").success { return -35 }
+    let context: utf8 = r"namespace sample; using std.primitive; structure Table {} imply Table { micro take(xs:[i32])->i64{return 42} } "
+    if !strict_fixture(context ++ r"micro run()->i64{return Table::take([])}").success { return -36 }
+    if strict_fixture(context ++ r"micro run(x:i64)->i64{return Table::take([x])}").success { return -37 }
+    if strict_fixture(context ++ r"micro run()->i64{let xs = []; return 42}").success { return -38 }
     return 42
 }
 
