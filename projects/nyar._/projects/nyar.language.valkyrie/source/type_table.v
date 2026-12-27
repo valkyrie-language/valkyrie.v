@@ -750,6 +750,45 @@ micro type_table_is_integer(table: TypeTable, id: TypeId) -> bool {
     return table.integers.lookup(type_model(table, id)).is_some()
 }
 
+micro type_table_data_pointer(table: TypeTable, id: TypeId) -> Option<TypeRecord> {
+    if !type_table_is_closed(table, id) { return None }
+    let record: TypeRecord = table.records⁅id.value as usize⁆
+    match record.kind {
+        case Pointer:
+            if record.child_ids.length() != 1 { return None }
+            let child: TypeRecord = table.records⁅record.child_ids⁅0⁆ as usize⁆
+            match child.kind {
+                case Function: return None
+                else: return Some(record)
+            }
+        else: return None
+    }
+}
+
+private micro type_table_scalar_cast_operand(table: TypeTable, id: TypeId) -> bool {
+    return type_table_is_integer(table, id) || type_table_is_float(table, id) || type_table_is_char(table, id)
+}
+
+# An address observation is distinct from creating a pointer. The target
+# checks that the integer can hold its full pointer representation.
+micro type_table_explicit_cast(table: TypeTable, source: TypeId, target: TypeId) -> bool {
+    if !type_table_is_closed(table, source) || !type_table_is_closed(table, target) { return false }
+    let into: Option<TypeRecord> = type_table_data_pointer(table, target)
+    match type_table_data_pointer(table, source) {
+        case Some(from):
+            match into {
+                case Some(to): return from.mutable || !to.mutable
+                case None:
+                    match table.integers.lookup(type_model(table, target)) {
+                        case Some(domain): return !domain.signed
+                        case None: return false
+                    }
+            }
+        case None:
+            return into.is_none() && type_table_scalar_cast_operand(table, source) && type_table_scalar_cast_operand(table, target)
+    }
+}
+
 micro type_table_kind_is_nominal(table: TypeTable, id: TypeId) -> bool {
     match table.records⁅id.value as usize⁆.kind {
         case Nominal:

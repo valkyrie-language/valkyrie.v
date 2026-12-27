@@ -8,14 +8,6 @@ using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
 using std.types.{Option, Some, None};
 
-private micro explicit_cast_operand(table: TypeTable, id: TypeId) -> bool {
-    if !type_table_is_closed(table, id) { return false }
-    match table.records⁅id.value as usize⁆.kind {
-        case Pointer: return true
-        else: return type_table_is_integer(table, id) || type_table_is_float(table, id) || type_table_is_char(table, id)
-    }
-}
-
 imply ValkyrieAnalyzer {
     micro function_value_signature(mut self, symbol: ValkyrieFunctionSymbol) -> ValkyrieCheckedType {
         let signature: OpenSignature = self.candidate_signature(symbol, None)
@@ -299,7 +291,20 @@ imply ValkyrieAnalyzer {
                 }
                 let source: TypeId = self.checked_id(self.checked_result(value, value_type))
                 let target: TypeId = self.hir_type_id(target_type)
-                if !explicit_cast_operand(self._hir_types, source) || !explicit_cast_operand(self._hir_types, target) {
+                let mut permitted: bool = type_table_explicit_cast(self._hir_types, source, target)
+                if !permitted && type_table_is_closed(self._hir_types, source)
+                    && type_table_data_pointer(self._hir_types, target).is_some()
+                    && type_table_is_integer(self._hir_types, source) {
+                    match module.expressions⁅value as usize⁆.kind {
+                        case IntegerLiteral { value: spelling }:
+                            match self._literals.integer_value(value, spelling) {
+                                case Some(magnitude): permitted = magnitude.bit_length == 0
+                                case None: ()
+                            }
+                        else: ()
+                    }
+                }
+                if !permitted {
                     self.fail_at_with_arguments(
                         Typecheck,
                         "valkyrie.typecheck.cast",

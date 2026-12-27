@@ -157,6 +157,12 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(test): return Fine(NodeValue { ty: instruction.ty, words: [test] })
                 case Fail(error): return Fail(error)
             }
+        case ConstNullDataPointer:
+            if node_data_pointer(table, instruction.ty, false).is_none() { return Fail("invalid null data pointer") }
+            match builder.integer_constant(target, current, 0) {
+                case Fine(value): return Fine(NodeValue { ty: instruction.ty, words: [value] })
+                case Fail(error): return Fail(error)
+            }
         case ConstInt { value: exact }:
             let domain: IntegerDomain = match x64_word_domain(table, instruction.ty) {
                 case Fine(bound): bound
@@ -271,7 +277,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            if node_data_pointer(table, input.ty, false).is_some() { return node_pointer_address(table, input, ty) }
+            if node_data_pointer(table, input.ty, false).is_some() { return node_pointer_cast(table, input, ty) }
             return x64_word_cast(builder, target, current, table, input, ty)
         case InvokeDirect { declaration, arguments }:
             let binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {

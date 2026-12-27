@@ -48,6 +48,8 @@ imply MirLowerer {
                 return self.emit(ConstUnit, expr_type, span)
             case NullLiteral:
                 return self.emit(ConstNull, expr_type, span)
+            case NullDataPointer:
+                return self.emit(ConstNullDataPointer, expr_type, span)
             case CaptureField { field }:
                 return self.emit(LoadCapture { field: field }, expr_type, span)
             case Local { local }:

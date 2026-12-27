@@ -159,6 +159,7 @@ unite HirExprKind {
     BoolLiteral { value: bool }
     UnitLiteral
     NullLiteral
+    NullDataPointer
     [constructor]
     Local { local: LocalId }
     [constructor]

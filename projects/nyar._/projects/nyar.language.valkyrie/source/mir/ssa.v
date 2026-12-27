@@ -91,6 +91,7 @@ unite MirInstructionKind {
     ConstBool { value: bool }
     ConstUnit
     ConstNull
+    ConstNullDataPointer
     [constructor]
     InvokeDirect { declaration: DeclarationId, arguments: [u32] }
     [constructor]
@@ -879,6 +880,17 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                 case Cast { value, ty }:
                     if !mir_has_value_ref(value, function.value_count) {
                         return mir_verify_function_failure("valkyrie.mir.cast_out_of_range", function.symbol)
+                    }
+                    match value_types⁅value as usize⁆ {
+                        case Some(source):
+                            if ty.value != instruction.ty.value || !type_table_explicit_cast(table, source, ty) {
+                                return mir_instruction_failure("valkyrie.mir.invalid_cast", function.symbol, instruction)
+                            }
+                        case None: return mir_instruction_failure("valkyrie.mir.undefined_cast_source", function.symbol, instruction)
+                    }
+                case ConstNullDataPointer:
+                    if type_table_data_pointer(table, instruction.ty).is_none() {
+                        return mir_instruction_failure("valkyrie.mir.invalid_null_data_pointer", function.symbol, instruction)
                     }
                 case LoadLocal { local, ty }:
                     if local.owner.index != function.declaration.index || local.index >= function.local_count || instruction.ty.value != ty.value {

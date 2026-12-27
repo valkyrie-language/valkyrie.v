@@ -138,7 +138,8 @@ private micro map_last_error(code: u32) -> IoError {
 }
 
 private micro is_invalid_handle(handle: ◆Win32Handle) -> bool {
-    return (handle as i64) == (-1 as i64)
+    # INVALID_HANDLE_VALUE is the all-ones address pattern, not a signed handle.
+    return (handle as usize) == (0_usize - 1_usize)
 }
 
 # The runtime must preserve the concrete handle type and its ownership.

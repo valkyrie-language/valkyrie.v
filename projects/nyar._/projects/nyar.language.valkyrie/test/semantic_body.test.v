@@ -4,24 +4,72 @@ using nyar.language.valkyrie;
 using nyar.language.valkyrie.mir;
 using std.types.{Some, None, Fine, Fail};
 
+# Hold the definitions fixed while changing just one use. Changing the source
+# parameters instead would also change LoadLocal and could hide a missing edge.
+private micro pointer_evidence(mut ids: SemanticIdentities, mut body: MirFunction) -> i64 {
+    let mut block: MirBlock = body.blocks⁅0⁆
+    let ops: [MirInstruction] = block.instructions
+    let original: BodyEvidence = semantic_body(ids, body).unwrap()
+    if ops.length() != 6 || original.calls.length() != 0 { return -9 }
+    let mut load: MirInstruction = ops⁅5⁆
+    load.kind = PointerLoad { pointer: ops⁅1⁆.result }
+    block.instructions = [ops⁅0⁆, ops⁅1⁆, ops⁅2⁆, ops⁅3⁆, ops⁅4⁆, load]
+    body.blocks = [block]
+    if semantic_body(ids, body).unwrap().digest == original.digest { return -10 }
+    let mut store: MirInstruction = ops⁅3⁆
+    store.kind = PointerStore { pointer: ops⁅1⁆.result, value: ops⁅2⁆.result }
+    block.instructions = [ops⁅0⁆, ops⁅1⁆, ops⁅2⁆, store, ops⁅4⁆, ops⁅5⁆]
+    body.blocks = [block]
+    if semantic_body(ids, body).unwrap().digest == original.digest { return -11 }
+    # Read the destination before the store so both values are available.
+    block.instructions = [ops⁅0⁆, ops⁅1⁆, ops⁅2⁆, ops⁅4⁆, ops⁅5⁆, ops⁅3⁆]
+    body.blocks = [block]
+    let copy: BodyEvidence = semantic_body(ids, body).unwrap()
+    store.kind = PointerStore { pointer: ops⁅0⁆.result, value: ops⁅5⁆.result }
+    block.instructions = [ops⁅0⁆, ops⁅1⁆, ops⁅2⁆, ops⁅4⁆, ops⁅5⁆, store]
+    body.blocks = [block]
+    if semantic_body(ids, body).unwrap().digest == copy.digest { return -12 }
+    let mut src: MirInstruction = ops⁅1⁆
+    src.result = body.value_count
+    body.value_count = body.value_count + 1 as u32
+    load = ops⁅2⁆
+    load.kind = PointerLoad { pointer: src.result }
+    block.instructions = [ops⁅0⁆, src, load, ops⁅3⁆, ops⁅4⁆, ops⁅5⁆]
+    body.blocks = [block]
+    if semantic_body(ids, body).unwrap().digest != original.digest { return -15 }
+    return 42
+}
+
 micro semantic_body_probe() -> i64 {
     let result: ValkyrieCompileResult = valkyrie_run_frontend([ValkyrieSourceUnit {
-        package_name: "sample", path: "source/main.v", source: r"""namespace sample;
+        package_name: "std", path: "source/main.v", source: r"""namespace std.primitive;
 [primitive(integer.signed(64))] structure Word {}
 micro first() -> Word { return 41 }
 micro other() -> Word { return 42 }
 micro call_a() -> Word { return first() }
 micro call_b() -> Word { return other() }
+micro transfer(dst: ◆Word, src: ◆Word) -> Word {
+    dst.◆ = src.◇
+    return dst.◇
+}
+micro empty_pointer() -> ◆Word { return 0 as ◆Word }
 """ }])
     if !result.success || result.mir_modules.length() != 1 { return -1 }
     let functions: [MirFunction] = result.mir_modules⁅0⁆.functions
-    if functions.length() != 4 { return -2 }
+    if functions.length() != 6 { return -2 }
     let checked: ValkyrieVerifiedModules = ValkyrieVerifiedModules {
         origins: result.origins, roots: [], module_package_ids: result.module_package_ids,
         mir_modules: result.mir_modules, provider_candidates: result.provider_candidates,
         instances: result.instances, type_applications: result.type_applications
     }
     let mut ids: SemanticIdentities = semantic_identities(checked, ["source/main.v"]).unwrap()
+    let pointers: i64 = pointer_evidence(ids, functions⁅4⁆)
+    if pointers != 42 { return pointers }
+    match functions⁅5⁆.blocks⁅0⁆.instructions⁅0⁆.kind {
+        case ConstNullDataPointer: ()
+        else: return -13
+    }
+    if semantic_body(ids, functions⁅5⁆).unwrap().calls.length() != 0 { return -14 }
     let first: BodyEvidence = semantic_body(ids, functions⁅0⁆).unwrap()
     let other: BodyEvidence = semantic_body(ids, functions⁅1⁆).unwrap()
     if first.digest == other.digest { return -3 }

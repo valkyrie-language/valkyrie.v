@@ -869,6 +869,18 @@ imply ValkyrieAnalyzer {
                 return hir_expr_call([object, index], index_declaration)
             case Cast { value, ty }:
                 if selected.is_none() { return Missing }
+                let destination: TypeId = selected.unwrap()
+                if type_table_data_pointer(mapping.source, destination).is_some() {
+                    match annotation.literals.integers.get(value) {
+                        case Some(decoded):
+                            match decoded {
+                                case Some(magnitude):
+                                    if magnitude.bit_length == 0 { return NullDataPointer }
+                                case None: ()
+                            }
+                        case None: ()
+                    }
+                }
                 return hir_expr_cast(value, self.lower_checked_type(annotation.expr_types⁅expr_id as usize⁆, mapping))
             case StructLiteral { type_name, field_names, field_values }:
                 return hir_expr_missing()

@@ -8,15 +8,10 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 
 # The address carrier and the layout of the pointed-to value are independent.
 micro node_data_pointer(table: TypeTable, ty: TypeId, write: bool) -> Option<TypeId> {
-    if !type_table_is_closed(table, ty) { return None }
-    let record: TypeRecord = table.records⁅ty.value as usize⁆
-    match record.kind {
-        case Pointer:
-            if record.child_ids.length() == 1 && (!write || record.mutable) {
-                let child: TypeId = TypeId { value: record.child_ids⁅0⁆ }
-                if !node_function_value(table, child) { return Some(child) }
-            }
-        else: ()
+    match type_table_data_pointer(table, ty) {
+        case Some(record):
+            if !write || record.mutable { return Some(TypeId { value: record.child_ids⁅0⁆ }) }
+        case None: ()
     }
     return None
 }
@@ -66,10 +61,12 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
     }
 }
 
-# Explicit address observation, e.g. checking a nullable C return. This
-# projection does not manufacture a pointer from an integer.
-micro node_pointer_address(table: TypeTable, pointer: NodeValue, ty: TypeId) -> Result<NodeValue, utf8> {
+# Reinterpretation changes the checked view of the same address. No access to
+# the pointed-to storage occurs here.
+micro node_pointer_cast(table: TypeTable, pointer: NodeValue, ty: TypeId) -> Result<NodeValue, utf8> {
     if pointer.words.length() != 1 { return Fail("invalid address carrier") }
+    if !type_table_explicit_cast(table, pointer.ty, ty) { return Fail("invalid data pointer cast") }
+    if node_data_pointer(table, ty, false).is_some() { return Fine(NodeValue { ty: ty, words: pointer.words }) }
     match x64_word_domain(table, ty) {
         case Fine(domain):
             if domain.width == 64 && !domain.signed { return Fine(NodeValue { ty: ty, words: pointer.words }) }

@@ -100,12 +100,21 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
         case ConstString { value }:
             out.atom("string")
             out.atom(value)
+        case ConstNullDataPointer:
+            out.atom("null-data-pointer")
         case LoadLocal { local, ty }:
             out.atom("load")
             slots.local(out, local.index)
         case StoreLocal { local, value, ty }:
             out.atom("store")
             slots.local(out, local.index)
+            slots.operand(out, value)
+        case PointerLoad { pointer }:
+            out.atom("pointer-load")
+            slots.operand(out, pointer)
+        case PointerStore { pointer, value }:
+            out.atom("pointer-store")
+            slots.operand(out, pointer)
             slots.operand(out, value)
         case Cast { value, ty }:
             out.atom("cast")
