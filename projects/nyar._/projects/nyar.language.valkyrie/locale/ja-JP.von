@@ -67,6 +67,7 @@
     "valkyrie.typecheck.match_non_exhaustive": "match が変異体 {0} を網羅していません。",
     "valkyrie.typecheck.match_requires_default": "網羅性を証明できません。ガードのないデフォルト分岐が必要です。",
     "valkyrie.mir.field_receiver_invalid": "フィールドのレシーバーが無効です。",
+    "valkyrie.mir.callback_permission": "コールバック引数への書き込み権限を確認できません。",
     "valkyrie.mir.field_type_mismatch": "フィールドの型が宣言の型引数適用結果と一致しません。",
     "valkyrie.mir.struct_fields_invalid": "各フィールドは一度だけ初期化する必要があります。",
     "valkyrie.typecheck.pattern_literal": "リテラルパターンの型が一致しません：{0} と {1}",

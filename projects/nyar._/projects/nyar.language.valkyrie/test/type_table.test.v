@@ -21,7 +21,7 @@ micro test_record(
     return TypeRecord {
         kind: kind,
         child_ids: children,
-        tuple_labels: labels,
+        writable_params: [], tuple_labels: labels,
         mutable: mutable,
         parameter_index: parameter_index,
         binder_kind: binder_kind,

@@ -70,6 +70,7 @@ enums TypeKind {
 structure TypeRecord {
     kind: TypeKind
     child_ids: [u32]
+    writable_params: [u32]
     tuple_labels: [u32]
     mutable: bool
     parameter_index: u32
@@ -400,6 +401,7 @@ micro type_record_same_kind(left: TypeRecord, right: TypeRecord) -> bool {
             match right.kind {
                 case Function:
                     return type_u32_list_equal(left.child_ids, right.child_ids)
+                        && type_u32_list_equal(left.writable_params, right.writable_params)
                 case _:
                     return false
             }
@@ -660,6 +662,7 @@ micro type_record_hash(record: TypeRecord) -> i64 {
             hash = type_hash_u32_list(hash, record.child_ids)
         case Function:
             hash = type_hash_u32_list(hash, record.child_ids)
+            hash = type_hash_u32_list(hash, record.writable_params)
         case Tuple:
             hash = type_hash_u32_list(hash, record.child_ids)
             hash = type_hash_u32_list(hash, record.tuple_labels)
@@ -767,7 +770,7 @@ micro type_table_error(mut table: TypeTable, display: utf8) -> TypeId {
     return type_table_intern(table, TypeRecord {
         kind: Error,
         child_ids: [],
-        tuple_labels: [],
+        writable_params: [], tuple_labels: [],
         mutable: false,
         parameter_index: 0,
         binder_kind: TypeDeclaration,
@@ -814,6 +817,13 @@ micro type_table_function(table: TypeTable, id: TypeId) -> Option<TypeRecord> {
     match record.kind {
         case Function:
             if record.child_ids.length() == 0 { return None }
+            let mut i: usize = 0
+            while i < record.writable_params.length() {
+                let slot: u32 = record.writable_params⁅i⁆
+                if slot as usize >= record.child_ids.length() - 1 { return None }
+                if i > 0 && record.writable_params⁅i - 1⁆ >= slot { return None }
+                i = i + 1
+            }
             return Some(record)
         else: return None
     }

@@ -124,7 +124,7 @@ imply ValkyrieAnalyzer {
         while slots.length() < contract.type_parameters.length() {
             let position: usize = slots.length()
             slots.push(type_table_intern(self._hir_types, TypeRecord {
-                kind: Parameter, child_ids: [], tuple_labels: [], mutable: false,
+                kind: Parameter, child_ids: [], writable_params: [], tuple_labels: [], mutable: false,
                 parameter_index: position as u32, binder_kind: FunctionDeclaration,
                 binder_id: contract.declaration_id as u32, unknown_token: 0,
                 declaration: TypeDeclId { value: 0 }, display: contract.type_parameters⁅position⁆

@@ -161,7 +161,7 @@ imply ValkyrieAnalyzer {
         let mut i: usize = 0
         while i < names.length() {
             parameters.push(type_table_intern(self._hir_types, TypeRecord {
-                kind: Parameter, child_ids: [], tuple_labels: [], mutable: false, parameter_index: i as u32,
+                kind: Parameter, child_ids: [], writable_params: [], tuple_labels: [], mutable: false, parameter_index: i as u32,
                 binder_kind: kind, binder_id: binder,
                 unknown_token: 0, declaration: TypeDeclId { value: 0 }, display: names⁅i⁆
             }))

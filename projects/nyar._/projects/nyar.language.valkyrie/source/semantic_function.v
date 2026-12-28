@@ -25,12 +25,18 @@ imply ValkyrieAnalyzer {
     }
 
     # Construct identity from bound children. Text is only a diagnostic rendering.
-    micro checked_signature(mut self, parameters: [TypeId], result: TypeId) -> ValkyrieCheckedType {
+    micro checked_signature(mut self, decl: ValkyrieFunction, parameters: [TypeId], result: TypeId) -> ValkyrieCheckedType {
+        if decl.parameters.length() != parameters.length() { return valkyrie_type_syntax("") }
+        let mut positions: ArrayList<u32> = ArrayList::new(0)
         let mut children: ArrayList<u32> = ArrayList::new(parameters.length() + 1)
         let mut display: utf8 = "micro("
         let mut index: usize = 0
         while index < parameters.length() {
             if index != 0 { display = display ++ "," }
+            if decl.parameters⁅index⁆.is_mutable {
+                positions.push(index as u32)
+                display = display ++ "mut "
+            }
             display = display ++ type_table_display(self._hir_types, parameters⁅index⁆)
             children.push(parameters⁅index⁆.value)
             index = index + 1
@@ -39,7 +45,7 @@ imply ValkyrieAnalyzer {
         display = display ++ ")->" ++ type_table_display(self._hir_types, result)
         let id: TypeId = type_table_intern(self._hir_types, TypeRecord {
             kind: TypeKind::Function, declaration: TypeDeclId { value: 0 }, child_ids: children.to_array(),
-            tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
+            writable_params: positions.to_array(), tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
             binder_id: 0, unknown_token: 0, display: display
         })
         if !type_table_is_closed(self._hir_types, id) { return valkyrie_type_syntax("") }

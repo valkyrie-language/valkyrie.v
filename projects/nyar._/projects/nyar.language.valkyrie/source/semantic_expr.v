@@ -11,7 +11,8 @@ using std.types.{Option, Some, None};
 imply ValkyrieAnalyzer {
     micro function_value_signature(mut self, symbol: ValkyrieFunctionSymbol) -> ValkyrieCheckedType {
         let signature: OpenSignature = self.candidate_signature(symbol, None)
-        return self.checked_signature(signature.parameters, signature.result)
+        let decl: ValkyrieFunction = self._modules⁅symbol.module_index⁆.functions⁅symbol.function_index⁆
+        return self.checked_signature(decl, signature.parameters, signature.result)
     }
 
     micro bind_named_function_value(mut self, expr_id: i32, path: utf8, expected: Option<TypeId>) -> utf8 {
@@ -21,6 +22,7 @@ imply ValkyrieAnalyzer {
         let prefix: utf8 = if separator > 0 { normalized.slice(0, separator as usize) } else { "" }
         let mut selected: Option<DeclarationId> = None
         let mut selected_signature: ValkyrieCheckedType = valkyrie_type_syntax("")
+        let mut mismatch: utf8 = ""
         let mut selected_in_package: bool = false
         let mut ambiguous: bool = false
         let mut cursor: i64 = self._symbol_index.lookup(name)
@@ -46,7 +48,11 @@ imply ValkyrieAnalyzer {
             }
             let signature: ValkyrieCheckedType = self.function_value_signature(symbol)
             if signature.identity.is_none() { continue }
-            if expected.is_some() && expected.unwrap().value != signature.identity.unwrap().value { continue }
+            if expected.is_some() && expected.unwrap().value != signature.identity.unwrap().value {
+                if mismatch.length() == 0 { mismatch = signature.syntax }
+                else { mismatch = path }
+                continue
+            }
             let in_package: bool = prefix.length() == 0 && self.same_package(symbol.module_index, self._current_module)
             if selected.is_none() || (in_package && !selected_in_package) {
                 selected = Some(DeclarationId { index: symbol.declaration_id as usize })
@@ -74,6 +80,12 @@ imply ValkyrieAnalyzer {
             self._function_value_declarations⁅expr_id as usize⁆ = Some(id)
             self._demand.request(id)
             self.set_checked_type(expr_id, selected_signature)
+        }
+        else if mismatch.length() > 0 {
+            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.initialization_mismatch", "", [
+                DiagnosticArgument {name: "expected", value: type_table_display(self._hir_types, expected.unwrap())},
+                DiagnosticArgument {name: "actual", value: mismatch}
+            ], self._current_module, self.span_of_expr(expr_id))
         }
         return selected_signature.syntax
     }

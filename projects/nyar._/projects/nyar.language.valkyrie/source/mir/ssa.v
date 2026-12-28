@@ -249,7 +249,7 @@ micro mir_verify_function_failure(code: utf8, symbol: utf8) -> MirVerifyFailure 
     return mir_verify_failure(code, [DiagnosticArgument { name: "function", value: symbol }])
 }
 
-private micro mir_instruction_failure(code: utf8, symbol: utf8, instruction: MirInstruction) -> MirVerifyFailure {
+micro mir_instruction_failure(code: utf8, symbol: utf8, instruction: MirInstruction) -> MirVerifyFailure {
     let mut failure: MirVerifyFailure = mir_verify_function_failure(code, symbol)
     failure.span = instruction.span
     return failure
@@ -733,6 +733,7 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     }
     if !mir_valid_callable_source(function) { return mir_verify_function_failure("valkyrie.mir.invalid_implementation", function.symbol) }
     if !function.implementation.has_body() { return mir_verify_ok() }
+    let mut callback_writes: bool = false
     let mut entry_found: bool = false
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
@@ -790,6 +791,9 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                     }
                     if !mir_indirect_bound(table, callee, value_types, arguments, instruction.ty) {
                         return mir_verify_function_failure("valkyrie.mir.invalid_indirect_target", function.symbol)
+                    }
+                    if table.records⁅value_types⁅callee as usize⁆.unwrap().value as usize⁆.writable_params.length() != 0 {
+                        callback_writes = true
                     }
                 case FieldGet { object, field }:
                     if !mir_has_value_ref(object, function.value_count) {
@@ -1003,7 +1007,9 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     }
     let variants: MirVerifyFailure = mir_verify_variant_projections(function)
     if variants.code.length() != 0 { return variants }
-    return mir_verify_availability(function)
+    let available: MirVerifyFailure = mir_verify_availability(function)
+    if available.code.length() != 0 || !callback_writes { return available }
+    return mir_verify_callback_permissions(function, table, value_types)
 }
 
 # 验证分支目标确实落在当前函数块集合中。

@@ -407,7 +407,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case None: function.return_type
             }
             if instruction.ty.value != required_result.value { return Fail("inconsistent call result type") }
-            let callee: X64FunctionId = match demand_node_direct(builder, modules, bodies, pending, records, declaration, loans, selected) {
+            let callee: X64FunctionId = match demand_node_target(builder, modules, bodies, pending, records, declaration, Some(loans), selected) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -459,7 +459,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             }
         case Closure { declaration, captures }:
             if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
-            let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, []) {
+            let body: X64FunctionId = match demand_node_target(builder, modules, bodies, pending, records, declaration, None, edges.get(declaration.index as u64)) {
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
@@ -477,11 +477,19 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             if !node_function_value(table, callback.ty) || callback.words.length() != 2 { return Fail("invalid indirect callee") }
-            let signature: TypeRecord = match type_table_record(table, callback.ty) {
-                case Fine(value): value
-                case Fail(error): return Fail(error)
+            let signature: TypeRecord = match type_table_function(table, callback.ty) {
+                case Some(value): value
+                case None: return Fail("invalid callback signature")
             }
             if signature.child_ids.length() != arguments.length() + 1 { return Fail("indirect call arity mismatch") }
+            let mut writable: usize = 0
+            while writable < signature.writable_params.length() {
+                let slot: usize = signature.writable_params⁅writable⁆ as usize
+                if !type_table_is_class(table, TypeId {value: signature.child_ids⁅slot⁆}) {
+                    return Fail("mutable value parameter requires a writable position")
+                }
+                writable = writable + 1
+            }
             if signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
                 return Fail("unsupported indirect return layout")
             }
@@ -495,7 +503,15 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), [], false) {
+            let loans: [MirFrameArgument] = match frame.calls.get(instruction.result) {
+                case Some(found): found
+                case None: []
+            }
+            let positions: [usize] = match mir_indirect_positions(table, signature, loans) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions, false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }

@@ -110,6 +110,12 @@ imply SemanticIdentities {
             case Optional: shape.atom("optional")
             case Function:
                 shape.atom("function")
+                shape.number(record.writable_params.length())
+                let mut p: usize = 0
+                while p < record.writable_params.length() {
+                    shape.number(record.writable_params⁅p⁆ as usize)
+                    p = p + 1
+                }
                 inline_children = false
             case Tuple:
                 shape.atom("tuple")

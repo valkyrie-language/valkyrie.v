@@ -258,7 +258,14 @@ micro valkyrie_trim_type_text(text: utf8) -> utf8 {
     while index < length {
         let byte: u8 = text.byte_at(index)
         if valkyrie_type_is_space_byte(byte) {
-            index = index + 1
+            # Removing the boundary in 'mut T' changes it into a nominal name.
+            let start: usize = index
+            while index < length && valkyrie_type_is_space_byte(text.byte_at(index)) { index = index + 1 }
+            if start > 0 && index < length && valkyrie_type_is_identifier_byte(text.byte_at(start - 1))
+                && valkyrie_type_is_identifier_byte(text.byte_at(index)) {
+                let separator: char = ' '
+                builder.append(separator)
+            }
             continue
         }
         let ch: char = text.character_at_byte(index)

@@ -67,6 +67,7 @@
     "valkyrie.typecheck.match_non_exhaustive": "Match does not cover variant {0}.",
     "valkyrie.typecheck.match_requires_default": "Match coverage is not proven. Add an unguarded default arm.",
     "valkyrie.mir.field_receiver_invalid": "Invalid field receiver.",
+    "valkyrie.mir.callback_permission": "Cannot prove writable access for the callback argument.",
     "valkyrie.mir.field_type_mismatch": "Field type differs from the instantiated declaration.",
     "valkyrie.mir.struct_fields_invalid": "Each record field must be initialized exactly once.",
     "valkyrie.typecheck.pattern_literal": "Literal pattern type mismatch: {0} and {1}.",

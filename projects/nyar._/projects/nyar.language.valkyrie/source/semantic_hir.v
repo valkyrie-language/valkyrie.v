@@ -63,7 +63,7 @@ imply ValkyrieAnalyzer {
         }
         let children: [u32] = [child.value]
         let record: TypeRecord = TypeRecord {
-            kind: kind, child_ids: children, tuple_labels: [], mutable: false,
+            kind: kind, child_ids: children, writable_params: [], tuple_labels: [], mutable: false,
             parameter_index: 0, binder_kind: self._hir_binder_kind, binder_id: self._hir_binder_id,
             unknown_token: 0, declaration: TypeDeclId { value: declaration }, display: display
         }
@@ -139,6 +139,7 @@ imply ValkyrieAnalyzer {
         let mut kind: TypeKind = Unknown
         let mut children: ArrayList<u32> = ArrayList::new(4)
         let mut tuple_labels: ArrayList<u32> = ArrayList::new(0)
+        let mut writable: [u32] = []
         let mut declaration_value: u32 = 0
         let mut parameter_index: u32 = 0
         let mut mutable_flag: bool = false
@@ -171,12 +172,17 @@ imply ValkyrieAnalyzer {
         }
         else if valkyrie_node_is_function(node) {
             kind = Function
+            let mut positions: ArrayList<u32> = ArrayList::new(0)
             let mut parameter_index_usize: usize = 0
             while parameter_index_usize < node.parameters.length() {
-                let child: TypeId = self.bind_type_syntax(node.parameters⁅parameter_index_usize⁆, scope, substitution)
+                let part: utf8 = node.parameters⁅parameter_index_usize⁆
+                let inner: utf8 = valkyrie_strip_mut_prefix(part)
+                if inner != part { positions.push(parameter_index_usize as u32) }
+                let child: TypeId = self.bind_type_syntax(inner, scope, substitution)
                 children.push(child.value)
                 parameter_index_usize = parameter_index_usize + 1
             }
+            writable = positions.to_array()
             let return_child: TypeId = self.bind_type_syntax(node.return_type, scope, substitution)
             children.push(return_child.value)
         }
@@ -217,7 +223,7 @@ imply ValkyrieAnalyzer {
         let record: TypeRecord = TypeRecord {
             kind: kind,
             child_ids: children.to_array(),
-            tuple_labels: tuple_labels.to_array(),
+            writable_params: writable, tuple_labels: tuple_labels.to_array(),
             mutable: mutable_flag,
             parameter_index: parameter_index,
             binder_kind: self._hir_binder_kind,

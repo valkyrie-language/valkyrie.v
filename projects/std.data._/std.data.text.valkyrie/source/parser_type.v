@@ -231,12 +231,13 @@ imply ValkyrieParser {
             return -1
         }
         let mut parameters: ArrayList<i32> = ArrayList::new(2)
+        let mut writable: ArrayList<bool> = ArrayList::new(2)
         if !self.is_symbol(")") {
             let mut running: bool = true
             while running && !self._failed && !self.at_end() {
-                if self.is_word("mut") {
-                    self.advance()
-                }
+                let permission: bool = self.is_word("mut")
+                writable.push(permission)
+                if permission { self.advance() }
                 let param: i32 = self.parse_type_syntax(false, false)
                 if param < 0 {
                     if !self._failed {
@@ -268,7 +269,7 @@ imply ValkyrieParser {
             }
         }
         return self.push_type_syntax(
-            TyFunction { keyword: kw.text, parameters: parameters.to_array(), returns: returns },
+            TyFunction { keyword: kw.text, parameters: parameters.to_array(), writable: writable.to_array(), returns: returns },
             kw.span.start,
             self.previous_stop())
     }
@@ -301,13 +302,14 @@ imply ValkyrieParser {
                     return "&mut" ++ self.render_type_syntax(target)
                 }
                 return "&" ++ self.render_type_syntax(target)
-            case TyFunction { keyword, parameters, returns }:
+            case TyFunction { keyword, parameters, writable, returns }:
                 let mut result: utf8 = keyword ++ "("
                 let mut index: usize = 0
                 while index < parameters.length() {
                     if index > 0 {
                         result = result ++ ","
                     }
+                    if writable⁅index⁆ { result = result ++ "mut " }
                     result = result ++ self.render_type_syntax(parameters⁅index⁆)
                     index = index + 1
                 }

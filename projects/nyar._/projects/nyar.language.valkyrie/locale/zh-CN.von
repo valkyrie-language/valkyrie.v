@@ -67,6 +67,7 @@
     "valkyrie.typecheck.match_non_exhaustive": "match 未覆盖变体：{0}",
     "valkyrie.typecheck.match_requires_default": "无法证明 match 穷尽，请添加无守卫的默认分支。",
     "valkyrie.mir.field_receiver_invalid": "字段接收者无效。",
+    "valkyrie.mir.callback_permission": "无法证明回调实参可写。",
     "valkyrie.mir.field_type_mismatch": "字段类型与声明代入结果不符。",
     "valkyrie.mir.struct_fields_invalid": "每个结构字段必须且只能初始化一次。",
     "valkyrie.typecheck.pattern_literal": "字面量模式类型不匹配：{0} 与 {1}",

@@ -87,8 +87,12 @@ micro mir_closure_bound(index: MirCallableIndex, table: TypeTable, caller: MirFu
     }
     if signature.child_ids⁅method.params.length()⁆ != method.result.value { return false }
     let mut p: usize = 0
+    let mut next: usize = 0
     while p < method.params.length() {
         if signature.child_ids⁅p⁆ != method.params⁅p⁆.ty.value { return false }
+        let writable: bool = next < signature.writable_params.length() && signature.writable_params⁅next⁆ as usize == p
+        if method.params⁅p⁆.is_mutable != writable { return false }
+        if writable { next = next + 1 }
         p = p + 1
     }
     let expected: [MirCapture] = method.captures

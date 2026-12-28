@@ -110,7 +110,7 @@ imply ValkyrieAnalyzer {
         if elements.length() == 1 { display = display ++ "," }
         display = display ++ ")"
         let identity: TypeId = type_table_intern(self._hir_types, TypeRecord {
-            kind: Tuple, child_ids: children.to_array(), tuple_labels: labels.to_array(), mutable: false,
+            kind: Tuple, child_ids: children.to_array(), writable_params: [], tuple_labels: labels.to_array(), mutable: false,
             parameter_index: 0, binder_kind: self._hir_binder_kind, binder_id: self._hir_binder_id,
             unknown_token: 0, declaration: TypeDeclId { value: 0 }, display: display
         })
@@ -143,7 +143,7 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         let result: TypeId = self.checked_id(self._closure_returns⁅function_index as usize⁆)
-        return self.checked_signature(parameters.to_array(), result)
+        return self.checked_signature(decl, parameters.to_array(), result)
     }
 
     # 变体短名可见性：同文件（含特化实例）、主空间或显式导入的命名空间；绑定导入需引入类型名或变体名。

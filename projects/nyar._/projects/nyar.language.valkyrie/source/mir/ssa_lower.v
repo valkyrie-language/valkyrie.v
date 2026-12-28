@@ -66,7 +66,7 @@ imply MirLowerer {
         return type_table_intern(self._types.destination, TypeRecord {
             kind: Unit,
             child_ids: [],
-            tuple_labels: [],
+            writable_params: [], tuple_labels: [],
             mutable: false,
             parameter_index: 0,
             binder_kind: TypeDeclaration,
@@ -81,7 +81,7 @@ imply MirLowerer {
         return type_table_intern(self._types.destination, TypeRecord {
             kind: Unknown,
             child_ids: [],
-            tuple_labels: [],
+            writable_params: [], tuple_labels: [],
             mutable: false,
             parameter_index: 0,
             binder_kind: TypeDeclaration,

@@ -9,7 +9,7 @@ using std.types.{Some, None, Fine, Fail, Option};
 micro call_fixture_type(kind: TypeKind, owner: u32, children: [u32]) -> TypeRecord {
     return TypeRecord {
         kind: kind, declaration: TypeDeclId { value: owner }, child_ids: children,
-        tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
+        writable_params: [], tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
         binder_id: 0, unknown_token: 0, display: "same display"
     }
 }
@@ -37,6 +37,13 @@ micro mir_call_probe() -> i64 {
     let forward: [u32] = [a.value, b.value]
     let reverse: [u32] = [b.value, a.value]
     let signature: TypeId = type_table_intern(table, call_fixture_type(TypeKind::Function, 0, forward))
+    let mut writable: TypeRecord = call_fixture_type(TypeKind::Function, 0, forward)
+    writable.writable_params = [0_u32]
+    let editing: TypeId = type_table_intern(table, writable)
+    if editing.value == signature.value { return -22 }
+    writable.writable_params = [1_u32]
+    let invalid: TypeId = type_table_intern(table, writable)
+    if type_table_function(table, invalid).is_some() { return -23 }
     let other: TypeId = type_table_intern(table, call_fixture_type(TypeKind::Function, 0, reverse))
     let target: DeclarationId = DeclarationId { index: 8 }
     let caller: DeclarationId = DeclarationId { index: 9 }
@@ -50,6 +57,9 @@ micro mir_call_probe() -> i64 {
     let source_a: TypeId = type_table_intern(source, call_fixture_type(Nominal, 0, []))
     let source_pair: [u32] = [source_a.value, source_b.value]
     let callback: TypeId = type_table_intern(source, call_fixture_type(TypeKind::Function, 0, source_pair))
+    let mut editable: TypeRecord = call_fixture_type(TypeKind::Function, 0, source_pair)
+    editable.writable_params = [0_u32]
+    let editor: TypeId = type_table_intern(source, editable)
     let x: u32 = type_table_intern_tuple_label(source, "x")
     let y: u32 = type_table_intern_tuple_label(table, "y")
     let mut pair: TypeRecord = call_fixture_type(Tuple, 0, source_pair)
@@ -57,6 +67,7 @@ micro mir_call_probe() -> i64 {
     let named: TypeId = type_table_intern(source, pair)
     let mut mapping: TypeRemap = TypeRemap::new(source, table)
     if mapping.transfer(callback).unwrap().value != signature.value { return -14 }
+    if mapping.transfer(editor).unwrap().value != editing.value { return -24 }
     let mapped: TypeId = mapping.transfer(named).unwrap()
     let record: TypeRecord = type_table_record(mapping.destination, mapped).unwrap()
     if record.child_ids⁅0⁆ != a.value || record.child_ids⁅1⁆ != b.value { return -15 }
@@ -71,6 +82,7 @@ micro mir_call_probe() -> i64 {
     if mir_verify_function(call_fixture(caller, a, b, hole), table, index).code != "valkyrie.mir.invalid_direct_target" { return -4 }
     let env: MirInstructionKind = Closure { declaration: target, captures: [] }
     if mir_verify_function(call_fixture(caller, a, signature, env), table, index).code != "" { return -5 }
+    if mir_verify_function(call_fixture(caller, a, editing, env), table, index).code != "valkyrie.mir.invalid_closure_environment" { return -25 }
     if mir_verify_function(call_fixture(caller, a, other, env), table, index).code != "valkyrie.mir.invalid_closure_environment" { return -6 }
     let values: [Option<TypeId>] = [Some(signature), Some(a), Some(b), None]
     if !mir_indirect_bound(table, 0, values, [1], b) { return -7 }

@@ -50,7 +50,7 @@ unite ValkyrieTypeSyntaxKind {
     [constructor]
     TyReference { mutable: bool, target: i32 }
     [constructor]
-    TyFunction { keyword: utf8, parameters: [i32], returns: i32 }
+    TyFunction { keyword: utf8, parameters: [i32], writable: [bool], returns: i32 }
     [constructor]
     TyArray { element: i32 }
     [constructor]

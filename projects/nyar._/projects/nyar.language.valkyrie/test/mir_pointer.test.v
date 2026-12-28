@@ -14,7 +14,7 @@ micro pointer_fixture_type(
     return TypeRecord {
         kind: kind,
         child_ids: children,
-        tuple_labels: [],
+        writable_params: [], tuple_labels: [],
         mutable: mutable,
         parameter_index: 0,
         binder_kind: TypeDeclaration,

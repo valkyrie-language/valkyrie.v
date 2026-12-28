@@ -11,7 +11,7 @@ using std.types.{Fine, Fail, Some, None};
 
 micro integer_fixture_type(mut table: TypeTable, slot: u32, children: [u32]) -> TypeId {
     return type_table_intern(table, TypeRecord {
-        kind: Nominal, declaration: TypeDeclId { value: slot }, child_ids: children, tuple_labels: [],
+        kind: Nominal, declaration: TypeDeclId { value: slot }, child_ids: children, writable_params: [], tuple_labels: [],
         mutable: false, parameter_index: 0, binder_kind: TypeDeclaration, binder_id: 0, unknown_token: 0, display: "same"
     })
 }

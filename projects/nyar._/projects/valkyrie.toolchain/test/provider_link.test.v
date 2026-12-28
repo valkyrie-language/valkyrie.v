@@ -11,7 +11,7 @@ using std.types.{Some, None, Fine, Fail, Option, Result};
 micro provider_type(kind: TypeKind, owner: u32, children: [u32]) -> TypeRecord {
     return TypeRecord {
         kind: kind, declaration: TypeDeclId { value: owner }, child_ids: children,
-        tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
+        writable_params: [], tuple_labels: [], mutable: false, parameter_index: 0, binder_kind: TypeDeclaration,
         binder_id: 0, unknown_token: 0, display: "same"
     }
 }

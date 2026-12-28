@@ -45,9 +45,10 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
             while i < block.instructions.length() {
                 let op: MirInstruction = block.instructions⁅i⁆
                 i = i + 1
-                if !type_table_is_class(table, op.ty) { continue }
-                if !type_table_is_closed(table, op.ty) { return Fail("open reference value") }
-                references.insert(op.result, op.ty)
+                if type_table_is_class(table, op.ty) {
+                    if !type_table_is_closed(table, op.ty) { return Fail("open reference value") }
+                    references.insert(op.result, op.ty)
+                }
                 match op.kind {
                     case LoadLocal { local, ty }:
                         if slots.contains_key(local.index) { values.insert(op.result, true) }
@@ -58,6 +59,23 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
                         }
                     case LoadCapture { field }:
                         if !function.captures⁅field.index⁆.shared { values.insert(op.result, true) }
+                    # Until a callee proves freshness or a narrower origin, a
+                    # returned reference may alias any of its arguments. Track
+                    # containers too: a projection alone grants no authority.
+                    case InvokeDirect { declaration, arguments }:
+                        if mir_read_only_origin(values, arguments) { values.insert(op.result, true) }
+                    case InvokeValue { callee, arguments }:
+                        if values.contains_key(callee) || mir_read_only_origin(values, arguments) { values.insert(op.result, true) }
+                    case StructNew { declaration, field_ids, field_values }:
+                        if mir_read_only_origin(values, field_values) { values.insert(op.result, true) }
+                    case VariantConstruct { variant, field_ids, field_values }:
+                        if mir_read_only_origin(values, field_values) { values.insert(op.result, true) }
+                    case TupleLiteral { elements }:
+                        if mir_read_only_origin(values, elements) { values.insert(op.result, true) }
+                    case TupleField { object, index }:
+                        if values.contains_key(object) { values.insert(op.result, true) }
+                    case VariantField { value, field }:
+                        if values.contains_key(value) { values.insert(op.result, true) }
                     case FieldGet { object, field }:
                         if values.contains_key(object) { values.insert(op.result, true) }
                     case FieldSet { object, field, value }:
@@ -86,19 +104,9 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
                         j = j + 1
                     }
                 case InvokeDirect { declaration, arguments }:
-                    let mut loans: ArrayList<MirFrameArgument> = ArrayList::new(0)
-                    let mut j: usize = 0
-                    while j < arguments.length() {
-                        let value: u32 = arguments⁅j⁆
-                        match references.get(value) {
-                            case Some(ty):
-                                let writable: bool = !values.contains_key(value) && mir_writable_receiver(function, block, i, value)
-                                loans.push(MirFrameArgument {position: j, ty: ty, writable: writable})
-                            case None: ()
-                        }
-                        j = j + 1
-                    }
-                    if loans.length() != 0 { calls.insert(op.result, loans.to_array()) }
+                    mir_record_loans(function, block, i, op.result, arguments, references, values, calls)
+                case InvokeValue { callee, arguments }:
+                    mir_record_loans(function, block, i, op.result, arguments, references, values, calls)
                 else: ()
             }
             i = i + 1
@@ -106,4 +114,94 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
         b = b + 1
     }
     return Fine(MirFrameObjects {constructors: [], parameters: parameters.to_array(), calls: calls})
+}
+
+private micro mir_read_only_origin(values: HashMap<u32, bool>, operands: [u32]) -> bool {
+    let mut i: usize = 0
+    while i < operands.length() {
+        if values.contains_key(operands⁅i⁆) { return true }
+        i = i + 1
+    }
+    return false
+}
+
+private micro mir_record_loans(function: MirFunction, block: MirBlock, i: usize, result: u32, arguments: [u32],
+    references: HashMap<u32, TypeId>, values: HashMap<u32, bool>, mut calls: HashMap<u32, [MirFrameArgument]>) -> unit {
+    let mut loans: ArrayList<MirFrameArgument> = ArrayList::new(0)
+    let mut j: usize = 0
+    while j < arguments.length() {
+        let value: u32 = arguments⁅j⁆
+        match references.get(value) {
+            case Some(ty):
+                let writable: bool = !values.contains_key(value) && mir_writable_receiver(function, block, i, value)
+                loans.push(MirFrameArgument {position: j, ty: ty, writable: writable})
+            case None: ()
+        }
+        j = j + 1
+    }
+    if loans.length() != 0 { calls.insert(result, loans.to_array()) }
+}
+
+# A function address carries requirements. Only the invoking instruction has
+# actual arguments, with permissions derived from that caller's SSA values.
+micro mir_indirect_positions(table: TypeTable, signature: TypeRecord, loans: [MirFrameArgument]) -> Result<[usize], utf8> {
+    let mut positions: ArrayList<usize> = ArrayList::new(loans.length())
+    let mut slot: usize = 0
+    let mut next: usize = 0
+    while slot + 1 < signature.child_ids.length() {
+        let required: bool = next < signature.writable_params.length() && signature.writable_params⁅next⁆ as usize == slot
+        if required { next = next + 1 }
+        let ty: TypeId = TypeId {value: signature.child_ids⁅slot⁆}
+        if type_table_is_class(table, ty) {
+            if positions.length() >= loans.length() { return Fail("missing indirect reference loan") }
+            let loan: MirFrameArgument = loans⁅positions.length()⁆
+            if loan.position != slot || loan.ty.value != ty.value { return Fail("invalid indirect reference loan") }
+            if required && !loan.writable { return Fail("mutable callback requires a writable argument") }
+            positions.push(slot)
+        }
+        slot = slot + 1
+    }
+    if positions.length() != loans.length() || next != signature.writable_params.length() { return Fail("invalid indirect permissions") }
+    return Fine(positions.to_array())
+}
+
+# Only run after slot, capture, signature and availability checks. Avoid a
+# second flow analysis for functions without writable indirect arguments.
+micro mir_verify_callback_permissions(function: MirFunction, table: TypeTable, types: [Option<TypeId>]) -> MirVerifyFailure {
+    let proof: MirFrameObjects = match mir_scoped_objects(function, table) {
+        case Fine(value): value
+        case Fail(_): return mir_verify_function_failure("valkyrie.mir.callback_permission", function.symbol)
+    }
+    let mut b: usize = 0
+    while b < function.blocks.length() {
+        let block: MirBlock = function.blocks⁅b⁆
+        let mut i: usize = 0
+        while i < block.instructions.length() {
+            let instruction: MirInstruction = block.instructions⁅i⁆
+            match instruction.kind {
+                case InvokeValue { callee, arguments }:
+                    let signature: TypeRecord = table.records⁅types⁅callee as usize⁆.unwrap().value as usize⁆
+                    let loans: [MirFrameArgument] = match proof.calls.get(instruction.result) {
+                        case Some(found): found
+                        case None: []
+                    }
+                    match mir_indirect_positions(table, signature, loans) {
+                        case Fine(_): ()
+                        case Fail(_): return mir_instruction_failure("valkyrie.mir.callback_permission", function.symbol, instruction)
+                    }
+                    let mut p: usize = 0
+                    while p < signature.writable_params.length() {
+                        let slot: usize = signature.writable_params⁅p⁆ as usize
+                        if !mir_writable_receiver(function, block, i, arguments⁅slot⁆) {
+                            return mir_instruction_failure("valkyrie.mir.callback_permission", function.symbol, instruction)
+                        }
+                        p = p + 1
+                    }
+                else: ()
+            }
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return mir_verify_ok()
 }

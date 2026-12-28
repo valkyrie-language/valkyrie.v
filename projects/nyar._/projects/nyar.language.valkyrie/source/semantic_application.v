@@ -114,10 +114,12 @@ imply ValkyrieAnalyzer {
         if env.is_some() && valkan_string_list_index(env.unwrap().parameters, syntax) >= 0 { return }
         let node: ValkyrieTypeNode = valkyrie_type_node(syntax)
         if !valkyrie_node_is_nominal(node) {
-            if node.inner.length() > 0 { self.check_alias_uses(node.inner, scope, env, site) }
+            if node.inner.length() > 0 && !valkyrie_node_is_function(node) { self.check_alias_uses(node.inner, scope, env, site) }
             let mut i: usize = 0
             while i < node.parameters.length() {
-                self.check_alias_uses(valkyrie_type_element_type(node.parameters⁅i⁆), scope, env, site)
+                let part: utf8 = node.parameters⁅i⁆
+                let ty: utf8 = if valkyrie_node_is_function(node) { valkyrie_strip_mut_prefix(part) } else { valkyrie_type_element_type(part) }
+                self.check_alias_uses(ty, scope, env, site)
                 i = i + 1
             }
             if node.return_type.length() > 0 { self.check_alias_uses(node.return_type, scope, env, site) }

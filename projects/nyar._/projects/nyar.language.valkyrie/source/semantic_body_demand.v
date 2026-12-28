@@ -72,9 +72,11 @@ imply ValkyrieBodyDemand {
         return ValkyrieBodyDemand { root: Some(root), intent: intent, roots: ArrayList::new(0), selected: ArrayList::new(0), pending: ArrayList::new(0), body_query: None, providers: HashMap::new(0) }
     }
 
-    micro provider_required(self, conditions: ProviderConditions) -> bool {
+    micro provider_required(mut self, conditions: ProviderConditions) -> bool {
         match self.body_query {
-            case Some(query): return query.required(query.reads, conditions)
+            case Some(query):
+                let mut reads: SessionReads = query.reads
+                return query.required(reads, conditions)
             case None: return true
         }
     }

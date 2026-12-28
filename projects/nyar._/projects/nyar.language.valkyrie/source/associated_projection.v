@@ -62,7 +62,7 @@ imply ValkyrieAnalyzer {
                 kind: TypeKind::AssociatedProjection, declaration: requirement.protocol,
                 child_ids: children, parameter_index: key.member as u32,
                 binder_kind: TypeBinderKind::Implementation, binder_id: key.requirement as u32,
-                mutable: false, tuple_labels: [], unknown_token: 0, display: syntax
+                mutable: false, writable_params: [], tuple_labels: [], unknown_token: 0, display: syntax
             }
             let projected: TypeId = type_table_intern(self._hir_types, record)
             return Some(projected)

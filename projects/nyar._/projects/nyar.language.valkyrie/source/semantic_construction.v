@@ -21,7 +21,7 @@ imply ValkyrieAnalyzer {
             name = name ++ ">"
         }
         let concrete: TypeId = type_table_intern(self._hir_types, TypeRecord {
-            kind: Nominal, declaration: id, child_ids: arguments, tuple_labels: [], mutable: false,
+            kind: Nominal, declaration: id, child_ids: arguments, writable_params: [], tuple_labels: [], mutable: false,
             parameter_index: 0, binder_kind: TypeDeclaration, binder_id: 0, unknown_token: 0, display: name
         })
         return ValkyrieCheckedType { syntax: name, identity: Some(concrete) }

@@ -184,12 +184,12 @@ private micro node_verify_frame_call(declaration: DeclarationId, function: MirFu
 # Reserve a target identity before projecting the body so recursive calls share it.
 # Validate each reference edge even when a prior edge reserved the same target.
 micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId, loans: [MirFrameArgument]) -> Result<X64FunctionId, utf8> {
-    return demand_node_direct(builder, modules, bodies, pending, records, declaration, loans, None)
+    return demand_node_target(builder, modules, bodies, pending, records, declaration, Some(loans), None)
 }
 
-micro demand_node_direct(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
+micro demand_node_target(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
     mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId,
-    loans: [MirFrameArgument], selected: Option<NodeProviderEdge>
+    actual: Option<[MirFrameArgument]>, selected: Option<NodeProviderEdge>
 ) -> Result<X64FunctionId, utf8> {
     let mut binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
@@ -207,9 +207,32 @@ micro demand_node_direct(mut builder: X64ModuleBuilder, modules: [MirModule], bo
                 case Fail(error): return Fail(error ++ ": " ++ function.symbol)
             }
     }
-    match node_verify_frame_call(declaration, function, frame, loans, records, table, selected) {
-        case Fine(_): ()
-        case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+    match actual {
+        case Some(loans):
+            match node_verify_frame_call(declaration, function, frame, loans, records, table, selected) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error ++ ": " ++ function.symbol)
+            }
+        case None:
+            # MIR has already matched the closure signature and captures. The
+            # linked implementation must preserve every reference requirement.
+            if declaration.index != function.declaration.index {
+                if selected.is_none() { return Fail("missing callback provider") }
+                let edge: NodeProviderEdge = selected.unwrap()
+                if edge.contract.declaration.index != declaration.index || edge.implementation.index != function.declaration.index
+                    || !function.implementation.has_body() || function.captures.length() != 0
+                    || edge.contract.params.length() != function.params.length() { return Fail("invalid callback provider") }
+                let mut p: usize = 0
+                while p < function.params.length() {
+                    let required: MirParam = edge.contract.params⁅p⁆
+                    let offered: MirParam = function.params⁅p⁆
+                    if required.is_mutable != offered.is_mutable || required.is_self != offered.is_self
+                        || (required.ty.value != offered.ty.value && (type_table_is_class(table, required.ty) || type_table_is_class(table, offered.ty))) {
+                        return Fail("incompatible callback permission")
+                    }
+                    p = p + 1
+                }
+            }
     }
     match binding.target {
         case Some(assigned): return Fine(assigned)
