@@ -71,6 +71,8 @@ structure ValRawToken {
     text_byte_stop: usize
     operator_name: bool
     backtick: bool
+    examined_stop: usize
+    observed_eof: bool
 }
 
 structure ValRawDiagnostic {
@@ -80,11 +82,79 @@ structure ValRawDiagnostic {
     byte_stop: usize
 }
 
-# 无损词法结果：tokens 覆盖 [0, source.byte_length()) 且以 EOF 收尾；
-# diagnostics 收集全部非法单元诊断（每条对应一个 Invalid token）。
+# 无损词法结果：`tokens` 覆盖 [0, source.byte_length()) 且以 EOF 收尾；
+# `stream` 是公共 `TokenStream` 的双通道划分（有效 + trivia）；
+# `diagnostics` 收集全部非法单元诊断（每条对应一个 Invalid token）。
 structure ValkyrieLexResult {
+    stream: TokenStream<ValkyrieTokenKind>
     tokens: [ValkyrieToken]
     diagnostics: [ValkyrieDiagnostic]
+}
+
+micro val_token_data_is_trivia(token: DataToken<ValkyrieTokenKind>) -> bool {
+    match token.kind {
+        case Whitespace: return true
+        case LineComment: return true
+        case BlockComment: return true
+        case TemplateFragment: return true
+        else: return false
+    }
+}
+
+micro valkyrie_build_token_stream(rich_tokens: [ValkyrieToken]) -> TokenStream<ValkyrieTokenKind> {
+    let mut data_tokens: ArrayList<DataToken<ValkyrieTokenKind>> = ArrayList::new(rich_tokens.length())
+    let mut index: usize = 0
+    while index < rich_tokens.length() {
+        let token: ValkyrieToken = rich_tokens⁅index⁆
+        data_tokens.push(new_data_token(token.kind, token.span.start, token.span.stop))
+        index = index + 1
+    }
+    return token_stream(data_tokens.to_array(), val_token_data_is_trivia)
+}
+
+micro valkyrie_stream_significant_tokens(lexed: ValkyrieLexResult) -> [ValkyrieToken] {
+    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(lexed.stream.significant_slots.length())
+    let mut index: usize = 0
+    while index < lexed.stream.significant_slots.length() {
+        let slot: usize = lexed.stream.significant_slots⁅index⁆
+        if slot < lexed.tokens.length() {
+            tokens.push(lexed.tokens⁅slot⁆)
+        }
+        index = index + 1
+    }
+    return tokens.to_array()
+}
+
+micro valkyrie_stream_trivia_tokens(lexed: ValkyrieLexResult) -> [ValkyrieToken] {
+    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(lexed.stream.trivia_slots.length())
+    let mut index: usize = 0
+    while index < lexed.stream.trivia_slots.length() {
+        let slot: usize = lexed.stream.trivia_slots⁅index⁆
+        if slot < lexed.tokens.length() {
+            tokens.push(lexed.tokens⁅slot⁆)
+        }
+        index = index + 1
+    }
+    return tokens.to_array()
+}
+
+micro valkyrie_stream_is_partitioned(lexed: ValkyrieLexResult) -> bool {
+    if lexed.stream.tokens.length() != lexed.tokens.length() {
+        return false
+    }
+    if !token_stream_is_partitioned::<ValkyrieTokenKind>(lexed.stream) {
+        return false
+    }
+    let mut index: usize = 0
+    while index < lexed.tokens.length() {
+        let rich: ValkyrieToken = lexed.tokens⁅index⁆
+        let data: DataToken<ValkyrieTokenKind> = lexed.stream.tokens⁅index⁆
+        if !val_token_kind_same(rich.kind, data.kind) || rich.span.start != data.span.start || rich.span.stop != data.span.end {
+            return false
+        }
+        index = index + 1
+    }
+    return true
 }
 
 micro val_bytes_equal(source: utf8, start: usize, stop: usize, expected: utf8) -> bool {
@@ -106,6 +176,11 @@ structure ValLexRunner {
     scanner: LexScanner<usize>
     raw: ArrayList<ValRawToken>
     diagnostics: ArrayList<ValRawDiagnostic>
+    cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
+    observed_byte: usize
+    observed_scalar: usize
+    observed_line: usize
+    observed_column: usize
 }
 
 imply ValLexRunner {
@@ -137,6 +212,15 @@ imply ValLexRunner {
         }
     }
 
+    micro examined_stop_after(self, stop: usize) -> usize {
+        let total: usize = self.source.byte_length()
+        let candidate: usize = stop + 4
+        if candidate > total {
+            return total
+        }
+        return candidate
+    }
+
     micro push_raw(mut self, kind: ValkyrieTokenKind, start: usize, stop: usize) -> unit {
         self.raw.push(ValRawToken {
             kind: kind,
@@ -145,7 +229,9 @@ imply ValLexRunner {
             text_byte_start: start,
             text_byte_stop: stop,
             operator_name: false,
-            backtick: false
+            backtick: false,
+            examined_stop: self.examined_stop_after(stop),
+            observed_eof: stop >= self.source.byte_length()
         })
     }
 
@@ -157,7 +243,9 @@ imply ValLexRunner {
             text_byte_start: content_start,
             text_byte_stop: content_stop,
             operator_name: operator_name,
-            backtick: true
+            backtick: true,
+            examined_stop: self.examined_stop_after(stop),
+            observed_eof: stop >= self.source.byte_length()
         })
     }
 
@@ -516,11 +604,141 @@ imply ValLexRunner {
         self.add_diagnostic("valkyrie.parse.lex_unknown", "unknown lexical unit", start_byte, final_stop)
     }
 
+    micro advance_observed_to(mut self, target: usize) -> TextPosition {
+        while self.observed_byte < target && self.observed_byte < self.source.byte_length() {
+            let ch: char = self.source.character_at_byte(self.observed_byte)
+            let width: usize = self.source.char_width_at(self.observed_byte)
+            if width == 0 {
+                break
+            }
+            self.observed_byte = self.observed_byte + width
+            self.observed_scalar = self.observed_scalar + 1
+            if ch == '\n' {
+                self.observed_line = self.observed_line + 1
+                self.observed_column = 1
+            }
+            else {
+                self.observed_column = self.observed_column + 1
+            }
+        }
+        return TextPosition { line: self.observed_line, column: self.observed_column }
+    }
+
+    micro fragment_matches(self, fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>) -> bool {
+        let previous: ValkyrieLexerCheckpoint = fragment.entry_state
+        if previous.byte_offset != self.scanner.position() {
+            return false
+        }
+        if fragment.tokens.length() == 0 {
+            return false
+        }
+        let examined_end: usize = fragment.examined.end
+        if examined_end > self.source.byte_length() || examined_end > previous.source.byte_length() {
+            return false
+        }
+        if fragment.observed_end_of_input && examined_end != self.source.byte_length() {
+            return false
+        }
+        let mut offset: usize = previous.byte_offset
+        while offset < examined_end {
+            if previous.source.byte_at(offset) != self.source.byte_at(offset) {
+                return false
+            }
+            offset = offset + 1
+        }
+        return true
+    }
+
     micro scan_all(mut self) -> unit {
         while !self.at_end() {
+            let start_byte: usize = self.scanner.position()
+            let mut reused: bool = false
+            if self.cache.is_some() {
+                let active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = self.cache.unwrap()
+                let candidate: Option<LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>> = active.lookup_lexer_fragment(start_byte)
+                if candidate.is_some() && self.fragment_matches(candidate.unwrap()) {
+                    let fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = candidate.unwrap()
+                    if fragment.tokens.length() > 0 {
+                        let mut token_index: usize = 0
+                        while token_index < fragment.tokens.length() {
+                            let cached: ValkyrieToken = fragment.tokens⁅token_index⁆
+                            self.raw.push(ValRawToken {
+                                kind: cached.kind,
+                                byte_start: cached.byte_start,
+                                byte_stop: cached.byte_stop,
+                                text_byte_start: cached.text_byte_start,
+                                text_byte_stop: cached.text_byte_stop,
+                                operator_name: cached.operator_name,
+                                backtick: cached.backtick,
+                                examined_stop: cached.byte_stop,
+                                observed_eof: false
+                            })
+                            token_index = token_index + 1
+                        }
+                        self.scanner.restore(fragment.exit_state.scanner)
+                        self.advance_observed_to(self.scanner.position())
+                        reused = true
+                    }
+                }
+            }
+            if reused {
+                continue
+            }
+            let start_pos: TextPosition = self.advance_observed_to(start_byte)
+            let start_scalar: usize = self.observed_scalar
+            let entry_scanner: LexScannerCheckpoint<usize> = self.scanner.checkpoint()
+            let diagnostics_before: usize = self.diagnostics.length()
+            let raw_before: usize = self.raw.length()
             self.scan_fragment()
+            let exit_byte: usize = self.scanner.position()
+            let exit_scanner: LexScannerCheckpoint<usize> = self.scanner.checkpoint()
+            let exit_pos: TextPosition = self.advance_observed_to(exit_byte)
+            let exit_scalar: usize = self.observed_scalar
+            if self.cache.is_some() && self.diagnostics.length() == diagnostics_before && self.raw.length() == raw_before + 1 {
+                let mut active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = self.cache.unwrap()
+                let raw: ValRawToken = self.raw⁅raw_before⁆
+                let cached_token: ValkyrieToken = ValkyrieToken {
+                    kind: raw.kind,
+                    source: self.source,
+                    span: ValkyrieSpan { start: start_scalar, stop: exit_scalar },
+                    byte_start: raw.byte_start,
+                    byte_stop: raw.byte_stop,
+                    text_byte_start: raw.text_byte_start,
+                    text_byte_stop: raw.text_byte_stop,
+                    line: start_pos.line,
+                    column: start_pos.column,
+                    operator_name: raw.operator_name,
+                    backtick: raw.backtick
+                }
+                let entry: ValkyrieLexerCheckpoint = ValkyrieLexerCheckpoint {
+                    source: self.source,
+                    byte_offset: start_byte,
+                    position: start_scalar,
+                    line: start_pos.line,
+                    column: start_pos.column,
+                    scanner: entry_scanner
+                }
+                let exit: ValkyrieLexerCheckpoint = ValkyrieLexerCheckpoint {
+                    source: self.source,
+                    byte_offset: exit_byte,
+                    position: exit_scalar,
+                    line: exit_pos.line,
+                    column: exit_pos.column,
+                    scanner: exit_scanner
+                }
+                let fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = LexerCacheFragment {
+                    entry_state: entry,
+                    exit_state: exit,
+                    tokens: [cached_token],
+                    consumed: new_span(start_byte, exit_byte),
+                    examined: new_span(start_byte, raw.examined_stop),
+                    observed_end_of_input: raw.observed_eof
+                }
+                active.store_lexer_fragment(start_byte, fragment)
+            }
         }
         let end_byte: usize = self.scanner.position()
+        self.advance_observed_to(end_byte)
         self.push_raw(EndOfFile, end_byte, end_byte)
     }
 }
@@ -639,7 +857,10 @@ micro val_resolve_diagnostics(source: utf8, raw_diagnostics: [ValRawDiagnostic])
     return diagnostics.to_array()
 }
 
-micro lex_valkyrie_lossless(source: utf8) -> ValkyrieLexResult {
+micro lex_valkyrie_lossless_cached(
+    source: utf8,
+    cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
+) -> ValkyrieLexResult {
     let scanner: LexScanner<usize> = lex_scanner(source, 0 as usize)
     let raw_tokens: ArrayList<ValRawToken> = ArrayList::new(64)
     let raw_diagnostics: ArrayList<ValRawDiagnostic> = ArrayList::new(0)
@@ -647,27 +868,28 @@ micro lex_valkyrie_lossless(source: utf8) -> ValkyrieLexResult {
         source: source,
         scanner: scanner,
         raw: raw_tokens,
-        diagnostics: raw_diagnostics
+        diagnostics: raw_diagnostics,
+        cache: cache,
+        observed_byte: 0,
+        observed_scalar: 0,
+        observed_line: 1,
+        observed_column: 1
     }
     runner.scan_all()
     let tokens: [ValkyrieToken] = val_resolve_tokens(source, runner.raw.to_array())
     let diagnostics: [ValkyrieDiagnostic] = val_resolve_diagnostics(source, runner.diagnostics.to_array())
-    return ValkyrieLexResult { tokens: tokens, diagnostics: diagnostics }
+    let stream: TokenStream<ValkyrieTokenKind> = valkyrie_build_token_stream(tokens)
+    return ValkyrieLexResult { stream: stream, tokens: tokens, diagnostics: diagnostics }
 }
 
-# 旧递归下降解析器仍消费“有效 token + EOF”视图；该视图由无损结果派生，
-# 不再有自己的扫描器实现。trivia 双通道由 `lex_valkyrie_lossless` 提供。
+micro lex_valkyrie_lossless(source: utf8) -> ValkyrieLexResult {
+    let cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>> = None
+    return lex_valkyrie_lossless_cached(source, cache)
+}
+
+# 旧递归下降解析器通过公共视图读取有效通道；双通道事实保存在 `stream`。
 micro lex_valkyrie_significant(source: utf8, lexed: ValkyrieLexResult) -> [ValkyrieToken] {
-    let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(lexed.tokens.length())
-    let mut index: usize = 0
-    while index < lexed.tokens.length() {
-        let token: ValkyrieToken = lexed.tokens⁅index⁆
-        if !valkyrie_token_is_trivia(token) {
-            tokens.push(token)
-        }
-        index = index + 1
-    }
-    return tokens.to_array()
+    return valkyrie_stream_significant_tokens(lexed)
 }
 
 # Safe checkpoints occur outside quotes and comments, with no pending token.
@@ -677,6 +899,7 @@ structure ValkyrieLexerCheckpoint {
     position: usize
     line: usize
     column: usize
+    scanner: LexScannerCheckpoint<usize>
 }
 
 micro val_token_kind_same(left: ValkyrieTokenKind, right: ValkyrieTokenKind) -> bool {
@@ -713,89 +936,26 @@ micro val_token_kind_same(left: ValkyrieTokenKind, right: ValkyrieTokenKind) -> 
     return false
 }
 
-micro val_fragment_matches_source(
-    fragment: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>,
+micro lex_valkyrie_stream(source: utf8) -> ValkyrieLexResult {
+    return lex_valkyrie_lossless(source)
+}
+
+micro lex_valkyrie_stream_with_cache(
     source: utf8,
-    token: ValkyrieToken
-) -> bool {
-    let previous: ValkyrieLexerCheckpoint = fragment.entry_state
-    if previous.byte_offset != token.byte_start || fragment.exit_state.byte_offset != token.byte_stop {
-        return false
-    }
-    if fragment.tokens.length() == 0 {
-        if !valkyrie_token_is_trivia(token) {
-            return false
-        }
-    }
-    else if !val_token_kind_same(fragment.tokens⁅0⁆.kind, token.kind) {
-        return false
-    }
-    if token.byte_stop > source.byte_length() {
-        return false
-    }
-    let mut offset: usize = token.byte_start
-    while offset < token.byte_stop {
-        if previous.source.byte_at(offset) != source.byte_at(offset) {
-            return false
-        }
-        offset = offset + 1
-    }
-    return true
+    cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
+) -> ValkyrieLexResult {
+    return lex_valkyrie_lossless_cached(source, cache)
 }
 
 micro lex_valkyrie_with_cache(
     source: utf8,
     cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
 ) -> ValkyrieParseResult<[ValkyrieToken]> {
-    let lexed: ValkyrieLexResult = lex_valkyrie_lossless(source)
+    let lexed: ValkyrieLexResult = lex_valkyrie_lossless_cached(source, cache)
     if lexed.diagnostics.length() > 0 {
         return Fail(lexed.diagnostics⁅0⁆)
     }
-    let significant: [ValkyrieToken] = lex_valkyrie_significant(source, lexed)
-    if cache.is_some() {
-        let mut active: TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode> = cache.unwrap()
-        let mut index: usize = 0
-        while index < lexed.tokens.length() {
-            let token: ValkyrieToken = lexed.tokens⁅index⁆
-            let entry: ValkyrieLexerCheckpoint = ValkyrieLexerCheckpoint {
-                source: source,
-                byte_offset: token.byte_start,
-                position: token.span.start,
-                line: token.line,
-                column: token.column
-            }
-            let exit_position: TextPosition = val_position_for_byte(source, token.byte_stop)
-            let exit: ValkyrieLexerCheckpoint = ValkyrieLexerCheckpoint {
-                source: source,
-                byte_offset: token.byte_stop,
-                position: token.span.stop,
-                line: exit_position.line,
-                column: exit_position.column
-            }
-            let candidate: Option<LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint>> = active.lookup_lexer_fragment(token.byte_start)
-            let mut reusable: bool = false
-            if candidate.is_some() {
-                reusable = val_fragment_matches_source(candidate.unwrap(), source, token)
-            }
-            if !reusable {
-                let mut fragment_tokens: [ValkyrieToken] = []
-                if !valkyrie_token_is_trivia(token) {
-                    fragment_tokens = [token]
-                }
-                let saved: LexerCacheFragment<ValkyrieToken, ValkyrieLexerCheckpoint> = LexerCacheFragment {
-                    entry_state: entry,
-                    exit_state: exit,
-                    tokens: fragment_tokens,
-                    consumed: new_span(token.byte_start, token.byte_stop),
-                    examined: new_span(token.byte_start, token.byte_stop),
-                    observed_end_of_input: valkyrie_token_is_eof(token)
-                }
-                active.store_lexer_fragment(token.byte_start, saved)
-            }
-            index = index + 1
-        }
-    }
-    return Fine(significant)
+    return Fine(valkyrie_stream_significant_tokens(lexed))
 }
 
 micro lex_valkyrie(source: utf8) -> ValkyrieParseResult<[ValkyrieToken]> {

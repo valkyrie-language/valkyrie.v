@@ -644,16 +644,16 @@ imply ValkyrieParser {
     micro if_construct_is_tail(self, in_arm: bool) -> bool {
         let mut pos: usize = self._cursor
         let mut running: bool = true
-        while running && pos < self._tokens.length() {
-            let head: ValkyrieToken = self._tokens⁅pos⁆
+        while running && pos < self.significant_length() {
+            let head: ValkyrieToken = self.syntax_token(pos)
             if !valkyrie_token_is_identifier(head) || valkyrie_token_text(head) != "if" {
                 return false
             }
             pos = pos + 1
             let mut depth: i32 = 0
             let mut found_open: bool = false
-            while pos < self._tokens.length() {
-                let tok: ValkyrieToken = self._tokens⁅pos⁆
+            while pos < self.significant_length() {
+                let tok: ValkyrieToken = self.syntax_token(pos)
                 if valkyrie_token_is_symbol(tok) {
                     if valkyrie_token_text(tok) == "(" || valkyrie_token_text(tok) == "[" || valkyrie_token_text(tok) == "⁅" {
                         depth = depth + 1
@@ -674,8 +674,8 @@ imply ValkyrieParser {
                 return false
             }
             let mut brace_depth: i32 = 0
-            while pos < self._tokens.length() {
-                let tok: ValkyrieToken = self._tokens⁅pos⁆
+            while pos < self.significant_length() {
+                let tok: ValkyrieToken = self.syntax_token(pos)
                 if valkyrie_token_is_symbol(tok) {
                     if valkyrie_token_text(tok) == "\{" {
                         brace_depth = brace_depth + 1
@@ -693,15 +693,15 @@ imply ValkyrieParser {
             if brace_depth != 0 {
                 return false
             }
-            if pos < self._tokens.length() && valkyrie_token_is_identifier(self._tokens⁅pos⁆) && valkyrie_token_text(self._tokens⁅pos⁆) == "else" {
+            if pos < self.significant_length() && valkyrie_token_is_identifier(self.syntax_token(pos)) && valkyrie_token_text(self.syntax_token(pos)) == "else" {
                 pos = pos + 1
-                if pos < self._tokens.length() && valkyrie_token_is_identifier(self._tokens⁅pos⁆) && valkyrie_token_text(self._tokens⁅pos⁆) == "if" {
+                if pos < self.significant_length() && valkyrie_token_is_identifier(self.syntax_token(pos)) && valkyrie_token_text(self.syntax_token(pos)) == "if" {
                     continue
                 }
-                if pos < self._tokens.length() && valkyrie_token_is_symbol(self._tokens⁅pos⁆) && valkyrie_token_text(self._tokens⁅pos⁆) == "\{" {
+                if pos < self.significant_length() && valkyrie_token_is_symbol(self.syntax_token(pos)) && valkyrie_token_text(self.syntax_token(pos)) == "\{" {
                     let mut else_depth: i32 = 0
-                    while pos < self._tokens.length() {
-                        let tok: ValkyrieToken = self._tokens⁅pos⁆
+                    while pos < self.significant_length() {
+                        let tok: ValkyrieToken = self.syntax_token(pos)
                         if valkyrie_token_is_symbol(tok) {
                             if valkyrie_token_text(tok) == "\{" {
                                 else_depth = else_depth + 1
@@ -730,7 +730,7 @@ imply ValkyrieParser {
                 return false
             }
         }
-        if pos >= self._tokens.length() { return false }
+        if pos >= self.significant_length() { return false }
         if in_arm { return self.at_arm_boundary(pos - self._cursor) }
         return self.is_symbol_at(pos - self._cursor, "\}")
     }
@@ -743,8 +743,8 @@ imply ValkyrieParser {
         let open_stop: usize = self.previous_stop()
         # 使用左大括号起始位置（上一个 token 是 `{`）
         let mut open_start: usize = open_stop
-        if self._cursor > 0 && self._tokens.length() > 0 {
-            open_start = self._tokens⁅self._cursor - 1⁆.span.start
+        if self._cursor > 0 && self.significant_length() > 0 {
+            open_start = self.syntax_token(self._cursor - 1).span.start
         }
         let mut stmt_ids: ArrayList<i32> = ArrayList::new(16)
         let mut has_tail: bool = false

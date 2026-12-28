@@ -3,6 +3,7 @@ namespace std.data.text.valkyrie;
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
+using std.data.text.{TokenStream};
 
 # Valkyrie 递归下降解析器。
 # 语法树使用模块级索引数组（表达式/语句/块）；解析失败立即停止并携带位置，
@@ -33,7 +34,8 @@ class ValkyrieParser {
     # 行首码点索引：首次位置查询时建立，后续按二分定位。
     _line_starts: [usize]
     _line_starts_ready: bool
-    _tokens: [ValkyrieToken]
+    _stream: TokenStream<ValkyrieTokenKind>
+    _rich_tokens: [ValkyrieToken]
     _cursor: usize
     _failed: bool
     _diagnostic: ValkyrieDiagnostic
@@ -65,14 +67,15 @@ class ValkyrieParser {
 }
 
 imply ValkyrieParser {
-    micro new(path: utf8, source: utf8, tokens: [ValkyrieToken]) -> Self {
+    micro new(path: utf8, source: utf8, lexed: ValkyrieLexResult) -> Self {
         return ValkyrieParser {
             _path: path,
             _source: source,
             _source_length: source.length(),
             _line_starts: [],
             _line_starts_ready: false,
-            _tokens: tokens,
+            _stream: lexed.stream,
+            _rich_tokens: lexed.tokens,
             _cursor: 0,
             _failed: false,
             _diagnostic: empty_valkyrie_diagnostic(),
@@ -120,19 +123,63 @@ imply ValkyrieParser {
         return self._diagnostic
     }
 
-    micro current(self) -> ValkyrieToken {
-        if self._cursor >= self._tokens.length() {
+    micro significant_length(self) -> usize {
+        return self._stream.significant_slots.length()
+    }
+
+    # 语法位置按有效通道索引，底层仍由 TokenStream 的 significant_slots 定位；
+    # trivia 槽位继续完整保留在流与 rich token 表中。
+    micro syntax_token(self, index: usize) -> ValkyrieToken {
+        if index >= self._stream.significant_slots.length() {
             return eof_valkyrie_token(self._source, self._source_length, self._source.byte_length(), 1, 1)
         }
-        return self._tokens⁅self._cursor⁆
+        let slot: usize = self._stream.significant_slots⁅index⁆
+        if slot >= self._rich_tokens.length() {
+            return eof_valkyrie_token(self._source, self._source_length, self._source.byte_length(), 1, 1)
+        }
+        return self._rich_tokens⁅slot⁆
+    }
+
+    micro significant_tokens(self) -> [ValkyrieToken] {
+        let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(self._stream.significant_slots.length())
+        let mut index: usize = 0
+        while index < self._stream.significant_slots.length() {
+            let slot: usize = self._stream.significant_slots⁅index⁆
+            if slot < self._rich_tokens.length() {
+                tokens.push(self._rich_tokens⁅slot⁆)
+            }
+            index = index + 1
+        }
+        return tokens.to_array()
+    }
+
+    micro token_stream(self) -> TokenStream<ValkyrieTokenKind> {
+        return self._stream
+    }
+
+    micro rich_token_count(self) -> usize {
+        return self._rich_tokens.length()
+    }
+
+    micro trivia_tokens(self) -> [ValkyrieToken] {
+        let mut tokens: ArrayList<ValkyrieToken> = ArrayList::new(self._stream.trivia_slots.length())
+        let mut index: usize = 0
+        while index < self._stream.trivia_slots.length() {
+            let slot: usize = self._stream.trivia_slots⁅index⁆
+            if slot < self._rich_tokens.length() {
+                tokens.push(self._rich_tokens⁅slot⁆)
+            }
+            index = index + 1
+        }
+        return tokens.to_array()
+    }
+
+    micro current(self) -> ValkyrieToken {
+        return self.syntax_token(self._cursor)
     }
 
     micro peek_at(self, offset: usize) -> ValkyrieToken {
-        let index: usize = self._cursor + offset
-        if index >= self._tokens.length() {
-            return eof_valkyrie_token(self._source, self._source_length, self._source.byte_length(), 1, 1)
-        }
-        return self._tokens⁅index⁆
+        return self.syntax_token(self._cursor + offset)
     }
 
     # 源位置查询：复用行首索引，避免每次位置计算都重扫整源前缀。
@@ -150,23 +197,23 @@ imply ValkyrieParser {
     }
 
     micro advance(mut self) -> unit {
-        if self._cursor < self._tokens.length() {
+        if self._cursor < self.significant_length() {
             self._cursor = self._cursor + 1
         }
     }
 
     micro previous_stop(self) -> usize {
-        if self._cursor == 0 || self._tokens.length() == 0 {
+        if self._cursor == 0 || self.significant_length() == 0 {
             return 0
         }
-        return self._tokens⁅self._cursor - 1⁆.span.stop
+        return self.syntax_token(self._cursor - 1).span.stop
     }
 
     micro previous_line(self) -> usize {
-        if self._cursor == 0 || self._tokens.length() == 0 {
+        if self._cursor == 0 || self.significant_length() == 0 {
             return 1
         }
-        return self._tokens⁅self._cursor - 1⁆.line
+        return self.syntax_token(self._cursor - 1).line
     }
 
     micro fail_with_arguments(mut self, token: ValkyrieToken, code: utf8, arguments: [DiagnosticArgument]) -> unit {

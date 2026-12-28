@@ -5,6 +5,7 @@ using std.types::{Option};
 using std.data.text.valkyrie;
 
 using std.collection::{ArrayList};
+using std.data.text.{TokenStream};
 using std.text::{Utf8Builder};
 
 # 字符串插值脱糖：把 `"前缀{表达式}后缀"` 改写为文本段与
@@ -40,6 +41,16 @@ micro val_shift_tokens(tokens: [ValkyrieToken], offset: usize, base_line: usize,
         index = index + 1
     }
     return result.to_array()
+}
+
+micro val_shift_lex_result(lexed: ValkyrieLexResult, offset: usize, base_line: usize, base_column: usize) -> ValkyrieLexResult {
+    let shifted_tokens: [ValkyrieToken] = val_shift_tokens(lexed.tokens, offset, base_line, base_column)
+    let shifted_stream: TokenStream<ValkyrieTokenKind> = valkyrie_build_token_stream(shifted_tokens)
+    return ValkyrieLexResult {
+        stream: shifted_stream,
+        tokens: shifted_tokens,
+        diagnostics: lexed.diagnostics
+    }
 }
 
 imply ValkyrieParser {
@@ -104,38 +115,38 @@ imply ValkyrieParser {
 
     micro parse_interpolation_expression(mut self, expr_text: utf8, start_pos: usize, stop_pos: usize, fallback_span: ValkyrieSpan) -> i32 {
         let substring: utf8 = expr_text
-        let lex_result: ValkyrieParseResult<[ValkyrieToken]> = lex_valkyrie(substring)
-        let sub_tokens: [ValkyrieToken] = match lex_result {
-            case Fine(tokens):
-                tokens
-            case Fail(diagnostic):
-                let shifted_span: ValkyrieSpan = ValkyrieSpan {
-                    start: diagnostic.span.start + start_pos,
-                    stop: diagnostic.span.stop + start_pos
-                }
-                let position: TextPosition = self.position_at(shifted_span.start)
-                self._failed = true
-                self._diagnostic = ValkyrieDiagnostic {
-                    owner: diagnostic.owner,
-                    path: self._path,
-                    code: diagnostic.code,
-                    message: diagnostic.message,
-                    arguments: diagnostic.arguments,
-                    span: shifted_span,
-                    line: position.line,
-                    column: position.column
-                }
-                return -1
+        let lexed: ValkyrieLexResult = lex_valkyrie_lossless(substring)
+        if lexed.diagnostics.length() > 0 {
+            let diagnostic: ValkyrieDiagnostic = lexed.diagnostics⁅0⁆
+            let shifted_span: ValkyrieSpan = ValkyrieSpan {
+                start: diagnostic.span.start + start_pos,
+                stop: diagnostic.span.stop + start_pos
+            }
+            let position: TextPosition = self.position_at(shifted_span.start)
+            self._failed = true
+            self._diagnostic = ValkyrieDiagnostic {
+                owner: diagnostic.owner,
+                path: self._path,
+                code: diagnostic.code,
+                message: diagnostic.message,
+                arguments: diagnostic.arguments,
+                span: shifted_span,
+                line: position.line,
+                column: position.column
+            }
+            return -1
         }
         let base_position: TextPosition = self.position_at(start_pos)
-        let shifted: [ValkyrieToken] = val_shift_tokens(sub_tokens, start_pos, base_position.line, base_position.column)
-        if shifted.length() <= 1 as usize {
+        let shifted_result: ValkyrieLexResult = val_shift_lex_result(lexed, start_pos, base_position.line, base_position.column)
+        if shifted_result.stream.significant_slots.length() <= 1 as usize {
             self.fail_offset("valkyrie.parse.interpolation_empty", "interpolation expression is empty", start_pos, stop_pos)
             return -1
         }
-        let saved_tokens: [ValkyrieToken] = self._tokens
+        let saved_stream: TokenStream<ValkyrieTokenKind> = self._stream
+        let saved_rich_tokens: [ValkyrieToken] = self._rich_tokens
         let saved_cursor: usize = self._cursor
-        self._tokens = shifted
+        self._stream = shifted_result.stream
+        self._rich_tokens = shifted_result.tokens
         self._cursor = 0
         let expr: i32 = self.parse_expression(1)
         let failed: bool = self._failed
@@ -148,7 +159,8 @@ imply ValkyrieParser {
             }
         }
         let failed_after: bool = self._failed
-        self._tokens = saved_tokens
+        self._stream = saved_stream
+        self._rich_tokens = saved_rich_tokens
         self._cursor = saved_cursor
         if failed || failed_after {
             return -1

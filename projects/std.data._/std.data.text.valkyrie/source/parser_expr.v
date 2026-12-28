@@ -1,6 +1,6 @@
 namespace std.data.text.valkyrie;
 
-using std.data.text::{ParseRunResult, GreenNode};
+using std.data.text::{ParseRunResult, GreenNode, TextIncrementalCache};
 
 using std.data.text.valkyrie;
 
@@ -771,13 +771,14 @@ imply ValkyrieParser {
     micro parse_pattern(mut self) -> i32 {
         let first: ValkyrieToken = self.current()
         let grammar: ValkyriePatternGrammar = self.pattern_grammar()
-        let result: ParseRunResult = parse_valkyrie_pattern(grammar, self._tokens, self._cursor)
+        let significant: [ValkyrieToken] = self.significant_tokens()
+        let result: ParseRunResult = parse_valkyrie_pattern(grammar, significant, self._cursor)
         if !result.ok || result.root.is_none() || result.next <= self._cursor {
             self.fail_with_arguments(first, "valkyrie.parse.pattern_start", [])
             return -1
         }
         let root: GreenNode = result.root.unwrap()
-        let mut pattern: ValkyriePattern = extract_valkyrie_pattern(root.children⁅0⁆, self._tokens, self._cursor, result.next)
+        let mut pattern: ValkyriePattern = extract_valkyrie_pattern(root.children⁅0⁆, significant, self._cursor, result.next)
         match pattern.kind {
             case Literal:
                 let quoted: Option<ValQuoteCapture> = val_parse_quote_capture(pattern.text, first.span.start)
@@ -1035,18 +1036,26 @@ micro valkyrie_attach_path(diagnostic: ValkyrieDiagnostic, path: utf8) -> Valkyr
     return valkyrie_diagnostic_with_path(diagnostic, path)
 }
 
-micro parse_valkyrie(path: utf8, source: utf8) -> ValkyrieParseResult<ValkyrieModule> {
-    match lex_valkyrie(source) {
-        case Fine(tokens):
-            let mut parser: ValkyrieParser = ValkyrieParser::new(path, source, tokens)
-            let module: ValkyrieModule = parser.parse_module()
-            if parser.failed() {
-                return Fail(valkyrie_attach_path(parser.diagnostic(), path))
-            }
-            return Fine(module)
-        case Fail(diagnostic):
-            return Fail(valkyrie_attach_path(diagnostic, path))
+micro parse_valkyrie_with_cache(
+    path: utf8,
+    source: utf8,
+    cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>>
+) -> ValkyrieParseResult<ValkyrieModule> {
+    let lexed: ValkyrieLexResult = lex_valkyrie_lossless_cached(source, cache)
+    if lexed.diagnostics.length() > 0 {
+        return Fail(valkyrie_attach_path(lexed.diagnostics⁅0⁆, path))
     }
+    let mut parser: ValkyrieParser = ValkyrieParser::new(path, source, lexed)
+    let module: ValkyrieModule = parser.parse_module()
+    if parser.failed() {
+        return Fail(valkyrie_attach_path(parser.diagnostic(), path))
+    }
+    return Fine(module)
+}
+
+micro parse_valkyrie(path: utf8, source: utf8) -> ValkyrieParseResult<ValkyrieModule> {
+    let cache: Option<TextIncrementalCache<ValkyrieToken, ValkyrieLexerCheckpoint, GreenNode>> = None
+    return parse_valkyrie_with_cache(path, source, cache)
 }
 
 micro parse_valkyrie_source(source: utf8) -> ValkyrieParseResult<ValkyrieModule> {
