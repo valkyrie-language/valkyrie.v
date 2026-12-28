@@ -986,7 +986,7 @@ imply ValkyrieAnalyzer {
         return -1
     }
 
-    micro same_declaration_signature(self, left: ValkyrieFunctionSymbol, right: ValkyrieFunctionSymbol) -> bool {
+    micro same_declaration_signature(mut self, left: ValkyrieFunctionSymbol, right: ValkyrieFunctionSymbol) -> bool {
         if left.namespace_name != right.namespace_name || left.owner_type != right.owner_type
             || left.has_self != right.has_self || left.param_types.length() != right.param_types.length()
             || left.type_parameters.length() != right.type_parameters.length()

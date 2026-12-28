@@ -104,7 +104,7 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro bound_model(self, ty: utf8) -> Option<AnalysisModelId> {
+    micro bound_model(mut self, ty: utf8) -> Option<AnalysisModelId> {
         match self.body_type_argument(ty) {
             case Some(id):
                 if self._hir_types.records⁅id.value as usize⁆.child_ids.length() != 0 { return None }
@@ -119,7 +119,7 @@ imply ValkyrieAnalyzer {
         return declaration_model(self._hir_types, TypeDeclId { value: slot as u32 })
     }
 
-    micro integer_domain(self, type_name: utf8) -> Option<IntegerDomain> {
+    micro integer_domain(mut self, type_name: utf8) -> Option<IntegerDomain> {
         return self._hir_types.integers.lookup(self.bound_model(type_name))
     }
 
@@ -190,17 +190,17 @@ imply ValkyrieAnalyzer {
         return self._hir_types.null_values.contains(declaration_model(self._hir_types, TypeDeclId { value: slot as u32 }))
     }
 
-    micro type_is_unit_identity(self, type_name: utf8) -> bool {
+    micro type_is_unit_identity(mut self, type_name: utf8) -> bool {
         if type_name.length() == 0 { return true }
         let model: Option<AnalysisModelId> = self.bound_model(type_name)
         return self._hir_types.unit_values.contains(model) || self._hir_types.void_values.contains(model)
     }
 
-    micro type_is_integer_identity(self, type_name: utf8) -> bool {
+    micro type_is_integer_identity(mut self, type_name: utf8) -> bool {
         return self.integer_domain(type_name).is_some()
     }
 
-    micro type_is_float_identity(self, type_name: utf8) -> bool {
+    micro type_is_float_identity(mut self, type_name: utf8) -> bool {
         return self._hir_types.floating.lookup(self.bound_model(type_name)).is_some()
     }
 

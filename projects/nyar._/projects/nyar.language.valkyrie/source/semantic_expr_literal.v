@@ -124,7 +124,7 @@ imply ValkyrieAnalyzer {
         return self.try_construct_variant(expr_id, path, "", BareMember, [], [], projected)
     }
 
-    micro variant_expected_type(self) -> utf8 {
+    micro variant_expected_type(mut self) -> utf8 {
         let hint: utf8 = self.resolve_transparent_alias(self._expected_type_hint)
         if self._current_owner_type.length() > 0 {
             let parameters: [utf8] = ["Self"]

@@ -208,7 +208,7 @@ imply ValkyrieAnalyzer {
         self._type_hosts = TypeHostDeclarations { contracts: contracts.to_array(), candidates: candidates.to_array() }
     }
 
-    micro type_provider_signature_matches(self, contract: TypeHostContract, implementation: TypeDeclId) -> bool {
+    micro type_provider_signature_matches(mut self, contract: TypeHostContract, implementation: TypeDeclId) -> bool {
         let entry: ValkyrieTypeIndexEntry = self._type_entries⁅implementation.value as usize⁆
         let item: ValkyrieStructure = self._modules⁅entry.module_index⁆.structures⁅entry.decl_index⁆
         if item.is_class != contract.is_class || item.type_parameters.length() != contract.arity { return false }
@@ -230,7 +230,7 @@ imply ValkyrieAnalyzer {
 
     # A provider may require less but never more. Bind traits by identity and
     # compare associated arguments by their declared position, not source order.
-    micro type_host_requirement_covers(self, offered: TypeRequirement, needed: TypeRequirement,
+    micro type_host_requirement_covers(mut self, offered: TypeRequirement, needed: TypeRequirement,
         left_scope: usize, right_scope: usize, left_names: [utf8], right_names: [utf8]) -> bool {
         if offered.parameter != needed.parameter || offered.protocol.value != needed.protocol.value { return false }
         let mut i: usize = 0

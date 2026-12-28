@@ -202,7 +202,7 @@ imply ValkyrieAnalyzer {
 
     # Project only the proofs required by this declaration. Equal spelling is
     # insufficient: the binder, trait declaration and its arguments must agree.
-    micro provider_evidence(self, provider: ValkyrieFunctionSymbol, key: SpecializationInstanceKey) -> Option<[ValkyrieConstraintEvidence]> {
+    micro provider_evidence(mut self, provider: ValkyrieFunctionSymbol, key: SpecializationInstanceKey) -> Option<[ValkyrieConstraintEvidence]> {
         let bounds: [ValkyrieTypeBound] = self._modules⁅provider.module_index⁆.functions⁅provider.function_index⁆.bounds
         let mut result: ArrayList<ValkyrieConstraintEvidence> = ArrayList::new(bounds.length())
         let mut i: usize = 0
@@ -219,7 +219,7 @@ imply ValkyrieAnalyzer {
     }
 
     # Positional arguments retain order; associated types are keyed by label.
-    micro same_bound_arguments(self, left: [ValkyrieBoundArgument], right: [ValkyrieBoundArgument],
+    micro same_bound_arguments(mut self, left: [ValkyrieBoundArgument], right: [ValkyrieBoundArgument],
         contract: ValkyrieFunctionSymbol, provider: ValkyrieFunctionSymbol) -> bool {
         if left.length() != right.length() { return false }
         let mut positional: usize = 0
@@ -246,7 +246,7 @@ imply ValkyrieAnalyzer {
         return true
     }
 
-    micro contract_proof(self, key: SpecializationInstanceKey, provider: ValkyrieFunctionSymbol,
+    micro contract_proof(mut self, key: SpecializationInstanceKey, provider: ValkyrieFunctionSymbol,
         param: i32, requirement: ValkyrieTypeBound) -> Option<ValkyrieConstraintEvidence> {
         let contract: ValkyrieFunctionSymbol = self._symbols⁅key.declaration.index⁆
         let bounds: [ValkyrieTypeBound] = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆.bounds

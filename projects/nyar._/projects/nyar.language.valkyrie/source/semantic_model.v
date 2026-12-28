@@ -950,7 +950,7 @@ micro valkyrie_type_arguments(type_name: utf8) -> [utf8] {
 imply ValkyrieAnalyzer {
     # Optional is an idempotent union. Normalize the type itself; this never
     # unwraps an optional value or admits a null or T where T? is required.
-    micro canonical_bound_type(self, raw: utf8, scope: usize) -> utf8 {
+    micro canonical_bound_type(mut self, raw: utf8, scope: usize) -> utf8 {
         let mut ty: utf8 = self.resolve_alias_in(valkyrie_type_canonical(raw), scope)
         if !self.type_shape_is_optional(ty) { return ty }
         while self.type_shape_is_optional(ty) {
@@ -960,14 +960,14 @@ imply ValkyrieAnalyzer {
         return valkyrie_type_canonical(ty) ++ "?"
     }
 
-    micro resolve_receiver_type(self, raw: utf8) -> utf8 {
+    micro resolve_receiver_type(mut self, raw: utf8) -> utf8 {
         if valkan_string_list_contains(self._current_type_parameters, raw) { return raw }
         if self.body_type_argument(raw).is_some() { return raw }
         return self.canonical_bound_type(raw, self._current_module)
     }
 
     # 泛型代入：形状判定读驻留 TypeId 的构造子与子类型，不在显示文本上做前缀探测。
-    micro valkyrie_substitute_type(self, ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
+    micro valkyrie_substitute_type(mut self, ty: utf8, params: [utf8], args: [utf8]) -> utf8 {
         let trimmed: utf8 = valkyrie_trim_type_text(ty)
         if trimmed.length() == 0 {
             return trimmed

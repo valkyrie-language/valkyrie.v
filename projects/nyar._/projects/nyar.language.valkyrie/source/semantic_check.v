@@ -358,11 +358,11 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro canonical_array_sugar(self, ty: utf8) -> utf8 {
+    micro canonical_array_sugar(mut self, ty: utf8) -> utf8 {
         return self.array_sugar_in(ty, self._current_module)
     }
 
-    micro array_sugar_in(self, ty: utf8, scope: usize) -> utf8 {
+    micro array_sugar_in(mut self, ty: utf8, scope: usize) -> utf8 {
         let trimmed: utf8 = valkyrie_trim_type_text(ty)
         if !self.type_shape_is_array(trimmed) {
             return trimmed
@@ -399,7 +399,7 @@ imply ValkyrieAnalyzer {
     # 把类型文本顶层与泛型实参中、在指定模块作用域可见的名义类型改写为限定身份（命名空间.名字）。
     # 供跨模块函数符号携带声明身份，避免不同命名空间的同名类型在文本上相撞。
     # 内建类型、类型参数、指针/函数/元组等形式保持原样。
-    micro qualify_type_identity(self, type_text: utf8, module_index: usize, type_params: [utf8]) -> utf8 {
+    micro qualify_type_identity(mut self, type_text: utf8, module_index: usize, type_params: [utf8]) -> utf8 {
         let trimmed: utf8 = valkyrie_trim_type_text(type_text)
         if trimmed.length() == 0 {
             return trimmed

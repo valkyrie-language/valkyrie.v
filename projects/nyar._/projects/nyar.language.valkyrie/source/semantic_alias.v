@@ -78,7 +78,7 @@ imply ValkyrieAnalyzer {
 
     # Inspect declaration dependencies before substitution. Growing applications
     # such as A<T> = A<[T]> revisit a declaration even though their texts differ.
-    micro alias_dependencies(self, def: AliasDefinition) -> [usize] {
+    micro alias_dependencies(mut self, def: AliasDefinition) -> [usize] {
         let mut pending: ArrayList<utf8> = ArrayList::new(0)
         let mut edges: ArrayList<usize> = ArrayList::new(0)
         pending.push(def.target)
@@ -121,13 +121,13 @@ imply ValkyrieAnalyzer {
         }
     }
 
-    micro resolve_transparent_alias(self, raw_type: utf8) -> utf8 {
+    micro resolve_transparent_alias(mut self, raw_type: utf8) -> utf8 {
         if valkan_string_list_contains(self._current_type_parameters, raw_type) { return raw_type }
         if self.body_type_argument(raw_type).is_some() { return raw_type }
         return self.resolve_alias_in(raw_type, self._current_module)
     }
 
-    micro resolve_alias_in(self, raw_type: utf8, module_index: usize) -> utf8 {
+    micro resolve_alias_in(mut self, raw_type: utf8, module_index: usize) -> utf8 {
         let mut cache: ArrayList<ValkyrieAliasResolutionEntry> = self._aliases.cache
         if cache.length() == 0 || raw_type.byte_length() == 0 {
             return self.resolve_transparent_alias_uncached(raw_type, module_index)
@@ -149,7 +149,7 @@ imply ValkyrieAnalyzer {
         return resolved
     }
 
-    micro resolve_transparent_alias_uncached(self, raw_type: utf8, module_index: usize) -> utf8 {
+    micro resolve_transparent_alias_uncached(mut self, raw_type: utf8, module_index: usize) -> utf8 {
         let mut resolved: utf8 = valkyrie_trim_type_text(raw_type)
         let mut scope: usize = module_index
         let mut slot: i64 = self.alias_slot(resolved, scope)

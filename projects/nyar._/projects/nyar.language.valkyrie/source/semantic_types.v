@@ -166,13 +166,13 @@ imply ValkyrieAnalyzer {
         return false
     }
 
-    micro same_signature_type(self, expected: utf8, actual: utf8, required: ValkyrieFunctionSymbol, offered: ValkyrieFunctionSymbol) -> bool {
+    micro same_signature_type(mut self, expected: utf8, actual: utf8, required: ValkyrieFunctionSymbol, offered: ValkyrieFunctionSymbol) -> bool {
         return self.same_bound_type(expected, actual, required.module_index, offered.module_index,
             required.type_parameters, offered.type_parameters, required.owner_type, offered.owner_type)
     }
 
     # Open signatures compare binders by position. Value uses compare closed TypeIds.
-    micro same_bound_type(self, expected: utf8, actual: utf8, left_scope: usize, right_scope: usize,
+    micro same_bound_type(mut self, expected: utf8, actual: utf8, left_scope: usize, right_scope: usize,
         left_params: [utf8], right_params: [utf8], left_owner: utf8, right_owner: utf8) -> bool {
         let left_inner: utf8 = valkyrie_strip_mut_prefix(expected)
         let right_inner: utf8 = valkyrie_strip_mut_prefix(actual)
@@ -208,11 +208,11 @@ imply ValkyrieAnalyzer {
 
     # Compare declaration signatures before substituting a provider. Parameter
     # names need not match; generic slots correspond by declaration position.
-    micro provider_signature_matches(self, contract: ValkyrieFunctionSymbol, provider: ValkyrieFunctionSymbol) -> bool {
+    micro provider_signature_matches(mut self, contract: ValkyrieFunctionSymbol, provider: ValkyrieFunctionSymbol) -> bool {
         return self.signature_matches_in(contract, provider, contract.module_index)
     }
 
-    micro signature_matches_in(self, contract: ValkyrieFunctionSymbol, provider: ValkyrieFunctionSymbol, scope: usize) -> bool {
+    micro signature_matches_in(mut self, contract: ValkyrieFunctionSymbol, provider: ValkyrieFunctionSymbol, scope: usize) -> bool {
         if contract.param_types.length() != provider.param_types.length()
             || contract.type_parameters.length() != provider.type_parameters.length() { return false }
         let required: ValkyrieFunction = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆
@@ -427,51 +427,51 @@ imply ValkyrieAnalyzer {
     # 类型文本只在语法边界驻留一次为 TypeId；形状与子类型判定读记录的
     # TypeConstructor 与子 TypeId，不再用显示文本做 starts_with / slice 反解析。
 
-    micro type_id_of(self, ty: utf8) -> i32 {
+    micro type_id_of(mut self, ty: utf8) -> i32 {
         return valkyrie_type_store_intern(self._type_store, ty)
     }
 
-    micro type_constructor_of(self, ty: utf8) -> TypeConstructor {
+    micro type_constructor_of(mut self, ty: utf8) -> TypeConstructor {
         let type_id: i32 = self.type_id_of(ty)
         return valkyrie_type_store_constructor(self._type_store, type_id)
     }
 
-    micro type_shape_is_nominal(self, ty: utf8) -> bool {
+    micro type_shape_is_nominal(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_nominal(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_array(self, ty: utf8) -> bool {
+    micro type_shape_is_array(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_array(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_reference(self, ty: utf8) -> bool {
+    micro type_shape_is_reference(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_reference(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_pointer(self, ty: utf8) -> bool {
+    micro type_shape_is_pointer(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_pointer(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_function(self, ty: utf8) -> bool {
+    micro type_shape_is_function(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_function(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_tuple(self, ty: utf8) -> bool {
+    micro type_shape_is_tuple(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_tuple(self.type_constructor_of(ty))
     }
 
-    micro type_shape_is_optional(self, ty: utf8) -> bool {
+    micro type_shape_is_optional(mut self, ty: utf8) -> bool {
         return valkyrie_constructor_is_optional(self.type_constructor_of(ty))
     }
 
     # 单子类型构造（数组/引用/指针/可选）的目标显示文本。
-    micro type_inner_text(self, ty: utf8) -> utf8 {
+    micro type_inner_text(mut self, ty: utf8) -> utf8 {
         let type_id: i32 = self.type_id_of(ty)
         return valkyrie_type_store_child_text(self._type_store, type_id, 0)
     }
 
     # 参数/元素个数：函数不含返回值，元组为各元素；其他形状为 0 或子类型数。
-    micro type_parameter_count(self, ty: utf8) -> usize {
+    micro type_parameter_count(mut self, ty: utf8) -> usize {
         let type_id: i32 = self.type_id_of(ty)
         let count: usize = valkyrie_type_store_child_count(self._type_store, type_id)
         let constructor: TypeConstructor = valkyrie_type_store_constructor(self._type_store, type_id)
@@ -481,12 +481,12 @@ imply ValkyrieAnalyzer {
         return count
     }
 
-    micro type_parameter_text(self, ty: utf8, index: usize) -> utf8 {
+    micro type_parameter_text(mut self, ty: utf8, index: usize) -> utf8 {
         let type_id: i32 = self.type_id_of(ty)
         return valkyrie_type_store_child_text(self._type_store, type_id, index)
     }
 
-    micro type_return_text(self, ty: utf8) -> utf8 {
+    micro type_return_text(mut self, ty: utf8) -> utf8 {
         let type_id: i32 = self.type_id_of(ty)
         let count: usize = valkyrie_type_store_child_count(self._type_store, type_id)
         if count == 0 {
@@ -495,7 +495,7 @@ imply ValkyrieAnalyzer {
         return valkyrie_type_store_child_text(self._type_store, type_id, count - 1)
     }
 
-    micro type_mutable_of(self, ty: utf8) -> bool {
+    micro type_mutable_of(mut self, ty: utf8) -> bool {
         let type_id: i32 = self.type_id_of(ty)
         return valkyrie_type_store_mutable(self._type_store, type_id)
     }

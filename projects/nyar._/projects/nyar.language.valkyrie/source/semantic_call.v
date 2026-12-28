@@ -25,14 +25,14 @@ structure ValkyrieMemberCandidate {
 }
 
 imply ValkyrieAnalyzer {
-    micro trait_slot(self, spelling: utf8, scope: usize, parameters: [utf8]) -> i64 {
+    micro trait_slot(mut self, spelling: utf8, scope: usize, parameters: [utf8]) -> i64 {
         let qualified: utf8 = self.qualify_type_identity(spelling, scope, parameters)
         let slot: i64 = self.declaration_slot(self.resolve_alias_in(qualified, scope), scope)
         if slot < 0 || !type_declaration_is_trait(self._type_entries⁅slot as usize⁆.kind) { return -1 }
         return slot
     }
 
-    micro owner_binders(self, owner: utf8, module_index: usize) -> [utf8] {
+    micro owner_binders(mut self, owner: utf8, module_index: usize) -> [utf8] {
         let arguments: [utf8] = valkyrie_owner_type_parameters(owner)
         if arguments.length() == 0 { return [] }
         let declared: [utf8] = self.owner_type_active_parameters(owner, module_index)

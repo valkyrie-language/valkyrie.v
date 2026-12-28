@@ -12,7 +12,7 @@ structure FlagFacts {
 }
 
 imply ValkyrieAnalyzer {
-    micro flag_declaration(self, type_name: utf8) -> Option<TypeDeclId> {
+    micro flag_declaration(mut self, type_name: utf8) -> Option<TypeDeclId> {
         let slot: i64 = self.value_declaration_slot(self.resolve_transparent_alias(type_name))
         if slot < 0 || !type_declaration_is_flag(self._type_entries⁅slot as usize⁆.kind) { return None }
         return Some(TypeDeclId { value: slot as u32 })
