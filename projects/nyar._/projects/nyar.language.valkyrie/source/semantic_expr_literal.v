@@ -136,14 +136,8 @@ imply ValkyrieAnalyzer {
 
     micro lambda_expression_type(mut self, function_index: i32) -> ValkyrieCheckedType {
         let decl: ValkyrieFunction = self._body.functions⁅function_index as usize⁆
-        let mut parameters: ArrayList<TypeId> = ArrayList::new(decl.parameters.length())
-        let mut index: usize = 0
-        while index < decl.parameters.length() {
-            parameters.push(self.hir_type_id(decl.parameters⁅index⁆.ty))
-            index = index + 1
-        }
-        let result: TypeId = self.checked_id(self._closure_returns⁅function_index as usize⁆)
-        return self.checked_signature(decl, parameters.to_array(), result)
+        let bound: OpenSignature = self._bound_signatures⁅function_index as usize⁆.unwrap()
+        return self.checked_signature(decl, bound.parameters, bound.result)
     }
 
     # 变体短名可见性：同文件（含特化实例）、主空间或显式导入的命名空间；绑定导入需引入类型名或变体名。

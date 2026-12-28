@@ -198,9 +198,9 @@ imply ValkyrieAnalyzer {
         while types.length() < module.expressions.length() { types.push(valkyrie_type_syntax("")) }
         self._expr_types = types.to_array()
         self._literals = LiteralFacts::new()
-        let mut returns: ArrayList<ValkyrieCheckedType> = ArrayList::new(module.functions.length())
-        while returns.length() < module.functions.length() { returns.push(valkyrie_type_syntax("")) }
-        self._closure_returns = returns.to_array()
+        let mut signatures: ArrayList<Option<OpenSignature>> = ArrayList::new(module.functions.length())
+        while signatures.length() < module.functions.length() { signatures.push(None) }
+        self._bound_signatures = signatures.to_array()
         self._field_projections = None
         self._writes = None
         self._call_declarations = self.make_unbound_declaration_ids(module.expressions.length())
@@ -232,7 +232,7 @@ imply ValkyrieAnalyzer {
             locals: self._local_bindings,
             expr_types: self._expr_types,
             literals: self._literals,
-            closure_returns: self._closure_returns,
+            bound_signatures: self._bound_signatures,
             field_projections: self._field_projections,
             writes: self._writes,
             call_declarations: self._call_declarations,
@@ -254,7 +254,7 @@ imply ValkyrieAnalyzer {
         self._local_bindings = annotation.locals
         self._expr_types = annotation.expr_types
         self._literals = annotation.literals
-        self._closure_returns = annotation.closure_returns
+        self._bound_signatures = annotation.bound_signatures
         self._field_projections = annotation.field_projections
         self._writes = annotation.writes
         self._call_declarations = annotation.call_declarations

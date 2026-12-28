@@ -91,7 +91,7 @@ structure ValkyrieModuleAnnotation {
     field_projections: Option<HashMap<i32, ValkyrieProjection>>
     expr_types: [ValkyrieCheckedType]
     literals: LiteralFacts
-    closure_returns: [ValkyrieCheckedType]
+    bound_signatures: [Option<OpenSignature>]
     # A declaration is present only after the binder selects it.
     call_declarations: [Option<DeclarationId>]
     function_value_declarations: [Option<DeclarationId>]

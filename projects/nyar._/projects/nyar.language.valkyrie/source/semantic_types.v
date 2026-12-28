@@ -247,9 +247,6 @@ imply ValkyrieAnalyzer {
 
     micro check_function(mut self, module_index: usize, function_index: usize) -> unit {
         let function_decl: ValkyrieFunction = self._body.functions⁅function_index⁆
-        if !function_decl.has_body {
-            return
-        }
         if function_decl.is_lambda {
             return
         }
@@ -283,9 +280,10 @@ imply ValkyrieAnalyzer {
         self._current_type_parameters = type_params.to_array()
         self._current_locals.clear()
         self._local_frames.clear()
-        if !self.enter_local_frame(function_index) { return }
+        if function_decl.has_body && !self.enter_local_frame(function_index) { return }
         self._loop_has_break = None
 
+        let mut parameters: ArrayList<TypeId> = ArrayList::new(function_decl.parameters.length())
         let mut param_index: usize = 0
         while param_index < function_decl.parameters.length() {
             let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
@@ -319,7 +317,8 @@ imply ValkyrieAnalyzer {
                 )
                 return
             }
-            self.declare_checked_local(param.name.name, parameter, param.is_mutable, param.span)
+            parameters.push(parameter.identity.unwrap())
+            if function_decl.has_body { self.declare_checked_local(param.name.name, parameter, param.is_mutable, param.span) }
             param_index = param_index + 1
         }
         let result: ValkyrieCheckedType = self.body_annotation(declared_return, function_decl.span)
@@ -334,6 +333,9 @@ imply ValkyrieAnalyzer {
             )
             return
         }
+        # Imports and contracts have a bound signature but no local frame.
+        self._bound_signatures⁅function_index⁆ = Some(OpenSignature {parameters: parameters.to_array(), result: result.identity.unwrap()})
+        if !function_decl.has_body { return }
         self._current_return_type = Some(result)
         let body_type: ValkyrieCheckedType = self.check_bound_block(function_decl.body_block, result)
         self._local_frames.clear()
@@ -380,6 +382,7 @@ imply ValkyrieAnalyzer {
             self._current_return_type = Some(ValkyrieCheckedType { syntax: type_table_display(self._hir_types, result), identity: Some(result) })
         }
         self._loop_has_break = None
+        let mut parameters: ArrayList<TypeId> = ArrayList::new(fn_decl.parameters.length())
         let mut param_index: usize = 0
         while param_index < fn_decl.parameters.length() {
             let param: ValkyrieParameter = fn_decl.parameters⁅param_index⁆
@@ -395,6 +398,7 @@ imply ValkyrieAnalyzer {
                     [DiagnosticArgument { name: "type", value: p_ty }], self._current_module, param.span)
                 break
             }
+            parameters.push(parameter.identity.unwrap())
             self.declare_checked_local(param.name.name, parameter, param.is_mutable, param.span)
             param_index = param_index + 1
         }
@@ -405,7 +409,9 @@ imply ValkyrieAnalyzer {
         }
         if !self._failed {
             match self._current_return_type {
-                case Some(result): self._closure_returns⁅function_index as usize⁆ = result
+                case Some(result):
+                    let identity: TypeId = self.checked_id(result)
+                    self._bound_signatures⁅function_index as usize⁆ = Some(OpenSignature {parameters: parameters.to_array(), result: identity})
                 case None: self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.unknown_return_type", "",
                     [DiagnosticArgument { name: "type", value: declared }], self._current_module, fn_decl.span)
             }

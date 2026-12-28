@@ -53,7 +53,7 @@ class ValkyrieAnalyzer {
     _flag_reads: Option<HashMap<i32, FlagMemberId>>
     _expr_types: [ValkyrieCheckedType]
     _literals: LiteralFacts
-    _closure_returns: [ValkyrieCheckedType]
+    _bound_signatures: [Option<OpenSignature>]
     _field_projections: Option<HashMap<i32, ValkyrieProjection>>
     _writes: Option<HashMap<i32, i32>>
     _call_declarations: [Option<DeclarationId>]
@@ -168,7 +168,7 @@ imply ValkyrieAnalyzer {
             _flag_reads: None,
             _expr_types: [],
             _literals: LiteralFacts::new(),
-            _closure_returns: [],
+            _bound_signatures: [],
             _field_projections: None,
             _writes: None,
             _call_declarations: [],

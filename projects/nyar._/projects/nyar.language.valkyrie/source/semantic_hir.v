@@ -603,31 +603,30 @@ imply ValkyrieAnalyzer {
             }
             let symbol_name: utf8 = self._symbols⁅declaration.index⁆.symbol
             self._current_owner_type = function_decl.owner_type
-            self._hir_type_parameters = function_decl.type_parameters
-            self._hir_binder_kind = FunctionDeclaration
-            self._hir_binder_id = declaration.index as u32
+            let signature: Option<OpenSignature> = annotation.bound_signatures⁅function_index⁆
+            if signature.is_none() {
+                # An anonymous body in an uninstantiated template has no binding frame.
+                if function_decl.is_lambda && annotation.locals.functions⁅function_index⁆.is_none() {
+                    function_index = function_index + 1
+                    continue
+                }
+                self.fail_at_with_arguments(Hir, "valkyrie.hir.function_declaration_missing", "", [], module_index, function_decl.span)
+                return lowered
+            }
+            let bound: OpenSignature = signature.unwrap()
             let mut params: ArrayList<HirParam> = ArrayList::new(function_decl.parameters.length())
             let mut param_index: usize = 0
             while param_index < function_decl.parameters.length() {
                 let param: ValkyrieParameter = function_decl.parameters⁅param_index⁆
-                let mut p_ty: utf8 = valkyrie_type_canonical(valkyrie_trim_type_text(param.ty))
-                if param.is_self && p_ty.length() == 0 {
-                    p_ty = valkyrie_type_canonical(function_decl.owner_type)
-                }
                 params.push(HirParam {
                     local: LocalId { owner: declaration, index: param_index },
-                    ty: self.hir_type_id(p_ty),
+                    ty: self.transfer_checked_id(bound.parameters⁅param_index⁆, mapping),
                     is_mutable: param.is_mutable,
                     is_self: param.is_self
                 })
                 param_index = param_index + 1
             }
-            let return_type: TypeId = if function_decl.is_lambda && function_index < annotation.closure_returns.length() {
-                self.lower_checked_type(annotation.closure_returns⁅function_index⁆, mapping)
-            } else { self.hir_type_id(function_decl.return_type) }
-            self._hir_type_parameters = []
-            self._hir_binder_kind = TypeDeclaration
-            self._hir_binder_id = 0
+            let return_type: TypeId = self.transfer_checked_id(bound.result, mapping)
             let mut attr_index: usize = 0
             let mut export_case: utf8 = ""
             while attr_index < function_decl.attributes.length() {
@@ -651,11 +650,6 @@ imply ValkyrieAnalyzer {
                         local_count = frame.next
                         captures = self.hir_captures(frame, mapping)
                     case None:
-                        # An anonymous body in an uninstantiated template has no binding frame.
-                        if function_decl.is_lambda {
-                            function_index = function_index + 1
-                            continue
-                        }
                         self.fail_at_with_arguments(Hir, "valkyrie.hir.local_frame_missing", "", [], module_index, function_decl.span)
                         return lowered
                 }
