@@ -40,7 +40,14 @@ micro provider_demand_probe() -> i64 {
     let checked: ValkyrieVerifiedModules = store.checked(input, "app").unwrap()
     if checked.provider_candidates.length() != 3 { return -4 }
     # Keep all candidate identities, but materialize only the contract and active provider.
-    if checked.instances.length() != 4 || checked.mir_modules.length() != input.sources.length() + 2 { return -12 }
+    if checked.instances.length() != 2 || checked.mir_modules.length() != input.sources.length() + 2 { return -12 }
+    let mut closed: usize = 0
+    let mut candidate: usize = 0
+    while candidate < checked.provider_candidates.length() {
+        if checked.provider_candidates⁅candidate⁆.instances.is_some() { closed = closed + 1 }
+        candidate = candidate + 1
+    }
+    if closed != 1 { return -14 }
     let mut m: usize = input.sources.length()
     while m < checked.mir_modules.length() {
         if checked.module_package_ids⁅m⁆ != "app" || checked.mir_modules⁅m⁆.name != "app.v" { return -13 }

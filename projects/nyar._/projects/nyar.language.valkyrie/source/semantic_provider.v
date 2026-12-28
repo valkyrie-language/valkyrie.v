@@ -270,6 +270,18 @@ imply ValkyrieAnalyzer {
         let provider: ValkyrieFunctionSymbol = self._symbols⁅relation.implementation as usize⁆
         let mut implementation: DeclarationId = DeclarationId { index: relation.implementation as usize }
         let mut instances: Option<ProviderInstances> = None
+        let conditions: ProviderConditions = self.provider_conditions(provider)
+        if self._failed { return }
+        # Keep the original declaration and conditions for link diagnostics.
+        # Without an observed demand, do not reserve a callable or charge a
+        # specialization. An unbound template cannot satisfy an active edge.
+        if !self._demand.provider_required(conditions) {
+            self._closed_providers.push(ValkyrieProviderCandidate {
+                contract_id: contract, implementation_id: implementation, instances: None, origin: relation.origin,
+                conditions: conditions, representations: relation.representations
+            })
+            return
+        }
         match instance {
             case Some(id):
                 let key: SpecializationInstanceKey = self._instances.records⁅id.index⁆.key
@@ -298,13 +310,10 @@ imply ValkyrieAnalyzer {
                 instances = Some(ProviderInstances { contract: id, implementation: closed.instance.unwrap() })
             case None: ()
         }
-        let conditions: ProviderConditions = self.provider_conditions(provider)
-        if self._failed { return }
         self._closed_providers.push(ValkyrieProviderCandidate {
             contract_id: contract, implementation_id: implementation, instances: instances, origin: relation.origin,
             conditions: conditions, representations: relation.representations
         })
-        if !self._demand.provider_required(conditions) { return }
         let mut i: usize = 0
         while i < relation.representations.length() {
             let candidate: TypeHostCandidate = self._type_hosts.candidates⁅relation.representations⁅i⁆.type_candidate⁆
