@@ -4,7 +4,7 @@ using nyar.analysis.floating;
 using nyar.analysis.model;
 using nyar.language.valkyrie.type_table;
 
-using std.collection.{ArrayList};
+using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
 
@@ -193,14 +193,15 @@ micro type_table_array_element(table: TypeTable, id: TypeId) -> Option<TypeId> {
 class TypeRemap {
     source: TypeTable
     destination: TypeTable
-    _slots: ArrayList<Option<TypeId>>
+    # A fragment may mention just a few high IDs from the source table.
+    _slots: HashMap<u32, TypeId>
 }
 
 imply TypeRemap {
     micro slot_count(self) -> usize { return self._slots.length() }
 
     micro new(source: TypeTable, destination: TypeTable) -> Self {
-        return TypeRemap { source: source, destination: destination, _slots: ArrayList::new(0) }
+        return TypeRemap { source: source, destination: destination, _slots: HashMap::new(0) }
     }
 
     micro transfer_closed(mut self, id: TypeId) -> Option<TypeId> {
@@ -224,8 +225,10 @@ imply TypeRemap {
     micro transfer(mut self, id: TypeId) -> Option<TypeId> {
         let slot: usize = id.value as usize
         if slot >= self.source.records.length() { return None }
-        while self._slots.length() <= slot { self._slots.push(None) }
-        if self._slots⁅slot⁆.is_some() { return self._slots⁅slot⁆ }
+        match self._slots.get(id.value) {
+            case Some(found): return Some(found)
+            case None: ()
+        }
         let mut record: TypeRecord = self.source.records⁅slot⁆
         let mut children: ArrayList<u32> = ArrayList::new(record.child_ids.length())
         let mut i: usize = 0
@@ -255,7 +258,7 @@ imply TypeRemap {
             else: ()
         }
         let mapped: TypeId = type_table_intern(self.destination, record)
-        self._slots⁅slot⁆ = Some(mapped)
+        self._slots.insert(id.value, mapped)
         return Some(mapped)
     }
 }

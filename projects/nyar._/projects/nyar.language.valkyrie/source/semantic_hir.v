@@ -297,7 +297,7 @@ imply ValkyrieAnalyzer {
             index = index + 1
         }
         if self._stage_log {
-            valkyrie_stage_trace("valkyrie.stage instance_hir fragments={index} remap_span={instance_slots} local_types={instance_types}")
+            valkyrie_stage_trace("valkyrie.stage instance_hir fragments={index} remap_entries={instance_slots} local_types={instance_types}")
         }
         self._substitution = None
         self._hir_types = source
