@@ -41,6 +41,7 @@ private micro win64_c_result(mut builder: X64ModuleBuilder, target: X64FunctionI
                 }
             }
         case CDataPointer { ty }: ()
+        case StaticBorrow: return Fail("cannot return a borrowed reference from a leaf")
     }
     return Fine(result)
 }
@@ -66,6 +67,9 @@ micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current
             || argument.words.length() != 1 { return Fail("C argument signature mismatch") }
         let word: X64ValueId = argument.words⁅0⁆
         match entry.parameters⁅p⁆ {
+            case StaticBorrow:
+                if entry.static_body.is_none() || !win64_reference_pair(entry) { return Fail("invalid reference loan") }
+                args.push(word)
             case CInteger { domain }: args.push(word)
             case CDataPointer { ty }: args.push(word)
             case CBoolean:

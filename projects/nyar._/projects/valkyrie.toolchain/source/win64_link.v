@@ -16,6 +16,8 @@ unite Win64CScalar {
     CBoolean
     [constructor] CInteger { domain: IntegerDomain }
     [constructor] CDataPointer { ty: TypeId }
+    # Only admissible on a verified in-module leaf, never a DLL parameter.
+    StaticBorrow
 }
 
 structure Win64Import {
@@ -73,7 +75,10 @@ micro win64_prototype(table: TypeTable, function: MirFunction, foreign: ForeignC
         types.push(param.ty)
         match win64_c_scalar(table, param.ty) {
             case Some(value): parameters.push(value)
-            case None: return None
+            case None:
+                if !win64_library_name(foreign.library).ends_with(".lib") || !type_table_is_class(table, param.ty)
+                    || !type_table_is_closed(table, param.ty) { return None }
+                parameters.push(StaticBorrow)
         }
         i = i + 1
     }
@@ -84,6 +89,11 @@ micro win64_prototype(table: TypeTable, function: MirFunction, foreign: ForeignC
 
 micro win64_same_scalar(a: Win64CScalar, b: Win64CScalar) -> bool {
     match a {
+        case StaticBorrow:
+            match b {
+                case StaticBorrow: return true
+                else: return false
+            }
         case CBoolean:
             match b {
                 case CBoolean: return true
@@ -111,6 +121,14 @@ micro win64_same_prototype(a: Win64Import, b: Win64Import) -> bool {
         i = i + 1
     }
     return true
+}
+
+micro win64_reference_pair(entry: Win64Import) -> bool {
+    if entry.parameters.length() != 2 || entry.parameter_types.length() != 2
+        || entry.parameter_types⁅0⁆.value != entry.parameter_types⁅1⁆.value { return false }
+    match entry.result { case CBoolean: () else: return false }
+    match entry.parameters⁅0⁆ { case StaticBorrow: () else: return false }
+    match entry.parameters⁅1⁆ { case StaticBorrow: return true else: return false }
 }
 
 # Equal ABI permits slot sharing but cannot substitute another source signature.

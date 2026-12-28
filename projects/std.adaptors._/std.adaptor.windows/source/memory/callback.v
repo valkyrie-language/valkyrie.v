@@ -13,6 +13,11 @@ private structure CallbackValue {}
 [c("windows_callback.lib", "callback_environment")]
 private micro callback_environment() -> ◇CallbackEnvironment
 
+[when(architecture = "x86_64")]
+[host_provider(std::operator::reference_equal)]
+[c("windows_callback.lib", "same_live_reference")]
+private micro same_live_reference<T>(left: T, right: T) -> bool
+
 [c("node.exe", "napi_create_arraybuffer")]
 private micro create_buffer(env: ◇CallbackEnvironment, bytes: usize, data: ◆◆u8, result: ◆◆CallbackValue) -> i32
 

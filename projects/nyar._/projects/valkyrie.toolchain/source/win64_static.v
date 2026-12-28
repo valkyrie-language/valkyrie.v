@@ -113,6 +113,14 @@ private micro win64_assemble_static(mut builder: X64ModuleBuilder, member: Win64
     entry: Win64Import, table: TypeTable) -> Result<X64FunctionId, utf8> {
     let signature: [utf8] = member.definition.prototype
     let invalid: utf8 = "valkyrie.target.invalid_static_prototype"
+    if win64_reference_pair(entry) {
+        if signature.length() != 3 || signature⁅0⁆ != "_Bool" || signature⁅1⁆ != "borrowed_ref" || signature⁅2⁆ != "borrowed_ref" { return Fail(invalid) }
+        let code: [utf8] = member.definition.lines
+        if code.length() != 3 || code⁅0⁆ != "cmp rcx, rdx" || code⁅1⁆ != "sete al" || code⁅2⁆ != "ret" {
+            return Fail("valkyrie.target.invalid_static_body")
+        }
+        return assemble_win64_leaf(builder, Win64Leaf {parameters: 2, predicate: true, instructions: code})
+    }
     match entry.result {
         case CDataPointer { ty }:
             if win64_borrows_environment(signature) {
@@ -152,6 +160,7 @@ private micro win64_assemble_static(mut builder: X64ModuleBuilder, member: Win64
 private micro win64_leaf_scalar(scalar: Win64CScalar, abi_type: utf8) -> bool {
     match scalar {
         case CBoolean: return abi_type == "_Bool"
+        case StaticBorrow: return false
         case CDataPointer { ty }: return false
         case CInteger { domain }:
             if domain.width != 64 { return false }
@@ -226,6 +235,7 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
     match member.binding {
         case Some(bound):
             if !win64_same_prototype(bound.prototype, entry) { return Fail("valkyrie.target.conflicting_c_prototype") }
+            if win64_reference_pair(bound.prototype) && !win64_reference_pair(entry) { return Fail("valkyrie.target.conflicting_c_prototype") }
             return Fine(bound.body)
         case None: ()
     }

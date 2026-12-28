@@ -383,7 +383,17 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             let function: MirFunction = module.functions⁅binding.function_index⁆
             match binding.external_import {
                 case Some(entry):
-                    if loans.length() != 0 { return Fail("frame reference cannot cross an external call") }
+                    if win64_reference_pair(entry) {
+                        if entry.static_body.is_none() || loans.length() != 2 { return Fail("missing static reference loans") }
+                        let mut index: usize = 0
+                        while index < loans.length() {
+                            if loans⁅index⁆.position != index || loans⁅index⁆.ty.value != entry.parameter_types⁅index⁆.value {
+                                return Fail("invalid reference loan identity")
+                            }
+                            index = index + 1
+                        }
+                    }
+                    else if loans.length() != 0 { return Fail("frame reference cannot cross an external call") }
                     let word: X64ValueId = match win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry, active.context) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)

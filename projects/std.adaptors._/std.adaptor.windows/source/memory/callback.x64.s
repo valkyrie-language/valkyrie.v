@@ -9,6 +9,13 @@ callback_environment:
     mov rax, rcx
     ret
 
+# prototype _Bool borrowed_ref borrowed_ref
+.globl same_live_reference
+same_live_reference:
+    cmp rcx, rdx
+    sete al
+    ret
+
 # prototype ptr ptr uint64_t
 .globl offset_bytes
 offset_bytes:
