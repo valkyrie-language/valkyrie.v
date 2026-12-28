@@ -102,62 +102,6 @@ structure NodeRecord {
     layout: X64WordRecord
 }
 
-structure NodeStorageLayout {
-    owner: Option<TypeDeclId>
-    memory: X64RecordLayout
-}
-
-micro node_storage_layout(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<NodeStorageLayout, utf8> {
-    if !type_table_is_closed(table, ty) { return Fail("open storage type") }
-    let mut owner: Option<TypeDeclId> = None
-    if type_table_kind_is_nominal(table, ty) { owner = Some(table.records⁅ty.value as usize⁆.declaration) }
-    # A selected representation takes precedence over the declared default.
-    let mut selected: bool = false
-    match records.representations.bindings.get(ty.value as u64) {
-        case Some(choice):
-            match choice {
-                case ProvidedRepresentation { candidate }: selected = true
-                else: ()
-            }
-        case None: ()
-    }
-    if !selected {
-        let mut bits: usize = 0
-        if type_table_is_class(table, ty) {
-            match node_value_width(records, table, ty) {
-                case Fine(width): if width != 1 { return Fail("invalid class reference representation") }
-                case Fail(error): return Fail(error)
-            }
-            let origin: [u32] = [0_u32]
-            return Fine(NodeStorageLayout {owner: owner, memory: X64RecordLayout {
-                size: 8, alignment: 8, offsets: origin, reference_offsets: origin}})
-        }
-        if node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0 { bits = 64 }
-        else if x64_word_boolean(table, ty) { bits = 1 }
-        else {
-            match x64_word_domain(table, ty) {
-                case Fine(domain): bits = domain.width
-                case Fail(_): ()
-            }
-        }
-        if bits != 0 {
-            let field: X64FieldLayout = match x64_scalar_storage(bits) {
-                case Fine(value): value
-                case Fail(error): return Fail(error)
-            }
-            return Fine(NodeStorageLayout { owner: owner, memory: X64RecordLayout {
-                size: field.size, alignment: field.alignment, offsets: [], reference_offsets: [] } })
-        }
-    }
-    if owner.is_none() { return Fail("unsupported storage type") }
-    match node_record_layout(records, table, ty, owner.unwrap()) {
-        case Fine(record):
-            if record.aggregate { return Fail("nested record requires a typed storage layout") }
-            return Fine(NodeStorageLayout { owner: Some(record.owner), memory: record.layout.memory })
-        case Fail(error): return Fail(error)
-    }
-}
-
 micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<NodeRecord, utf8> {
     let record: TypeRecord = match type_table_record(table, ty) {
         case Fine(value): value

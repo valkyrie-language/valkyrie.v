@@ -14,7 +14,7 @@ structure NodeSumCarrier {
     words: usize
 }
 
-private structure NodeVariantField {
+structure NodeVariantField {
     ty: TypeId
     start: usize
     words: usize

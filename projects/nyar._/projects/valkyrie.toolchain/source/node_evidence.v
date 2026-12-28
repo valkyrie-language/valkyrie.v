@@ -67,6 +67,20 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
                         out.number(memory.reference_offsets⁅j⁆ as usize)
                         j = j + 1
                     }
+                    out.number(relocation.layout.conditional.length())
+                    j = 0
+                    while j < relocation.layout.conditional.length() {
+                        let root: NodeStorageRoot = relocation.layout.conditional⁅j⁆
+                        out.number(root.offset as usize)
+                        out.number(root.path.length())
+                        let mut k: usize = 0
+                        while k < root.path.length() {
+                            out.number(root.path⁅k⁆.offset as usize)
+                            out.number(root.path⁅k⁆.ordinal)
+                            k = k + 1
+                        }
+                        j = j + 1
+                    }
                 case None: ()
             }
         case None: out.atom("dynamic")
