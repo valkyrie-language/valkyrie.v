@@ -2,7 +2,7 @@ namespace std.text;
 
 using std.text;
 
-using std.collection::{ArrayStorage};
+using std.collection::{ArrayList};
 
 # 浮点 `Display`：最短可回读十进制文本，纯 V 实现（Dragon4 自由格式）。
 #
@@ -22,14 +22,14 @@ class FloatBig {
 
 imply FloatBig {
     micro new(): Self {
-        let mut storage: ArrayStorage<u32> = ArrayStorage::with_capacity(40)
+        let mut limbs: ArrayList<u32> = ArrayList::new(40)
         let mut index: usize = 0
         while index < 40 {
-            storage.initialize(0 as u32)
+            limbs.push(0 as u32)
             index = index + 1
         }
 
-        return FloatBig { _limbs: storage.finalize() }
+        return FloatBig { _limbs: limbs.to_array() }
     }
 
     micro clone(self): Self {

@@ -3,7 +3,7 @@ namespace std.data.binary;
 using std.data::{DataOutcome, data_outcome_failed, data_outcome_of, data_outcome_partial};
 using std.data.binary.{CodecDiagnostic, codec_diagnostic};
 using std.diagnostic::{Span, new_span};
-using std.collection::{ArrayStorage};
+using std.collection::{ArrayList};
 using std.types::{Option, Some, None};
 
 # std.data.binary — 二进制字节编解码能力层。
@@ -402,23 +402,16 @@ imply DataBitWriter {
     micro finish(mut self) -> [u8] {
         self.align_to_byte()
         let count: usize = self._byte_count
-        let mut bytes: ArrayStorage<u8> = ArrayStorage::with_capacity(count)
+        let mut bytes: ArrayList<u8> = ArrayList::new(count)
         let mut tail: Option<DataWrittenByte> = self._tail
         let mut index: usize = 0
         while index < count {
             let byte: DataWrittenByte = tail.unwrap()
-            bytes.initialize(byte.value)
+            bytes.push(byte.value)
             tail = byte.previous
             index = index + 1
         }
-        let mut left: usize = 0
-        while left < count / 2 {
-            let right: usize = count - 1 - left
-            let value: u8 = bytes.get(left).unwrap()
-            bytes.set(left, bytes.get(right).unwrap())
-            bytes.set(right, value)
-            left = left + 1
-        }
-        return bytes.finalize()
+        bytes.reverse()
+        return bytes.to_array()
     }
 }

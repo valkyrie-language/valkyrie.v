@@ -50,25 +50,24 @@ imply Array<T> {
     }
 
     # 拼接：返回新数组，元素按 `self` 后 `other` 的顺序复制，两端均不被改写。
-    # 新数组经容量载体逐项显式初始化后终局化，不读任何未初始化槽位。
     infix `++`(self, other: [T]): [T] {
         let left: usize = self.length()
         let right: usize = other.length()
         if left + right < left { std::types::panic("Array concatenation overflow") }
-        let mut carrier: ArrayStorage<T> = ArrayStorage::with_capacity(left + right)
+        let mut merged: ArrayList<T> = ArrayList::new(left + right)
         let mut index: usize = 0
         while index < left {
-            carrier.place(index, self⁅index⁆)
+            merged.push(self⁅index⁆)
             index = index + 1
         }
 
         let mut offset: usize = 0
         while offset < right {
-            carrier.place(left + offset, other⁅offset⁆)
+            merged.push(other⁅offset⁆)
             offset = offset + 1
         }
 
-        return carrier.finalize()
+        return merged.to_array()
     }
 }
 

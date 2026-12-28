@@ -1,6 +1,6 @@
 namespace std.data.text;
 
-using std.collection::{ArrayStorage};
+using std.collection::{ArrayList};
 using std.types::{Option, Some, None};
 using std.data.text.{ParserRuleIdentity};
 
@@ -124,25 +124,17 @@ imply GreenBuilder {
         if remaining.is_some() {
             count = remaining.unwrap().count
         }
-        let mut reversed: ArrayStorage<GreenNode> = ArrayStorage::with_capacity(count)
+        let mut reversed: ArrayList<GreenNode> = ArrayList::new(count)
         let mut text_length: usize = 0
         while remaining.is_some() {
             let entry: GreenNodeSequence = remaining.unwrap()
-            reversed.initialize(entry.node)
+            reversed.push(entry.node)
             text_length = text_length + entry.node.text_length
             remaining = entry.previous
         }
-        # The linked list is newest first. Reverse the fully initialized array
-        # in place without exposing a partially initialized slot to readers.
-        let mut children: [GreenNode] = reversed.finalize()
-        let mut left: usize = 0
-        while left < count / 2 {
-            let right: usize = count - left - 1
-            let saved: GreenNode = children⁅left⁆
-            children⁅left⁆ = children⁅right⁆
-            children⁅right⁆ = saved
-            left = left + 1
-        }
+        # The linked list is newest first; reverse the logical children before publication.
+        reversed.reverse()
+        let mut children: [GreenNode] = reversed.to_array()
         self._children = frame.outer_children
         self._frame = frame.outer_frame
         let node: GreenNode = GreenNode { kind: frame.kind, text_length: text_length, children: children }

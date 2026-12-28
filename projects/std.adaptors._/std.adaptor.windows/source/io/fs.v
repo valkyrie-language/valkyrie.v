@@ -25,7 +25,7 @@ using std.io::{
     read_file,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
-using std.collection::{ArrayView, ArrayList, ArrayStorage, array_view};
+using std.collection::{ArrayView, ArrayList, array_view};
 using std.text::{
     utf8,
     Utf8Text,
@@ -130,13 +130,13 @@ private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination:
 }
 
 private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8] {
-    let mut bytes: ArrayStorage<u8> = ArrayStorage::with_capacity(length)
+    let mut bytes: ArrayList<u8> = ArrayList::new(length)
     let mut i: usize = 0
     while i < length {
-        bytes.initialize(offset_const_u8(pointer, i).◇)
+        bytes.push(offset_const_u8(pointer, i).◇)
         i = i + 1
     }
-    return bytes.finalize()
+    return bytes.to_array()
 }
 
 private micro __u16_pack(values: [u16], destination: ◆u16): unit {
@@ -151,13 +151,13 @@ private micro __u16_pack(values: [u16], destination: ◆u16): unit {
 
 private micro __u16_unpack(pointer: ◇u16, length: usize): [u16] {
     # Win32 returns a count in WCHARs bounded by the caller's DWORD capacity.
-    let mut units: ArrayStorage<u16> = ArrayStorage::with_capacity(length)
+    let mut units: ArrayList<u16> = ArrayList::new(length)
     let mut i: usize = 0
     while i < length {
-        units.initialize(__offset_const_u16(pointer, i + i).◇)
+        units.push(__offset_const_u16(pointer, i + i).◇)
         i = i + 1
     }
-    return units.finalize()
+    return units.to_array()
 }
 
 # ── 错误映射 ───────────────────────────────────────────────────────────
