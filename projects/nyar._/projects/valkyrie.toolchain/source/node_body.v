@@ -136,7 +136,7 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
 micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
     mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
     records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
-    edges: HashMap<u64, NodeProviderEdge>, frame: MirFrameObjects
+    edges: HashMap<u64, NodeProviderEdge>, frame: MirFrameObjects, mut active: NodeActivation
 ) -> Result<NodeValue, utf8> {
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let target: X64FunctionId = item.target
@@ -272,6 +272,20 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             return Fine(NodeValue { ty: instruction.ty, words: [flag] })
         case LoadLocal { local, ty }:
             return node_load_local(builder, target, current, locals, local, ty)
+        case LoadCapture { field }:
+            let capture: MirCapture = modules⁅item.module_index⁆.functions⁅item.function_index⁆.captures⁅field.index⁆
+            return node_load_local(builder, target, current, locals, capture.local, instruction.ty)
+        case StoreCapture { field, value }:
+            let capture: MirCapture = modules⁅item.module_index⁆.functions⁅item.function_index⁆.captures⁅field.index⁆
+            let input: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if !capture.shared || input.ty.value != capture.ty.value { return Fail("invalid shared capture assignment") }
+            match node_store_local(builder, target, entry, current, locals, capture.local, input) {
+                case Fine(_): return Fine(input)
+                case Fail(error): return Fail(error)
+            }
         case StoreLocal { local, value, ty }:
             let assigned: NodeValue = match node_value(values, value) {
                 case Fine(found): found
@@ -363,7 +377,12 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, args) {
+            let empty: X64ValueId = match builder.integer_constant(target, current, 0) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let physical: [X64ValueId] = node_call_arguments(active.context, empty, args)
+            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, physical) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -371,9 +390,11 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            return node_receive_call(builder, target, current, instruction.ty, transport, input.area, result)
+            match active.check_call(builder) {
+                case Fine(next): return node_receive_call(builder, target, next, instruction.ty, transport, input.area, result)
+                case Fail(error): return Fail(error)
+            }
         case Closure { declaration, captures }:
-            if captures.length() != 0 { return Fail("unsupported closure environment") }
             if !node_function_value(table, instruction.ty) { return Fail("invalid function carrier") }
             let body: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, []) {
                 case Fine(id): id
@@ -383,13 +404,16 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
-            return Fine(NodeValue { ty: instruction.ty, words: [address] })
+            match node_capture_environment(builder, active, locals, captures) {
+                case Fine(environment): return Fine(NodeValue {ty: instruction.ty, words: [address, environment]})
+                case Fail(error): return Fail(error)
+            }
         case InvokeValue { callee, arguments }:
             let callback: NodeValue = match node_value(values, callee) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            if !node_function_value(table, callback.ty) || callback.words.length() != 1 { return Fail("invalid indirect callee") }
+            if !node_function_value(table, callback.ty) || callback.words.length() != 2 { return Fail("invalid indirect callee") }
             let signature: TypeRecord = match type_table_record(table, callback.ty) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
@@ -412,7 +436,8 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, args) {
+            let physical: [X64ValueId] = node_call_arguments(active.context, callback.words⁅1⁆, args)
+            let input: X64InternalCallInput = match x64_prepare_internal_call(builder, target, current, transport, physical) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -420,7 +445,10 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(id): id
                 case Fail(error): return Fail(error)
             }
-            return node_receive_call(builder, target, current, instruction.ty, transport, input.area, result)
+            match active.check_call(builder) {
+                case Fine(next): return node_receive_call(builder, target, next, instruction.ty, transport, input.area, result)
+                case Fail(error): return Fail(error)
+            }
         else: return Fail("unsupported instruction")
     }
 }
@@ -434,7 +462,7 @@ private micro node_receive_call(mut builder: X64ModuleBuilder, target: X64Functi
     }
 }
 
-micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: NodeRecordLayouts, edges: HashMap<u64, NodeProviderEdge>) -> Result<bool, utf8> {
+micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, item: NodeBody, records: NodeRecordLayouts, edges: HashMap<u64, NodeProviderEdge>, library: utf8) -> Result<bool, utf8> {
     let function: MirFunction = modules⁅item.module_index⁆.functions⁅item.function_index⁆
     let table: TypeTable = modules⁅item.module_index⁆.type_table
     let frame: MirFrameObjects = item.frame
@@ -474,7 +502,21 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         }
     }
     let mut locals: HashMap<u64, NodeLocal> = HashMap::new(function.local_count)
-    match node_enter(builder, target, entry, function, table, records, locals, first_parameter, frame.parameters) {
+    let context: X64ValueId = match builder.parameter(target, entry, first_parameter, I64) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let environment: X64ValueId = match builder.parameter(target, entry, first_parameter + 1 as u32, I64) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let mut active: NodeActivation = NodeActivation {library: library, function: target, context: context,
+        environment: environment, current: entry, failure: None, transport: transport}
+    match node_enter(builder, target, entry, function, table, records, locals, first_parameter + 2 as u32, frame.parameters) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    match node_bind_captures(builder, active, function, table, records, locals) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
@@ -489,10 +531,11 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         match blocks.get(body.id.index as u64) {
             case None: ()
             case Some(current):
+                if position != entry_position { active.current = current }
                 let mut i: usize = 0
                 while i < body.instructions.length() {
                     let instruction: MirInstruction = body.instructions⁅i⁆
-                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, current, entry, records, locals, values, instruction, edges, frame) {
+                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, active.current, entry, records, locals, values, instruction, edges, frame, active) {
                         case Fine(value): value
                         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
                     }
@@ -502,7 +545,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                     if values.insert(instruction.result as u64, projected).is_some() { return Fail("duplicate SSA definition") }
                     i = i + 1
                 }
-                match node_terminate(builder, target, current, blocks, values, table, function.return_type, transport, area, body.terminator) {
+                match node_terminate(builder, target, active.current, blocks, values, table, function.return_type, transport, area, body.terminator) {
                     case Fine(_): ()
                     case Fail(error): return Fail(error)
                 }

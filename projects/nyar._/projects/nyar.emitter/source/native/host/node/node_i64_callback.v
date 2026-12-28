@@ -7,7 +7,7 @@ using std.types.{Result, Fine, Fail};
 
 # 每个回调有自己的参数区。argc 是输入容量和输出实参个数；多留一个位置检测多参。
 micro node_export_callback(
-    mut builder: X64ModuleBuilder, imports: NodeCallbackImports, target: NodeExport
+    mut builder: X64ModuleBuilder, imports: NodeCallbackImports, target: NodeExport, scoped: bool
 ) -> Result<X64FunctionId, utf8> {
     let function: X64FunctionId = node_callback_function(builder)
     let start: X64BlockId = match builder.create_block(function) {
@@ -86,6 +86,23 @@ micro node_export_callback(
 
     let mut current: X64BlockId = first
     let mut inputs: ArrayList<X64ValueId> = ArrayList::new(target.parameters.length())
+    let mut context: X64ValueId = zero
+    if scoped {
+        context = match builder.stack_area(function, current, 2) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(function, current, context, 0, Mem64, env) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(function, current, context, 8, Mem64, zero) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        inputs.push(context)
+        inputs.push(zero)
+    }
     let mut index: usize = 0
     while index < target.parameters.length() {
         let displacement: i32 = match x64_word_offset(index) {
@@ -137,6 +154,21 @@ micro node_export_callback(
     let answer: X64ValueId = match builder.call(function, current, target.function, inputs.to_array()) {
         case Fine(value): value
         case Fail(error): return Fail(error)
+    }
+    if scoped {
+        let status: X64ValueId = match builder.load(function, current, context, 8, Mem64) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let ok: X64BlockId = match builder.create_block(function) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        match builder.terminate(function, current, BranchIfZero {condition: status, then_block: ok, else_block: failure}) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        current = ok
     }
     let create: [X64ValueId] = [env, answer, output]
     let finish: X64BlockId = match node_checked_call(builder, function, current, failure, imports.create_bigint, create) {

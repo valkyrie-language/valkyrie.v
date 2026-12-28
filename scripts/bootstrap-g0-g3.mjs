@@ -290,6 +290,45 @@ function previous(index, frozen) {
     return {...delivery, out, graph};
 }
 
+// Runtime arguments and two simultaneous environments distinguish a callable
+// from a code pointer, a borrowed stack address, or a single global cell.
+const closureFixture = `namespace sample;
+using std.primitive;
+micro make(value:i64) -> micro(i64) -> i64 {
+    return micro(other:i64) -> i64 { return value }
+}
+micro apply(f:micro(i64)->i64, x:i64)->i64 { return f(x) }
+[export] micro retained(x:i64,y:i64)->i64 {
+    let f = make(x)
+    let g = make(y)
+    return apply(f,g(x))
+}
+[export] micro shared(x:i64,y:i64)->i64 {
+    let mut a:i64 = x
+    let read = micro()->i64 { return a }
+    let set = micro(v:i64)->i64 { a = v; return a }
+    set(y)
+    return read()
+}
+[export] micro nested(x:i64,y:i64)->i64 {
+    let f = micro()->i64 { let g = micro()->i64 { return x }; return g() }
+    return f()
+}
+`;
+
+function executeFixture() {
+    const assert = require('node:assert/strict');
+    const a = require(process.argv[1]);
+    for (const x of [-110n, 0n, 7n, 12001n]) {
+        assert.equal(a.pickNumber(x), x + 35n);
+        for (const y of [-(1n << 63n), 0n, 13n, (1n << 63n) - 1n]) {
+            assert.equal(a.retained(x, y), x);
+            assert.equal(a.shared(x, y), y);
+            assert.equal(a.nested(x, y), x);
+        }
+    }
+}
+
 function verify(g2, g3) {
     gates.artifact_generation = true;
     verifyInput(snapshot);
@@ -297,6 +336,7 @@ function verify(g2, g3) {
     for (const [name, item] of [['G2', g2], ['G3', g3]]) {
         const fixtureInput = inputFor(name + '-fixture');
         const fixture = writeNodeArithmeticFixture(join(fixtureInput, 'fixture'), target);
+        writeFileSync(join(fixture.app, 'source', 'closures.v'), closureFixture, {flag: 'wx'});
         const fixtureManifest = snapshotManifest(fixtureInput);
         const fixtureDigest = digest(JSON.stringify(fixtureManifest));
         if (name === 'G2') {
@@ -310,7 +350,9 @@ function verify(g2, g3) {
         assert.equal(digest(JSON.stringify(snapshotManifest(fixtureInput))), report.fixtureInputDigest, 'Fixture input changed');
         const fixtureDelivery = readVDelivery(fixtureOut, {});
         verifyBootstrapPackageGraph(fixtureDelivery.request, fixtureInput, fixture.app, new Map(fixtureManifest));
-        run(['-e', 'const a=require(process.argv[1]); if (a.pickNumber(7n)!==42n) process.exitCode=1;', fixtureDelivery.file], name + ': execute fixture output');
+        run(['-e', '(' + executeFixture.toString() + ')()', fixtureDelivery.file], name + ': execute fixture output');
+        assert.equal(hash(item.file), item.artifactDigest, 'Compiler changed while building the fixture');
+        assert.equal(hash(fixtureDelivery.file), fixtureDelivery.artifactDigest, 'Fixture changed during execution');
     }
     gates.execution = true;
     save('Compare G2 and G3 semantic evidence');

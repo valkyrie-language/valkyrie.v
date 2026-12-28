@@ -67,7 +67,7 @@ micro node_value_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId)
             return Fine(width)
         else: ()
     }
-    if node_utf8_span(table, ty) { return Fine(2) }
+    if node_utf8_span(table, ty) || node_function_value(table, ty) { return Fine(2) }
     if node_word_result(records, table, ty) { return Fine(1) }
     if node_is_sum(records, table, ty) {
         match node_sum_carrier(records, table, ty) {

@@ -62,13 +62,14 @@ micro node_enum_size(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -
 
 micro node_word_result(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
-    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || node_function_value(table, ty)
+    return node_word_integer(table, ty) || x64_word_boolean(table, ty)
         || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 
 micro node_return_transport(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<X64InternalReturn, utf8> {
     if !type_table_is_closed(table, ty) { return Fail("open return type") }
     if type_table_is_unit(table, ty) { return x64_internal_return(0) }
+    if node_function_value(table, ty) || node_utf8_span(table, ty) { return x64_internal_return(2) }
     if node_word_result(records, table, ty) { return x64_internal_return(1) }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported return layout") }
     if node_is_sum(records, table, ty) {

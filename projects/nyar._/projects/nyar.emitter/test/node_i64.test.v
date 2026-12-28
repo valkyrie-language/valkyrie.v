@@ -32,11 +32,12 @@ micro test_node_i64_export_contract() -> unit {
     let valid: [NodeExport] = [target]
     let duplicate: [NodeExport] = [target, target]
     let wrong: [NodeExport] = [NodeExport { name: "bad", function: function, parameters: none }]
-    node_expect_invalid_export(node_wrap_exports(builder, valid, ""))
-    node_expect_invalid_export(node_wrap_exports(builder, duplicate, "host"))
-    node_expect_invalid_export(node_wrap_exports(builder, wrong, "host"))
+    node_expect_invalid_export(node_wrap_exports(builder, valid, "", false))
+    node_expect_invalid_export(node_wrap_exports(builder, duplicate, "host", false))
+    node_expect_invalid_export(node_wrap_exports(builder, wrong, "host", false))
+    node_expect_invalid_export(node_wrap_exports(builder, valid, "host", true))
     if builder.imports.length() != 0 || builder.functions.length() != 1 { panic("rejection mutated module") }
-    node_wrap_exports(builder, valid, "host").unwrap()
+    node_wrap_exports(builder, valid, "host", false).unwrap()
     let module: X64Module = builder.finish().unwrap()
     if module.exports.length() != 1 || module.exports⁅0⁆.name != "napi_register_module_v1" {
         panic("expected only the Node registration export")
@@ -59,14 +60,14 @@ micro test_node_utf8_requires_two_words() -> unit {
     let zero: X64ValueId = builder.integer_constant(bad, start, 0).unwrap()
     builder.terminate(bad, start, ReturnValue { value: zero }).unwrap()
     let wrong: [NodeExport] = [NodeExport { name: "bad", function: bad, parameters: text }]
-    node_expect_invalid_export(node_wrap_exports(builder, wrong, "host"))
+    node_expect_invalid_export(node_wrap_exports(builder, wrong, "host", false))
     let words: [X64Scalar] = [I64, I64]
     let function: X64FunctionId = builder.declare_function(X64Signature { parameters: words, returns: Some(I64) })
     let entry: X64BlockId = builder.create_block(function).unwrap()
     let length: X64ValueId = builder.parameter(function, entry, 1, I64).unwrap()
     builder.terminate(function, entry, ReturnValue { value: length }).unwrap()
     let valid: [NodeExport] = [NodeExport { name: "byteLength", function: function, parameters: text }]
-    node_wrap_exports(builder, valid, "host").unwrap()
+    node_wrap_exports(builder, valid, "host", false).unwrap()
     let module: X64Module = builder.finish().unwrap()
     let mut index: usize = 0
     while index < module.imports.length() {

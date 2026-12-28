@@ -143,8 +143,27 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
             slots.operands(out, arguments)
         case Closure { declaration, captures }:
             out.atom("closure")
-            if captures.length() != 0 { out.valid = false }
             evidence_callee(ids, out, calls, declaration)
+            out.number(captures.length())
+            let mut capture_index: usize = 0
+            while capture_index < captures.length() {
+                let capture: MirCapture = captures⁅capture_index⁆
+                slots.local(out, capture.source.index)
+                out.number(capture.field.index)
+                out.flag(capture.shared)
+                ids.encode_type(out, capture.ty)
+                capture_index = capture_index + 1
+            }
+        case LoadCapture { field }:
+            out.atom("capture-load")
+            out.number(field.index)
+        case StoreCapture { field, value }:
+            out.atom("capture-store")
+            out.number(field.index)
+            slots.operand(out, value)
+        case ArrayLiteral { elements }:
+            out.atom("array-literal")
+            slots.operands(out, elements)
         case InvokeValue { callee, arguments }:
             out.atom("indirect")
             slots.operand(out, callee)
@@ -194,7 +213,7 @@ private micro evidence_literal(mut out: SemanticEncoding, pattern: HirPatternVal
 }
 
 micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<BodyEvidence, utf8> {
-    if body.entry_block.is_none() || body.captures.length() != 0 { return Fail("missing or captured body") }
+    if body.entry_block.is_none() { return Fail("missing body") }
     let mut slots: BodyNumbering = BodyNumbering { blocks: HashMap::new(0), order: ArrayList::new(0),
         results: HashMap::new(0), locals: HashMap::new(0), next_local: 0 }
     let mut blocks: HashMap<u32, MirBlock> = HashMap::new(body.blocks.length())
@@ -258,6 +277,16 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
         ids.encode_type(out, parameter.ty)
         out.flag(parameter.is_mutable)
         out.flag(parameter.is_self)
+        i = i + 1
+    }
+    out.number(body.captures.length())
+    i = 0
+    while i < body.captures.length() {
+        let capture: MirCapture = body.captures⁅i⁆
+        slots.local(out, capture.local.index)
+        out.number(capture.field.index)
+        out.flag(capture.shared)
+        ids.encode_type(out, capture.ty)
         i = i + 1
     }
     out.number(slots.order.length())

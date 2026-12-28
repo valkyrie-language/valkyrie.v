@@ -196,11 +196,12 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
         case Fine(value): value
         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
     }
-    if function.captures.length() != 0 { return Fail("unsupported closure environment: " ++ function.symbol) }
     # Internal calls use the projected machine signature. Only the host export
     # boundary converts values to Node parameters.
     let mut parameters: ArrayList<X64Scalar> = ArrayList::new(function.params.length())
     if transport.result_parameter_count() != 0 { parameters.push(I64) }
+    parameters.push(I64) # Synchronous host context
+    parameters.push(I64) # Closure environment, null for direct calls
     let mut i: usize = 0
     while i < function.params.length() {
         let width: usize = match node_parameter_width(records, table, function.params⁅i⁆.ty, frame.parameters, i) {
@@ -255,6 +256,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
             while i < functions.length() {
                 let function: MirFunction = functions⁅i⁆
                 if checked.is_root(function.declaration) {
+                    if function.captures.length() != 0 { return Fail("captured export has no environment") }
                     if !node_i64_carrier(modules⁅m⁆.type_table, function.return_type) { return Fail("unsupported Node export result") }
                     let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, function.declaration, []) {
                         case Fine(value): value
@@ -276,14 +278,14 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
     let mut next: usize = 0
     while next < pending.length() {
         let item: NodeBody = pending⁅next⁆
-        match project_node_body(builder, modules, bodies, pending, item, records, edges) {
+        match project_node_body(builder, modules, bodies, pending, item, records, edges, library) {
             case Fail(error): return Fail(error)
             case Fine(_): ()
         }
         next = next + 1
     }
     let surface: [NodeExport] = exports.to_array()
-    match node_wrap_exports(builder, surface, library) {
+    match node_wrap_exports(builder, surface, library, true) {
         case Fail(error): return Fail(error)
         case Fine(_): ()
     }

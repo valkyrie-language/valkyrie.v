@@ -34,7 +34,7 @@ micro node_valid_c_string(text: utf8) -> bool {
     return index != 0
 }
 
-micro node_validate_exports(builder: X64ModuleBuilder, exports: [NodeExport]) -> Result<bool, utf8> {
+micro node_validate_exports(builder: X64ModuleBuilder, exports: [NodeExport], scoped: bool) -> Result<bool, utf8> {
     if exports.length() == 0 || builder.has_entry || builder.exports.length() != 0 {
         return Fail("Node 模块需要宿主导出列表且不能已有入口或原生导出")
     }
@@ -56,6 +56,7 @@ micro node_validate_exports(builder: X64ModuleBuilder, exports: [NodeExport]) ->
         let signature: X64Signature = builder.functions⁅position as usize⁆.signature
         let mut logical: usize = 0
         let mut words: usize = 0
+        if scoped { words = 2 }
         while logical < target.parameters.length() {
             words = words + node_parameter_words(target.parameters⁅logical⁆)
             logical = logical + 1
@@ -82,10 +83,10 @@ micro node_validate_exports(builder: X64ModuleBuilder, exports: [NodeExport]) ->
 }
 
 micro node_wrap_exports(
-    mut builder: X64ModuleBuilder, exports: [NodeExport], runtime_library: utf8
+    mut builder: X64ModuleBuilder, exports: [NodeExport], runtime_library: utf8, scoped: bool
 ) -> Result<bool, utf8> {
     if !node_valid_c_string(runtime_library) { return Fail("Node 宿主导入库名无效") }
-    match node_validate_exports(builder, exports) {
+    match node_validate_exports(builder, exports, scoped) {
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
@@ -122,7 +123,7 @@ micro node_wrap_exports(
     let mut index: usize = 0
     while index < exports.length() {
         let target: NodeExport = exports⁅index⁆
-        let callback: X64FunctionId = match node_export_callback(builder, imports, target) {
+        let callback: X64FunctionId = match node_export_callback(builder, imports, target, scoped) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
