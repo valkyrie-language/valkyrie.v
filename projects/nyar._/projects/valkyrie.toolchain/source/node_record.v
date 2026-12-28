@@ -62,7 +62,7 @@ micro node_enum_size(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -
 
 micro node_word_result(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
-    return node_word_integer(table, ty) || x64_word_boolean(table, ty)
+    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || type_table_is_class(table, ty)
         || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 

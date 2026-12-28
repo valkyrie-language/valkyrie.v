@@ -231,14 +231,15 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             return Fail("invalid tuple position")
         case StructNew { declaration, field_ids, field_values }:
             if type_table_is_class(table, instruction.ty) {
+                let mut frame_local: bool = false
                 let mut i: usize = 0
                 while i < frame.constructors.length() {
                     if frame.constructors⁅i⁆ == instruction.result {
-                        return node_class_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
+                        frame_local = true
                     }
                     i = i + 1
                 }
-                return Fail("uncertified class construction")
+                return node_class_new(builder, active, frame_local, records, table, values, instruction.ty, declaration, field_ids, field_values)
             }
             return node_record_new(builder, target, current, records, table, values, instruction.ty, declaration, field_ids, field_values)
         case FieldGet { object, field }:
@@ -480,14 +481,11 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
     let mut b: usize = 0
     while b < function.blocks.length() {
         let body: MirBlock = function.blocks⁅b⁆
-        let mut destination: X64BlockId = entry
-        if body.id.index != first.index {
-            destination = match builder.create_block(target) {
-                case Fine(value): value
-                case Fail(error): return Fail(error)
-            }
+        let destination: X64BlockId = match builder.create_block(target) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
         }
-        else { entry_position = b }
+        if body.id.index == first.index { entry_position = b }
         if blocks.insert(body.id.index as u64, destination).is_some() { return Fail("duplicate block") }
         b = b + 1
     }
@@ -520,6 +518,11 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
+    # A back edge to the MIR entry must never rebind arguments or shared cells.
+    match builder.terminate(target, active.current, Jump {target: blocks.get(first.index as u64).unwrap()}) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
     let mut values: HashMap<u64, NodeValue> = HashMap::new(function.value_count as usize)
     b = 0
     while b < function.blocks.length() {
@@ -531,7 +534,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
         match blocks.get(body.id.index as u64) {
             case None: ()
             case Some(current):
-                if position != entry_position { active.current = current }
+                active.current = current
                 let mut i: usize = 0
                 while i < body.instructions.length() {
                     let instruction: MirInstruction = body.instructions⁅i⁆

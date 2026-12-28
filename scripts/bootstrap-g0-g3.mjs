@@ -314,6 +314,29 @@ micro apply(f:micro(i64)->i64, x:i64)->i64 { return f(x) }
     let f = micro()->i64 { let g = micro()->i64 { return x }; return g() }
     return f()
 }
+class Cell { value:i64 }
+class Pair { first:Cell, read:micro(i64)->i64, second:Cell }
+micro create(v:i64)->Cell { return Cell { value:v } }
+micro write(mut cell:Cell,v:i64)->i64 { cell.value=v; return cell.value }
+micro forward(mut cell:Cell,v:i64)->i64 { return write(cell,v) }
+micro keep(cell:Cell)->micro(i64)->i64 { return micro(ignored:i64)->i64 { return cell.value } }
+micro pair(x:i64,y:i64)->Pair {
+    let left:Cell=create(x)
+    return Pair { second:create(y), read:keep(left), first:left }
+}
+[export] micro aliasing(x:i64,y:i64)->i64 {
+    let mut p:Pair=pair(x,y)
+    let saved=p.read
+    forward(p.first,y)
+    p.first=create(x)
+    return saved(x)
+}
+[export] micro separate(x:i64,y:i64)->i64 {
+    let mut p:Pair=pair(x,y)
+    p.first.value=y
+    p.second=create(x)
+    return p.second.value
+}
 `;
 
 function executeFixture() {
@@ -325,6 +348,8 @@ function executeFixture() {
             assert.equal(a.retained(x, y), x);
             assert.equal(a.shared(x, y), y);
             assert.equal(a.nested(x, y), x);
+            assert.equal(a.aliasing(x, y), y);
+            assert.equal(a.separate(x, y), x);
         }
     }
 }

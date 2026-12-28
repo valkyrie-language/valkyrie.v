@@ -156,7 +156,7 @@ private micro node_verify_frame_call(declaration: DeclarationId, function: MirFu
         if loan.ty.value != parameter.ty.value { return Fail("different frame reference type") }
         if parameter.is_mutable && !loan.writable { return Fail("mutable frame parameter requires a writable argument") }
         let owner: TypeDeclId = table.records⁅loan.ty.value as usize⁆.declaration
-        match node_class_fields(records, table, loan.ty, owner) {
+        match node_class_layout(records, table, loan.ty, owner) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
@@ -179,7 +179,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
     let frame: MirFrameObjects = match binding.frame_proof {
         case Some(found): found
         case None:
-            match mir_frame_objects(function, table) {
+            match mir_scoped_objects(function, table) {
                 case Fine(found): found
                 case Fail(error): return Fail(error ++ ": " ++ function.symbol)
             }
