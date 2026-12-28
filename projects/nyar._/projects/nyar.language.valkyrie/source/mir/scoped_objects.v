@@ -49,6 +49,12 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
                     if !type_table_is_closed(table, op.ty) { return Fail("open reference value") }
                     references.insert(op.result, op.ty)
                 }
+                # Scalar results carry data, never a borrow of the source.
+                # In particular, allocating by a computed length does not
+                # make the fresh allocation an alias of the measured object.
+                else if type_table_is_integer(table, op.ty) || type_table_is_bool(table, op.ty)
+                    || type_table_is_float(table, op.ty) || type_table_is_char(table, op.ty)
+                    || type_table_is_unit(table, op.ty) { continue }
                 match op.kind {
                     case LoadLocal { local, ty }:
                         if slots.contains_key(local.index) { values.insert(op.result, true) }
