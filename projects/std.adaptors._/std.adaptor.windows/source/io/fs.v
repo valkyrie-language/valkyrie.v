@@ -177,12 +177,24 @@ private micro is_invalid_handle(handle: ◆Win32Handle) -> bool {
     return (handle as usize) == (0_usize - 1_usize)
 }
 
-# The runtime must preserve the concrete handle type and its ownership.
+# The same pointer is owned from successful open until CloseHandle. The
+# representation is private to the platform and carries no extra indirection.
+[host_provider(std::io::FileHandle)]
+private structure NativeFileHandle { pointer: ◆Win32Handle }
+
 [host_contract]
 private micro file_handle_from_native(handle: ◆Win32Handle) -> FileHandle
 
+[host_provider(file_handle_from_native)]
+private micro adopt_native(handle: ◆Win32Handle) -> NativeFileHandle {
+    return NativeFileHandle {pointer: handle}
+}
+
 [host_contract]
 private micro handle_of(handle: FileHandle) -> ◆Win32Handle
+
+[host_provider(handle_of)]
+private micro borrow_native(handle: NativeFileHandle) -> ◆Win32Handle { return handle.pointer }
 
 # ── UTF-8 / UTF-16 转换（全部在本标准库实现）──────────────────────────
 

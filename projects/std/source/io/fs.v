@@ -33,6 +33,7 @@ enums FileOpenMode {
 
 # 不透明文件句柄：宿主侧描述符的载体，std 只保存与移交。
 [opaque]
+[host_contract]
 structure FileHandle { }
 
 structure File {

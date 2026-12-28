@@ -391,7 +391,11 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                     return Fine(NodeValue { ty: instruction.ty, words: [word] })
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
-            if instruction.ty.value != function.return_type.value { return Fail("inconsistent call result type") }
+            let required_result: TypeId = match edges.get(declaration.index as u64) {
+                case Some(edge): edge.contract.return_type
+                case None: function.return_type
+            }
+            if instruction.ty.value != required_result.value { return Fail("inconsistent call result type") }
             let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, loans) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
@@ -610,9 +614,10 @@ private micro node_provider_records_match(records: NodeRecordLayouts, table: Typ
     let mut i: usize = 0
     while i < edge.representations.length() {
         let position: usize = edge.representations⁅i⁆.position
-        if position >= edge.contract.params.length() || position >= implementation.params.length() { return false }
-        let source: TypeId = edge.contract.params⁅position⁆.ty
-        let target: TypeId = implementation.params⁅position⁆.ty
+        if position > edge.contract.params.length() || edge.contract.params.length() != implementation.params.length() { return false }
+        let result_slot: bool = position == edge.contract.params.length()
+        let source: TypeId = if result_slot { edge.contract.return_type } else { edge.contract.params⁅position⁆.ty }
+        let target: TypeId = if result_slot { implementation.return_type } else { implementation.params⁅position⁆.ty }
         let source_owner: TypeDeclId = table.records⁅source.value as usize⁆.declaration
         let target_owner: TypeDeclId = table.records⁅target.value as usize⁆.declaration
         let layout: NodeRecord = match node_record_layout(records, table, source, source_owner) {
@@ -628,6 +633,7 @@ private micro node_provider_records_match(records: NodeRecordLayouts, table: Typ
             || offered.layout.fields.length() != layout.layout.fields.length() { return false }
         let mut field: usize = 0
         while field < layout.layout.fields.length() {
+            if layout.field_types⁅field⁆.value != offered.field_types⁅field⁆.value { return false }
             let a: X64WordField = layout.layout.fields⁅field⁆
             let b: X64WordField = offered.layout.fields⁅field⁆
             if a.word != b.word || a.shift != b.shift || a.bits != b.bits { return false }

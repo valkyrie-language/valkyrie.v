@@ -89,17 +89,19 @@ private micro representation_signature(mut ids: SemanticIdentities, records: Nod
     out.number(edge.contract.params.length())
     let mut i: usize = 0
     let mut w: usize = 0
-    while i < edge.contract.params.length() {
-        let required: MirParam = edge.contract.params⁅i⁆
-        ids.encode_type(out, required.ty)
-        out.flag(required.is_mutable)
+    while i <= edge.contract.params.length() {
+        let result_slot: bool = i == edge.contract.params.length()
+        let required: TypeId = if result_slot { edge.contract.return_type } else { edge.contract.params⁅i⁆.ty }
+        ids.encode_type(out, required)
+        let mutable: bool = if result_slot { false } else { edge.contract.params⁅i⁆.is_mutable }
+        out.flag(mutable)
         let adapted: bool = w < edge.representations.length() && edge.representations⁅w⁆.position == i
         out.flag(adapted)
         if adapted {
-            let ty: TypeId = implementation.params⁅i⁆.ty
+            let ty: TypeId = if result_slot { implementation.return_type } else { implementation.params⁅i⁆.ty }
             ids.encode_type(out, ty)
-            let owner: TypeDeclId = table.records⁅required.ty.value as usize⁆.declaration
-            let layout: NodeRecord = match node_record_layout(records, table, required.ty, owner) {
+            let owner: TypeDeclId = table.records⁅required.value as usize⁆.declaration
+            let layout: NodeRecord = match node_record_layout(records, table, required, owner) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -117,7 +119,7 @@ private micro representation_signature(mut ids: SemanticIdentities, records: Nod
         }
         i = i + 1
     }
-    if w != edge.representations.length() { return Fail("unrecorded provider parameter") }
+    if w != edge.representations.length() { return Fail("unrecorded provider slot") }
     return out.digest()
 }
 

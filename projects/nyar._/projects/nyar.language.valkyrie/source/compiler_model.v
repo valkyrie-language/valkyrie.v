@@ -85,13 +85,14 @@ structure ProviderInstances {
     implementation: ItemInstanceId
 }
 
-structure ProviderParameterRepresentation {
+structure ProviderSlotRepresentation {
+    # Explicit parameter positions followed by the single result slot.
     position: usize
     type_candidate: usize
 }
 
 structure ValkyrieProviderCandidate {
-    representations: [ProviderParameterRepresentation]
+    representations: [ProviderSlotRepresentation]
     instances: Option<ProviderInstances>
     contract_id: DeclarationId
     implementation_id: DeclarationId

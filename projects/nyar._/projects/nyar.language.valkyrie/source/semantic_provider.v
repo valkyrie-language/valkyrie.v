@@ -65,7 +65,7 @@ imply ValkyrieAnalyzer {
         let name: utf8 = parts⁅parts.length() - 1⁆
         let mut cursor: i64 = self._symbol_index.lookup(name)
         let mut selected: Option<i32> = None
-        let mut representations: [ProviderParameterRepresentation] = []
+        let mut representations: [ProviderSlotRepresentation] = []
         let mut found: bool = false
         let mut ambiguous: bool = scope.ambiguous
         while cursor >= 0 && !ambiguous {
@@ -74,7 +74,7 @@ imply ValkyrieAnalyzer {
             if item.implementation.is_none() || !item.implementation.unwrap().is_contract()
                 || !self.contract_in_scope(origin, scope, parts, item) { continue }
             found = true
-            let signature: Option<[ProviderParameterRepresentation]> = self.provider_representation_signature(item, provider)
+            let signature: Option<[ProviderSlotRepresentation]> = self.provider_representation_signature(item, provider)
             if signature.is_none() { continue }
             if selected.is_some() { ambiguous = true }
             else {
@@ -110,13 +110,12 @@ imply ValkyrieAnalyzer {
     }
 
     micro provider_representation_signature(mut self, contract: ValkyrieFunctionSymbol,
-        provider: ValkyrieFunctionSymbol) -> Option<[ProviderParameterRepresentation]> {
+        provider: ValkyrieFunctionSymbol) -> Option<[ProviderSlotRepresentation]> {
         if self.provider_signature_matches(contract, provider) { return Some([]) }
         if self._type_hosts.candidates.length() == 0 || contract.type_parameters.length() != provider.type_parameters.length()
             || contract.owner_type.length() != 0 || provider.owner_type.length() != 0
             || contract.param_types.length() != provider.param_types.length() { return None }
         if provider.implementation.is_none() || !provider.implementation.unwrap().has_body() { return None }
-        if !self.same_signature_type(contract.return_type, provider.return_type, contract, provider) { return None }
         let required: ValkyrieFunction = self._modules⁅contract.module_index⁆.functions⁅contract.function_index⁆
         let offered: ValkyrieFunction = self._modules⁅provider.module_index⁆.functions⁅provider.function_index⁆
         # Compare bound signatures in one parameter environment. Both names at
@@ -138,13 +137,14 @@ imply ValkyrieAnalyzer {
         let offered_scope: ValkyrieInstanceBindings = ValkyrieInstanceBindings {
             parameters: provider.type_parameters, arguments: arguments, projection_owner: None, receiver: None
         }
-        let mut witnesses: ArrayList<ProviderParameterRepresentation> = ArrayList::new(0)
+        let mut witnesses: ArrayList<ProviderSlotRepresentation> = ArrayList::new(0)
         let mut i: usize = 0
-        while i < contract.param_types.length() {
-            let left: utf8 = contract.param_types⁅i⁆
-            let right: utf8 = provider.param_types⁅i⁆
-            let mutable: bool = required.parameters⁅i⁆.is_mutable
-            if mutable != offered.parameters⁅i⁆.is_mutable { return None }
+        while i <= contract.param_types.length() {
+            let result_slot: bool = i == contract.param_types.length()
+            let left: utf8 = if result_slot { contract.return_type } else { contract.param_types⁅i⁆ }
+            let right: utf8 = if result_slot { provider.return_type } else { provider.param_types⁅i⁆ }
+            let mutable: bool = !result_slot && required.parameters⁅i⁆.is_mutable
+            if !result_slot && mutable != offered.parameters⁅i⁆.is_mutable { return None }
             if !self.same_signature_type(left, right, contract, provider) {
                 if mutable || valkyrie_strip_mut_prefix(left) != valkyrie_trim_type_text(left)
                     || valkyrie_strip_mut_prefix(right) != valkyrie_trim_type_text(right) { return None }
@@ -162,7 +162,7 @@ imply ValkyrieAnalyzer {
                 if j >= self._type_hosts.candidates.length() || self._type_hosts.candidates⁅j⁆.opaque { return None }
                 let shape: Option<ProductShape> = self._hir_types.products⁅right_type.declaration.value as usize⁆
                 if shape.is_none() || shape.unwrap().is_class || shape.unwrap().field_count == 0 { return None }
-                witnesses.push(ProviderParameterRepresentation { position: i, type_candidate: j })
+                witnesses.push(ProviderSlotRepresentation { position: i, type_candidate: j })
             }
             i = i + 1
         }

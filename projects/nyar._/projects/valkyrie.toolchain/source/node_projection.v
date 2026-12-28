@@ -33,7 +33,7 @@ structure NodeBody {
 structure NodeProviderEdge {
     contract: MirFunction
     implementation: DeclarationId
-    representations: [ProviderParameterRepresentation]
+    representations: [ProviderSlotRepresentation]
 }
 
 private micro node_provider_edges(modules: [MirModule], plan: ProviderPlan) -> Result<HashMap<u64, NodeProviderEdge>, utf8> {

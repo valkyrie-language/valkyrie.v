@@ -21,7 +21,7 @@ structure ProviderBinding {
     contract_id: DeclarationId
     implementation_id: DeclarationId
     candidate: usize
-    representations: [ProviderParameterRepresentation]
+    representations: [ProviderSlotRepresentation]
 }
 
 structure ExternalUse {
@@ -113,28 +113,28 @@ micro provider_conditions_match(conditions: ProviderConditions, platform: Option
 }
 
 # Receiver spelling does not affect the explicit parameter list of the
-# implementation. Only checked provider edges may have different parameter types.
+# implementation. Only checked provider edges may have different slot types.
 micro provider_signature(contract: MirFunction, body: MirFunction, table: TypeTable,
-    witnesses: [ProviderParameterRepresentation], types: TypeHostDeclarations) -> bool {
+    witnesses: [ProviderSlotRepresentation], types: TypeHostDeclarations) -> bool {
     if body.implementation.is_contract() || !mir_valid_callable_source(body)
         || body.captures.length() != 0 || contract.captures.length() != 0
-        || body.params.length() != contract.params.length()
-        || body.return_type.value != contract.return_type.value { return false }
+        || body.params.length() != contract.params.length() { return false }
     let mut i: usize = 0
     let mut w: usize = 0
-    while i < body.params.length() {
-        let required: MirParam = contract.params⁅i⁆
-        let offered: MirParam = body.params⁅i⁆
-        if required.is_mutable != offered.is_mutable { return false }
-        if required.ty.value != offered.ty.value {
-            if w >= witnesses.length() || witnesses⁅w⁆.position != i || required.is_mutable
-                || required.is_self || offered.is_self || !body.implementation.has_body() { return false }
+    while i <= body.params.length() {
+        let result_slot: bool = i == body.params.length()
+        let required: TypeId = if result_slot { contract.return_type } else { contract.params⁅i⁆.ty }
+        let offered: TypeId = if result_slot { body.return_type } else { body.params⁅i⁆.ty }
+        if !result_slot && contract.params⁅i⁆.is_mutable != body.params⁅i⁆.is_mutable { return false }
+        if required.value != offered.value {
+            if w >= witnesses.length() || witnesses⁅w⁆.position != i || !body.implementation.has_body() { return false }
+            if !result_slot && (contract.params⁅i⁆.is_mutable || contract.params⁅i⁆.is_self || body.params⁅i⁆.is_self) { return false }
             if witnesses⁅w⁆.type_candidate >= types.candidates.length() { return false }
             let relation: TypeHostCandidate = types.candidates⁅witnesses⁅w⁆.type_candidate⁆
-            if !type_table_kind_is_nominal(table, required.ty) || !type_table_kind_is_nominal(table, offered.ty)
-                || !type_table_is_closed(table, required.ty) || !type_table_is_closed(table, offered.ty) { return false }
-            let language: TypeRecord = table.records⁅required.ty.value as usize⁆
-            let representation: TypeRecord = table.records⁅offered.ty.value as usize⁆
+            if !type_table_kind_is_nominal(table, required) || !type_table_kind_is_nominal(table, offered)
+                || !type_table_is_closed(table, required) || !type_table_is_closed(table, offered) { return false }
+            let language: TypeRecord = table.records⁅required.value as usize⁆
+            let representation: TypeRecord = table.records⁅offered.value as usize⁆
             if !relation.matches_types(language, representation) { return false }
             w = w + 1
         }
@@ -144,15 +144,15 @@ micro provider_signature(contract: MirFunction, body: MirFunction, table: TypeTa
 }
 
 private micro provider_representation_applies(mut link: TypeHostLink, declarations: TypeHostDeclarations,
-    table: TypeTable, contract: MirFunction, witnesses: [ProviderParameterRepresentation]) -> Result<bool, utf8> {
+    table: TypeTable, contract: MirFunction, witnesses: [ProviderSlotRepresentation]) -> Result<bool, utf8> {
     let mut i: usize = 0
     while i < witnesses.length() {
-        let witness: ProviderParameterRepresentation = witnesses⁅i⁆
-        if witness.position >= contract.params.length() || witness.type_candidate >= declarations.candidates.length() {
+        let witness: ProviderSlotRepresentation = witnesses⁅i⁆
+        if witness.position > contract.params.length() || witness.type_candidate >= declarations.candidates.length() {
             return Fail("valkyrie.target.invalid_provider_signature")
         }
         let relation: TypeHostCandidate = declarations.candidates⁅witness.type_candidate⁆
-        let ty: TypeId = contract.params⁅witness.position⁆.ty
+        let ty: TypeId = if witness.position == contract.params.length() { contract.return_type } else { contract.params⁅witness.position⁆.ty }
         if !type_table_kind_is_nominal(table, ty) { return Fail("valkyrie.target.invalid_provider_signature") }
         let record: TypeRecord = table.records⁅ty.value as usize⁆
         if record.child_ids.length() != relation.parameter_positions.length() || record.declaration.value != relation.contract.value {
