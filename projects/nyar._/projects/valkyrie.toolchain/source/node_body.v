@@ -401,16 +401,17 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                     return Fine(NodeValue { ty: instruction.ty, words: [word] })
                 case None: if function.implementation.c_import().is_some() { return Fail("unplanned external call") }
             }
-            let required_result: TypeId = match edges.get(declaration.index as u64) {
+            let selected: Option<NodeProviderEdge> = edges.get(declaration.index as u64)
+            let required_result: TypeId = match selected {
                 case Some(edge): edge.contract.return_type
                 case None: function.return_type
             }
             if instruction.ty.value != required_result.value { return Fail("inconsistent call result type") }
-            let callee: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, declaration, loans) {
+            let callee: X64FunctionId = match demand_node_direct(builder, modules, bodies, pending, records, declaration, loans, selected) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            let params: [MirParam] = match edges.get(declaration.index as u64) {
+            let params: [MirParam] = match selected {
                 case None: function.params
                 case Some(edge):
                     if edge.implementation.index != function.declaration.index || edge.contract.params.length() != function.params.length() {

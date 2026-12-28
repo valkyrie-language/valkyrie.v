@@ -50,10 +50,9 @@ private micro node_provider_edges(modules: [MirModule], plan: ProviderPlan) -> R
     while i < plan.bindings.length() {
         let item: ProviderBinding = plan.bindings⁅i⁆
         i = i + 1
-        if item.representations.length() == 0 { continue }
         let site: ExternalLocation = match locations.get(item.contract_id.index) {
             case Some(value): value
-            case None: return Fail("missing representation contract")
+            case None: return Fail("missing linked contract")
         }
         let contract: MirFunction = modules⁅site.module_index⁆.functions⁅site.function_index⁆
         edges.insert(item.contract_id.index as u64, NodeProviderEdge {contract: contract,
@@ -141,10 +140,27 @@ micro index_node_bodies(modules: [MirModule], owners: [utf8], linked: Win64Link)
 }
 
 private micro node_verify_frame_call(declaration: DeclarationId, function: MirFunction, frame: MirFrameObjects,
-    loans: [MirFrameArgument], records: NodeRecordLayouts, table: TypeTable
+    loans: [MirFrameArgument], records: NodeRecordLayouts, table: TypeTable, selected: Option<NodeProviderEdge>
 ) -> Result<bool, utf8> {
-    if frame.parameters.length() != loans.length() || (loans.length() != 0 && declaration.index != function.declaration.index) {
-        return Fail("frame reference requires a proven direct source call")
+    if frame.parameters.length() != loans.length() { return Fail("missing source reference loans") }
+    if loans.length() != 0 && declaration.index != function.declaration.index {
+        if selected.is_none() { return Fail("reference requires a linked source call") }
+        let edge: NodeProviderEdge = selected.unwrap()
+        if declaration.index != edge.contract.declaration.index || edge.implementation.index != function.declaration.index
+            || !edge.contract.implementation.is_contract() || !function.implementation.has_body()
+            || edge.contract.params.length() != function.params.length() || function.captures.length() != 0 {
+            return Fail("invalid source reference binding")
+        }
+        let mut p: usize = 0
+        while p < loans.length() {
+            let slot: usize = loans⁅p⁆.position
+            if slot >= function.params.length() { return Fail("missing reference parameter") }
+            let required: MirParam = edge.contract.params⁅slot⁆
+            let offered: MirParam = function.params⁅slot⁆
+            if required.ty.value != offered.ty.value || required.is_mutable != offered.is_mutable
+                || required.is_self != offered.is_self { return Fail("incompatible source reference binding") }
+            p = p + 1
+        }
     }
     let mut i: usize = 0
     while i < loans.length() {
@@ -168,6 +184,13 @@ private micro node_verify_frame_call(declaration: DeclarationId, function: MirFu
 # Reserve a target identity before projecting the body so recursive calls share it.
 # Validate each reference edge even when a prior edge reserved the same target.
 micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId, loans: [MirFrameArgument]) -> Result<X64FunctionId, utf8> {
+    return demand_node_direct(builder, modules, bodies, pending, records, declaration, loans, None)
+}
+
+micro demand_node_direct(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
+    mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts, declaration: DeclarationId,
+    loans: [MirFrameArgument], selected: Option<NodeProviderEdge>
+) -> Result<X64FunctionId, utf8> {
     let mut binding: NodeBodyBinding = match bodies.get(declaration.index as u64) {
         case Some(entry): entry
         case None: return Fail("missing closed body or target provider")
@@ -184,7 +207,7 @@ micro demand_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error ++ ": " ++ function.symbol)
             }
     }
-    match node_verify_frame_call(declaration, function, frame, loans, records, table) {
+    match node_verify_frame_call(declaration, function, frame, loans, records, table, selected) {
         case Fine(_): ()
         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
     }
