@@ -64,7 +64,10 @@ micro val_spec_map_new(capacity: usize) -> ValkyrieSpecNodeMap {
 private micro val_spec_map_slot(map: ValkyrieSpecNodeMap, key: i32) -> usize {
     let capacity: usize = map.keys.length()
     let mut slot: usize = (key as usize) % capacity
-    while map.keys⁅slot⁆ >= 0 && map.keys⁅slot⁆ != key {
+    while true {
+        let prior: i32 = map.keys⁅slot⁆
+        if prior < 0 { return slot }
+        if prior == key { return slot }
         slot = (slot + 1) % capacity
     }
     return slot
