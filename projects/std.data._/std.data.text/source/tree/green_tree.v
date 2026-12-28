@@ -56,6 +56,31 @@ micro green_tree_text_length(tree: GreenTree) -> usize {
     return total
 }
 
+# 绿树完整性核对：叶子不带子节点；容器节点的 `text_length` 等于
+# 所有子节点 `text_length` 之和，且整棵子树同样成立。
+# 构树器只负责组装；消费端复用共享子树前可据此拒绝被破坏的节点。
+micro green_node_is_consistent(node: GreenNode) -> bool {
+    let mut child_total: usize = 0
+    let mut all_consistent: bool = true
+    let mut index: usize = 0
+    while index < node.children.length() {
+        let child: GreenNode = node.children⁅index⁆
+        child_total = child_total + child.text_length
+        if !green_node_is_consistent(child) {
+            all_consistent = false
+        }
+        index = index + 1
+    }
+    match node.kind {
+        case GreenLeaf:
+            return node.children.length() == 0
+        case GreenSyntax { syntax }:
+            return all_consistent && child_total == node.text_length
+        case GreenRule { rule }:
+            return all_consistent && child_total == node.text_length
+    }
+}
+
 class GreenBuilder {
     _children: Option<GreenNodeSequence>
     _frame: Option<GreenBuilderFrame>

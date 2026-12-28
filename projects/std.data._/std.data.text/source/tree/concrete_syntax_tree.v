@@ -148,3 +148,23 @@ micro validate_node_spans<K>(span: Span, children: [DataCstNode<K>]) -> [Diagnos
     }
     return diagnostics.to_array()
 }
+
+# 子节点无损覆盖核对：子节点必须从父 span 起点开始首尾相接，恰好覆盖父 span。
+# Missing 为零宽占位，不破坏连续性；空子列表仅对零宽父 span 成立。
+# 包含性检查（data_cst_validate_spans）不保证顺序与无缝，这里补上该反例。
+micro data_cst_children_cover<K>(span: Span, children: [DataCstNode<K>]) -> bool {
+    if !span_is_well_formed(span) {
+        return false
+    }
+    let mut cursor: usize = span.start
+    let mut index: usize = 0
+    while index < children.length() {
+        let child_span: Span = data_cst_span(children⁅index⁆)
+        if child_span.end < child_span.start || child_span.start != cursor {
+            return false
+        }
+        cursor = child_span.end
+        index = index + 1
+    }
+    return cursor == span.end
+}
