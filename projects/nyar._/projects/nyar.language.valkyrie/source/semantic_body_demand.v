@@ -310,6 +310,11 @@ imply ValkyrieAnalyzer {
         }
         self._body_costs.active = false
         if self._stage_log { self._body_costs.report(cursor) }
-        if self._stage_log { valkyrie_stage_trace("valkyrie.stage bodies.end {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()}") }
+        if self._stage_log {
+            valkyrie_stage_trace("valkyrie.stage bodies.end {std.io.monotonic() - started}ms visited={cursor} requested={self._demand.pending.length()} instances={self._instances.records.length()}")
+            let unique: usize = self._instances.records.length()
+            let hits: usize = self._instances.reused
+            valkyrie_stage_trace("valkyrie.stage specialization resolved={unique + hits} unique={unique} hits={hits} checked={self._instance_bodies.checked.length()} nodes={self._instances.touched_nodes} map_slots={self._instances.map_slots}")
+        }
     }
 }

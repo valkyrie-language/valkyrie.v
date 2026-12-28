@@ -77,7 +77,7 @@ micro val_spec_map_find(map: ValkyrieSpecNodeMap, key: i32) -> i32 {
     return map.values⁅val_spec_map_slot(map, key)⁆
 }
 
-micro val_spec_map_put(map: ValkyrieSpecNodeMap, key: i32, value: i32) -> ValkyrieSpecNodeMap {
+micro val_spec_map_put(mut map: ValkyrieSpecNodeMap, key: i32, value: i32) -> ValkyrieSpecNodeMap {
     if key < 0 {
         return map
     }

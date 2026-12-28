@@ -264,6 +264,8 @@ imply ValkyrieAnalyzer {
 
     micro build_hir_modules(mut self) -> [HirModule] {
         let source: TypeTable = self._hir_types
+        let mut instance_slots: usize = 0
+        let mut instance_types: usize = 0
         let mut result: ArrayList<HirModule> = ArrayList::new(self._modules.length())
         let mut module_index: usize = 0
         while module_index < self._modules.length() && !self._failed {
@@ -288,7 +290,14 @@ imply ValkyrieAnalyzer {
                 break
             }
             result.push(self.build_hir_fragment(symbol.module_index, body.facts, mapping))
+            if self._stage_log {
+                instance_slots = instance_slots + mapping.slot_count()
+                instance_types = instance_types + self._hir_types.records.length()
+            }
             index = index + 1
+        }
+        if self._stage_log {
+            valkyrie_stage_trace("valkyrie.stage instance_hir fragments={index} remap_span={instance_slots} local_types={instance_types}")
         }
         self._substitution = None
         self._hir_types = source

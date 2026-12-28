@@ -197,6 +197,8 @@ class TypeRemap {
 }
 
 imply TypeRemap {
+    micro slot_count(self) -> usize { return self._slots.length() }
+
     micro new(source: TypeTable, destination: TypeTable) -> Self {
         return TypeRemap { source: source, destination: destination, _slots: ArrayList::new(0) }
     }
