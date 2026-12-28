@@ -1,6 +1,7 @@
 namespace valkyrie.toolchain;
 
 using valkyrie.toolchain;
+using nyar.{SessionOption};
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.type_table;
 using nyar.emitter.native.x64.program;
@@ -10,7 +11,9 @@ using std.collection.{ArrayList, HashMap};
 # A record copies references, never class payloads. Reference offsets remain
 # visible to memory consumers even when a register carries a single word.
 structure NodeRecordLayouts {
+    layout_failure: ArrayList<SessionOption>
     declarations: HashMap<u64, MirTypeDecl>
+    active: HashMap<u64, bool>
     computed: HashMap<u64, NodeRecord>
     sums: HashMap<u64, NodeSumCarrier>
     representations: NodeTypeHosts
@@ -38,7 +41,7 @@ micro node_record_bindings(modules: [MirModule], representations: NodeTypeHosts)
         m = m + 1
     }
     let members: TypeMemberTypes = TypeMemberTypes::new(modules⁅0⁆.type_table)
-    return Fine(NodeRecordLayouts { declarations: declarations, computed: HashMap::new(0), sums: HashMap::new(0),
+    return Fine(NodeRecordLayouts { layout_failure: ArrayList::new(0), active: HashMap::new(0), declarations: declarations, computed: HashMap::new(0), sums: HashMap::new(0),
         representations: representations, members: members })
 }
 
@@ -94,6 +97,8 @@ micro node_return_transport(records: NodeRecordLayouts, table: TypeTable, ty: Ty
 structure NodeRecord {
     owner: TypeDeclId
     field_types: [TypeId]
+    starts: [usize]
+    aggregate: bool
     layout: X64WordRecord
 }
 
@@ -118,7 +123,16 @@ micro node_storage_layout(records: NodeRecordLayouts, table: TypeTable, ty: Type
     }
     if !selected {
         let mut bits: usize = 0
-        if node_data_pointer(table, ty, false).is_some() { bits = 64 }
+        if type_table_is_class(table, ty) {
+            match node_value_width(records, table, ty) {
+                case Fine(width): if width != 1 { return Fail("invalid class reference representation") }
+                case Fail(error): return Fail(error)
+            }
+            let origin: [u32] = [0_u32]
+            return Fine(NodeStorageLayout {owner: owner, memory: X64RecordLayout {
+                size: 8, alignment: 8, offsets: origin, reference_offsets: origin}})
+        }
+        if node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0 { bits = 64 }
         else if x64_word_boolean(table, ty) { bits = 1 }
         else {
             match x64_word_domain(table, ty) {
@@ -137,7 +151,9 @@ micro node_storage_layout(records: NodeRecordLayouts, table: TypeTable, ty: Type
     }
     if owner.is_none() { return Fail("unsupported storage type") }
     match node_record_layout(records, table, ty, owner.unwrap()) {
-        case Fine(record): return Fine(NodeStorageLayout { owner: Some(record.owner), memory: record.layout.memory })
+        case Fine(record):
+            if record.aggregate { return Fail("nested record requires a typed storage layout") }
+            return Fine(NodeStorageLayout { owner: Some(record.owner), memory: record.layout.memory })
         case Fail(error): return Fail(error)
     }
 }
@@ -150,7 +166,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
     if !type_table_kind_is_nominal(table, ty) || record.declaration.value != owner.value || !type_table_is_closed(table, ty) {
         return Fail("missing closed record declaration")
     }
-    let mut item: MirTypeDecl = match bindings.declarations.get(owner.value as u64) {
+    let item: MirTypeDecl = match bindings.declarations.get(owner.value as u64) {
         case Some(found): found
         case None: return Fail("missing record declaration")
     }
@@ -158,6 +174,14 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Some(existing): return Fine(existing)
         case None: ()
     }
+    if bindings.active.length() >= 256 || bindings.active.insert(ty.value as u64, true).is_some() { return Fail("recursive or excessive value layout") }
+    let result: Result<NodeRecord, utf8> = node_build_record(bindings, table, ty, record, item)
+    bindings.active.remove(ty.value as u64)
+    return result
+}
+
+private micro node_build_record(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, record: TypeRecord, original: MirTypeDecl) -> Result<NodeRecord, utf8> {
+    let mut item: MirTypeDecl = original
     let mut arguments: [u32] = record.child_ids
     match bindings.representations.bindings.get(ty.value as u64) {
         case Some(choice):
@@ -179,6 +203,8 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Structure: ()
         else: return Fail("expected value record")
     }
+    let mut starts: ArrayList<usize> = ArrayList::new(item.fields.length() + 1)
+    let mut aggregate: bool = false
     let mut widths: ArrayList<usize> = ArrayList::new(item.fields.length())
     let mut field_types: ArrayList<TypeId> = ArrayList::new(item.fields.length())
     let mut i: usize = 0
@@ -187,6 +213,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
             case Some(closed): closed
             case None: return Fail("open record field")
         }
+        starts.push(widths.length())
         field_types.push(field)
         let field_table: TypeTable = bindings.members.table
         if type_table_is_class(field_table, field) {
@@ -197,15 +224,30 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
             widths.push(64)
         }
         else if node_data_pointer(field_table, field, false).is_some() { widths.push(64) }
+        else if node_enum_size(bindings, field_table, field) > 0 { widths.push(64) }
         else if x64_word_boolean(field_table, field) { widths.push(1) }
         else {
             match x64_word_domain(field_table, field) {
                 case Fine(domain): widths.push(domain.width)
-                case Fail(error): return Fail(error)
+                case Fail(_):
+                    # Embedded composite values retain their complete internal word
+                    # sequence. They do not thereby acquire a raw C memory layout.
+                    aggregate = true
+                    let count: usize = match node_value_width(bindings, field_table, field) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error)
+                    }
+                    if count > 268435455 - widths.length() { return Fail("record width overflow") }
+                    let mut part: usize = 0
+                    while part < count {
+                        widths.push(64)
+                        part = part + 1
+                    }
             }
         }
         i = i + 1
     }
+    starts.push(widths.length())
     let layout: X64WordRecord = match x64_word_record(widths.to_array()) {
         case Fine(value): value
         case Fail(error): return Fail(error)
@@ -213,7 +255,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
     let mut refs: ArrayList<u32> = ArrayList::new(0)
     i = 0
     while i < field_types.length() {
-        if type_table_is_class(bindings.members.table, field_types⁅i⁆) { refs.push(layout.memory.offsets⁅i⁆) }
+        if type_table_is_class(bindings.members.table, field_types⁅i⁆) { refs.push(layout.memory.offsets⁅starts⁅i⁆⁆) }
         i = i + 1
     }
     let memory: X64RecordLayout = X64RecordLayout {size: layout.memory.size, alignment: layout.memory.alignment,
@@ -222,7 +264,7 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Fine(_): ()
         case Fail(error): return Fail(error)
     }
-    let result: NodeRecord = NodeRecord { owner: item.declaration, field_types: field_types.to_array(),
+    let result: NodeRecord = NodeRecord { starts: starts.to_array(), aggregate: aggregate, owner: item.declaration, field_types: field_types.to_array(),
         layout: X64WordRecord {fields: layout.fields, words: layout.words, memory: memory} }
     bindings.computed.insert(ty.value as u64, result)
     return Fine(result)
@@ -240,7 +282,7 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     if ids.length() != shape.field_types.length() || sources.length() != ids.length() { return Fail("incomplete record initializer") }
     # Operand values are already evaluated. Reorder only the resulting SSA
     # references, never the source expressions that produced them.
-    let mut assigned: HashMap<u64, X64ValueId> = HashMap::new(ids.length())
+    let mut assigned: HashMap<u64, NodeValue> = HashMap::new(ids.length())
     let mut i: usize = 0
     while i < ids.length() {
         let field: TypeFieldId = ids⁅i⁆
@@ -250,15 +292,20 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        if shape.field_types⁅index⁆.value != source.ty.value || source.words.length() != 1 { return Fail("record field type mismatch") }
-        if assigned.insert(field.index as u64, source.words⁅0⁆).is_some() { return Fail("duplicate record field") }
+        if shape.field_types⁅index⁆.value != source.ty.value || source.words.length() != shape.starts⁅index + 1⁆ - shape.starts⁅index⁆ { return Fail("record field type mismatch") }
+        if assigned.insert(field.index as u64, source).is_some() { return Fail("duplicate record field") }
         i = i + 1
     }
     let mut ordered: ArrayList<X64ValueId> = ArrayList::new(ids.length())
     i = 0
     while i < ids.length() {
         match assigned.get(i as u64) {
-            case Some(value): ordered.push(value)
+            case Some(value):
+                let mut part: usize = 0
+                while part < value.words.length() {
+                    ordered.push(value.words⁅part⁆)
+                    part = part + 1
+                }
             case None: return Fail("unassigned record field")
         }
         i = i + 1
@@ -279,8 +326,15 @@ micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     if shape.owner.value != field.declaration.value { return Fail("fallback field unavailable for selected representation") }
     let index: usize = field.index as usize
     if index >= shape.field_types.length() || shape.field_types⁅index⁆.value != ty.value { return Fail("record field type mismatch") }
-    match x64_unpack_field(builder, target, current, shape.layout, source.words, index) {
-        case Fine(word): return Fine(NodeValue { ty: ty, words: [word] })
-        case Fail(error): return Fail(error)
+    let mut start: usize = shape.starts⁅index⁆
+    let end: usize = shape.starts⁅index + 1⁆
+    let mut parts: ArrayList<X64ValueId> = ArrayList::new(end - start)
+    while start < end {
+        match x64_unpack_field(builder, target, current, shape.layout, source.words, start) {
+            case Fine(word): parts.push(word)
+            case Fail(error): return Fail(error)
+        }
+        start = start + 1
     }
+    return Fine(NodeValue {ty: ty, words: parts.to_array()})
 }

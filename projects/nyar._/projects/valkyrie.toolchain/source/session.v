@@ -38,6 +38,10 @@ micro node_projection_failure(request: SessionBuildRequest, stage: utf8, detail:
 }
 
 micro node_provider_failure(request: SessionBuildRequest, checked: ValkyrieVerifiedModules, error: ProviderFailure) -> BuildResult {
+    return node_provider_diagnostic(request, checked, error, [])
+}
+
+private micro node_provider_diagnostic(request: SessionBuildRequest, checked: ValkyrieVerifiedModules, error: ProviderFailure, details: [SessionOption]) -> BuildResult {
     let mut related: ArrayList<SessionLocation> = ArrayList::new(error.candidates.length())
     let mut i: usize = 0
     while i < error.candidates.length() {
@@ -58,7 +62,7 @@ micro node_provider_failure(request: SessionBuildRequest, checked: ValkyrieVerif
             SessionOption { name: "contract", value: "{error.contract_id.index}" },
             SessionOption { name: "target", value: request.options.target },
             SessionOption { name: "host_abi", value: request.options.host_abi }
-        ]
+        ] ++ details
     }
     return BuildResult { revision: Some(request.snapshot.revision), diagnostics: [diagnostic], artifacts: [], statistics: [] }
 }
@@ -132,7 +136,7 @@ micro build_node_addon(request: SessionBuildRequest, store: ValkyrieCheckStore, 
     }
     let linked: Win64Link = match link_win64_imports(checked.unwrap().mir_modules, checked.unwrap().module_package_ids, plan, builder, members, layouts) {
         case Fine(value): value
-        case Fail(error): return node_provider_failure(request, checked.unwrap(), error)
+        case Fail(error): return node_provider_diagnostic(request, checked.unwrap(), error, records.layout_failure.to_array())
     }
     # Link the original graph first. A constant result cannot discharge a
     # missing implementation, and the checked session remains reusable.

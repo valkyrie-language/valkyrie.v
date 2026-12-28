@@ -641,9 +641,15 @@ private micro node_provider_records_match(records: NodeRecordLayouts, table: Typ
         }
         if offered.owner.value != layout.owner.value || offered.layout.words != layout.layout.words
             || offered.layout.fields.length() != layout.layout.fields.length() { return false }
+        if layout.field_types.length() != offered.field_types.length() { return false }
         let mut field: usize = 0
-        while field < layout.layout.fields.length() {
+        while field < layout.field_types.length() {
             if layout.field_types⁅field⁆.value != offered.field_types⁅field⁆.value { return false }
+            if layout.starts⁅field⁆ != offered.starts⁅field⁆ { return false }
+            field = field + 1
+        }
+        field = 0
+        while field < layout.layout.fields.length() {
             let a: X64WordField = layout.layout.fields⁅field⁆
             let b: X64WordField = offered.layout.fields⁅field⁆
             if a.word != b.word || a.shift != b.shift || a.bits != b.bits { return false }

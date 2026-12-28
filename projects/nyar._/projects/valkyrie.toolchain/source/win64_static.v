@@ -1,7 +1,7 @@
 namespace valkyrie.toolchain;
 
 using valkyrie.toolchain;
-using nyar.{SessionLinkSource, SessionFileId};
+using nyar.{SessionLinkSource, SessionFileId, SessionOption};
 using nyar.language.valkyrie.{CallableInstances, ItemInstanceId};
 using nyar.language.valkyrie.type_table.{TypeId, TypeTable, type_table_kind_is_nominal, type_table_child_count};
 using std.data.digest.{digest_sha256, digest_hex_text};
@@ -191,7 +191,11 @@ private micro win64_layout_relocation(annotation: [utf8], entry: Win64Import, ta
     }
     let layout: NodeStorageLayout = match node_storage_layout(context.records, table, ty) {
         case Fine(value): value
-        case Fail(_): return Fail("valkyrie.target.unsupported_storage_layout")
+        case Fail(reason):
+            context.records.layout_failure.push(SessionOption {name: "element", value: table.records⁅ty.value as usize⁆.display})
+            context.records.layout_failure.push(SessionOption {name: "type_id", value: "{ty.value}"})
+            context.records.layout_failure.push(SessionOption {name: "detail", value: reason})
+            return Fail("valkyrie.target.unsupported_storage_layout")
     }
     return Fine(Win64LayoutRelocation { position: position, property: property, ty: ty, layout: layout })
 }

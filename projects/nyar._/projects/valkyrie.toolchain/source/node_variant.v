@@ -34,34 +34,15 @@ micro node_is_sum(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> b
     return false
 }
 
-# Even a field of an inactive variant contributes to the carrier width. A
-# nested contract needs a linked choice; missing one cannot mean ordinary.
-private micro node_sum_ordinary_field(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
-    if !type_table_kind_is_nominal(table, ty) { return true }
-    let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
-    return !records.representations.contracts.get(owner.value as u64).is_some()
-}
-
-private micro node_sum_scalar_field(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
-    return node_sum_ordinary_field(records, table, ty) && (node_word_integer(table, ty) || x64_word_boolean(table, ty))
-}
-
+# All alternatives contribute to the carrier. A representation contract must
+# already have a linked choice, including for inactive alternatives.
 private micro node_sum_field_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<usize, utf8> {
-    if !node_sum_ordinary_field(records, table, ty) { return Fail("unsupported sum payload with representation contract") }
-    if node_sum_scalar_field(records, table, ty) { return Fine(1) }
-    if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported sum payload carrier") }
-    let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
-    let record: NodeRecord = match node_record_layout(records, table, ty, owner) {
-        case Fine(value): value
-        case Fail(error): return Fail("unsupported sum payload carrier: " ++ error)
+    if type_table_kind_is_nominal(table, ty) {
+        let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
+        if records.representations.contracts.get(owner.value as u64).is_some()
+            && records.representations.bindings.get(ty.value as u64).is_none() { return Fail("unresolved sum payload representation") }
     }
-    let closed: TypeTable = records.members.table
-    let mut i: usize = 0
-    while i < record.field_types.length() {
-        if !node_sum_scalar_field(records, closed, record.field_types⁅i⁆) { return Fail("unsupported sum record field carrier") }
-        i = i + 1
-    }
-    return Fine(record.layout.words)
+    return node_value_width(records, table, ty)
 }
 
 micro node_sum_carrier(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<NodeSumCarrier, utf8> {
@@ -69,6 +50,13 @@ micro node_sum_carrier(records: NodeRecordLayouts, table: TypeTable, ty: TypeId)
         case Some(found): return Fine(found)
         case None: ()
     }
+    if records.active.length() >= 256 || records.active.insert(ty.value as u64, true).is_some() { return Fail("recursive or excessive sum layout") }
+    let result: Result<NodeSumCarrier, utf8> = node_build_sum(records, table, ty)
+    records.active.remove(ty.value as u64)
+    return result
+}
+
+private micro node_build_sum(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> Result<NodeSumCarrier, utf8> {
     if !type_table_is_closed(table, ty) || !node_is_sum(records, table, ty) { return Fail("expected closed sum") }
     match records.representations.bindings.get(ty.value as u64) {
         case Some(choice):
@@ -101,7 +89,7 @@ micro node_sum_carrier(records: NodeRecordLayouts, table: TypeTable, ty: TypeId)
                 case Fail(error): return Fail(error)
             }
             let next: usize = end + width
-            if next <= end { return Fail("sum payload word span overflow") }
+            if next < end { return Fail("sum payload word span overflow") }
             match x64_word_offset(next - 1) {
                 case Fine(_): ()
                 case Fail(error): return Fail(error)

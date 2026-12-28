@@ -47,7 +47,9 @@ private micro node_memory_record(records: NodeRecordLayouts, table: TypeTable, t
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported data pointer pointee layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     match node_record_layout(records, table, ty, owner) {
-        case Fine(shape): return Fine(shape.layout)
+        case Fine(shape):
+            if shape.aggregate { return Fail("composite record needs typed storage") }
+            return Fine(shape.layout)
         case Fail(_): return Fail("unsupported data pointer pointee layout")
     }
 }
