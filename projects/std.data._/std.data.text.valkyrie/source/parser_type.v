@@ -49,7 +49,7 @@ imply ValkyrieParser {
                 break
             }
             let tok: ValkyrieToken = self.current()
-            if valkyrie_token_is_symbol(tok) && tok.text == "?" {
+            if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "?" {
                 self.advance()
                 current = self.push_type_syntax(TyOptional { inner: current }, start, tok.span.stop)
                 continue
@@ -65,7 +65,7 @@ imply ValkyrieParser {
             return -1
         }
         let tok: ValkyrieToken = self.current()
-        if valkyrie_token_is_symbol(tok) && (tok.text == "◇" || tok.text == "◆") {
+        if valkyrie_token_is_symbol(tok) && (valkyrie_token_text(tok) == "◇" || valkyrie_token_text(tok) == "◆") {
             self.advance()
             let pointee: i32 = self.parse_type_primary(false)
             if pointee < 0 {
@@ -75,11 +75,11 @@ imply ValkyrieParser {
                 return -1
             }
             return self.push_type_syntax(
-                TyPointer { writable: tok.text == "◆", pointee: pointee },
+                TyPointer { writable: valkyrie_token_text(tok) == "◆", pointee: pointee },
                 tok.span.start,
                 self.previous_stop())
         }
-        if valkyrie_token_is_symbol(tok) && tok.text == "&" {
+        if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "&" {
             self.advance()
             let mut is_mut: bool = false
             if self.is_word("mut") {
@@ -98,10 +98,10 @@ imply ValkyrieParser {
                 tok.span.start,
                 self.previous_stop())
         }
-        if valkyrie_token_is_symbol(tok) && tok.text == "(" {
+        if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "(" {
             return self.parse_tuple_or_unit_type()
         }
-        if valkyrie_token_is_symbol(tok) && tok.text == "[" {
+        if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "[" {
             self.advance()
             let element: i32 = self.parse_type_syntax(false, false)
             if element < 0 {
@@ -116,7 +116,7 @@ imply ValkyrieParser {
             return self.push_type_syntax(TyArray { element: element }, tok.span.start, self.previous_stop())
         }
         if valkyrie_token_is_identifier(tok)
-            && (tok.text == "micro" || tok.text == "mezzo" || tok.text == "macro" || tok.text == "fn") {
+            && (valkyrie_token_text(tok) == "micro" || valkyrie_token_text(tok) == "mezzo" || valkyrie_token_text(tok) == "macro" || valkyrie_token_text(tok) == "fn") {
             return self.parse_function_type()
         }
         if valkyrie_token_is_identifier(tok) {
@@ -128,14 +128,14 @@ imply ValkyrieParser {
     # 点分/双冒号路径名；紧邻的 `<` 视为泛型实参列表。
     micro parse_named_type(mut self) -> i32 {
         let start_tok: ValkyrieToken = self.current()
-        let mut path: utf8 = start_tok.text
+        let mut path: utf8 = valkyrie_token_text(start_tok)
         self.advance()
         while !self._failed && !self.at_end() {
             let tok: ValkyrieToken = self.current()
             if !valkyrie_token_is_symbol(tok) {
                 break
             }
-            if tok.text != "." && tok.text != "::" {
+            if valkyrie_token_text(tok) != "." && valkyrie_token_text(tok) != "::" {
                 break
             }
             if tok.line > self.previous_line() {
@@ -146,13 +146,13 @@ imply ValkyrieParser {
                 break
             }
             self.advance()
-            path = path ++ "." ++ next.text
+            path = path ++ "." ++ valkyrie_token_text(next)
             self.advance()
         }
         let mut previous_stop: usize = self.previous_stop()
         if !self.at_end() {
             let open: ValkyrieToken = self.current()
-            if valkyrie_token_is_symbol(open) && (open.text == "<" || open.text == "⟨") && open.span.start == previous_stop {
+            if valkyrie_token_is_symbol(open) && (valkyrie_token_text(open) == "<" || valkyrie_token_text(open) == "⟨") && open.span.start == previous_stop {
                 let arguments: [i32] = self.parse_type_arguments()
                 if self._failed { return -1 }
                 return self.push_type_syntax(
@@ -165,7 +165,7 @@ imply ValkyrieParser {
     }
 
     micro parse_type_arguments(mut self) -> [i32] {
-        let close_text: utf8 = if self.current().text == "<" { ">" } else { "⟩" }
+        let close_text: utf8 = if valkyrie_token_text(self.current()) == "<" { ">" } else { "⟩" }
         self.advance()
         let mut arguments: ArrayList<i32> = ArrayList::new(2)
         while !self._failed && !self.at_end() {
@@ -269,7 +269,7 @@ imply ValkyrieParser {
             }
         }
         return self.push_type_syntax(
-            TyFunction { keyword: kw.text, parameters: parameters.to_array(), writable: writable.to_array(), returns: returns },
+            TyFunction { keyword: valkyrie_token_text(kw), parameters: parameters.to_array(), writable: writable.to_array(), returns: returns },
             kw.span.start,
             self.previous_stop())
     }

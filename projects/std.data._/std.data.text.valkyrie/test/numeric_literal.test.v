@@ -7,14 +7,14 @@ micro number_syntax_probe() -> i64 {
     match lex_valkyrie("-1.25e-2_f24 12f80 34_f16 0xff32 0b1_0_u8 0x1e+2 0o7i8 1..2") {
         case Fail(_): return -1
         case Fine(tokens):
-            if tokens.length() != 14 || tokens⁅0⁆.text != "-" { return -2 }
-            if !valkyrie_token_is_float(tokens⁅1⁆) || tokens⁅1⁆.text != "1.25e-2_f24" { return -3 }
-            if !valkyrie_token_is_float(tokens⁅2⁆) || tokens⁅2⁆.text != "12f80" { return -4 }
-            if !valkyrie_token_is_float(tokens⁅3⁆) || tokens⁅3⁆.text != "34_f16" { return -5 }
-            if !valkyrie_token_is_integer(tokens⁅4⁆) || tokens⁅4⁆.text != "0xff32" { return -6 }
-            if !valkyrie_token_is_integer(tokens⁅5⁆) || tokens⁅5⁆.text != "0b1_0_u8" { return -7 }
-            if tokens⁅6⁆.text != "0x1e" || tokens⁅7⁆.text != "+" || tokens⁅8⁆.text != "2" { return -8 }
-            if tokens⁅9⁆.text != "0o7i8" || tokens⁅11⁆.text != ".." || !valkyrie_token_is_eof(tokens⁅13⁆) { return -9 }
+            if tokens.length() != 14 || valkyrie_token_text(tokens⁅0⁆) != "-" { return -2 }
+            if !valkyrie_token_is_float(tokens⁅1⁆) || valkyrie_token_text(tokens⁅1⁆) != "1.25e-2_f24" { return -3 }
+            if !valkyrie_token_is_float(tokens⁅2⁆) || valkyrie_token_text(tokens⁅2⁆) != "12f80" { return -4 }
+            if !valkyrie_token_is_float(tokens⁅3⁆) || valkyrie_token_text(tokens⁅3⁆) != "34_f16" { return -5 }
+            if !valkyrie_token_is_integer(tokens⁅4⁆) || valkyrie_token_text(tokens⁅4⁆) != "0xff32" { return -6 }
+            if !valkyrie_token_is_integer(tokens⁅5⁆) || valkyrie_token_text(tokens⁅5⁆) != "0b1_0_u8" { return -7 }
+            if valkyrie_token_text(tokens⁅6⁆) != "0x1e" || valkyrie_token_text(tokens⁅7⁆) != "+" || valkyrie_token_text(tokens⁅8⁆) != "2" { return -8 }
+            if valkyrie_token_text(tokens⁅9⁆) != "0o7i8" || valkyrie_token_text(tokens⁅11⁆) != ".." || !valkyrie_token_is_eof(tokens⁅13⁆) { return -9 }
     }
     let source: utf8 = r'''micro sign() { return -1.25e+2f24 }
 micro select(x: Number) { match x { case 2f24: return 1 else: return 0 } }'''

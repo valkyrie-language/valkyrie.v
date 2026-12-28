@@ -15,13 +15,13 @@ imply ValkyrieParser {
         if !valkyrie_token_is_symbol(tok) {
             return 0
         }
-        if (tok.text == ">" || tok.text == "<") {
+        if (valkyrie_token_text(tok) == ">" || valkyrie_token_text(tok) == "<") {
             let next: ValkyrieToken = self.peek_at(1)
-            if valkyrie_token_is_symbol(next) && next.text == tok.text && tok.span.stop == next.span.start {
-                return self.binary_precedence(tok.text ++ next.text)
+            if valkyrie_token_is_symbol(next) && valkyrie_token_text(next) == valkyrie_token_text(tok) && tok.span.stop == next.span.start {
+                return self.binary_precedence(valkyrie_token_text(tok) ++ valkyrie_token_text(next))
             }
         }
-        return self.binary_precedence(tok.text)
+        return self.binary_precedence(valkyrie_token_text(tok))
     }
 
     micro binary_precedence(self, text: utf8) -> i32 {
@@ -77,7 +77,7 @@ imply ValkyrieParser {
                 break
             }
             let op_tok: ValkyrieToken = self.current()
-            let mut op_text: utf8 = self.normalized_binary_operator(op_tok.text)
+            let mut op_text: utf8 = self.normalized_binary_operator(valkyrie_token_text(op_tok))
             self.advance()
             if (op_text == ">" || op_text == "<") && self.is_symbol(op_text) && self.current().span.start == op_tok.span.stop {
                 op_text = op_text ++ op_text
@@ -119,15 +119,15 @@ imply ValkyrieParser {
     }
 
     micro member_syntax(self, token: ValkyrieToken) -> ValkyrieFunctionForm {
-        if self.prefix_spelling(token.text) { return OperatorMember }
+        if self.prefix_spelling(valkyrie_token_text(token)) { return OperatorMember }
         if !token.operator_name { return Ordinary }
-        if self.binary_precedence(token.text) > 0 || self.assignment_spelling(token.text) { return Infix }
-        if token.text == "[ ]" || token.text == "⁅ ⁆" || token.text == "[ ]=" || token.text == "⁅ ⁆=" { return Suffix }
+        if self.binary_precedence(valkyrie_token_text(token)) > 0 || self.assignment_spelling(valkyrie_token_text(token)) { return Infix }
+        if valkyrie_token_text(token) == "[ ]" || valkyrie_token_text(token) == "⁅ ⁆" || valkyrie_token_text(token) == "[ ]=" || valkyrie_token_text(token) == "⁅ ⁆=" { return Suffix }
         return OperatorMember
     }
 
     micro parse_unary_expression(mut self) -> i32 {
-        if self.prefix_spelling(self.current().text) && (valkyrie_token_is_symbol(self.current()) || self.is_word("not")) {
+        if self.prefix_spelling(valkyrie_token_text(self.current())) && (valkyrie_token_is_symbol(self.current()) || self.is_word("not")) {
             let op_tok: ValkyrieToken = self.current()
             self.advance()
             let operand: i32 = self.parse_unary_expression()
@@ -136,7 +136,7 @@ imply ValkyrieParser {
             }
             let operand_span: ValkyrieSpan = self.expression_span(operand)
             let span: ValkyrieSpan = ValkyrieSpan { start: op_tok.span.start, stop: operand_span.stop }
-            return self.push_expression_form(PrefixCall { spelling: op_tok.text, operator_span: op_tok.span, operand: operand }, span, Prefix)
+            return self.push_expression_form(PrefixCall { spelling: valkyrie_token_text(op_tok), operator_span: op_tok.span, operand: operand }, span, Prefix)
         }
         return self.parse_postfix_expression()
     }
@@ -178,8 +178,8 @@ imply ValkyrieParser {
             if self.is_symbol(".") {
                 self.advance()
                 let field_tok: ValkyrieToken = self.current()
-                if valkyrie_token_is_symbol(field_tok) && (field_tok.text == "◇" || field_tok.text == "◆") {
-                    let mutable: bool = field_tok.text == "◆"
+                if valkyrie_token_is_symbol(field_tok) && (valkyrie_token_text(field_tok) == "◇" || valkyrie_token_text(field_tok) == "◆") {
+                    let mutable: bool = valkyrie_token_text(field_tok) == "◆"
                     self.advance()
                     let value_span: ValkyrieSpan = self.expression_span(expr)
                     let span: ValkyrieSpan = ValkyrieSpan { start: value_span.start, stop: field_tok.span.stop }
@@ -194,7 +194,7 @@ imply ValkyrieParser {
                 let object_span: ValkyrieSpan = self.expression_span(expr)
                 let span: ValkyrieSpan = ValkyrieSpan { start: object_span.start, stop: field_tok.span.stop }
                 let field_form: ValkyrieFunctionForm = self.member_syntax(field_tok)
-                expr = self.push_expression_form(Field { object: expr, field: field_tok.text }, span, field_form)
+                expr = self.push_expression_form(Field { object: expr, field: valkyrie_token_text(field_tok) }, span, field_form)
                 continue
             }
             if self.is_symbol("[") || self.is_symbol("⁅") || (self.is_symbol("::") && self.is_symbol_at(1, "[")) {
@@ -207,7 +207,7 @@ imply ValkyrieParser {
                     cardinal = true
                 }
                 let open_tok: ValkyrieToken = self.current()
-                let close_text: utf8 = if open_tok.text == "⁅" { "⁆" } else { "]" }
+                let close_text: utf8 = if valkyrie_token_text(open_tok) == "⁅" { "⁆" } else { "]" }
                 self.advance()
                 let index_expr: i32 = self.parse_expression(0)
                 if self._failed {
@@ -243,11 +243,11 @@ imply ValkyrieParser {
             return false
         }
         let name_tok: ValkyrieToken = self.peek_at(1)
-        if valkyrie_token_is_symbol(name_tok) && name_tok.text == "\}" {
+        if valkyrie_token_is_symbol(name_tok) && valkyrie_token_text(name_tok) == "\}" {
             return true
         }
         let colon_tok: ValkyrieToken = self.peek_at(2)
-        return valkyrie_token_is_identifier(name_tok) && valkyrie_token_is_symbol(colon_tok) && colon_tok.text == ":"
+        return valkyrie_token_is_identifier(name_tok) && valkyrie_token_is_symbol(colon_tok) && valkyrie_token_text(colon_tok) == ":"
     }
 
     micro is_object_literal_ahead(self) -> bool {
@@ -255,7 +255,7 @@ imply ValkyrieParser {
             return false
         }
         let next: ValkyrieToken = self.peek_at(1)
-        if valkyrie_token_is_symbol(next) && next.text == "\}" {
+        if valkyrie_token_is_symbol(next) && valkyrie_token_text(next) == "\}" {
             return true
         }
         if !valkyrie_token_is_identifier(next) {
@@ -265,7 +265,7 @@ imply ValkyrieParser {
         if !valkyrie_token_is_symbol(after) {
             return false
         }
-        return after.text == ":" || after.text == "=" || after.text == "," || after.text == "\}"
+        return valkyrie_token_text(after) == ":" || valkyrie_token_text(after) == "=" || valkyrie_token_text(after) == "," || valkyrie_token_text(after) == "\}"
     }
 
     micro parse_struct_literal(mut self, type_name: utf8, start: usize) -> i32 {
@@ -290,7 +290,7 @@ imply ValkyrieParser {
             if self._failed {
                 return -1
             }
-            names.push(name_tok.text)
+            names.push(valkyrie_token_text(name_tok))
             values.push(value_expr)
             if self.consume_symbol(",") {
                 continue
@@ -381,7 +381,7 @@ imply ValkyrieParser {
                 return false
             }
             if valkyrie_token_is_symbol(token) {
-                let spelling: utf8 = token.text
+                let spelling: utf8 = valkyrie_token_text(token)
                 if spelling == "\{" || spelling == "\}" || (spelling == ";" && bracket_depth == 0) {
                     return false
                 }
@@ -398,8 +398,8 @@ imply ValkyrieParser {
                         if !valkyrie_token_is_symbol(continuation) {
                             return false
                         }
-                        return continuation.text == "(" || continuation.text == "::" || continuation.text == "⸬"
-                            || continuation.text == "." || continuation.text == "[" || continuation.text == "⁅"
+                        return valkyrie_token_text(continuation) == "(" || valkyrie_token_text(continuation) == "::" || valkyrie_token_text(continuation) == "⸬"
+                            || valkyrie_token_text(continuation) == "." || valkyrie_token_text(continuation) == "[" || valkyrie_token_text(continuation) == "⁅"
                     }
                 }
                 else if spelling == "(" {
@@ -434,11 +434,11 @@ imply ValkyrieParser {
         let tok: ValkyrieToken = self.current()
         if valkyrie_token_is_integer(tok) {
             self.advance()
-            return self.push_expression(IntegerLiteral { value: tok.text }, tok.span)
+            return self.push_expression(IntegerLiteral { value: valkyrie_token_text(tok) }, tok.span)
         }
         if valkyrie_token_is_float(tok) {
             self.advance()
-            return self.push_expression(FloatLiteral { value: tok.text }, tok.span)
+            return self.push_expression(FloatLiteral { value: valkyrie_token_text(tok) }, tok.span)
         }
         if valkyrie_token_is_text(tok) {
             self.advance()
@@ -446,38 +446,38 @@ imply ValkyrieParser {
         }
         if valkyrie_token_is_character(tok) {
             self.advance()
-            return self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', quote_prefix: "", template: false }, tok.span)
+            return self.push_expression(StringLiteral { value: valkyrie_token_text(tok), quote: '\u0027', quote_prefix: "", template: false }, tok.span)
         }
         if valkyrie_token_is_byte(tok) {
             self.advance()
-            let char_expr: i32 = self.push_expression(StringLiteral { value: tok.text, quote: '\u0027', quote_prefix: "b", template: false }, tok.span)
+            let char_expr: i32 = self.push_expression(StringLiteral { value: valkyrie_token_text(tok), quote: '\u0027', quote_prefix: "b", template: false }, tok.span)
             return self.push_expression(Cast { value: char_expr, ty: "u8" }, tok.span)
         }
         if valkyrie_token_is_identifier(tok) {
-            if (tok.text == "micro" || tok.text == "mezzo" || tok.text == "macro")
-                && valkyrie_token_is_symbol(self.peek_at(1)) && self.peek_at(1).text == "(" {
+            if (valkyrie_token_text(tok) == "micro" || valkyrie_token_text(tok) == "mezzo" || valkyrie_token_text(tok) == "macro")
+                && valkyrie_token_is_symbol(self.peek_at(1)) && valkyrie_token_text(self.peek_at(1)) == "(" {
                 return self.parse_lambda_expression()
             }
-            if tok.text == "true" {
+            if valkyrie_token_text(tok) == "true" {
                 self.advance()
                 return self.push_expression(BoolLiteral { value: true }, tok.span)
             }
-            if tok.text == "false" {
+            if valkyrie_token_text(tok) == "false" {
                 self.advance()
                 return self.push_expression(BoolLiteral { value: false }, tok.span)
             }
-            if tok.text == "null" || tok.text == "nil" {
+            if valkyrie_token_text(tok) == "null" || valkyrie_token_text(tok) == "nil" {
                 self.advance()
                 return self.push_expression(NullLiteral, tok.span)
             }
-            if tok.text == "if" {
+            if valkyrie_token_text(tok) == "if" {
                 return self.parse_if_expression()
             }
-            if tok.text == "match" {
+            if valkyrie_token_text(tok) == "match" {
                 return self.parse_match_expression()
             }
             self.advance()
-            let mut path: utf8 = tok.text
+            let mut path: utf8 = valkyrie_token_text(tok)
             let mut path_form: ValkyrieFunctionForm = self.member_syntax(tok)
             let mut path_running: bool = true
             while path_running {
@@ -486,7 +486,7 @@ imply ValkyrieParser {
                     let seg: ValkyrieToken = self.current()
                     path_form = self.member_syntax(seg)
                     self.advance()
-                    path = path ++ "::" ++ seg.text
+                    path = path ++ "::" ++ valkyrie_token_text(seg)
                     continue
                 }
                 if self.is_symbol(".") {
@@ -499,7 +499,7 @@ imply ValkyrieParser {
                         let seg: ValkyrieToken = self.current()
                         path_form = self.member_syntax(seg)
                         self.advance()
-                        path = path ++ "::" ++ seg.text
+                        path = path ++ "::" ++ valkyrie_token_text(seg)
                         continue
                     }
                 }
@@ -528,7 +528,7 @@ imply ValkyrieParser {
                 if !qualified { break }
                 while (self.is_symbol("::") || self.is_symbol("⸬")) && valkyrie_token_is_identifier(self.peek_at(1)) {
                     self.advance()
-                    path = path ++ "::" ++ self.current().text
+                    path = path ++ "::" ++ valkyrie_token_text(self.current())
                     path_form = self.member_syntax(self.current())
                     self.advance()
                 }
@@ -540,10 +540,10 @@ imply ValkyrieParser {
             return self.push_expression_form(Name { path: path, applied_types: applied_types.to_array() }, path_span, path_form)
         }
         if valkyrie_token_is_symbol(tok) {
-            if tok.text == "(" {
+            if valkyrie_token_text(tok) == "(" {
                 return self.parse_parenthesized_expression(false)
             }
-            if tok.text == "[" {
+            if valkyrie_token_text(tok) == "[" {
                 let open_tok: ValkyrieToken = self.current()
                 self.advance()
                 let mut elements: ArrayList<i32> = ArrayList::new(16)
@@ -564,7 +564,7 @@ imply ValkyrieParser {
                 let span: ValkyrieSpan = ValkyrieSpan { start: open_tok.span.start, stop: self.previous_stop() }
                 return self.push_expression(ArrayLiteral { elements: elements.to_array() }, span)
             }
-            if tok.text == "§" {
+            if valkyrie_token_text(tok) == "§" {
                 # Locale Space 引用：规范形态为 `§valkyrie.parse.no_sources`，
                 # 兼容 `§.a.b` / `§a::b` 等旧分隔写法；可选参数列表按普通表达式解析，
                 # 例如 `§valkyrie.typecheck.assignment_mismatch(expected, actual)`，
@@ -575,7 +575,7 @@ imply ValkyrieParser {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.locale_key", [])
                     return -1
                 }
-                let mut key: utf8 = self.current().text
+                let mut key: utf8 = valkyrie_token_text(self.current())
                 self.advance()
                 let mut running: bool = true
                 while running {
@@ -585,7 +585,7 @@ imply ValkyrieParser {
                             self.fail_with_arguments(self.current(), "valkyrie.parse.locale_key_segment", [])
                             return -1
                         }
-                        key = key ++ "." ++ self.current().text
+                        key = key ++ "." ++ valkyrie_token_text(self.current())
                         self.advance()
                         continue
                     }
@@ -617,7 +617,7 @@ imply ValkyrieParser {
                 let span: ValkyrieSpan = ValkyrieSpan { start: tok.span.start, stop: self.previous_stop() }
                 return self.push_expression(LocaleRef { key: key, arguments: arguments }, span)
             }
-            if tok.text == "\{" {
+            if valkyrie_token_text(tok) == "\{" {
                 # 表达式位置的 `{` 只按对象文法解析（`{}` / `{ value: x }`），
                 # 不再回退成语句块；语句块只属于 if / 循环 / match / 函数体等语法位置。
                 return self.parse_struct_literal("", tok.span.start)
@@ -660,7 +660,7 @@ imply ValkyrieParser {
                     p_ty_syntax = annotation.syntax
                 }
                 params.push(ValkyrieParameter {
-                    name: IdentifierNode { name: p_name.text, span: p_name.span },
+                    name: IdentifierNode { name: valkyrie_token_text(p_name), span: p_name.span },
                     ty: p_ty,
                     ty_syntax: p_ty_syntax,
                     is_mutable: is_mut,
@@ -703,7 +703,7 @@ imply ValkyrieParser {
         let function_index: i32 = self._functions.length() as i32
         self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: "", span: kw.span },
-            keyword: kw.text,
+            keyword: valkyrie_token_text(kw),
             form: Ordinary,
             owner_type: self._lambda_owner_type,
             namespace_path: self._namespace,
@@ -902,7 +902,7 @@ imply ValkyrieParser {
     # `default` 只有紧随 `:` / `->` 时才是分支标记；否则是分支体里的普通标识符表达式。
     micro is_default_arm_keyword(self, offset: usize) -> bool {
         let token: ValkyrieToken = self.peek_at(offset)
-        if !valkyrie_token_is_identifier(token) || token.text != "default" { return false }
+        if !valkyrie_token_is_identifier(token) || valkyrie_token_text(token) != "default" { return false }
         let next: usize = offset + 1
         return self.is_symbol_at(next, ":") || self.is_symbol_at(next, "->") || self.is_symbol_at(next, "=>")
     }
@@ -911,7 +911,7 @@ imply ValkyrieParser {
         if self.is_symbol_at(offset, "\}") { return true }
         let token: ValkyrieToken = self.peek_at(offset)
         if !valkyrie_token_is_identifier(token) { return false }
-        return token.text == "case" || token.text == "else" || self.is_default_arm_keyword(offset)
+        return valkyrie_token_text(token) == "case" || valkyrie_token_text(token) == "else" || self.is_default_arm_keyword(offset)
     }
 
     # match 分支体按语句序列解析，直到下一个 case/else 或 match 的右大括号。

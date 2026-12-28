@@ -70,6 +70,11 @@ micro valkyrie_pattern_token_kind(kind: ValkyrieTokenKind) -> usize {
         case Symbol: return 6
         case EndOfFile: return 7
         case RAISE_KEYWORD: return 8
+        case Whitespace: return 9
+        case LineComment: return 10
+        case BlockComment: return 11
+        case TemplateFragment: return 12
+        case Invalid: return 13
     }
 }
 
@@ -78,7 +83,7 @@ micro valkyrie_pattern_token_category(token: ValkyrieToken) -> usize {
 }
 
 micro valkyrie_pattern_token_spelling(token: ValkyrieToken) -> utf8 {
-    return token.text
+    return valkyrie_token_text(token)
 }
 
 micro valkyrie_pattern_token_length(token: ValkyrieToken) -> usize {
@@ -98,13 +103,13 @@ micro valkyrie_pattern_bindings(node: GreenNode, tokens: [ValkyrieToken], start:
             return start + 1
         case GreenSyntax(syntax):
             if syntax.index == valkyrie_pattern_syntax(BINDING).index {
-                fields.push(tokens⁅start⁆.text)
-                names.push(tokens⁅start⁆.text)
+                fields.push(valkyrie_token_text(tokens⁅start⁆))
+                names.push(valkyrie_token_text(tokens⁅start⁆))
                 return start + 1
             }
             if syntax.index == valkyrie_pattern_syntax(RENAMED_BINDING).index {
-                fields.push(tokens⁅start⁆.text)
-                names.push(tokens⁅start + 2⁆.text)
+                fields.push(valkyrie_token_text(tokens⁅start⁆))
+                names.push(valkyrie_token_text(tokens⁅start + 2⁆))
                 return start + 3
             }
         case GreenRule(rule):
@@ -133,10 +138,10 @@ micro extract_valkyrie_pattern(node: GreenNode, tokens: [ValkyrieToken], start: 
             else if syntax.index == valkyrie_pattern_syntax(VARIANT_RECORD).index {
                 pattern_kind = VariantRecord
             }
-            else if first.text == "true" || first.text == "false" {
+            else if valkyrie_token_text(first) == "true" || valkyrie_token_text(first) == "false" {
                 pattern_kind = Literal
             }
-            else if first.text == "_" {
+            else if valkyrie_token_text(first) == "_" {
                 pattern_kind = Wildcard
             }
         else:
@@ -148,7 +153,7 @@ micro extract_valkyrie_pattern(node: GreenNode, tokens: [ValkyrieToken], start: 
     return ValkyriePattern {
         kind: pattern_kind,
         token_kind: first.kind,
-        text: first.text,
+        text: valkyrie_token_text(first),
         bindings: names.to_array(),
         binding_fields: fields.to_array(),
         span: ValkyrieSpan { start: first.span.start, stop: tokens⁅stop - 1⁆.span.stop }

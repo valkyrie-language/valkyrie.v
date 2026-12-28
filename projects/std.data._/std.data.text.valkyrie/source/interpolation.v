@@ -23,14 +23,19 @@ micro val_shift_tokens(tokens: [ValkyrieToken], offset: usize, base_line: usize,
         let column: usize = if token.line <= 1 as usize { base_column + token.column - 1 as usize } else { token.column }
         result.push(ValkyrieToken {
             kind: token.kind,
-            text: token.text,
+            source: token.source,
             span: ValkyrieSpan {
                 start: token.span.start + offset,
                 stop: token.span.stop + offset
             },
+            byte_start: token.byte_start,
+            byte_stop: token.byte_stop,
+            text_byte_start: token.text_byte_start,
+            text_byte_stop: token.text_byte_stop,
             line: line,
             column: column,
-            operator_name: token.operator_name
+            operator_name: token.operator_name,
+            backtick: token.backtick
         })
         index = index + 1
     }
@@ -164,7 +169,7 @@ imply ValkyrieParser {
     }
 
     micro parse_text_expression(mut self, tok: ValkyrieToken) -> i32 {
-        let raw: utf8 = tok.text
+        let raw: utf8 = valkyrie_token_text(tok)
         let base: usize = tok.span.start
         let capture_match: Option<ValQuoteCapture> = val_parse_quote_capture(raw, base)
         if capture_match.is_none() {

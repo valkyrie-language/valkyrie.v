@@ -122,7 +122,7 @@ imply ValkyrieParser {
 
     micro current(self) -> ValkyrieToken {
         if self._cursor >= self._tokens.length() {
-            return eof_valkyrie_token(self._source_length, 1, 1)
+            return eof_valkyrie_token(self._source, self._source_length, self._source.byte_length(), 1, 1)
         }
         return self._tokens⁅self._cursor⁆
     }
@@ -130,7 +130,7 @@ imply ValkyrieParser {
     micro peek_at(self, offset: usize) -> ValkyrieToken {
         let index: usize = self._cursor + offset
         if index >= self._tokens.length() {
-            return eof_valkyrie_token(self._source_length, 1, 1)
+            return eof_valkyrie_token(self._source, self._source_length, self._source.byte_length(), 1, 1)
         }
         return self._tokens⁅index⁆
     }
@@ -180,7 +180,7 @@ imply ValkyrieParser {
 
     micro is_symbol(self, text: utf8) -> bool {
         let tok: ValkyrieToken = self.current()
-        return valkyrie_token_is_symbol(tok) && tok.text == text
+        return valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == text
     }
 
     # 命名空间路径与选择导入共用同一分隔符规则：`.` 与 `::` 等价。
@@ -190,20 +190,20 @@ imply ValkyrieParser {
 
     micro is_word(self, text: utf8) -> bool {
         let tok: ValkyrieToken = self.current()
-        return valkyrie_token_is_identifier(tok) && tok.text == text
+        return valkyrie_token_is_identifier(tok) && valkyrie_token_text(tok) == text
     }
 
     micro peek_is_block_or_if(self) -> bool {
         let next: ValkyrieToken = self.peek_at(1)
-        if valkyrie_token_is_symbol(next) && next.text == "\{" {
+        if valkyrie_token_is_symbol(next) && valkyrie_token_text(next) == "\{" {
             return true
         }
-        return valkyrie_token_is_identifier(next) && next.text == "if"
+        return valkyrie_token_is_identifier(next) && valkyrie_token_text(next) == "if"
     }
 
     micro is_symbol_at(self, offset: usize, text: utf8) -> bool {
         let tok: ValkyrieToken = self.peek_at(offset)
-        return valkyrie_token_is_symbol(tok) && tok.text == text
+        return valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == text
     }
 
     micro consume_symbol(mut self, text: utf8) -> bool {
@@ -303,7 +303,7 @@ imply ValkyrieParser {
                 break
             }
 
-            let word: utf8 = tok.text
+            let word: utf8 = valkyrie_token_text(tok)
             if word == "namespace" {
                 self.parse_namespace_declaration()
                 if attrs.length() > 0 && !self._failed {
@@ -436,7 +436,7 @@ imply ValkyrieParser {
                         let start: usize = self.current().span.start
                         let mut label: utf8 = ""
                         if valkyrie_token_is_identifier(self.current()) && (self.is_symbol_at(1, ":") || self.is_symbol_at(1, "=")) {
-                            label = self.current().text
+                            label = valkyrie_token_text(self.current())
                             self.advance()
                             self.advance()
                         }
@@ -467,7 +467,7 @@ imply ValkyrieParser {
                     }
                 }
                 let attribute: ValkyrieAttribute = ValkyrieAttribute {
-                    name: name_tok.text,
+                    name: valkyrie_token_text(name_tok),
                     arguments: args.to_array(),
                     span: ValkyrieSpan { start: name_tok.span.start, stop: self.previous_stop() }
                 }
@@ -497,12 +497,12 @@ imply ValkyrieParser {
             return ""
         }
         self.advance()
-        let mut text: utf8 = first.text
+        let mut text: utf8 = valkyrie_token_text(first)
         while !self._failed && self.is_path_separator() && valkyrie_token_is_identifier(self.peek_at(1)) {
             self.advance()
             let seg: ValkyrieToken = self.current()
             self.advance()
-            text = text ++ "." ++ seg.text
+            text = text ++ "." ++ valkyrie_token_text(seg)
         }
         return text
     }
@@ -600,7 +600,7 @@ imply ValkyrieParser {
                         self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
-                    bindings = val_push(bindings, tok.text)
+                    bindings = val_push(bindings, valkyrie_token_text(tok))
                     self.advance()
                 }
                 if !self.consume_symbol(",") {
@@ -638,7 +638,7 @@ imply ValkyrieParser {
                         self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
-                    bindings = val_push(bindings, tok.text)
+                    bindings = val_push(bindings, valkyrie_token_text(tok))
                     self.advance()
                 }
                 if !self.consume_symbol(",") {
@@ -662,7 +662,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(alias_tok, "valkyrie.parse.using_alias", [])
                 return
             }
-            alias = alias_tok.text
+            alias = valkyrie_token_text(alias_tok)
             self.advance()
         }
         self.consume_symbol(";")
