@@ -6,7 +6,7 @@ using nyar.analysis.model.{AnalysisModelId};
 using nyar.language.valkyrie.mir;
 
 using std.data.text.valkyrie;
-using std.collection::{ArrayList};
+using std.collection::{ArrayList, HashMap};
 using std.types::{Result, Fine, Fail, Option, Some, None};
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
@@ -750,6 +750,7 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     if !mir_valid_callable_source(function) { return mir_verify_function_failure("valkyrie.mir.invalid_implementation", function.symbol) }
     if !function.implementation.has_body() { return mir_verify_ok() }
     let mut callback_writes: bool = false
+    let mut scoped: Option<HashMap<u64, TypeId>> = None
     let mut entry_found: bool = false
     let mut block_index: usize = 0
     while block_index < function.blocks.length() {
@@ -803,9 +804,30 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                     let mut c: usize = 0
                     while c < captures.length() {
                         let capture: MirCapture = captures⁅c⁆
-                        if capture.shared && capture.source.index < function.params.length()
-                            && !type_table_is_class(table, function.params⁅capture.source.index⁆.ty) {
-                            return mir_instruction_failure("valkyrie.mir.invalid_closure_environment", function.symbol, instruction)
+                        if capture.shared && !type_table_is_class(table, capture.ty) {
+                            let source: usize = capture.source.index
+                            let mut borrowed: bool = source < function.params.length()
+                            if borrowed && !function.params⁅source⁆.is_mutable {
+                                return mir_instruction_failure("valkyrie.mir.invalid_closure_environment", function.symbol, instruction)
+                            }
+                            # A nested closure cannot extend an inherited loan.
+                            let mut k: usize = 0
+                            while k < function.captures.length() {
+                                let parent: MirCapture = function.captures⁅k⁆
+                                if parent.local.index == source {
+                                    if !parent.shared { return mir_instruction_failure("valkyrie.mir.invalid_closure_environment", function.symbol, instruction) }
+                                    borrowed = true
+                                }
+                                k = k + 1
+                            }
+                            if borrowed {
+                                if scoped.is_none() {
+                                    let pending: HashMap<u64, TypeId> = HashMap::new(0)
+                                    scoped = Some(pending)
+                                }
+                                let mut loans: HashMap<u64, TypeId> = scoped.unwrap()
+                                loans.insert(instruction.result as u64, instruction.ty)
+                            }
                         }
                         c = c + 1
                     }
@@ -1046,7 +1068,13 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
     let variants: MirVerifyFailure = mir_verify_variant_projections(function)
     if variants.code.length() != 0 { return variants }
     let available: MirVerifyFailure = mir_verify_availability(function)
-    if available.code.length() != 0 || !callback_writes { return available }
+    if available.code.length() != 0 { return available }
+    if scoped.is_some() {
+        if !mir_scoped_uses(function, scoped.unwrap(), Some(callables)) {
+            return mir_verify_function_failure("valkyrie.mir.invalid_closure_environment", function.symbol)
+        }
+    }
+    if !callback_writes { return available }
     return mir_verify_callback_permissions(function, table, value_types)
 }
 

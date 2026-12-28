@@ -3,7 +3,7 @@ namespace nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.mir;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table;
-using std.collection.{HashMap};
+using std.collection.{ArrayList, HashMap};
 using std.types.{Option, Some, None, Fine, Fail, Result};
 
 # All type references in a linked closure belong to its single MIR table.
@@ -11,6 +11,18 @@ structure MirCallable {
     params: [MirParam]
     result: TypeId
     captures: [MirCapture]
+    invoke_only: [usize]
+}
+
+imply MirCallable {
+    micro accepts_scoped(self, position: usize) -> bool {
+        let mut i: usize = 0
+        while i < self.invoke_only.length() {
+            if self.invoke_only⁅i⁆ == position { return true }
+            i = i + 1
+        }
+        return false
+    }
 }
 
 structure MirCallableIndex {
@@ -39,8 +51,16 @@ micro mir_index_callables(modules: [MirModule]) -> Result<MirCallableIndex, MirV
             if !mir_valid_callable_source(function) {
                 return Fail(mir_verify_function_failure("valkyrie.mir.invalid_implementation", function.symbol))
             }
+            let mut scoped: ArrayList<usize> = ArrayList::new(0)
+            let mut p: usize = 0
+            while p < function.params.length() {
+                if type_table_function(modules⁅m⁆.type_table, function.params⁅p⁆.ty).is_some() {
+                    if mir_invoke_only(function, p) { scoped.push(p) }
+                }
+                p = p + 1
+            }
             let signature: MirCallable = MirCallable {
-                params: function.params, result: function.return_type, captures: function.captures
+                params: function.params, result: function.return_type, captures: function.captures, invoke_only: scoped.to_array()
             }
             if entries.insert(function.declaration.index, signature).is_some() {
                 return Fail(mir_verify_function_failure("valkyrie.mir.duplicate_callable", function.symbol))

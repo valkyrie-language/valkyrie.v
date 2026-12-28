@@ -151,7 +151,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
 # only exact word areas: never reinterpret a packed field as an address.
 private micro node_value_address(mut builder: X64ModuleBuilder, active: NodeActivation, records: NodeRecordLayouts,
     table: TypeTable, values: HashMap<u64, NodeValue>, locals: HashMap<u64, NodeLocal>, block: MirBlock,
-    argument: u32, ty: TypeId, width: usize) -> Result<X64ValueId, utf8> {
+    captures: [MirCapture], argument: u32, ty: TypeId, width: usize) -> Result<X64ValueId, utf8> {
     let mut i: usize = 0
     while i < block.instructions.length() {
         let op: MirInstruction = block.instructions⁅i⁆
@@ -161,6 +161,15 @@ private micro node_value_address(mut builder: X64ModuleBuilder, active: NodeActi
         match op.kind {
             case LoadLocal { local, ty: loaded }:
                 match locals.get(local.index as u64) {
+                    case Some(slot):
+                        if slot.ty.value == ty.value && slot.width == width && slot.base.is_some() { return Fine(slot.base.unwrap()) }
+                    case None: ()
+                }
+            case LoadCapture { field }:
+                if field.index >= captures.length() { return Fail("invalid borrowed capture") }
+                let capture: MirCapture = captures⁅field.index⁆
+                if !capture.shared || capture.ty.value != ty.value { return Fail("invalid writable capture") }
+                match locals.get(capture.local.index as u64) {
                     case Some(slot):
                         if slot.ty.value == ty.value && slot.width == width && slot.base.is_some() { return Fine(slot.base.unwrap()) }
                     case None: ()
@@ -194,7 +203,7 @@ private micro node_value_address(mut builder: X64ModuleBuilder, active: NodeActi
 }
 
 micro node_operand_words(mut builder: X64ModuleBuilder, active: NodeActivation, locals: HashMap<u64, NodeLocal>,
-    block: MirBlock, writable: [u32], records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+    block: MirBlock, captures: [MirCapture], writable: [u32], records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
     parameters: [TypeId], loans: [usize], aggregate: bool
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
@@ -218,7 +227,7 @@ micro node_operand_words(mut builder: X64ModuleBuilder, active: NodeActivation, 
         if next < writable.length() && writable⁅next⁆ as usize == a {
             next = next + 1
             if !type_table_is_class(table, ty) {
-                match node_value_address(builder, active, records, table, values, locals, block, arguments⁅a⁆, ty, expected) {
+                match node_value_address(builder, active, records, table, values, locals, block, captures, arguments⁅a⁆, ty, expected) {
                     case Fine(address): args.push(address)
                     case Fail(error): return Fail(error)
                 }
@@ -316,7 +325,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 children.push(TypeId { value: tuple.child_ids⁅i⁆ })
                 i = i + 1
             }
-            match node_operand_words(builder, active, locals, block, [], records, table, values, elements, children.to_array(), [], true) {
+            match node_operand_words(builder, active, locals, block, modules⁅item.module_index⁆.functions⁅item.function_index⁆.captures, [], records, table, values, elements, children.to_array(), [], true) {
                 case Fine(words): return Fine(NodeValue { ty: instruction.ty, words: words })
                 case Fail(error): return Fail(error)
             }
@@ -523,7 +532,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 positions.push(loans⁅p⁆.position)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, writable.to_array(), records, table, values, arguments, parameters.to_array(), positions.to_array(), false) {
+            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, modules⁅item.module_index⁆.functions⁅item.function_index⁆.captures, writable.to_array(), records, table, values, arguments, parameters.to_array(), positions.to_array(), false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -594,7 +603,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, signature.writable_params, records, table, values, arguments, parameters.to_array(), positions, false) {
+            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, modules⁅item.module_index⁆.functions⁅item.function_index⁆.captures, signature.writable_params, records, table, values, arguments, parameters.to_array(), positions, false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }

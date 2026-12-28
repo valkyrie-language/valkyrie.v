@@ -265,3 +265,75 @@ private micro mir_frame_other_use(kind: MirInstructionKind, references: HashMap<
         else: return true
     }
 }
+
+# Prove a read-only function parameter is only ever invoked in this body.
+# Inspect every load before checking uses: block order need not be dominance order.
+micro mir_invoke_only(function: MirFunction, position: usize) -> bool {
+    if !function.implementation.has_body() || function.params⁅position⁆.is_mutable { return false }
+    let mut inputs: HashMap<u64, TypeId> = HashMap::new(0)
+    let mut b: usize = 0
+    while b < function.blocks.length() {
+        let code: [MirInstruction] = function.blocks⁅b⁆.instructions
+        let mut i: usize = 0
+        while i < code.length() {
+            let op: MirInstruction = code⁅i⁆
+            match op.kind {
+                case LoadLocal { local, ty }:
+                    if local.index == position { inputs.insert(op.result as u64, ty) }
+                case StoreLocal { local, value, ty }:
+                    if local.index == position { return false }
+                case Closure { declaration, captures }:
+                    let mut j: usize = 0
+                    while j < captures.length() {
+                        if captures⁅j⁆.source.index == position { return false }
+                        j = j + 1
+                    }
+                else: ()
+            }
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return mir_scoped_uses(function, inputs, None)
+}
+
+# A borrowed closure may be invoked locally or passed to a proven invoke-only
+# parameter. A callee proof cannot rely on another proof (including its own).
+micro mir_scoped_uses(function: MirFunction, inputs: HashMap<u64, TypeId>, index: Option<MirCallableIndex>) -> bool {
+    let mut b: usize = 0
+    while b < function.blocks.length() {
+        let block: MirBlock = function.blocks⁅b⁆
+        if mir_frame_terminator_uses(block.terminator, inputs) { return false }
+        let mut i: usize = 0
+        while i < block.instructions.length() {
+            let op: MirInstruction = block.instructions⁅i⁆
+            match op.kind {
+                case InvokeDirect { declaration, arguments }:
+                    let mut j: usize = 0
+                    while j < arguments.length() {
+                        if inputs.contains_key(arguments⁅j⁆ as u64) {
+                            if index.is_none() { return false }
+                            let target: Option<MirCallable> = index.unwrap().entries.get(declaration.index)
+                            if target.is_none() || !target.unwrap().accepts_scoped(j) { return false }
+                        }
+                        j = j + 1
+                    }
+                case InvokeValue { callee, arguments }:
+                    if mir_frame_uses_any(inputs, arguments) { return false }
+                case LoadLocal { local, ty }: ()
+                case Closure { declaration, captures }: ()
+                case StoreLocal { local, value, ty }: if inputs.contains_key(value as u64) { return false }
+                case StructNew { declaration, field_ids, field_values }: if mir_frame_uses_any(inputs, field_values) { return false }
+                case FieldGet { object, field }: if inputs.contains_key(object as u64) { return false }
+                case FieldSet { object, field, value }:
+                    if inputs.contains_key(object as u64) || inputs.contains_key(value as u64) { return false }
+                case FieldReplace { object, field, value }:
+                    if inputs.contains_key(object as u64) || inputs.contains_key(value as u64) { return false }
+                else: if mir_frame_other_use(op.kind, inputs) { return false }
+            }
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return true
+}

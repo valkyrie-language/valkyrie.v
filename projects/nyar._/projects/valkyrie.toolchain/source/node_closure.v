@@ -48,6 +48,10 @@ micro node_bind_captures(mut builder: X64ModuleBuilder, mut active: NodeActivati
                         if !field.shared { continue }
                         let key: u64 = field.source.index as u64
                         if shared.insert(key, true).is_some() { continue }
+                        # Verified scoped captures share the original caller position.
+                        if field.source.index < function.params.length() {
+                            if node_borrowed_value(table, function.params⁅field.source.index⁆) { continue }
+                        }
                         let mut forwarded: bool = false
                         let mut c: usize = 0
                         while c < function.captures.length() {
