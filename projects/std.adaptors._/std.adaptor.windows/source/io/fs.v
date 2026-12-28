@@ -25,7 +25,7 @@ using std.io::{
     read_file,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
-using std.collection::{ArrayView, ArrayList, array_view};
+using std.collection::{ArrayView, ArrayList, ArrayStorage, array_view};
 using std.text::{
     utf8,
     Utf8Text,
@@ -113,17 +113,52 @@ private micro __get_last_error(): u32
 [c("windows_buffer.lib", "offset_const_u16")]
 private micro __offset_const_u16(pointer: ◇u16, byte_offset: usize): ◇u16
 
-[host_contract]
-private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination: ◆u8): unit
+[c("windows_buffer.lib", "offset_mut_u8")]
+private micro offset_mut_u8(pointer: ◆u8, byte_offset: usize): ◆u8
 
-[host_contract]
-private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8]
+[c("windows_buffer.lib", "offset_const_u8")]
+private micro offset_const_u8(pointer: ◇u8, byte_offset: usize): ◇u8
 
-[host_contract]
-private micro __u16_pack(values: [u16], destination: ◆u16): unit
+private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination: ◆u8): unit {
+    if length > bytes.length() { std::types::panic("Invalid byte window") }
+    let mut i: usize = 0
+    while i < length {
+        let slot: ◆u8 = offset_mut_u8(destination, i)
+        slot.◆ = bytes⁅i⁆
+        i = i + 1
+    }
+}
 
-[host_contract]
-private micro __u16_unpack(pointer: ◇u16, length: usize): [u16]
+private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8] {
+    let mut bytes: ArrayStorage<u8> = ArrayStorage::with_capacity(length)
+    let mut i: usize = 0
+    while i < length {
+        bytes.initialize(offset_const_u8(pointer, i).◇)
+        i = i + 1
+    }
+    return bytes.finalize()
+}
+
+private micro __u16_pack(values: [u16], destination: ◆u16): unit {
+    # pack_wide has checked the allocation for the payload and terminator.
+    let mut i: usize = 0
+    while i < values.length() {
+        let slot: ◆u16 = offset_mut_u8(destination as ◆u8, i + i) as ◆u16
+        slot.◆ = values⁅i⁆
+        i = i + 1
+    }
+}
+
+private micro __u16_unpack(pointer: ◇u16, length: usize): [u16] {
+    # Win32 returns a count in WCHARs bounded by the caller's DWORD capacity.
+    let mut units: ArrayStorage<u16> = ArrayStorage::with_capacity(length)
+    let mut i: usize = 0
+    while i < length {
+        units.initialize(__offset_const_u16(pointer, i + i).◇)
+        i = i + 1
+    }
+    return units.finalize()
+}
 
 # ── 错误映射 ───────────────────────────────────────────────────────────
 
