@@ -104,6 +104,9 @@ unite MirInstructionKind {
     TupleField { object: u32, index: u32 }
     [constructor]
     FieldSet { object: u32, field: TypeFieldId, value: u32 }
+    # A pure value update. Only a subsequent store changes a location.
+    [constructor]
+    FieldReplace { object: u32, field: TypeFieldId, value: u32 }
     [constructor]
     PointerLoad { pointer: u32 }
     [constructor]
@@ -464,6 +467,16 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
                     if !type_table_field_matches(table, receiver, declared, instruction.ty) {
                         return mir_instruction_failure("valkyrie.mir.field_type_mismatch", function.symbol, instruction)
                     }
+                case FieldReplace { object, field, value }:
+                    if !mir_type_field_valid(types, type_present, field) || !mir_value_has_type(value_types, object, instruction.ty)
+                        || !mir_nominal_owner(table, instruction.ty, field.declaration) || type_table_is_class(table, instruction.ty) {
+                        return mir_instruction_failure("valkyrie.mir.field_owner_invalid", function.symbol, instruction)
+                    }
+                    let declared: TypeId = types⁅field.declaration.value as usize⁆.fields⁅field.index as usize⁆.ty
+                    if value as usize >= value_types.length() || value_types⁅value as usize⁆.is_none()
+                        || !type_table_field_matches(table, instruction.ty, declared, value_types⁅value as usize⁆.unwrap()) {
+                        return mir_instruction_failure("valkyrie.mir.field_type_mismatch", function.symbol, instruction)
+                    }
                 case FieldSet { object, field, value }:
                     if !mir_type_field_valid(types, type_present, field) {
                         return mir_verify_function_failure("valkyrie.mir.field_owner_invalid", function.symbol)
@@ -476,7 +489,7 @@ private micro mir_verify_members(function: MirFunction, table: TypeTable, types:
                         return mir_instruction_failure("valkyrie.mir.field_owner_invalid", function.symbol, instruction)
                     }
                     let owner: MirTypeDecl = types⁅field.declaration.value as usize⁆
-                    if type_table_is_class(table, receiver) && !mir_writable_receiver(function, block, instruction_index, object) {
+                    if !type_table_is_class(table, receiver) || !mir_writable_receiver(function, block, instruction_index, object) {
                         return mir_instruction_failure("valkyrie.mir.field_write_permission", function.symbol, instruction)
                     }
                     let declared: TypeId = owner.fields⁅field.index as usize⁆.ty
@@ -634,6 +647,9 @@ micro mir_writable_receiver(function: MirFunction, block: MirBlock, before: usiz
                 }
                 return false
             case FieldGet { object, field }: value = object
+            case LoadCapture { field }:
+                return field.owner.index == function.declaration.index && field.index < function.captures.length()
+                    && function.captures⁅field.index⁆.shared
             else: return false
         }
     }
@@ -774,7 +790,25 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                     if !mir_direct_bound(callables, declaration, value_types, arguments, instruction.ty) {
                         return mir_verify_function_failure("valkyrie.mir.invalid_direct_target", function.symbol)
                     }
+                    let parameters: [MirParam] = callables.entries.get(declaration.index).unwrap().params
+                    let mut p: usize = 0
+                    while p < parameters.length() {
+                        if parameters⁅p⁆.is_mutable && !type_table_is_class(table, parameters⁅p⁆.ty)
+                            && !mir_writable_receiver(function, block, instruction_index, arguments⁅p⁆) {
+                            return mir_instruction_failure("valkyrie.mir.field_write_permission", function.symbol, instruction)
+                        }
+                        p = p + 1
+                    }
                 case Closure { declaration, captures }:
+                    let mut c: usize = 0
+                    while c < captures.length() {
+                        let capture: MirCapture = captures⁅c⁆
+                        if capture.shared && capture.source.index < function.params.length()
+                            && !type_table_is_class(table, function.params⁅capture.source.index⁆.ty) {
+                            return mir_instruction_failure("valkyrie.mir.invalid_closure_environment", function.symbol, instruction)
+                        }
+                        c = c + 1
+                    }
                     if !mir_closure_bound(callables, table, function, declaration, captures, instruction.ty) {
                         return mir_verify_function_failure("valkyrie.mir.invalid_closure_environment", function.symbol)
                     }
@@ -814,6 +848,10 @@ private micro mir_verify_body(function: MirFunction, table: TypeTable, callables
                                 return mir_instruction_failure("valkyrie.mir.tuple_field_invalid", function.symbol, instruction)
                             }
                         else: return mir_instruction_failure("valkyrie.mir.tuple_owner_invalid", function.symbol, instruction)
+                    }
+                case FieldReplace { object, field, value }:
+                    if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {
+                        return mir_verify_function_failure("valkyrie.mir.field_set_out_of_range", function.symbol)
                     }
                 case FieldSet { object, field, value }:
                     if !mir_has_value_ref(object, function.value_count) || !mir_has_value_ref(value, function.value_count) {

@@ -125,6 +125,7 @@ micro link_node_type_hosts(input: ValkyrieVerifiedModules, plan: ProviderPlan, m
                 let fallback_owner: Option<TypeId> = match instruction.kind {
                     case StructNew { declaration, field_ids, field_values }: Some(instruction.ty)
                     case FieldGet { object, field }: values.get(object as u64)
+                    case FieldReplace { object, field, value }: Some(instruction.ty)
                     case FieldSet { object, field, value }: values.get(object as u64)
                     else: None
                 }

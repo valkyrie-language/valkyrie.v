@@ -73,6 +73,7 @@ micro node_parameters(table: TypeTable, function: MirFunction) -> Result<[NodePa
     let mut p: usize = 0
     while p < function.params.length() {
         let ty: TypeId = function.params⁅p⁆.ty
+        if node_borrowed_value(table, function.params⁅p⁆) { return Fail("host export cannot borrow a value position") }
         if node_i64_carrier(table, ty) {
             parameters.push(SignedBigInt)
         }
@@ -250,6 +251,11 @@ micro demand_node_target(mut builder: X64ModuleBuilder, modules: [MirModule], bo
     parameters.push(I64) # Closure environment, null for direct calls
     let mut i: usize = 0
     while i < function.params.length() {
+        if node_borrowed_value(table, function.params⁅i⁆) {
+            parameters.push(I64)
+            i = i + 1
+            continue
+        }
         let width: usize = match node_parameter_width(records, table, function.params⁅i⁆.ty, frame.parameters, i) {
             case Fine(value): value
             case Fail(error): return Fail(error)

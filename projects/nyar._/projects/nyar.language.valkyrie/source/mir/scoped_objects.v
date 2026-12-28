@@ -84,6 +84,8 @@ micro mir_scoped_objects(function: MirFunction, table: TypeTable) -> Result<MirF
                         if values.contains_key(value) { values.insert(op.result, true) }
                     case FieldGet { object, field }:
                         if values.contains_key(object) { values.insert(op.result, true) }
+                    case FieldReplace { object, field, value }:
+                        if values.contains_key(object) || values.contains_key(value) { values.insert(op.result, true) }
                     case FieldSet { object, field, value }:
                         if values.contains_key(value) { values.insert(op.result, true) }
                     else: ()

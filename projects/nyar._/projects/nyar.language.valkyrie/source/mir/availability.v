@@ -83,6 +83,7 @@ private micro mir_instruction_values_available(state: MirAvailability, block: us
         case InvokeValue { callee, arguments }: return mir_available_value(state, block, index, callee) && mir_available_values(state, block, index, arguments)
         case FieldGet { object, field }: return mir_available_value(state, block, index, object)
         case TupleField { object, index: field }: return mir_available_value(state, block, index, object)
+        case FieldReplace { object, field, value }: return mir_available_value(state, block, index, object) && mir_available_value(state, block, index, value)
         case FieldSet { object, field, value }: return mir_available_value(state, block, index, object) && mir_available_value(state, block, index, value)
         case PointerLoad { pointer }: return mir_available_value(state, block, index, pointer)
         case PointerStore { pointer, value }: return mir_available_value(state, block, index, pointer) && mir_available_value(state, block, index, value)

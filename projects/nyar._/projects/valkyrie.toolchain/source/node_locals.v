@@ -163,6 +163,10 @@ micro node_parameter_width(records: NodeRecordLayouts, table: TypeTable, ty: Typ
     return node_value_width(records, table, ty)
 }
 
+micro node_borrowed_value(table: TypeTable, param: MirParam) -> bool {
+    return param.is_mutable && !type_table_is_class(table, param.ty)
+}
+
 micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X64BlockId,
     function: MirFunction, table: TypeTable, records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>,
     first_parameter: u32, loans: [usize]
@@ -175,6 +179,17 @@ micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X6
         let width: usize = match node_parameter_width(records, table, ty, loans, p) {
             case Fine(value): value
             case Fail(error): return Fail(error)
+        }
+        if node_borrowed_value(table, function.params⁅p⁆) {
+            if width == 0 { return Fail("empty writable value parameter") }
+            let address: X64ValueId = match builder.parameter(target, entry, physical, I64) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            locals.insert(function.params⁅p⁆.local.index as u64, NodeLocal {ty: ty, base: Some(address), width: width})
+            physical = physical + 1 as u32
+            p = p + 1
+            continue
         }
         let mut words: ArrayList<X64ValueId> = ArrayList::new(width)
         while words.length() < width {
@@ -190,12 +205,16 @@ micro node_enter(mut builder: X64ModuleBuilder, target: X64FunctionId, entry: X6
     }
     # Snapshot all incoming registers before emitting stores.
     p = 0
+    let mut next: usize = 0
     while p < function.params.length() {
-        match node_store_local(builder, target, entry, entry, locals, function.params⁅p⁆.local, inputs⁅p⁆) {
+        let param: MirParam = function.params⁅p⁆
+        p = p + 1
+        if node_borrowed_value(table, param) { continue }
+        match node_store_local(builder, target, entry, entry, locals, param.local, inputs⁅next⁆) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
-        p = p + 1
+        next = next + 1
     }
     return Fine(true)
 }

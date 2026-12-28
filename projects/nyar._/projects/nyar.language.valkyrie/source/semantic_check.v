@@ -321,13 +321,8 @@ imply ValkyrieAnalyzer {
             case Field { object, field }:
                 let result: utf8 = self.check_expr(target_id)
                 if self._failed { return result }
-                let receiver: Option<TypeId> = self._expr_types⁅object as usize⁆.identity
-                match receiver {
-                    case Some(ty):
-                        if type_table_is_class(self._hir_types, ty) && !self.writable_field_receiver(object) {
-                            self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.immutable_field_receiver", "", [], self._current_module, expr.span)
-                        }
-                    case None: ()
+                if !self.writable_field_receiver(object) {
+                    self.fail_at_with_arguments(Typecheck, "valkyrie.typecheck.immutable_field_receiver", "", [], self._current_module, expr.span)
                 }
                 return result
             case Deref { value, mutable }:

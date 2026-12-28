@@ -447,6 +447,63 @@ imply MirLowerer {
         return self.emit(ConstNull, declared_type, block.span)
     }
 
+    # The checked path is a local/capture followed only by nominal fields.
+    # Freeze the innermost reference before the RHS. Read enclosing values
+    # afterwards so a sibling changed by the RHS is not silently rolled back.
+    micro lower_field_assignment(mut self, target: i32, rhs: i32, span: ValkyrieSpan) -> unit {
+        let mut fields: ArrayList<TypeFieldId> = ArrayList::new(1)
+        let mut types: ArrayList<TypeId> = ArrayList::new(1)
+        let mut root: i32 = target
+        let mut reference: bool = false
+        while !reference {
+            match self._hir.expressions⁅root as usize⁆.kind {
+                case Field { object, field }:
+                    if object < 0 || object >= root { self.fail_code("valkyrie.mir.invalid_assign_target", []); return }
+                    fields.push(field)
+                    types.push(self.hir_expr_type(root))
+                    root = object
+                    reference = type_table_is_class(self._hir.types, self._hir.expressions⁅root as usize⁆.ty)
+                case Local { local }: break
+                case CaptureField { field }: break
+                else: self.fail_code("valkyrie.mir.invalid_assign_target", []); return
+            }
+        }
+        let root_type: TypeId = self.hir_expr_type(root)
+        let mut base: u32 = 0
+        if reference { base = self.lower_expr(root) }
+        if self._failed { return }
+        let mut result: u32 = self.lower_expr(rhs)
+        if self._failed || self._terminated { return }
+        if !reference { base = self.lower_expr(root) }
+        if self._failed { return }
+        let mut parents: ArrayList<u32> = ArrayList::new(fields.length())
+        parents.push(base)
+        let mut level: usize = fields.length()
+        while level > 1 {
+            level = level - 1
+            base = self.emit(FieldGet {object: base, field: fields⁅level⁆}, types⁅level⁆, span)
+            parents.push(base)
+        }
+        let mut i: usize = 0
+        while i < fields.length() {
+            let parent: u32 = parents⁅fields.length() - i - 1⁆
+            if i + 1 == fields.length() && reference {
+                self.emit(FieldSet {object: parent, field: fields⁅i⁆, value: result}, types⁅i⁆, span)
+                return
+            }
+            let owner: TypeId = if i + 1 == fields.length() {root_type} else {types⁅i + 1⁆}
+            result = self.emit(FieldReplace {object: parent, field: fields⁅i⁆, value: result}, owner, span)
+            i = i + 1
+        }
+        match self._hir.expressions⁅root as usize⁆.kind {
+            case Local { local }:
+                let stored: u32 = self.emit(StoreLocal {local: local, value: result, ty: root_type}, root_type, span)
+            case CaptureField { field }:
+                let stored: u32 = self.emit(StoreCapture {field: field, value: result}, root_type, span)
+            else: self.fail_code("valkyrie.mir.invalid_assign_target", [])
+        }
+    }
+
     micro lower_statement(mut self, stmt_id: i32) -> unit {
         if stmt_id < 0 || stmt_id as usize >= self._hir.statements.length() {
             self.fail_code("valkyrie.mir.unknown_statement", [])
@@ -483,19 +540,7 @@ imply MirLowerer {
                         }
                         let stored: u32 = self.emit(StoreLocal { local: local, value: rhs, ty: target_ty }, target_ty, stmt.span)
                     case Field { object, field }:
-                        let object_value: u32 = self.lower_expr(object)
-                        if self._failed {
-                            return
-                        }
-                        let rhs: u32 = self.lower_expr(value)
-                        if self._failed {
-                            return
-                        }
-                        let stored: u32 = self.emit(FieldSet {
-                            object: object_value,
-                            field: field,
-                            value: rhs
-                        }, target_ty, stmt.span)
+                        self.lower_field_assignment(target, value, stmt.span)
                     case Deref { value, mutable }:
                         let pointer_value: u32 = self.lower_expr(value)
                         if self._failed {

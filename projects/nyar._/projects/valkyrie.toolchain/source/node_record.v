@@ -264,6 +264,39 @@ micro node_record_new(mut builder: X64ModuleBuilder, target: X64FunctionId, curr
     }
 }
 
+micro node_record_replace(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
+    bindings: NodeRecordLayouts, table: TypeTable, source: NodeValue, field: TypeFieldId, assigned: NodeValue
+) -> Result<NodeValue, utf8> {
+    let shape: NodeRecord = match node_record_layout(bindings, table, source.ty, field.declaration) {
+        case Fine(value): value
+        case Fail(error): return Fail(error)
+    }
+    let index: usize = field.index as usize
+    if shape.owner.value != field.declaration.value || index >= shape.field_types.length()
+        || shape.field_types⁅index⁆.value != assigned.ty.value || source.words.length() != shape.layout.words {
+        return Fail("invalid record replacement")
+    }
+    let start: usize = shape.starts⁅index⁆
+    let end: usize = shape.starts⁅index + 1⁆
+    if assigned.words.length() != end - start { return Fail("record replacement width mismatch") }
+    let mut parts: ArrayList<X64ValueId> = ArrayList::new(shape.layout.fields.length())
+    let mut i: usize = 0
+    while i < shape.layout.fields.length() {
+        if i >= start && i < end { parts.push(assigned.words⁅i - start⁆) }
+        else {
+            match x64_unpack_field(builder, target, current, shape.layout, source.words, i) {
+                case Fine(word): parts.push(word)
+                case Fail(error): return Fail(error)
+            }
+        }
+        i = i + 1
+    }
+    match x64_pack_words(builder, target, current, shape.layout, parts.to_array()) {
+        case Fine(words): return Fine(NodeValue {ty: source.ty, words: words})
+        case Fail(error): return Fail(error)
+    }
+}
+
 micro node_record_get(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     bindings: NodeRecordLayouts, table: TypeTable, source: NodeValue, field: TypeFieldId, ty: TypeId
 ) -> Result<NodeValue, utf8> {

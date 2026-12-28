@@ -147,11 +147,59 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
     }
 }
 
-micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
+# The language verifier proved the position writable at this call. Project
+# only exact word areas: never reinterpret a packed field as an address.
+private micro node_value_address(mut builder: X64ModuleBuilder, active: NodeActivation, records: NodeRecordLayouts,
+    table: TypeTable, values: HashMap<u64, NodeValue>, locals: HashMap<u64, NodeLocal>, block: MirBlock,
+    argument: u32, ty: TypeId, width: usize) -> Result<X64ValueId, utf8> {
+    let mut i: usize = 0
+    while i < block.instructions.length() {
+        let op: MirInstruction = block.instructions⁅i⁆
+        i = i + 1
+        if op.result != argument { continue }
+        if op.ty.value != ty.value || width == 0 { return Fail("invalid borrowed value type") }
+        match op.kind {
+            case LoadLocal { local, ty: loaded }:
+                match locals.get(local.index as u64) {
+                    case Some(slot):
+                        if slot.ty.value == ty.value && slot.width == width && slot.base.is_some() { return Fine(slot.base.unwrap()) }
+                    case None: ()
+                }
+            case FieldGet { object, field }:
+                let source: NodeValue = match node_value(values, object) {
+                    case Fine(found): found
+                    case Fail(error): return Fail(error)
+                }
+                if !type_table_is_class(table, source.ty) || source.words.length() != 1 { return Fail("non-addressable record projection") }
+                let shape: NodeClassLayout = match node_class_layout(records, table, source.ty, field.declaration) {
+                    case Fine(found): found
+                    case Fail(error): return Fail(error)
+                }
+                let index: usize = field.index as usize
+                if index >= shape.fields.length() || shape.fields⁅index⁆.value != ty.value { return Fail("invalid borrowed field") }
+                let start: usize = shape.starts⁅index⁆
+                let end: usize = if index + 1 < shape.fields.length() {shape.starts⁅index + 1⁆} else {shape.words}
+                if end - start != width { return Fail("invalid borrowed field width") }
+                if start == 0 { return Fine(source.words⁅0⁆) }
+                let offset: X64ValueId = match builder.integer_constant(active.function, active.current, (start * 8) as i64) {
+                    case Fine(found): found
+                    case Fail(error): return Fail(error)
+                }
+                return builder.integer_binary(active.function, active.current, Add, I64, source.words⁅0⁆, offset, Wrap)
+            else: ()
+        }
+        break
+    }
+    return Fail("missing addressable value position")
+}
+
+micro node_operand_words(mut builder: X64ModuleBuilder, active: NodeActivation, locals: HashMap<u64, NodeLocal>,
+    block: MirBlock, writable: [u32], records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
     parameters: [TypeId], loans: [usize], aggregate: bool
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
     let mut args: ArrayList<X64ValueId> = ArrayList::new(arguments.length())
+    let mut next: usize = 0
     let mut a: usize = 0
     while a < arguments.length() {
         let arg: NodeValue = match node_value(values, arguments⁅a⁆) {
@@ -167,6 +215,17 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
         if arg.ty.value != ty.value || arg.words.length() != expected {
             return Fail("operand layout mismatch")
         }
+        if next < writable.length() && writable⁅next⁆ as usize == a {
+            next = next + 1
+            if !type_table_is_class(table, ty) {
+                match node_value_address(builder, active, records, table, values, locals, block, arguments⁅a⁆, ty, expected) {
+                    case Fine(address): args.push(address)
+                    case Fail(error): return Fail(error)
+                }
+                a = a + 1
+                continue
+            }
+        }
         let mut word: usize = 0
         while word < arg.words.length() {
             args.push(arg.words⁅word⁆)
@@ -174,11 +233,12 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
         }
         a = a + 1
     }
+    if next != writable.length() { return Fail("invalid writable parameter positions") }
     return Fine(args.to_array())
 }
 
 micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>,
-    mut pending: ArrayList<NodeBody>, item: NodeBody, current: X64BlockId, entry: X64BlockId,
+    mut pending: ArrayList<NodeBody>, item: NodeBody, block: MirBlock, current: X64BlockId, entry: X64BlockId,
     records: NodeRecordLayouts, mut locals: HashMap<u64, NodeLocal>, values: HashMap<u64, NodeValue>, instruction: MirInstruction,
     edges: HashMap<u64, NodeProviderEdge>, frame: MirFrameObjects, mut active: NodeActivation
 ) -> Result<NodeValue, utf8> {
@@ -256,7 +316,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 children.push(TypeId { value: tuple.child_ids⁅i⁆ })
                 i = i + 1
             }
-            match node_operand_words(records, table, values, elements, children.to_array(), [], true) {
+            match node_operand_words(builder, active, locals, block, [], records, table, values, elements, children.to_array(), [], true) {
                 case Fine(words): return Fine(NodeValue { ty: instruction.ty, words: words })
                 case Fail(error): return Fail(error)
             }
@@ -306,6 +366,17 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 return node_class_access(builder, target, current, records, table, source, field, instruction.ty, None)
             }
             return node_record_get(builder, target, current, records, table, source, field, instruction.ty)
+        case FieldReplace { object, field, value }:
+            let receiver: NodeValue = match node_value(values, object) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            if type_table_is_class(table, receiver.ty) { return Fail("expected a value record") }
+            let assigned: NodeValue = match node_value(values, value) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            return node_record_replace(builder, target, current, records, table, receiver, field, assigned)
         case FieldSet { object, field, value }:
             let receiver: NodeValue = match node_value(values, object) {
                 case Fine(found): found
@@ -437,9 +508,12 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                     if !node_provider_records_match(records, table, edge, function) { return Fail("provider representation layout mismatch") }
                     edge.contract.params
             }
+            let mut writable: ArrayList<u32> = ArrayList::new(0)
             let mut parameters: ArrayList<TypeId> = ArrayList::new(params.length())
             let mut p: usize = 0
             while p < params.length() {
+                if params⁅p⁆.is_mutable != function.params⁅p⁆.is_mutable { return Fail("provider permission mismatch") }
+                if params⁅p⁆.is_mutable { writable.push(p as u32) }
                 parameters.push(params⁅p⁆.ty)
                 p = p + 1
             }
@@ -449,7 +523,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 positions.push(loans⁅p⁆.position)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions.to_array(), false) {
+            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, writable.to_array(), records, table, values, arguments, parameters.to_array(), positions.to_array(), false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -499,14 +573,6 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case None: return Fail("invalid callback signature")
             }
             if signature.child_ids.length() != arguments.length() + 1 { return Fail("indirect call arity mismatch") }
-            let mut writable: usize = 0
-            while writable < signature.writable_params.length() {
-                let slot: usize = signature.writable_params⁅writable⁆ as usize
-                if !type_table_is_class(table, TypeId {value: signature.child_ids⁅slot⁆}) {
-                    return Fail("mutable value parameter requires a writable position")
-                }
-                writable = writable + 1
-            }
             if signature.child_ids⁅arguments.length()⁆ != instruction.ty.value {
                 return Fail("unsupported indirect return layout")
             }
@@ -528,7 +594,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(found): found
                 case Fail(error): return Fail(error)
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions, false) {
+            let args: [X64ValueId] = match node_operand_words(builder, active, locals, block, signature.writable_params, records, table, values, arguments, parameters.to_array(), positions, false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -633,7 +699,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                 let mut i: usize = 0
                 while i < body.instructions.length() {
                     let instruction: MirInstruction = body.instructions⁅i⁆
-                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, active.current, entry, records, locals, values, instruction, edges, frame, active) {
+                    let projected: NodeValue = match node_instruction(builder, modules, bodies, pending, item, body, active.current, entry, records, locals, values, instruction, edges, frame, active) {
                         case Fine(value): value
                         case Fail(error): return Fail(error ++ ": " ++ function.symbol)
                     }
