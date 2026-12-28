@@ -69,6 +69,14 @@ micro node_value_width(records: NodeRecordLayouts, table: TypeTable, ty: TypeId)
     }
     if node_utf8_span(table, ty) || node_function_value(table, ty) { return Fine(2) }
     if node_word_result(records, table, ty) { return Fine(1) }
+    if type_table_is_class(table, ty) {
+        let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
+        match records.declarations.get(owner.value as u64) {
+            case Some(item): if item.fields.length() != 0 { return Fine(1) }
+            case None: ()
+        }
+        return Fail("missing class payload")
+    }
     if node_is_sum(records, table, ty) {
         match node_sum_carrier(records, table, ty) {
             case Fine(shape): return Fine(shape.words)

@@ -4,6 +4,7 @@ using nyar;
 using std.io;
 using nyar.language.valkyrie;
 using nyar.language.valkyrie.hir;
+using nyar.language.valkyrie.type_table;
 using std.collection.{ArrayList, HashMap};
 using std.data.text.valkyrie;
 using std.types.{Option, Some, None};
@@ -168,6 +169,14 @@ imply ValkyrieAnalyzer {
                     let id: DeclarationId = DeclarationId { index: index }
                     self._demand.roots.push(id)
                     self._demand.request(id)
+                    let signature: OpenSignature = self.candidate_signature(symbol, None)
+                    let mut p: usize = 0
+                    while p < signature.parameters.length() {
+                        if type_table_is_utf8(self._hir_types, signature.parameters⁅p⁆) {
+                            self.request_utf8_boundary(symbol.module_index, false)
+                        }
+                        p = p + 1
+                    }
                 }
             }
             index = index + 1

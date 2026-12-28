@@ -1,32 +1,32 @@
 namespace std.collection;
 
 using std.collection;
-using std.collection.array_storage.{allocate_storage, storage_capacity, initialized_length, append_initialized, read_initialized_slot, overwrite_initialized_slot, publish_array};
+using std.memory.{Storage};
 
-# A reference to capacity storage. Only its initialized prefix contains T values.
-[opaque]
-class ArrayStorage<T> { }
+# Construction cursor only. Published arrays and windows retain the storage,
+# never the cursor. A stored None is a complete element like any other T.
+class ArrayStorage<T> {
+    _storage: Storage<T>
+    _written: usize
+}
 
 imply ArrayStorage<T> {
     micro with_capacity(capacity: usize): Self {
-        return allocate_storage::<T>(capacity)
+        return Self { _storage: Storage::reserve_slots(capacity, false), _written: 0 }
     }
 
-    micro capacity(self): usize {
-        return storage_capacity(self)
-    }
+    micro capacity(self): usize { return self._storage.capacity() }
+    micro initialized(self): usize { return self._written }
 
-    micro initialized(self): usize {
-        return initialized_length(self)
-    }
-
-    # The implementation publishes the value and its tracing frontier together.
     micro initialize(mut self, value: T): unit {
-        append_initialized(self, value)
+        if self._written >= self.capacity() { std::types::panic("Array builder is full") }
+        self._storage.write_slot(self._written, value)
+        self._written = self._written + 1
     }
 
     micro set(mut self, offset: usize, value: T): unit {
-        overwrite_initialized_slot(self, offset, value)
+        if offset >= self._written { std::types::panic("Uninitialized array element") }
+        self._storage.write_slot(offset, value)
     }
 
     micro get(self, offset: usize): Option<T> {
@@ -37,7 +37,8 @@ imply ArrayStorage<T> {
     }
 
     micro read_initialized(self, offset: usize): T {
-        return read_initialized_slot(self, offset)
+        if offset >= self._written { std::types::panic("Uninitialized array element") }
+        return self._storage.read_slot(offset)
     }
 
     micro place(mut self, offset: usize, value: T): unit {
@@ -48,22 +49,13 @@ imply ArrayStorage<T> {
         self.set(offset, value)
     }
 
-    micro copy_initialized_prefix(self, count: usize, mut destination: Self) -> unit {
-        if count > self.initialized() || count > destination.capacity() || destination.initialized() != 0 {
-            std::types::panic("ArrayStorage copy: invalid source range or destination frontier")
-        }
-        let mut index: usize = 0
-        while index < count {
-            destination.initialize(self.read_initialized(index))
-            index = index + 1
-        }
-    }
-
     micro finalize(self): [T] {
-        return publish_array(self)
+        if self._written != self.capacity() { std::types::panic("Incomplete array") }
+        return Array::<T> { _storage: self._storage }
     }
 
     micro window(self, count: usize): ArrayView<T> {
-        return array_storage_view(self, count)
+        if count > self._written { std::types::panic("Array window outside written range") }
+        return ArrayView::<T> { _storage: self._storage, _offset: 0, _length: count }
     }
 }

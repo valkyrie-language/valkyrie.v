@@ -294,6 +294,28 @@ function previous(index, frozen) {
 // from a code pointer, a borrowed stack address, or a single global cell.
 const closureFixture = `namespace sample;
 using std.primitive;
+using std.collection.{ArrayList,ArrayView};
+[export] micro window(x:i64,y:i64)->i64 {
+    let mut list:ArrayList<i64> = ArrayList::new(1)
+    list.push(x)
+    let old:ArrayView<i64> = list.view()
+    list.push(y)
+    list⁅0⁆ = y
+    return old⁅0⁆
+}
+[export] micro copy(x:i64,y:i64)->i64 {
+    let mut list:ArrayList<i64> = ArrayList::new(1)
+    list.push(x)
+    let snapshot:[i64] = list.to_array()
+    list⁅0⁆ = y
+    return snapshot⁅0⁆
+}
+[export] micro failText(message:utf8)->i64 {
+    std::types::panic(message)
+    return 1_i64
+}
+[export] micro byteIndex(text:utf8, index:i64)->i64 { return text.byte_at(index as usize) as i64 }
+[export] micro literal()->i64 { let msg:utf8 = "测试🧭" return msg.byte_length() as i64 }
 micro make(value:i64) -> micro(i64) -> i64 {
     return micro(other:i64) -> i64 { return value }
 }
@@ -342,6 +364,12 @@ micro pair(x:i64,y:i64)->Pair {
 function executeFixture() {
     const assert = require('node:assert/strict');
     const a = require(process.argv[1]);
+    const text = 'X🧭中' + String.fromCharCode(0) + 'Y';
+    const bytes = Buffer.from(text);
+    assert.throws(() => a.failText(text), error => error.message === text);
+    assert.throws(() => a.byteIndex(text, BigInt(bytes.length)), /Utf8Text byte_at/);
+    for (const [i, byte] of bytes.entries()) assert.equal(a.byteIndex(text, BigInt(i)), BigInt(byte));
+    assert.equal(a.literal(), 10n);
     for (const x of [-110n, 0n, 7n, 12001n]) {
         assert.equal(a.pickNumber(x), x + 35n);
         for (const y of [-(1n << 63n), 0n, 13n, (1n << 63n) - 1n]) {
@@ -350,6 +378,8 @@ function executeFixture() {
             assert.equal(a.nested(x, y), x);
             assert.equal(a.aliasing(x, y), y);
             assert.equal(a.separate(x, y), x);
+            assert.equal(a.window(x, y), x);
+            assert.equal(a.copy(x, y), x);
         }
     }
 }

@@ -7,8 +7,8 @@ using nyar.emitter.native.x64.program;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.collection.{ArrayList, HashMap};
 
-# Only value records with a fully known scalar layout are copied into words.
-# Class identity, managed fields and unresolved substitutions need a provider.
+# A record copies references, never class payloads. Reference offsets remain
+# visible to memory consumers even when a register carries a single word.
 structure NodeRecordLayouts {
     declarations: HashMap<u64, MirTypeDecl>
     computed: HashMap<u64, NodeRecord>
@@ -62,7 +62,7 @@ micro node_enum_size(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -
 
 micro node_word_result(records: NodeRecordLayouts, table: TypeTable, ty: TypeId) -> bool {
     if !type_table_is_closed(table, ty) { return false }
-    return node_word_integer(table, ty) || x64_word_boolean(table, ty) || type_table_is_class(table, ty)
+    return node_word_integer(table, ty) || x64_word_boolean(table, ty)
         || node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0
 }
 
@@ -71,6 +71,12 @@ micro node_return_transport(records: NodeRecordLayouts, table: TypeTable, ty: Ty
     if type_table_is_unit(table, ty) { return x64_internal_return(0) }
     if node_function_value(table, ty) || node_utf8_span(table, ty) { return x64_internal_return(2) }
     if node_word_result(records, table, ty) { return x64_internal_return(1) }
+    if type_table_is_class(table, ty) {
+        match node_value_width(records, table, ty) {
+            case Fine(width): return x64_internal_return(width)
+            case Fail(error): return Fail(error)
+        }
+    }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported return layout") }
     if node_is_sum(records, table, ty) {
         match node_sum_carrier(records, table, ty) {
@@ -183,7 +189,14 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         }
         field_types.push(field)
         let field_table: TypeTable = bindings.members.table
-        if node_data_pointer(field_table, field, false).is_some() { widths.push(64) }
+        if type_table_is_class(field_table, field) {
+            match node_value_width(bindings, field_table, field) {
+                case Fine(width): if width != 1 { return Fail("invalid reference field width") }
+                case Fail(error): return Fail(error)
+            }
+            widths.push(64)
+        }
+        else if node_data_pointer(field_table, field, false).is_some() { widths.push(64) }
         else if x64_word_boolean(field_table, field) { widths.push(1) }
         else {
             match x64_word_domain(field_table, field) {
@@ -197,7 +210,20 @@ micro node_record_layout(bindings: NodeRecordLayouts, table: TypeTable, ty: Type
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let result: NodeRecord = NodeRecord { owner: item.declaration, field_types: field_types.to_array(), layout: layout }
+    let mut refs: ArrayList<u32> = ArrayList::new(0)
+    i = 0
+    while i < field_types.length() {
+        if type_table_is_class(bindings.members.table, field_types⁅i⁆) { refs.push(layout.memory.offsets⁅i⁆) }
+        i = i + 1
+    }
+    let memory: X64RecordLayout = X64RecordLayout {size: layout.memory.size, alignment: layout.memory.alignment,
+        offsets: layout.memory.offsets, reference_offsets: refs.to_array()}
+    match x64_reference_map_valid(memory) {
+        case Fine(_): ()
+        case Fail(error): return Fail(error)
+    }
+    let result: NodeRecord = NodeRecord { owner: item.declaration, field_types: field_types.to_array(),
+        layout: X64WordRecord {fields: layout.fields, words: layout.words, memory: memory} }
     bindings.computed.insert(ty.value as u64, result)
     return Fine(result)
 }

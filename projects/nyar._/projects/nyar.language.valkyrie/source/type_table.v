@@ -84,10 +84,20 @@ structure TypeRecord {
 # resolved declaration. A missing entry supplies no evidence about a value.
 structure ProductShape {
     is_class: bool
+    opaque: bool
     field_count: usize
 }
 
+structure Utf8Boundary {
+    owner: TypeDeclId
+    byte_type: TypeDeclId
+    construct: usize
+    data: usize
+    size: usize
+}
+
 structure TypeTable {
+    utf8_boundaries: ArrayList<Utf8Boundary>
     products: ArrayList<Option<ProductShape>>
     array_declarations: ArrayList<TypeDeclId>
     models: ArrayList<Option<AnalysisModelId>>
@@ -113,6 +123,7 @@ micro type_table_new() -> TypeTable {
     return TypeTable {
         products: ArrayList::new(0), models: ArrayList::new(0), integers: IntegerFacts::new(), floating: FloatingFacts::new(),
         array_declarations: ArrayList::new(0),
+        utf8_boundaries: ArrayList::new(0),
         truth: ModelSet::new(),
         unit_values: ModelSet::new(),
         void_values: ModelSet::new(),
@@ -135,6 +146,7 @@ micro type_table_for_module(source: TypeTable) -> TypeTable {
     return TypeTable {
         products: source.products, models: source.models, integers: source.integers, floating: source.floating,
         array_declarations: source.array_declarations,
+        utf8_boundaries: source.utf8_boundaries,
         truth: source.truth,
         unit_values: source.unit_values,
         void_values: source.void_values,

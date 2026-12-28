@@ -38,9 +38,6 @@ imply ValkyrieAnalyzer {
             if type_declaration_is_structure(entry.kind) {
                 let module: ValkyrieModule = self._modules⁅entry.module_index⁆
                 let item: ValkyrieStructure = module.structures⁅entry.decl_index⁆
-                if !item.is_alias {
-                    product = Some(ProductShape { is_class: item.is_class, field_count: item.fields.length() })
-                }
                 let mut opaque: bool = false
                 let mut i: usize = 0
                 while i < item.attributes.length() {
@@ -68,6 +65,9 @@ imply ValkyrieAnalyzer {
                 if opaque && model.is_some() {
                     self.fail_at_with_arguments(Bind, "valkyrie.bind.invalid_model", "", [], entry.module_index, item.span)
                     return
+                }
+                if !item.is_alias {
+                    product = Some(ProductShape { is_class: item.is_class, opaque: opaque, field_count: item.fields.length() })
                 }
             }
             self._hir_types.products.push(product)

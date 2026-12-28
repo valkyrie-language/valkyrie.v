@@ -260,6 +260,7 @@ imply ValkyrieAnalyzer {
                 }
             case Raise { value }:
                 let payload_type: utf8 = self.check_expr(value)
+                self.request_utf8_boundary(self._current_module, true)
             case NestedFunction { function_index }:
                 ()
         }

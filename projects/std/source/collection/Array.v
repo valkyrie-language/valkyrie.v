@@ -2,15 +2,19 @@ namespace std.collection;
 
 using std.collection;
 
+using std.memory.{Storage};
+
+[host_contract]
 class Array<T> {
-    _address: usize,
-    _length: usize,
-    _typing: Phantom<T>
+    _storage: Storage<T>
 }
 
 imply Array<T> {
+    [unsafe]
+    micro base_address(self) -> ◇u8 { return self._storage.base_address() }
+
     micro length(self): usize {
-        return std::collection::array::length(self)
+        return self._storage.capacity()
     }
 
     micro is_empty(self): bool {
@@ -50,6 +54,7 @@ imply Array<T> {
     infix `++`(self, other: [T]): [T] {
         let left: usize = self.length()
         let right: usize = other.length()
+        if left + right < left { std::types::panic("Array concatenation overflow") }
         let mut carrier: ArrayStorage<T> = ArrayStorage::with_capacity(left + right)
         let mut index: usize = 0
         while index < left {
@@ -79,7 +84,7 @@ imply Array<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆ 越界：offset 超出元素个数")
         }
 
-        return std::collection::array::get(self, offset)
+        return self._storage.read_slot(offset)
     }
 
     # 0 基索引写入，只改元素不改元素个数；越界结构化失败，不许静默丢弃写入。
@@ -88,7 +93,7 @@ imply Array<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆= 越界：offset 超出元素个数")
         }
 
-        std::collection::array::set(self, offset, value)
+        self._storage.write_slot(offset, value)
     }
 
     # 与 `⁅ ⁆` 同源：命名方法形态，互为委托，不维护第二套索引访问逻辑。

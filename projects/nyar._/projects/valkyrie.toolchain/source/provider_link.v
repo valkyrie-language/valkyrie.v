@@ -337,6 +337,12 @@ micro link_node_providers_using(checked: ValkyrieVerifiedModules, mut type_link:
             }
             continue
         }
+        let conversions: [DeclarationId] = node_text_dependencies(checked.mir_modules⁅location.module_index⁆.type_table, item, checked.is_root(id))
+        let mut conversion: usize = 0
+        while conversion < conversions.length() {
+            pending.push(ProviderDemand {id: conversions⁅conversion⁆, origin: None})
+            conversion = conversion + 1
+        }
         let mut b: usize = 0
         while b < item.blocks.length() {
             let block: MirBlock = item.blocks⁅b⁆

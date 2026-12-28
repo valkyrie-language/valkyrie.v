@@ -246,6 +246,7 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
                 slots.visit(then_target)
                 slots.visit(else_target)
             case Return { value }: ()
+            case Raise { value }: ()
             case ReturnVoid: ()
             case Unreachable: ()
             else: return Fail("unsupported control transfer")
@@ -316,6 +317,9 @@ micro semantic_body(mut ids: SemanticIdentities, body: MirFunction) -> Result<Bo
                 out.number(slots.blocks.get(else_target.index).unwrap())
             case Return { value }:
                 out.atom("return")
+                slots.operand(out, value)
+            case Raise { value }:
+                out.atom("raise")
                 slots.operand(out, value)
             case ReturnVoid: out.atom("return-void")
             case Unreachable: out.atom("unreachable")

@@ -2,43 +2,39 @@ namespace std.collection;
 
 using std.collection;
 
-# ArrayList：可变长序列（Vec 形态）。
-#
-# 表示：容量与有效性分离——`_storage` 是带初始化前沿的容量存储
-# （`ArrayStorage`），`_length` 是逻辑长度；逻辑部分是有效元素区的前缀，
-# 且始终不超过初始化前沿。`push` 为 `mut self` 原地追加：容量未满时在前沿
-# 落子（O(1)），满时按倍增扩容（摊还 O(1)）。`clear` 只重置逻辑长度、保留
-# 存储。扩容拿到的是容量槽位而非伪有效 `T`：新载体逐项显式初始化后才对读开放。
-# 只有 `ArrayList` 承载可变序列语义；定长 `[T]` 不提供 push/pop/reserve/clear。
-#
-# `[host_projection]`：声明本类型在跨 ABI 边界投影为宿主序列（Array+container）。
-# 这是声明式授权，不是形状推断：目标层只在已声明为序列的类型内部按布局事实
-# 定位 backing array 与计数槽位，未声明的引用聚合一律走不透明实例句柄。
-[host_projection]
+using std.memory.{Storage};
+
+# Only _length publishes elements. A window retains the storage it saw at
+# construction, independently of later changes to the list or its capacity.
 class ArrayList<T> {
-    _storage: ArrayStorage<T>
+    _storage: Storage<T>
     _length: usize
 }
 
 imply ArrayList<T> {
     micro new(capacity: usize): Self {
-        return ArrayList { _storage: ArrayStorage::with_capacity(capacity), _length: 0 }
+        return Self { _storage: Storage::reserve_slots(capacity, true), _length: 0 }
+    }
+
+    micro new_unchecked(capacity: usize): Self {
+        return Self { _storage: Storage::reserve_slots(capacity, false), _length: 0 }
     }
 
     # 拼接：返回新列表，元素按 `self` 后 `other` 的顺序复制，两端均不被改写。
     infix `++`(self, other: ArrayList<T>): ArrayList<T> {
         let left: usize = self._length
         let right: usize = other._length
+        if left + right < left { std::types::panic("List concatenation overflow") }
         let mut merged: ArrayList<T> = ArrayList::new(left + right)
         let mut index: usize = 0
         while index < left {
-            merged.push(self._storage.get(index).unwrap())
+            merged.push(self._storage.read_slot(index))
             index = index + 1
         }
 
         let mut offset: usize = 0
         while offset < right {
-            merged.push(other._storage.get(offset).unwrap())
+            merged.push(other._storage.read_slot(offset))
             offset = offset + 1
         }
 
@@ -56,13 +52,14 @@ imply ArrayList<T> {
             self.reserve_grow()
         }
 
-        self._storage.place(self._length, value)
+        self._storage.write_slot(self._length, value)
         self._length = self._length + 1
     }
 
     # 扩容到至少 `self._length + additional` 的容量（只增不减；已满足时不动）。
     micro reserve(mut self, additional: usize): unit {
         let required: usize = self._length + additional
+        if required < self._length { std::types::panic("List capacity overflow") }
         if required <= self._storage.capacity() {
             return
         }
@@ -88,7 +85,7 @@ imply ArrayList<T> {
             return None
         }
 
-        let removed: T = self._storage.get(size - 1).unwrap()
+        let removed: T = self._storage.read_slot(size - 1)
         self._length = size - 1
         return Some(removed)
     }
@@ -97,7 +94,7 @@ imply ArrayList<T> {
     # `ordinal > length + 1`）为无操作。
     micro insert(mut self, ordinal: usize, value: T): unit {
         let size: usize = self._length
-        if ordinal == 0 || ordinal > size + 1 {
+        if ordinal == 0 || ordinal - 1 > size {
             return
         }
 
@@ -108,12 +105,12 @@ imply ArrayList<T> {
         # 从尾部开始逐格右移，为 ordinal - 1 处腾位；尾格落进前沿槽即完成初始化。
         let mut cursor: usize = size
         while cursor >= ordinal {
-            let moved: T = self._storage.get(cursor - 1).unwrap()
-            self._storage.place(cursor, moved)
+            let moved: T = self._storage.read_slot(cursor - 1)
+            self._storage.write_slot(cursor, moved)
             cursor = cursor - 1
         }
 
-        self._storage.place(ordinal - 1, value)
+        self._storage.write_slot(ordinal - 1, value)
         self._length = size + 1
     }
 
@@ -124,11 +121,11 @@ imply ArrayList<T> {
             return None
         }
 
-        let removed: T = self._storage.get(ordinal - 1).unwrap()
+        let removed: T = self._storage.read_slot(ordinal - 1)
         let mut cursor: usize = ordinal - 1
         while cursor < size - 1 {
-            let moved: T = self._storage.get(cursor + 1).unwrap()
-            self._storage.set(cursor, moved)
+            let moved: T = self._storage.read_slot(cursor + 1)
+            self._storage.write_slot(cursor, moved)
             cursor = cursor + 1
         }
 
@@ -164,10 +161,10 @@ imply ArrayList<T> {
         let mut right: usize = self._length
         while left < right {
             right = right - 1
-            let kept: T = self._storage.get(left).unwrap()
-            let other: T = self._storage.get(right).unwrap()
-            self._storage.set(left, other)
-            self._storage.set(right, kept)
+            let kept: T = self._storage.read_slot(left)
+            let other: T = self._storage.read_slot(right)
+            self._storage.write_slot(left, other)
+            self._storage.write_slot(right, kept)
             left = left + 1
         }
     }
@@ -191,7 +188,7 @@ imply ArrayList<T> {
     {
         let mut index: usize = 0
         while index < self._length {
-            if self._storage.get(index).unwrap() == value {
+            if self._storage.read_slot(index) == value {
                 return true
             }
 
@@ -204,22 +201,22 @@ imply ArrayList<T> {
     # 零拷贝视图：逻辑内容的只读窗口（`[0, length)`）。
     # 视图与列表共享底层存储；本列表随后扩容重分配时，旧视图仍指向旧存储。
     micro view(self): ArrayView<T> {
-        return self._storage.window(self._length)
+        return ArrayView::<T> { _storage: self._storage, _offset: 0, _length: self._length }
     }
 
     # 冻结为定长 `[T]`：按逻辑长度精确取得容量载体并逐项显式初始化后终局化。
     # 这是显式的最终化拷贝（一次性），与逐 push 复制整表无关。
     micro to_array(self): [T] {
-        let mut carrier: ArrayStorage<T> = ArrayStorage::with_capacity(self._length)
-        self._storage.copy_initialized_prefix(self._length, carrier)
-
-        return carrier.finalize()
+        let mut copied: Storage<T> = Storage::reserve_slots(self._length, false)
+        self.copy_elements(copied)
+        return Array::<T> { _storage: copied }
     }
 
     # 倍增扩容：空载体从 4 起步，否则翻倍；`required` 之下不够时直接取 `required`。
     micro reserve_grow(mut self): unit {
         let capacity: usize = self._storage.capacity()
         let required: usize = self._length + 1
+        if required == 0 { std::types::panic("List capacity overflow") }
         let mut next: usize = capacity * 2
         if capacity == 0 {
             next = 4
@@ -230,12 +227,19 @@ imply ArrayList<T> {
         self.grow_to(next)
     }
 
-    # 扩容到恰好 `next` 的容量：取新载体 + 逐项搬迁初始化 + 换载体。
-    # 逻辑区之外的旧槽位不搬迁——新载体上它们保持未初始化，读取被前沿挡住。
-    micro grow_to(mut self, next: usize): unit {
-        let mut grown: ArrayStorage<T> = ArrayStorage::with_capacity(next)
-        self._storage.copy_initialized_prefix(self._length, grown)
+    micro copy_elements(self, mut destination: Storage<T>): unit {
+        if self._length > destination.capacity() { std::types::panic("List copy exceeds capacity") }
+        let mut i: usize = 0
+        while i < self._length {
+            destination.write_slot(i, self._storage.read_slot(i))
+            i = i + 1
+        }
+    }
 
+    micro grow_to(mut self, next: usize): unit {
+        if next <= self.capacity() { return }
+        let mut grown: Storage<T> = Storage::reserve_slots(next, true)
+        self.copy_elements(grown)
         self._storage = grown
     }
 }
@@ -253,7 +257,7 @@ imply ArrayList<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆ 越界：offset 超出元素个数")
         }
 
-        return self._storage.read_initialized(offset)
+        return self._storage.read_slot(offset)
     }
 
     # 0 基索引写入，只改元素不改元素个数；越界结构化失败，不许静默丢弃写入。
@@ -262,7 +266,7 @@ imply ArrayList<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆= 越界：offset 超出元素个数")
         }
 
-        self._storage.set(offset, value)
+        self._storage.write_slot(offset, value)
     }
 
     # 与 `⁅ ⁆` 同源：命名方法形态，互为委托，不维护第二套索引访问逻辑。

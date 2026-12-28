@@ -127,6 +127,7 @@ imply ValkyrieAnalyzer {
                     if is_char { return self.finish_literal(expr_id, ValkyrieCheckedType { syntax: hint, identity: expected }) }
                     return self.finish_literal(expr_id, self.foundation_type(self._hir_types.characters))
                 }
+                self.request_utf8_boundary(self._current_module, false)
                 if is_text { return self.finish_literal(expr_id, ValkyrieCheckedType { syntax: hint, identity: expected }) }
                 return self.finish_literal(expr_id, self.foundation_type(self._hir_types.utf8_values))
             case BoolLiteral { value }:

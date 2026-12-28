@@ -47,7 +47,7 @@ private micro win64_c_result(mut builder: X64ModuleBuilder, target: X64FunctionI
 
 micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     values: HashMap<u64, NodeValue>, arguments: [u32], ty: TypeId,
-    function: MirFunction, entry: Win64Import
+    function: MirFunction, entry: Win64Import, context: X64ValueId
 ) -> Result<X64ValueId, utf8> {
     if entry.declaration.index != function.declaration.index || function.params.length() != arguments.length()
         || entry.parameters.length() != arguments.length() || entry.parameter_types.length() != arguments.length() {
@@ -77,7 +77,15 @@ micro win64_c_call(mut builder: X64ModuleBuilder, target: X64FunctionId, current
         p = p + 1
     }
     let call: Result<X64ValueId, utf8> = match entry.static_body {
-        case Some(body): builder.call(target, current, body.target, args.to_array())
+        case Some(body):
+            if body.borrow_environment {
+                if args.length() != 0 { return Fail("unexpected environment parameter") }
+                match builder.load(target, current, context, 0, Mem64) {
+                    case Fine(env): args.push(env)
+                    case Fail(error): return Fail(error)
+                }
+            }
+            builder.call(target, current, body.target, args.to_array())
         case None:
             let symbol: X64ImportId = match builder.declare_import(entry.library, entry.source.symbol) {
                 case Fine(value): value

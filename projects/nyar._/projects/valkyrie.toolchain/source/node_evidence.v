@@ -39,6 +39,7 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
             out.atom("static")
             out.atom(body.file.path)
             out.atom(body.digest)
+            if body.borrow_environment { out.atom("node_env") }
             match body.relocation {
                 case Some(relocation):
                     match relocation.property {
@@ -58,6 +59,12 @@ private micro imported_signature(mut ids: SemanticIdentities, entry: Win64Import
                     let mut j: usize = 0
                     while j < memory.offsets.length() {
                         out.number(memory.offsets⁅j⁆ as usize)
+                        j = j + 1
+                    }
+                    out.number(memory.reference_offsets.length())
+                    j = 0
+                    while j < memory.reference_offsets.length() {
+                        out.number(memory.reference_offsets⁅j⁆ as usize)
                         j = j + 1
                     }
                 case None: ()
@@ -204,10 +211,12 @@ micro node_semantic_receipt(request: SessionBuildRequest, checked: ValkyrieVerif
             case Fail(error): return Fail(error)
         }
         if seen.insert(key, true).is_some() { return Fail("duplicate projected body identity") }
-        let evidence: BodyEvidence = match semantic_body(ids, body) {
+        let source: BodyEvidence = match semantic_body(ids, body) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
+        let conversions: [DeclarationId] = node_text_dependencies(checked.mir_modules⁅item.module_index⁆.type_table, body, checked.is_root(body.declaration))
+        let evidence: BodyEvidence = BodyEvidence {digest: source.digest, calls: source.calls ++ conversions}
         let mut j: usize = 0
         while j < evidence.calls.length() {
             let call: DeclarationId = evidence.calls⁅j⁆

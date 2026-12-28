@@ -77,7 +77,7 @@ micro node_parameters(table: TypeTable, function: MirFunction) -> Result<[NodePa
         if node_i64_carrier(table, ty) {
             parameters.push(SignedBigInt)
         }
-        else if node_utf8_span(table, ty) {
+        else if node_utf8_span(table, ty) || node_text_binding(table, ty).is_some() {
             parameters.push(BorrowedUtf8)
         }
         else { return Fail("unsupported parameter layout: " ++ function.symbol) }
@@ -258,7 +258,7 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
                 if checked.is_root(function.declaration) {
                     if function.captures.length() != 0 { return Fail("captured export has no environment") }
                     if !node_i64_carrier(modules⁅m⁆.type_table, function.return_type) { return Fail("unsupported Node export result") }
-                    let target: X64FunctionId = match demand_node_body(builder, modules, bodies, pending, records, function.declaration, []) {
+                    let target: X64FunctionId = match node_export_target(builder, modules, bodies, pending, records, modules⁅m⁆.type_table, function, library) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)
                     }

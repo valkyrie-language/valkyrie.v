@@ -88,7 +88,7 @@ micro node_export_callback(
     let mut inputs: ArrayList<X64ValueId> = ArrayList::new(target.parameters.length())
     let mut context: X64ValueId = zero
     if scoped {
-        context = match builder.stack_area(function, current, 2) {
+        context = match builder.stack_area(function, current, 4) {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -97,6 +97,14 @@ micro node_export_callback(
             case Fail(error): return Fail(error)
         }
         match builder.store(function, current, context, 8, Mem64, zero) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(function, current, context, 16, Mem64, zero) {
+            case Fine(_): ()
+            case Fail(error): return Fail(error)
+        }
+        match builder.store(function, current, context, 24, Mem64, zero) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }
@@ -164,7 +172,11 @@ micro node_export_callback(
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
-        match builder.terminate(function, current, BranchIfZero {condition: status, then_block: ok, else_block: failure}) {
+        let unwind: X64BlockId = match node_unwind_callback(builder, imports.library, function, env, context, output, zero, failure) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        match builder.terminate(function, current, BranchIfZero {condition: status, then_block: ok, else_block: unwind}) {
             case Fine(_): ()
             case Fail(error): return Fail(error)
         }

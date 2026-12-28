@@ -3,7 +3,7 @@ namespace valkyrie.toolchain;
 using valkyrie.toolchain;
 using nyar.{SessionLinkSource, SessionFileId};
 using nyar.language.valkyrie.{CallableInstances, ItemInstanceId};
-using nyar.language.valkyrie.type_table.{TypeId, TypeTable};
+using nyar.language.valkyrie.type_table.{TypeId, TypeTable, type_table_kind_is_nominal, type_table_child_count};
 using std.data.digest.{digest_sha256, digest_hex_text};
 using std.data.text.assembly.{AssemblyUnit, AssemblyDefinition, read_assembly_unit};
 using nyar.emitter.native.x64.program.{X64ModuleBuilder, X64FunctionId};
@@ -12,6 +12,7 @@ using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.collection.{ArrayList};
 
 structure Win64StaticBody {
+    borrow_environment: bool
     file: SessionFileId
     digest: utf8
     target: X64FunctionId
@@ -89,12 +90,39 @@ private micro win64_address_prototype(entry: Win64Import, result: TypeId, signat
     }
 }
 
+private micro win64_borrows_environment(signature: [utf8]) -> bool {
+    return signature.length() == 2 && signature⁅0⁆ == "ptr" && signature⁅1⁆ == "node_env"
+}
+
+private micro win64_environment_pointer(table: TypeTable, ty: TypeId) -> bool {
+    if node_data_pointer(table, ty, true).is_some() { return false }
+    let child: TypeId = match node_data_pointer(table, ty, false) {
+        case Some(value): value
+        case None: return false
+    }
+    if !type_table_kind_is_nominal(table, child) || type_table_child_count(table, child) != 0 { return false }
+    let slot: usize = table.records⁅child.value as usize⁆.declaration.value as usize
+    if slot >= table.products.length() { return false }
+    match table.products⁅slot⁆ {
+        case Some(product): return product.opaque && !product.is_class && product.field_count == 0
+        case None: return false
+    }
+}
+
 private micro win64_assemble_static(mut builder: X64ModuleBuilder, member: Win64ArchiveMember,
-    entry: Win64Import) -> Result<X64FunctionId, utf8> {
+    entry: Win64Import, table: TypeTable) -> Result<X64FunctionId, utf8> {
     let signature: [utf8] = member.definition.prototype
     let invalid: utf8 = "valkyrie.target.invalid_static_prototype"
     match entry.result {
         case CDataPointer { ty }:
+            if win64_borrows_environment(signature) {
+                if entry.parameters.length() != 0 || !win64_environment_pointer(table, ty) { return Fail(invalid) }
+                let lines: [utf8] = member.definition.lines
+                if lines.length() != 2 || lines⁅0⁆ != "mov rax, rcx" || lines⁅1⁆ != "ret" {
+                    return Fail("valkyrie.target.invalid_static_body")
+                }
+                return assemble_win64_leaf(builder, Win64Leaf {parameters: 1, predicate: false, instructions: lines})
+            }
             if !win64_address_prototype(entry, ty, signature) { return Fail(invalid) }
             match assemble_win64_address_leaf(builder, member.definition.lines) {
                 case Fine(value): return Fine(value)
@@ -193,7 +221,7 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
         }
         # The link table already deduplicates the materialized declaration.
         # Other instances still have to resolve their own type argument.
-        return Fine(Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: Some(relocation) })
+        return Fine(Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: Some(relocation), borrow_environment: false })
     }
     match member.binding {
         case Some(bound):
@@ -201,11 +229,12 @@ micro bind_win64_static(mut builder: X64ModuleBuilder, members: [Win64ArchiveMem
             return Fine(bound.body)
         case None: ()
     }
-    let target: X64FunctionId = match win64_assemble_static(builder, member, entry) {
+    let target: X64FunctionId = match win64_assemble_static(builder, member, entry, table) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let body: Win64StaticBody = Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: None }
+    let body: Win64StaticBody = Win64StaticBody { file: member.file, digest: member.digest, target: target, relocation: None,
+        borrow_environment: win64_borrows_environment(member.definition.prototype) }
     member.binding = Some(Win64StaticBinding { prototype: entry, body: body })
     return Fine(body)
 }

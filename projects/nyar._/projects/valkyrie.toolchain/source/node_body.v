@@ -37,10 +37,45 @@ micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) 
 
 micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     blocks: HashMap<u64, X64BlockId>, values: HashMap<u64, NodeValue>, table: TypeTable,
-    expected: TypeId, transport: X64InternalReturn, result_area: Option<X64ValueId>, terminator: MirTerminator
+    expected: TypeId, transport: X64InternalReturn, result_area: Option<X64ValueId>, terminator: MirTerminator, mut active: NodeActivation,
+    modules: [MirModule], bodies: HashMap<u64, NodeBodyBinding>, mut pending: ArrayList<NodeBody>, records: NodeRecordLayouts
 ) -> Result<bool, utf8> {
     match terminator {
         case Unreachable: return builder.terminate(target, current, TrapInvalidControl)
+        case Raise { value: raised }:
+            let payload: NodeValue = match node_value(values, raised) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            let message: NodeValue = NodeValue {ty: node_exception_type(table, payload.ty), words: payload.words}
+            let mut span: [X64ValueId] = message.words
+            match node_text_binding(table, message.ty) {
+                case Some(item):
+                    let data: X64ValueId = match node_text_call(builder, active, modules, bodies, pending, records, table, message.ty, item, item.data, message.words) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error)
+                    }
+                    let size: X64ValueId = match node_text_call(builder, active, modules, bodies, pending, records, table, message.ty, item, item.size, message.words) {
+                        case Fine(value): value
+                        case Fail(error): return Fail(error)
+                    }
+                    span = [data, size]
+                case None:
+                    if !node_utf8_span(table, message.ty) || span.length() != 2 { return Fail("unsupported exception payload") }
+            }
+            let failure: X64BlockId = match active.failure_block(builder) {
+                case Fine(found): found
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, active.context, 16, Mem64, span⁅0⁆) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, active.context, 24, Mem64, span⁅1⁆) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            return builder.terminate(target, active.current, Jump {target: failure})
         case ReturnVoid:
             if !type_table_is_unit(table, expected) { return Fail("invalid void return identity") }
             return x64_write_internal_return(builder, target, current, transport, result_area, [])
@@ -105,7 +140,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
 }
 
 micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: HashMap<u64, NodeValue>, arguments: [u32],
-    parameters: [TypeId], loans: [usize]
+    parameters: [TypeId], loans: [usize], aggregate: bool
 ) -> Result<[X64ValueId], utf8> {
     if parameters.length() != arguments.length() { return Fail("operand arity mismatch") }
     let mut args: ArrayList<X64ValueId> = ArrayList::new(arguments.length())
@@ -116,7 +151,8 @@ micro node_operand_words(records: NodeRecordLayouts, table: TypeTable, values: H
             case Fail(error): return Fail(error)
         }
         let ty: TypeId = parameters⁅a⁆
-        let expected: usize = match node_parameter_width(records, table, ty, loans, a) {
+        let width: Result<usize, utf8> = if aggregate { node_value_width(records, table, ty) } else { node_parameter_width(records, table, ty, loans, a) }
+        let expected: usize = match width {
             case Fine(value): value
             case Fail(error): return Fail(error)
         }
@@ -182,7 +218,6 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             }
             return Fine(NodeValue { ty: instruction.ty, words: [integer] })
         case ConstString { value: text }:
-            if !node_utf8_span(table, instruction.ty) { return Fail("invalid UTF-8 literal carrier") }
             let section: X64DataId = node_text_data(builder, text)
             let data: X64ValueId = match builder.address_of_data(target, current, section, 0) {
                 case Fine(value): value
@@ -192,7 +227,19 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            return Fine(NodeValue { ty: instruction.ty, words: [data, size] })
+            if node_utf8_span(table, instruction.ty) { return Fine(NodeValue { ty: instruction.ty, words: [data, size] }) }
+            let conversion: Utf8Boundary = match node_text_binding(table, instruction.ty) {
+                case Some(value): value
+                case None: return Fail("missing UTF-8 constructor binding")
+            }
+            let copy: X64ValueId = match node_copy_literal(builder, active, data, size) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            match node_text_call(builder, active, modules, bodies, pending, records, table, instruction.ty, conversion, conversion.construct, [copy, size]) {
+                case Fine(value): return Fine(NodeValue {ty: instruction.ty, words: [value]})
+                case Fail(error): return Fail(error)
+            }
         case TupleLiteral { elements }:
             let tuple: TypeRecord = table.records⁅instruction.ty.value as usize⁆
             let mut children: ArrayList<TypeId> = ArrayList::new(elements.length())
@@ -201,7 +248,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 children.push(TypeId { value: tuple.child_ids⁅i⁆ })
                 i = i + 1
             }
-            match node_operand_words(records, table, values, elements, children.to_array(), []) {
+            match node_operand_words(records, table, values, elements, children.to_array(), [], true) {
                 case Fine(words): return Fine(NodeValue { ty: instruction.ty, words: words })
                 case Fail(error): return Fail(error)
             }
@@ -337,7 +384,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
             match binding.external_import {
                 case Some(entry):
                     if loans.length() != 0 { return Fail("frame reference cannot cross an external call") }
-                    let word: X64ValueId = match win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry) {
+                    let word: X64ValueId = match win64_c_call(builder, target, current, values, arguments, instruction.ty, function, entry, active.context) {
                         case Fine(value): value
                         case Fail(error): return Fail(error)
                     }
@@ -370,7 +417,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 positions.push(loans⁅p⁆.position)
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions.to_array()) {
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), positions.to_array(), false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -433,7 +480,7 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 parameters.push(TypeId { value: signature.child_ids⁅p⁆ })
                 p = p + 1
             }
-            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), []) {
+            let args: [X64ValueId] = match node_operand_words(records, table, values, arguments, parameters.to_array(), [], false) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
@@ -548,7 +595,7 @@ micro project_node_body(mut builder: X64ModuleBuilder, modules: [MirModule], bod
                     if values.insert(instruction.result as u64, projected).is_some() { return Fail("duplicate SSA definition") }
                     i = i + 1
                 }
-                match node_terminate(builder, target, active.current, blocks, values, table, function.return_type, transport, area, body.terminator) {
+                match node_terminate(builder, target, active.current, blocks, values, table, function.return_type, transport, area, body.terminator, active, modules, bodies, pending, records) {
                     case Fine(_): ()
                     case Fail(error): return Fail(error)
                 }

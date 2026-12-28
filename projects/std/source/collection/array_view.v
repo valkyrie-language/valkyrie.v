@@ -1,6 +1,7 @@
 namespace std.collection;
 
 using std.collection;
+using std.memory.{Storage};
 
 # ArrayView: a zero-copy window retaining the object that owns its elements.
 #
@@ -10,13 +11,8 @@ using std.collection;
 # - 视图与源在源未重分配时互通读写；源随后扩容重分配时，视图仍指向旧存储
 #   （旧存储由 GC 保活），看不到新内容——视图是「创建时刻的窗口」，不是活绑定。
 # - 本类型只承载不变语义面（计数 + 索引访问）；扩容、追加等可变语义归 `ArrayList`。
-unite ArrayViewSource<T> {
-    ArrayViewArray { array: [T] },
-    ArrayViewStorage { storage: ArrayStorage<T> },
-}
-
 structure ArrayView<T> {
-    _source: ArrayViewSource<T>
+    _storage: Storage<T>
     _offset: usize
     _length: usize
 }
@@ -29,21 +25,12 @@ micro array_view<T>(source: [T]) -> ArrayView<T> {
 # 区间窗口：覆盖 `source` 的 `[offset, offset + count)`。
 # `offset + count` 超出源长度时结构化失败，不截断、不钳制。
 micro array_view<T>(source: [T], offset: usize, count: usize) -> ArrayView<T> {
-    let size: usize = source.length
+    let size: usize = source.length()
     if offset > size || count > size - offset {
         std::types::panic("array_view 越界：窗口超出源数组范围")
     }
 
-    let retained: ArrayViewSource<T> = ArrayViewArray { array: source }
-    return ArrayView { _source: retained, _offset: offset, _length: count }
-}
-
-micro array_storage_view<T>(source: ArrayStorage<T>, count: usize) -> ArrayView<T> {
-    if count > source.initialized() {
-        std::types::panic("ArrayStorage window: outside initialized prefix")
-    }
-    let retained: ArrayViewSource<T> = ArrayViewStorage { storage: source }
-    return ArrayView { _source: retained, _offset: 0, _length: count }
+    return ArrayView::<T> { _storage: source._storage, _offset: offset, _length: count }
 }
 
 imply ArrayView<T> {
@@ -60,7 +47,7 @@ imply ArrayView<T> {
         if offset > self._length {
             std::types::panic("ArrayView suffix: outside window")
         }
-        return ArrayView { _source: self._source, _offset: self._offset + offset, _length: self._length - offset }
+        return ArrayView { _storage: self._storage, _offset: self._offset + offset, _length: self._length - offset }
     }
 }
 
@@ -76,10 +63,7 @@ imply ArrayView<T>: std::operator::Cardinal {
         }
 
         let index: usize = self._offset + offset
-        match self._source {
-            case ArrayViewArray { array }: return array⁅index⁆
-            case ArrayViewStorage { storage }: return storage.read_initialized(index)
-        }
+        return self._storage.read_slot(index)
     }
 
     suffix `⁅ ⁆=`(mut self, offset: usize, value: T): unit {
@@ -88,10 +72,7 @@ imply ArrayView<T>: std::operator::Cardinal {
         }
 
         let index: usize = self._offset + offset
-        match self._source {
-            case ArrayViewArray { array }: array⁅index⁆ = value
-            case ArrayViewStorage { storage }: storage.set(index, value)
-        }
+        self._storage.write_slot(index, value)
     }
 
     micro get_cardinal(self, offset: usize): T {
