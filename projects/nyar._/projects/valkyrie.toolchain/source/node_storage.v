@@ -191,6 +191,7 @@ private micro node_storage_child(records: NodeRecordLayouts, table: TypeTable, t
         }
         if node_data_pointer(table, ty, false).is_some() || node_enum_size(records, table, ty) > 0 { bits = 64 }
         else if x64_word_boolean(table, ty) { bits = 1 }
+        else if node_character(table, ty) { bits = 32 }
         else {
             match x64_word_domain(table, ty) {
                 case Fine(domain): bits = domain.width

@@ -111,6 +111,9 @@ private micro evidence_instruction(mut ids: SemanticIdentities, mut slots: BodyN
         case ConstInt { value }:
             out.atom("integer")
             evidence_integer(out, value)
+        case ConstChar { value }:
+            out.atom("character")
+            out.number(value as usize)
         case ConstBool { value }:
             out.atom("boolean")
             out.flag(value)
@@ -205,6 +208,9 @@ private micro evidence_literal(mut out: SemanticEncoding, pattern: HirPatternVal
         case PatternInteger { value }:
             out.atom("integer")
             evidence_integer(out, value)
+        case PatternChar { value }:
+            out.atom("character")
+            out.number(value as usize)
         case PatternBool { value }:
             out.atom("boolean")
             out.flag(value)

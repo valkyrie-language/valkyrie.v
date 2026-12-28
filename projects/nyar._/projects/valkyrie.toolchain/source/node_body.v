@@ -18,6 +18,13 @@ micro node_block(blocks: HashMap<u64, X64BlockId>, id: MirBlockId) -> Result<X64
     }
 }
 
+private micro node_character_bits(table: TypeTable, ty: TypeId, value: char) -> Result<u64, utf8> {
+    if !node_character(table, ty) { return Fail("invalid character carrier") }
+    let scalar: u32 = value as u32
+    if scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff) { return Fail("invalid Unicode scalar") }
+    return Fine(scalar as u64)
+}
+
 # Literal patterns are control flow. This checks the verified representation
 # and never binds, calls or substitutes a language operator.
 micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) -> Result<u64, utf8> {
@@ -27,6 +34,7 @@ micro node_literal_word(table: TypeTable, ty: TypeId, literal: HirPatternValue) 
                 case Fine(domain): return x64_integer_bits(value, domain)
                 case Fail(error): return Fail(error)
             }
+        case PatternChar { value }: return node_character_bits(table, ty, value)
         case PatternBool { value }:
             if !x64_word_boolean(table, ty) { return Fail("invalid bool pattern carrier") }
             if value { return Fine(1) }
@@ -309,6 +317,15 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             return node_class_access(builder, target, current, records, table, receiver, field, instruction.ty, Some(assigned))
+        case ConstChar { value: character }:
+            let scalar: u64 = match node_character_bits(table, instruction.ty, character) {
+                case Fine(bits): bits
+                case Fail(error): return Fail(error)
+            }
+            match builder.integer_constant(target, current, scalar as i64) {
+                case Fine(word): return Fine(NodeValue {ty: instruction.ty, words: [word]})
+                case Fail(error): return Fail(error)
+            }
         case ConstBool { value: literal }:
             if !x64_word_boolean(table, instruction.ty) { return Fail("invalid bool carrier") }
             let mut bits_bool: i64 = 0
