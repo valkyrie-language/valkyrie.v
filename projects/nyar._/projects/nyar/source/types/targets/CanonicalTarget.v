@@ -337,6 +337,12 @@ enums TargetHostContract {
     NodeApi
 }
 
+micro target_host_contract(value: utf8) -> Option<TargetHostContract> {
+    if value == target_host_contract_text(NoHostContract) { return Some(NoHostContract) }
+    if value == target_host_contract_text(NodeApi) { return Some(NodeApi) }
+    return None
+}
+
 micro target_host_contract_text(contract: TargetHostContract) -> utf8 {
     match contract {
         case NodeApi:
@@ -513,7 +519,7 @@ micro target_plan_with_host_contract(plan: TargetPlan, host_abi: utf8) -> Target
     if value.length() == 0 {
         return Plan { plan: plan }
     }
-    if value == "node-api" {
+    if value == target_host_contract_text(NodeApi) {
         if plan.target.family != "native" {
             return Incompatible { detail: "Node-API 宿主合同要求原生目标族" }
         }

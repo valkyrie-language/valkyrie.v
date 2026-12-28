@@ -12,6 +12,8 @@ unite ProviderRequirement {
     TargetEquals { field: TargetField, value: utf8 }
     [constructor]
     FeatureEnabled { feature: utf8 }
+    [constructor]
+    HostEquals { contract: utf8 }
 }
 
 structure ProviderConditions {
@@ -43,9 +45,11 @@ private micro read_provider_scope(module: ValkyrieModule, attributes: [ValkyrieA
         if attr.name == "gate" {
             if seen_gate || attr.arguments.length() != 1 { return false }
             let argument: ValkyrieAttributeArgument = attr.arguments⁅0⁆
-            let feature: utf8 = attribute_string(module, argument)
-            if argument.label != "feature" || feature.length() == 0 { return false }
-            out.push(FeatureEnabled { feature: feature })
+            let value: utf8 = attribute_string(module, argument)
+            if value.length() == 0 { return false }
+            if argument.label == "feature" { out.push(FeatureEnabled { feature: value }) }
+            else if argument.label == "host_abi" { out.push(HostEquals { contract: value }) }
+            else { return false }
             seen_gate = true
         }
     }

@@ -215,7 +215,7 @@ imply TypeHostLink {
         let mut selected: ArrayList<DeclarationSite> = ArrayList::new(0)
         let mut identities: HashMap<u64, bool> = HashMap::new(0)
         let environment: ProviderEnvironment = self.environment
-        match provider_conditions_match(contract.conditions, Some(environment.target), environment.features) {
+        match provider_conditions_match(contract.conditions, Some(environment.target), Some(environment.host), environment.features) {
             case None: return Fail(TypeHostFailure {code: "valkyrie.target.invalid_type_provider_condition", contract: contract.origin, candidates: []})
             case Some(applies):
                 if !applies { return Fail(TypeHostFailure {code: "valkyrie.target.inactive_type_contract", contract: contract.origin, candidates: []}) }
@@ -226,7 +226,7 @@ imply TypeHostLink {
                 while i < entries.length() {
                     let item: TypeHostCandidate = entries⁅i⁆
                     i = i + 1
-                    match provider_conditions_match(item.conditions, Some(environment.target), environment.features) {
+                    match provider_conditions_match(item.conditions, Some(environment.target), Some(environment.host), environment.features) {
                         case None:
                             let related: [DeclarationSite] = [item.origin]
                             return Fail(TypeHostFailure {code: "valkyrie.target.invalid_type_provider_condition", contract: contract.origin, candidates: related})

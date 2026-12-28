@@ -65,9 +65,17 @@ micro provider_body_required(mut reads: SessionReads, conditions: ProviderCondit
     if !conditions.valid { return false }
     let mut features: ArrayList<utf8> = ArrayList::new(0)
     let mut target: Option<CanonicalTarget> = None
+    let mut host: Option<TargetHostContract> = None
     let mut i: usize = 0
     while i < conditions.requirements.length() {
         match conditions.requirements⁅i⁆ {
+            case HostEquals { contract }:
+                match reads.option("host_abi") {
+                    case Some(value):
+                        host = target_host_contract(value)
+                        if host.is_none() { return false }
+                    case None: ()
+                }
             case FeatureEnabled { feature }:
                 match reads.option("feature." ++ feature) {
                     case Some(setting): if setting == "true" { features.push(feature) }
@@ -85,18 +93,21 @@ micro provider_body_required(mut reads: SessionReads, conditions: ProviderCondit
         }
         i = i + 1
     }
-    match provider_conditions_match(conditions, target, features.to_array()) {
+    match provider_conditions_match(conditions, target, host, features.to_array()) {
         case Some(active): return active
         case None: return false
     }
 }
 
-micro provider_conditions_match(conditions: ProviderConditions, platform: Option<CanonicalTarget>, features: [utf8]) -> Option<bool> {
+micro provider_conditions_match(conditions: ProviderConditions, platform: Option<CanonicalTarget>, host: Option<TargetHostContract>, features: [utf8]) -> Option<bool> {
     if !conditions.valid { return None }
     let mut active: bool = true
     let mut i: usize = 0
     while i < conditions.requirements.length() {
         match conditions.requirements⁅i⁆ {
+            case HostEquals { contract }:
+                if contract.length() == 0 || target_host_contract(contract).is_none() { return None }
+                if host.is_some() && contract != target_host_contract_text(host.unwrap()) { active = false }
             case FeatureEnabled { feature }:
                 if feature.length() == 0 { return None }
                 if !target_known(features, feature) { active = false }
@@ -235,7 +246,7 @@ micro resolve_provider(index: ProviderIndex, checked: ValkyrieVerifiedModules, c
         let position: usize = bucket⁅i⁆
         let item: ValkyrieProviderCandidate = candidates⁅position⁆
         i = i + 1
-        match provider_conditions_match(item.conditions, Some(environment.target), environment.features) {
+        match provider_conditions_match(item.conditions, Some(environment.target), Some(environment.host), environment.features) {
             case None: return Fail(ProviderFailure { origin: None, code: "valkyrie.target.invalid_provider_condition", contract_id: id, candidates: [position] })
             case Some(applies): if !applies { continue }
         }

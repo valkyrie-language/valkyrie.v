@@ -173,6 +173,15 @@ micro provider_link_probe() -> i64 {
     let feature: ProviderRequirement = FeatureEnabled { feature: "io" }
     let other_system: ProviderRequirement = TargetEquals { field: TargetSystem, value: "linux" }
     let other_vendor: ProviderRequirement = TargetEquals { field: TargetVendor, value: "unknown" }
+    let node: ProviderRequirement = HostEquals {contract: "node-api"}
+    checked.provider_candidates = [provider_candidate(first, plain, [system, node])]
+    if !provider_bound(link_node_providers(checked, env).unwrap(), first, plain, 0) { return -41 }
+    env.host = NoHostContract
+    if !provider_rejected(link_node_providers(checked, env), first, missing, [], Some(direct)) { return -42 }
+    env.host = NodeApi
+    let invalid_host: ProviderRequirement = HostEquals {contract: "unknown-host"}
+    checked.provider_candidates = [provider_candidate(first, plain, [other_system, invalid_host])]
+    if !provider_rejected(link_node_providers(checked, env), first, invalid, [0], Some(direct)) { return -43 }
     let gated: ValkyrieProviderCandidate = provider_candidate(first, plain, [system, vendor, feature])
     checked.provider_candidates = [provider_candidate(first, bridge, [other_system, vendor, feature]),
         provider_candidate(first, bridge, [system, other_vendor, feature]), gated]

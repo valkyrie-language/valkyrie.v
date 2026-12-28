@@ -29,6 +29,7 @@ private micro offset_bytes(base: ◆u8, offset: usize) -> ◆u8
 # Node roots the unexposed, zero-filled buffer in the current handle scope.
 # The two output pointers are temporary native slots, not the owner.
 [when(architecture = "x86_64")]
+[gate(host_abi = "node-api")]
 [host_provider(std::memory::borrow_storage)]
 private micro borrow_storage(bytes: usize, alignment: usize, zeroed: bool) -> ◆u8 {
     if bytes == 0 { return 0_usize as ◆u8 }
