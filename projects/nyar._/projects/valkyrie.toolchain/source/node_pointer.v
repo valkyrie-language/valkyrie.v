@@ -244,6 +244,26 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
     }
 }
 
+
+# Every load/store must traverse a checked data-pointer carrier whose pointee
+# and write permission match the requested operation. Managed class references
+# and closure environments never become raw pointer dereference targets here;
+# typed storage owners use the explicit storage helpers instead.
+micro node_checked_memory_pointee(table: TypeTable, pointer: NodeValue, ty: TypeId, write: bool) -> Result<TypeId, utf8> {
+    if pointer.words.length() != 1 { return Fail("invalid data pointer carrier") }
+    let record = match type_table_data_pointer(table, pointer.ty) {
+        case Some(value): value
+        case None: return Fail("pointer is not a data pointer")
+    }
+    if write && !record.mutable { return Fail("write through immutable data pointer") }
+    let pointee: TypeId = TypeId { value: record.child_ids⁅0⁆ }
+    if pointee.value != ty.value { return Fail("data pointer pointee type mismatch") }
+    if type_table_is_class(table, ty) || node_function_value(table, ty) {
+        return Fail("data pointer cannot access managed class or closure value")
+    }
+    return Fine(ty)
+}
+
 # Reinterpretation changes the checked view of the same address. No access to
 # the pointed-to storage occurs here.
 micro node_pointer_cast(table: TypeTable, pointer: NodeValue, ty: TypeId) -> Result<NodeValue, utf8> {
