@@ -1,0 +1,21 @@
+{
+    name: "document.markdown",
+    version: "workspace",
+    description: "Markdown 产品装配适配器：语法树 -> document 模型 -> HTML 编排（含 math/mermaid 扩展点）",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "document": { version: "workspace" },
+        "document.render": { version: "workspace" },
+        "document.vector": { version: "workspace" },
+        "vutex": { version: "workspace" },
+        "document.mermaid": { version: "workspace" },
+        "std.data.text.markdown": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}

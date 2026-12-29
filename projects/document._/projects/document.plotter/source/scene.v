@@ -5,10 +5,16 @@ using document.vector::{svg_document, svg_line, svg_path, svg_path_curve_to, svg
 
 # 场景模型与 SVG 发射。坐标 y 轴向下，原点左上。
 #
-# 节点形状（`PlotNode.shape`）：0 矩形、1 菱形、2 圆角矩形。
+# 节点形状（`PlotNode.shape`）：矩形、菱形、圆角矩形。
 # 边（`PlotEdge`）：`direct=false`（flowchart，发射时推导几何），`true`
 # （sequence，布局直写坐标）；`bidirectional` 两端出箭头。
 # 发射顺序：聚类 → 分块框 → 生命线 → 激活条 → 边 → 便签 → 节点。
+
+enums PlotNodeShape {
+    Rect
+    Diamond
+    Rounded
+}
 
 structure PlotNode {
     id: utf8
@@ -17,7 +23,7 @@ structure PlotNode {
     y: f64
     width: f64
     height: f64
-    shape: i32
+    shape: PlotNodeShape
 }
 
 structure PlotEdge {
@@ -75,10 +81,10 @@ structure PlotScene {
 }
 
 micro plot_node(id: utf8, label: utf8, x: f64, y: f64, width: f64, height: f64) -> PlotNode {
-    return plot_node_shaped(id, label, x, y, width, height, 0)
+    return plot_node_shaped(id, label, x, y, width, height, Rect)
 }
 
-micro plot_node_shaped(id: utf8, label: utf8, x: f64, y: f64, width: f64, height: f64, shape: i32) -> PlotNode {
+micro plot_node_shaped(id: utf8, label: utf8, x: f64, y: f64, width: f64, height: f64, shape: PlotNodeShape) -> PlotNode {
     return PlotNode {
         id: id,
         label: label,
@@ -263,13 +269,14 @@ micro plot_diamond_outline(node: PlotNode) -> utf8 {
 
 micro plot_emit_node(node: PlotNode, font: BoxFont) -> utf8 {
     let mut out: utf8 = ""
-    if node.shape == 1 {
-        out = out + svg_path(plot_diamond_outline(node), "#000000", 1.0, "#ffffff")
-    } else if node.shape == 2 {
-        out = out + svg_rect_round(node.x, node.y, node.width, node.height, "#ffffff", "#000000", 6.0)
-    } else {
-        out = out + svg_rect(node.x, node.y, node.width, node.height, "#ffffff")
-        out = out + svg_path(plot_rect_outline(node), "#000000", 1.0, "none")
+    match node.shape {
+        case Diamond:
+            out = out + svg_path(plot_diamond_outline(node), "#000000", 1.0, "#ffffff")
+        case Rounded:
+            out = out + svg_rect_round(node.x, node.y, node.width, node.height, "#ffffff", "#000000", 6.0)
+        case Rect:
+            out = out + svg_rect(node.x, node.y, node.width, node.height, "#ffffff")
+            out = out + svg_path(plot_rect_outline(node), "#000000", 1.0, "none")
     }
     let label_width: f64 = node.label.length() as f64 * font.em
     out = out + svg_text(node.x + (node.width - label_width) / 2.0, node.y + (node.height + font.ascent - font.descent) / 2.0, node.label, "#000000", font.em)

@@ -7,6 +7,8 @@
         "projects/document.render",
         "projects/document.vector",
         "projects/document.plotter",
+        "projects/document.markdown",
+        "projects/document.mermaid",
         "projects/notedown",
         "projects/panduck",
         "projects/pandark",

@@ -1,0 +1,14 @@
+{
+    name: "document.mermaid",
+    version: "workspace",
+    description: "mermaid 产品适配器：语句语法树 -> 图场景材料 -> SVG 发射",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "document.plot": { version: "workspace" },
+        "std.data.text.mermaid": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" }
+    ]
+}

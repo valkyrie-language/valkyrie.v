@@ -1,7 +1,7 @@
 namespace weave.preview;
 
 using std.data::{DataOutcome};
-using std.data.text.markdown::{markdown_render_html};
+using document.markdown::{markdown_render_html};
 
 # 预览驱动：消费方独立导出函数，把端到端链路的渲染结果经 wasm 会话导出。
 # fixture 样本：标题/表格/脚注/flowchart/分式，与 `std.data.text.markdown` fixture 同源。

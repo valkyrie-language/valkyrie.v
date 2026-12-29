@@ -4,7 +4,7 @@ using document.vector::{svg_document, svg_line, svg_path, svg_path_dashed, svg_p
 
 [test]
 micro diamond_and_rounded_shapes_emit() -> unit {
-    let scene: PlotScene = plot_flowchart([plot_decl_shaped("a", "A", 1), plot_decl_shaped("b", "B", 2)], [])
+    let scene: PlotScene = plot_flowchart([plot_decl_shaped("a", "A", Diamond), plot_decl_shaped("b", "B", Rounded)], [])
     let svg: utf8 = plot_emit_svg(scene)
     let diamond: utf8 = svg_path(plot_diamond_outline(scene.nodes⁅0⁆), "#000000", 1.0, "#ffffff")
     let rounded: utf8 = svg_rect_round(scene.nodes⁅1⁆.x, scene.nodes⁅1⁆.y, scene.nodes⁅1⁆.width, scene.nodes⁅1⁆.height, "#ffffff", "#000000", 6.0)
@@ -37,7 +37,7 @@ micro bidirectional_edge_draws_two_heads() -> unit {
 
 [test]
 micro cluster_draws_bounding_box() -> unit {
-    let scene: PlotScene = plot_flowchart([plot_decl_clustered("a", "A", 0, "grp"), plot_decl_clustered("b", "B", 0, "grp")], [plot_edge("a", "b", "")])
+    let scene: PlotScene = plot_flowchart([plot_decl_clustered("a", "A", Rect, "grp"), plot_decl_clustered("b", "B", Rect, "grp")], [plot_edge("a", "b", "")])
     let svg: utf8 = plot_emit_svg(scene)
     if scene.clusters.length() != 1 {
         panic("one shared cluster for the group")

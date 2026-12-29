@@ -3,7 +3,7 @@
     version: "0.1.0",
     dependencies: {
         "std": { version: "workspace" },
-        "std.data.text.markdown": { version: "workspace" }
+        "document.markdown": { version: "workspace" }
     },
     build: [{ target: "wasm" }]
 }

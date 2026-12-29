@@ -82,7 +82,7 @@ micro math_typeset(node: MathNode, font: BoxFont) -> BoxNode {
                 let sup_metrics: BoxMetrics = box_metrics(sup_box)
                 let sub_metrics: BoxMetrics = box_metrics(sub_box)
                 let min_gap: f64 = font.em * 0.2
-                let gap: f64 = raise + drop - sub_metrics.height - sup_box_depth(sup_metrics)
+                let gap: f64 = sup_shift + drop - sub_metrics.height - sup_box_depth(sup_metrics)
                 if gap < min_gap {
                     let extra: f64 = (min_gap - gap) / 2.0
                     sup_shift = sup_shift + extra

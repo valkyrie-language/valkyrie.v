@@ -16,7 +16,7 @@ namespace document.plot;
 structure PlotDecl {
     id: utf8
     label: utf8
-    shape: i32
+    shape: PlotNodeShape
     cluster: utf8
 }
 
@@ -24,12 +24,12 @@ micro plot_decl(id: utf8, label: utf8) -> PlotDecl {
     return PlotDecl {
         id: id,
         label: label,
-        shape: 0,
+        shape: Rect,
         cluster: ""
     }
 }
 
-micro plot_decl_shaped(id: utf8, label: utf8, shape: i32) -> PlotDecl {
+micro plot_decl_shaped(id: utf8, label: utf8, shape: PlotNodeShape) -> PlotDecl {
     return PlotDecl {
         id: id,
         label: label,
@@ -38,7 +38,7 @@ micro plot_decl_shaped(id: utf8, label: utf8, shape: i32) -> PlotDecl {
     }
 }
 
-micro plot_decl_clustered(id: utf8, label: utf8, shape: i32, cluster: utf8) -> PlotDecl {
+micro plot_decl_clustered(id: utf8, label: utf8, shape: PlotNodeShape, cluster: utf8) -> PlotDecl {
     return PlotDecl {
         id: id,
         label: label,
@@ -51,16 +51,23 @@ micro plot_margin() -> f64 {
     return 20.0
 }
 
+micro plot_shape_is_diamond(shape: PlotNodeShape) -> bool {
+    match shape {
+        case Diamond: return true
+        else: return false
+    }
+}
+
 micro plot_node_width(decl: PlotDecl, font: BoxFont) -> f64 {
     let label_width: f64 = decl.label.length() as f64 * font.em
-    if decl.shape == 1 {
+    if plot_shape_is_diamond(decl.shape) {
         return label_width * 2.0 + 24.0
     }
     return label_width + 16.0
 }
 
 micro plot_node_height(decl: PlotDecl, font: BoxFont) -> f64 {
-    if decl.shape == 1 {
+    if plot_shape_is_diamond(decl.shape) {
         return font.em + 18.0
     }
     return font.em + 8.0

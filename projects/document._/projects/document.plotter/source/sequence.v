@@ -262,7 +262,7 @@ micro plot_remove_f64(items: [f64], index: usize) -> [f64] {
     return out
 }
 
-# 旧签名兼容：纯消息序列（无激活/便签/分块）。
+# 纯消息序列便捷入口（无激活/便签/分块）。
 micro plot_sequence(decls: [PlotDecl], messages: [PlotEdge]) -> PlotScene {
     let mut events: [PlotSeqEvent] = []
     let mut index: usize = 0
