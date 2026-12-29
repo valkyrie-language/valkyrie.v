@@ -1,8 +1,6 @@
-namespace std.net;
+namespace std.data.protocol.http;
 
 using std.text.{utf8};
-
-using std.net;
 
 using std.io::{Reader, Writer, IoError, PartialWrite, write_all};
 using std.types::{Result, Option, Some, None, Fine, Fail};
@@ -10,7 +8,7 @@ using std.text::{Utf8Text, Utf8Builder};
 using std.primitive.{usize};
 using std.collection.{ArrayList};
 
-# std.net: HTTP/1.1 报文层——建立在字节流协议模型之上的完整 request/response。
+# std.data.protocol.http: HTTP/1.1 报文模型、分帧裁决与受界读写。
 #
 # 分层合同：
 # - 传输无关：报文序列化与解析只依赖 `std.io` 的 `Reader`/`Writer` 合同。
@@ -697,7 +695,7 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
                                         case Fail(error):
                                             return Fail { error: error }
                                         case Fine(headers):
-                                            let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body)
+                                            let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body && status_allows_body(raw_status as u16))
                                             match body_result {
                                                 case Fail(error):
                                                     return Fail { error: error }
@@ -730,7 +728,7 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
                                         case Fail(error):
                                             return Fail { error: error }
                                         case Fine(headers):
-                                            let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body)
+                                            let body_result: Result<[u8], HttpError> = frame_body(reader, headers, want_body && status_allows_body(raw_status as u16))
                                             match body_result {
                                                 case Fail(error):
                                                     return Fail { error: error }
@@ -753,7 +751,9 @@ micro read_response_framed<R>(mut reader: R, want_body: bool) -> Result<HttpResp
 }
 
 # 实体分帧：chunked 等一律显式不可用；`want_body` 时按 `Content-Length`
-# 计数读取，缺失即零实体。
+# 计数读取。`want_body` 为 true 而缺少 `Content-Length` 时无法确认消息边界，
+# 必须明确失败，不能把缺长度当零长度后继续复用连接。`want_body` 为 false 表示
+# 方法/状态已确定无实体（HEAD、1xx/204/304），不读实体。
 micro frame_body<R>(mut reader: R, headers: [HttpHeader], want_body: bool) -> Result<[u8], HttpError>
     where R: Reader
 {
@@ -780,7 +780,7 @@ micro frame_body<R>(mut reader: R, headers: [HttpHeader], want_body: bool) -> Re
     let length_text: Option<utf8> = header_lookup(headers, "Content-Length")
     match length_text {
         case None:
-            return Fine { value: [] }
+            return Fail { error: InvalidContentLength }
         case Some(text):
             let length_value: Option<u64> = parse_digits_u64(text.bytes())
             match length_value {
@@ -798,6 +798,7 @@ micro frame_body<R>(mut reader: R, headers: [HttpHeader], want_body: bool) -> Re
 }
 
 # 读请求（服务端入口）：请求线 + 头部 + 按 `Content-Length` 的实体。
+# HTTP/1.1 请求未声明 `Content-Length` 时无实体；声明了则严格按长度读取。
 micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
     where R: Reader
 {
@@ -844,7 +845,12 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
                                                     return Fail { error: error }
                                                 case Fine(headers):
                                                     let host_value: Option<utf8> = header_lookup(headers, "Host")
-                                                    let body_result: Result<[u8], HttpError> = frame_body(reader, headers, true)
+                                                    let declared_length: bool = match header_lookup(headers, "Content-Length") {
+                                                        case Some(_): true
+                                                        case None: false
+                                                    }
+                                                    let wants_body: bool = method_allows_body(parsed_method) && declared_length
+                                                    let body_result: Result<[u8], HttpError> = frame_body(reader, headers, wants_body)
                                                     match body_result {
                                                         case Fail(error):
                                                             return Fail { error: error }
@@ -870,49 +876,4 @@ micro read_request<R>(mut reader: R) -> Result<HttpRequest, HttpError>
                     }
             }
     }
-}
-
-# ── 客户端组合（一次请求-响应往返）────────────────────────────────────
-
-# 在双向字节流上完成一次请求-响应交换。连接由调用方持有并负责生命周期
-# （`close` 归资源所有者，本层不接管）；需要读无实体响应时用
-# `write_request` + `read_response_head_only` 自行组合。
-micro exchange<C>(mut connection: C, request: HttpRequest) -> Result<HttpResponse, HttpError>
-    where C: Reader + Writer
-{
-    let send: Option<HttpError> = write_request(connection, request)
-    if send.is_some() {
-        return Fail { error: send.unwrap() }
-    }
-    # `Writer` 合同允许写入成功但字节仍滞留写者缓冲；必须先压刷落底
-    # 再读响应，否则对合法缓冲连接（`BufferedWriter` 包装）请求永不发出。
-    let drain: Option<IoError> = connection.flush()
-    if drain.is_some() {
-        return Fail { error: Transport { error: drain.unwrap() } }
-    }
-    return read_response(connection)
-}
-
-micro get<C>(mut connection: C, host: utf8, target: utf8) -> Result<HttpResponse, HttpError>
-    where C: Reader + Writer
-{
-    return exchange(connection, request_new(Get, host, target))
-}
-
-micro post<C>(mut connection: C, host: utf8, target: utf8, body: [u8]) -> Result<HttpResponse, HttpError>
-    where C: Reader + Writer
-{
-    return exchange(connection, request_with_body(Post, host, target, body))
-}
-
-micro put<C>(mut connection: C, host: utf8, target: utf8, body: [u8]) -> Result<HttpResponse, HttpError>
-    where C: Reader + Writer
-{
-    return exchange(connection, request_with_body(Put, host, target, body))
-}
-
-micro delete<C>(mut connection: C, host: utf8, target: utf8) -> Result<HttpResponse, HttpError>
-    where C: Reader + Writer
-{
-    return exchange(connection, request_new(Delete, host, target))
 }

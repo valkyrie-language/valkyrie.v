@@ -26,7 +26,8 @@
         "std.data.text.von",
         "std.data.text.wat",
         "std.data.text.wit",
-        "std.data.protocol.jsonrpc"
+        "std.data.protocol.jsonrpc",
+        "std.data.protocol.http"
     ],
     dependencies: {},
     workspace: {
