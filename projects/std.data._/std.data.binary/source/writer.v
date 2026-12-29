@@ -2,7 +2,7 @@ namespace std.data.binary;
 
 using std.collection::{ArrayList, HashMap};
 using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors};
-using std.data.binary.{CodecDiagnostic, DataEndian, DataPatchVoucher, codec_diagnostic};
+using std.data.binary;
 using std.diagnostic::{Span, new_span};
 using std.types::{Option, Some, None};
 
@@ -185,6 +185,9 @@ imply DataByteWriter {
     micro can_advance(self, count: usize) -> bool {
         if self.limit == 0 {
             return true
+        }
+        if self.bytes.length() > self.limit {
+            return false
         }
         return count <= self.limit - self.bytes.length()
     }
@@ -421,6 +424,19 @@ imply DataByteWriter {
         return claimed
     }
 
+    # 将当前位置单调推进到指定字节偏移，只补齐中间零字节；倒退或超界不改动位置。
+    micro pad_to_offset(mut self, target: usize) -> DataOutcome<usize> {
+        let current: usize = self.position()
+        if target < current {
+            return data_write_diag(current, WritePatchOutOfRange, current)
+        }
+        let padding: usize = target - current
+        if !self.can_advance(padding) {
+            return data_write_limit(current, current)
+        }
+        return self.write_zeros(padding)
+    }
+
     # 未经验证的当前字节快照：供回填前计算校验和/布局复核；不校验预留槽是否已填写。
     micro snapshot(self) -> [u8] {
         return self.bytes.to_array()
@@ -441,6 +457,14 @@ imply DataByteWriter {
             index = index + 1
         }
         return data_outcome_of(self.bytes.to_array())
+    }
+
+    # 精确长度交付：所有回填已填且写出位置等于冻结上限，否则不交付可用字节。
+    micro finish_exact(self, expected: usize) -> DataOutcome<[u8]> {
+        if self.position() != expected {
+            return data_outcome_failed([codec_diagnostic(WriteShort, new_span(self.position(), self.position()))])
+        }
+        return self.finish()
     }
 }
 

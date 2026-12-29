@@ -252,3 +252,31 @@ micro test_measure_and_write_share_position_rules() -> unit {
         std::types::panic("measure and write positions must match")
     }
 }
+
+[test]
+micro test_writer_pad_to_offset_and_finish_exact() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer(8)
+    writer.write_u8(1 as u8)
+    writer.write_u8(2 as u8)
+    if data_outcome_has_errors(writer.pad_to_offset(4)) || writer.position() != 4 {
+        std::types::panic("pad_to_offset must zero-fill up to target offset")
+    }
+    let backward: DataOutcome<usize> = writer.pad_to_offset(3)
+    if !data_outcome_has_errors(backward) || writer.position() != 4 {
+        std::types::panic("pad_to_offset must reject moving backwards without advancing")
+    }
+    let beyond: DataOutcome<usize> = writer.pad_to_offset(9)
+    if !data_outcome_has_errors(beyond) || writer.position() != 4 {
+        std::types::panic("pad_to_offset must reject exceeding writer limit")
+    }
+    if !data_outcome_has_errors(writer.finish_exact(5)) {
+        std::types::panic("finish_exact must reject mismatched final position")
+    }
+    if data_outcome_has_errors(writer.pad_to_offset(8)) {
+        std::types::panic("final pad within limit must succeed")
+    }
+    let bytes: [u8] = data_outcome_value_or(writer.finish_exact(8), [])
+    if bytes.length() != 8 || bytes⁅0⁆ != 1 || bytes⁅2⁆ != 0 || bytes⁅7⁆ != 0 {
+        std::types::panic("finish_exact must emit exact zero-padded byte count")
+    }
+}

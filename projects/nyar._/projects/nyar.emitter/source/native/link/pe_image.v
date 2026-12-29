@@ -66,13 +66,34 @@ micro emitter_build_pe_image(
         case Fine(section): section
         case Fail(error): return Fail(error)
     }
-    let layout: PeNativeLayout = pe_native_layout_compute(
-        encoded.text.length() as u32,
-        rdata_bytes.length() as u32,
-        data_bytes.length() as u32,
-        table.bytes.length() as u32,
-        edata_preview.length() as u32,
-        resource_section.bytes.length() as u32)
+    let text_len: u32 = match pe_native_length_u32(encoded.text.length()) {
+        case Some(value): value
+        case None: return Fail(".text 长度超过 u32")
+    }
+    let rdata_len: u32 = match pe_native_length_u32(rdata_bytes.length()) {
+        case Some(value): value
+        case None: return Fail(".rdata 长度超过 u32")
+    }
+    let data_len: u32 = match pe_native_length_u32(data_bytes.length()) {
+        case Some(value): value
+        case None: return Fail(".data 长度超过 u32")
+    }
+    let idata_len: u32 = match pe_native_length_u32(table.bytes.length()) {
+        case Some(value): value
+        case None: return Fail(".idata 长度超过 u32")
+    }
+    let edata_len: u32 = match pe_native_length_u32(edata_preview.length()) {
+        case Some(value): value
+        case None: return Fail(".edata 长度超过 u32")
+    }
+    let rsrc_len: u32 = match pe_native_length_u32(resource_section.bytes.length()) {
+        case Some(value): value
+        case None: return Fail(".rsrc 长度超过 u32")
+    }
+    let layout: PeNativeLayout = match pe_native_layout_compute(text_len, rdata_len, data_len, idata_len, edata_len, rsrc_len) {
+        case Some(value): value
+        case None: return Fail("PE 节布局尺寸溢出")
+    }
     let rdata_rva: u32 = if layout.has_rdata { layout.rdata.rva } else { 0 as u32 }
     let data_rva: u32 = if layout.has_data { layout.data.rva } else { 0 as u32 }
     let idata_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }

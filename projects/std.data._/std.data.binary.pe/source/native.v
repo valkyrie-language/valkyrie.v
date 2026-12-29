@@ -2,8 +2,10 @@ namespace std.data.binary.pe;
 
 using std.data.binary.pe;
 
-using std.collection::{ArrayList, ArrayStorage};
-using std.types::{Result};
+using std.collection::{ArrayList};
+using std.data::{data_outcome_has_errors, data_outcome_value_or};
+using std.data.binary;
+using std.types.{Result, Option, Some, None};
 
 # 原生 PE32+ 镜像布局与写出：`.text` → `.rdata` → `.idata` → `.edata`。
 # 只拥有容器布局、导入表/导出目录构造与 RVA 回填；指令编码与 MIR 降低由上层拥有。
@@ -80,114 +82,125 @@ structure PeNativeImage {
     module_name: utf8
 }
 
-micro pe_native_align_up(value: u32, alignment: u32) -> u32 {
+micro pe_native_length_u32(length: usize) -> Option<u32> {
+    if (length as u64) > 0xFFFFFFFF as u64 {
+        return None
+    }
+    return Some(length as u32)
+}
+
+private micro pe_native_try_align(value: u32, alignment: u32) -> Option<u32> {
     if alignment == 0 {
-        return value
+        return None
     }
     let remainder: u32 = value % alignment
-    if remainder == 0 {
-        return value
+    let extra: u64 = if remainder == 0 { 0 as u64 } else { (alignment - remainder) as u64 }
+    let aligned: u64 = value as u64 + extra
+    if aligned > 0xFFFFFFFF as u64 {
+        return None
     }
-    return value + (alignment - remainder)
+    return Some(aligned as u32)
 }
 
-micro pe_native_place_section(rva: u32, raw_ptr: u32, content_len: u32) -> PeSectionPlacement {
-    let virtual_size: u32 = content_len
-    let raw_size: u32 = pe_native_align_up(content_len, 0x200 as u32)
+private micro pe_native_try_place(rva: u32, raw_ptr: u32, content_len: u32) -> Option<PeSectionPlacement> {
+    let raw_option: Option<u32> = pe_native_try_align(content_len, 0x200 as u32)
+    if raw_option.is_none() {
+        return None
+    }
+    let raw_size: u32 = raw_option.unwrap()
     let step: u32 = if content_len == 0 { 1 as u32 } else { content_len }
-    let next_rva: u32 = rva + pe_native_align_up(step, 0x1000 as u32)
-    let next_raw_ptr: u32 = raw_ptr + raw_size
-    return PeSectionPlacement {
+    let virtual_option: Option<u32> = pe_native_try_align(step, 0x1000 as u32)
+    if virtual_option.is_none() {
+        return None
+    }
+    let next_rva_value: u64 = rva as u64 + virtual_option.unwrap() as u64
+    let next_raw_value: u64 = raw_ptr as u64 + raw_size as u64
+    if next_rva_value > 0xFFFFFFFF as u64 || next_raw_value > 0xFFFFFFFF as u64 {
+        return None
+    }
+    return Some(PeSectionPlacement {
         rva: rva,
-        virtual_size: virtual_size,
+        virtual_size: content_len,
         raw_size: raw_size,
         raw_ptr: raw_ptr,
-        next_rva: next_rva,
-        next_raw_ptr: next_raw_ptr
-    }
+        next_rva: next_rva_value as u32,
+        next_raw_ptr: next_raw_value as u32
+    })
 }
 
-micro pe_native_layout_compute(text_len: u32, rdata_len: u32, data_len: u32, idata_len: u32, edata_len: u32, rsrc_len: u32) -> PeNativeLayout {
+# 节布局受检计算：任何对齐、RVA、文件偏移或尺寸溢出都返回 None，不交付回绕布局。
+micro pe_native_layout_compute(text_len: u32, rdata_len: u32, data_len: u32, idata_len: u32, edata_len: u32, rsrc_len: u32) -> Option<PeNativeLayout> {
+    let lengths: [u32] = [text_len, rdata_len, data_len, idata_len, edata_len, rsrc_len]
     let has_rdata: bool = rdata_len > 0
     let has_data: bool = data_len > 0
     let has_idata: bool = idata_len > 0
     let has_edata: bool = edata_len > 0
     let has_rsrc: bool = rsrc_len > 0
     let mut section_count: u32 = 1
-    if has_rdata {
-        section_count = section_count + 1
-    }
-    if has_data {
-        section_count = section_count + 1
-    }
-    if has_idata {
-        section_count = section_count + 1
-    }
-    if has_edata {
-        section_count = section_count + 1
-    }
-    if has_rsrc {
-        section_count = section_count + 1
-    }
+    if has_rdata { section_count = section_count + 1 }
+    if has_data { section_count = section_count + 1 }
+    if has_idata { section_count = section_count + 1 }
+    if has_edata { section_count = section_count + 1 }
+    if has_rsrc { section_count = section_count + 1 }
     let headers_size: u32 = 64 + 4 + 20 + 240 + section_count * 40
-    let size_of_headers: u32 = pe_native_align_up(headers_size, 0x200 as u32)
-    let text: PeSectionPlacement = pe_native_place_section(0x1000 as u32, size_of_headers, text_len)
-    let mut next_rva: u32 = text.next_rva
-    let mut next_raw_ptr: u32 = text.next_raw_ptr
-    let mut size_of_initialized_data: u32 = 0
-    let mut rdata: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
-    if has_rdata {
-        rdata = pe_native_place_section(next_rva, next_raw_ptr, rdata_len)
-        next_rva = rdata.next_rva
-        next_raw_ptr = rdata.next_raw_ptr
-        size_of_initialized_data = size_of_initialized_data + rdata.raw_size
+    let headers_option: Option<u32> = pe_native_try_align(headers_size, 0x200 as u32)
+    if headers_option.is_none() {
+        return None
     }
-    let mut data: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
-    if has_data {
-        data = pe_native_place_section(next_rva, next_raw_ptr, data_len)
-        next_rva = data.next_rva
-        next_raw_ptr = data.next_raw_ptr
-        size_of_initialized_data = size_of_initialized_data + data.raw_size
+    let size_of_headers: u32 = headers_option.unwrap()
+    let mut placements: ArrayList<PeSectionPlacement> = ArrayList::new(6)
+    let mut cursor_rva: u32 = 0x1000 as u32
+    let mut cursor_raw: u32 = size_of_headers
+    let mut index: usize = 0
+    while index < 6 {
+        if index > 0 && lengths⁅index⁆ == 0 {
+            placements.push(PeSectionPlacement {
+                rva: cursor_rva,
+                virtual_size: 0 as u32,
+                raw_size: 0 as u32,
+                raw_ptr: cursor_raw,
+                next_rva: cursor_rva,
+                next_raw_ptr: cursor_raw
+            })
+        } else {
+            let placed: Option<PeSectionPlacement> = pe_native_try_place(cursor_rva, cursor_raw, lengths⁅index⁆)
+            if placed.is_none() {
+                return None
+            }
+            let item: PeSectionPlacement = placed.unwrap()
+            placements.push(item)
+            cursor_rva = item.next_rva
+            cursor_raw = item.next_raw_ptr
+        }
+        index = index + 1
     }
-    let mut idata: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
-    if has_idata {
-        idata = pe_native_place_section(next_rva, next_raw_ptr, idata_len)
-        next_rva = idata.next_rva
-        next_raw_ptr = idata.next_raw_ptr
-        size_of_initialized_data = size_of_initialized_data + idata.raw_size
+    let mut initialized: u64 = 0
+    index = 1
+    while index < 6 {
+        initialized = initialized + placements⁅index⁆.raw_size as u64
+        index = index + 1
     }
-    let mut edata: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
-    if has_edata {
-        edata = pe_native_place_section(next_rva, next_raw_ptr, edata_len)
-        next_rva = edata.next_rva
-        next_raw_ptr = edata.next_raw_ptr
-        size_of_initialized_data = size_of_initialized_data + edata.raw_size
+    if initialized > 0xFFFFFFFF as u64 {
+        return None
     }
-    let mut rsrc: PeSectionPlacement = pe_native_place_section(next_rva, next_raw_ptr, 0 as u32)
-    if has_rsrc {
-        rsrc = pe_native_place_section(next_rva, next_raw_ptr, rsrc_len)
-        next_rva = rsrc.next_rva
-        next_raw_ptr = rsrc.next_raw_ptr
-        size_of_initialized_data = size_of_initialized_data + rsrc.raw_size
-    }
-    return PeNativeLayout {
-        text: text,
+    return Some(PeNativeLayout {
+        text: placements⁅0⁆,
         has_rdata: has_rdata,
-        rdata: rdata,
+        rdata: placements⁅1⁆,
         has_data: has_data,
-        data: data,
+        data: placements⁅2⁆,
         has_idata: has_idata,
-        idata: idata,
+        idata: placements⁅3⁆,
         has_edata: has_edata,
-        edata: edata,
+        edata: placements⁅4⁆,
         has_rsrc: has_rsrc,
-        rsrc: rsrc,
+        rsrc: placements⁅5⁆,
         size_of_headers: size_of_headers,
-        file_size: next_raw_ptr,
-        size_of_image: next_rva,
+        file_size: cursor_raw,
+        size_of_image: cursor_rva,
         section_count: section_count as u16,
-        size_of_initialized_data: size_of_initialized_data
-    }
+        size_of_initialized_data: initialized as u32
+    })
 }
 
 micro pe_native_group_imports(order: [PeNativeImportRequest]) -> [PeNativeImport] {
@@ -616,16 +629,19 @@ micro pe_native_write_headers(
     }
 }
 
-# Place each already encoded section at its frozen file position; fill only alignment bytes.
-private micro pe_initialize_file_padding(mut output: ArrayStorage<u8>, end: usize) -> unit {
-    while output.initialized() < end {
-        output.initialize(0 as u8)
-    }
+# 通过公共有界 writer 按冻结文件位置放置已编码节，只补对齐字节；任何回退、超界或短写均拒绝交付。
+private micro pe_write_file_padding(mut output: DataByteWriter, end: usize) -> bool {
+    return !data_outcome_has_errors(output.pad_to_offset(end))
 }
 
-private micro pe_initialize_file_section(mut output: ArrayStorage<u8>, section: PeSectionPlacement, bytes: [u8]) -> unit {
-    pe_initialize_file_padding(output, section.raw_ptr as usize)
-    output.initialize_array(bytes)
+private micro pe_write_file_section(mut output: DataByteWriter, section: PeSectionPlacement, bytes: [u8]) -> bool {
+    if bytes.length() > section.raw_size as usize {
+        return false
+    }
+    if !pe_write_file_padding(output, section.raw_ptr as usize) {
+        return false
+    }
+    return !data_outcome_has_errors(output.write_bytes(bytes))
 }
 
 # 写出 PE32+ 可执行文件或 DLL：回填导入/导出 RVA 与 `.text` 的 rel32 修复项。
@@ -633,14 +649,35 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     if image.text.length() == 0 {
         return Fail(".text 节不能为空")
     }
-    let text_len: u32 = image.text.length() as u32
-    let rdata_len: u32 = image.rdata.length() as u32
-    let data_len: u32 = image.data.length() as u32
-    let idata_len: u32 = image.idata.length() as u32
+    let text_len: u32 = match pe_native_length_u32(image.text.length()) {
+        case Some(value): value
+        case None: return Fail(".text 长度超过 u32")
+    }
+    let rdata_len: u32 = match pe_native_length_u32(image.rdata.length()) {
+        case Some(value): value
+        case None: return Fail(".rdata 长度超过 u32")
+    }
+    let data_len: u32 = match pe_native_length_u32(image.data.length()) {
+        case Some(value): value
+        case None: return Fail(".data 长度超过 u32")
+    }
+    let idata_len: u32 = match pe_native_length_u32(image.idata.length()) {
+        case Some(value): value
+        case None: return Fail(".idata 长度超过 u32")
+    }
     let edata: [u8] = pe_native_build_export_directory(image.module_name, image.exports)
-    let edata_len: u32 = edata.length() as u32
-    let rsrc_len: u32 = image.rsrc.length() as u32
-    let layout: PeNativeLayout = pe_native_layout_compute(text_len, rdata_len, data_len, idata_len, edata_len, rsrc_len)
+    let edata_len: u32 = match pe_native_length_u32(edata.length()) {
+        case Some(value): value
+        case None: return Fail(".edata 长度超过 u32")
+    }
+    let rsrc_len: u32 = match pe_native_length_u32(image.rsrc.length()) {
+        case Some(value): value
+        case None: return Fail(".rsrc 长度超过 u32")
+    }
+    let layout: PeNativeLayout = match pe_native_layout_compute(text_len, rdata_len, data_len, idata_len, edata_len, rsrc_len) {
+        case Some(value): value
+        case None: return Fail("PE 节布局尺寸溢出")
+    }
 
     let mut idata_writer: PeByteWriter = pe_byte_writer()
     idata_writer.push_bytes(image.idata)
@@ -656,7 +693,6 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
     }
     let patched_edata: [u8] = edata_writer.finish()
 
-    # The linker can supply already relocated text. Borrow it until the final image copy.
     let text: [u8] = if image.text_rel32_fixups.length() == 0 {
         image.text
     }
@@ -669,7 +705,7 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
         while fixup_index < image.text_rel32_fixups.length() {
             let fixup: PeRel32Fixup = image.text_rel32_fixups⁅fixup_index⁆
             let field: usize = fixup.field as usize
-            if field + 4 > text_writer.position() {
+            if field >= text_writer.position() || 4 > text_writer.position() - field {
                 return Fail("导入修复项字段越界")
             }
             if !layout.has_idata {
@@ -686,21 +722,32 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
         text_writer.finish()
     }
 
-    let entry_rva: u32 = if image.is_dll { 0 as u32 } else { layout.text.rva + image.entry_point }
+    let mut entry_rva: u32 = 0 as u32
+    if !image.is_dll {
+        let entry_sum: u64 = layout.text.rva as u64 + image.entry_point as u64
+        if entry_sum > 0xFFFFFFFF as u64 {
+            return Fail("PE 入口 RVA 溢出")
+        }
+        entry_rva = entry_sum as u32
+    }
     let import_directory_rva: u32 = if layout.has_idata { layout.idata.rva } else { 0 as u32 }
-    let import_directory_size: u32 = if image.imports.length() == 0 {
+    let import_count: u64 = image.imports.length() as u64
+    if import_count > 214748363 as u64 {
+        return Fail("PE 导入目录尺寸溢出")
+    }
+    let import_directory_size: u32 = if import_count == 0 {
         0 as u32
     } else {
-        ((image.imports.length() + 1) * 20) as u32
+        ((import_count + 1) * 20) as u32
     }
     let export_directory_rva: u32 = if layout.has_edata { layout.edata.rva } else { 0 as u32 }
     let export_directory_size: u32 = if image.exports.length() == 0 { 0 as u32 } else { 40 as u32 }
     let resource_directory_rva: u32 = if layout.has_rsrc { layout.rsrc.rva } else { 0 as u32 }
     let resource_directory_size: u32 = if layout.has_rsrc { layout.rsrc.virtual_size } else { 0 as u32 }
 
-    let mut writer: PeByteWriter = pe_byte_writer()
+    let mut header_writer: PeByteWriter = pe_byte_writer()
     pe_native_write_headers(
-        writer,
+        header_writer,
         layout,
         image,
         entry_rva,
@@ -711,25 +758,30 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
         resource_directory_rva,
         resource_directory_size
     )
-    let mut output: ArrayStorage<u8> = ArrayStorage::with_capacity(layout.file_size as usize)
-    output.initialize_array(writer.finish())
-    pe_initialize_file_section(output, layout.text, text)
-    if layout.has_rdata {
-        pe_initialize_file_section(output, layout.rdata, image.rdata)
+    let headers: [u8] = header_writer.finish()
+    let file_size: usize = layout.file_size as usize
+    let mut output: DataByteWriter = data_byte_writer(file_size)
+    if data_outcome_has_errors(output.write_bytes(headers)) {
+        return Fail("PE 头写出超出冻结容量")
     }
-    if layout.has_data {
-        pe_initialize_file_section(output, layout.data, image.data)
+    if !pe_write_file_section(output, layout.text, text)
+        || (layout.has_rdata && !pe_write_file_section(output, layout.rdata, image.rdata))
+        || (layout.has_data && !pe_write_file_section(output, layout.data, image.data))
+        || (layout.has_idata && !pe_write_file_section(output, layout.idata, idata))
+        || (layout.has_edata && !pe_write_file_section(output, layout.edata, patched_edata))
+        || (layout.has_rsrc && !pe_write_file_section(output, layout.rsrc, image.rsrc)) {
+        return Fail("PE 节写入超出其冻结文件区间")
     }
-    if layout.has_idata {
-        pe_initialize_file_section(output, layout.idata, idata)
+    if !pe_write_file_padding(output, file_size) {
+        return Fail("PE 尾部对齐填充失败")
     }
-    if layout.has_edata {
-        pe_initialize_file_section(output, layout.edata, patched_edata)
+    let completed = output.finish_exact(file_size)
+    if data_outcome_has_errors(completed) {
+        return Fail("PE 镜像未精确写满冻结文件尺寸")
     }
-    if layout.has_rsrc {
-        pe_initialize_file_section(output, layout.rsrc, image.rsrc)
+    let bytes: [u8] = data_outcome_value_or(completed, [])
+    if bytes.length() != file_size {
+        return Fail("PE 镜像交付长度不一致")
     }
-    pe_initialize_file_padding(output, layout.file_size as usize)
-    let bytes: [u8] = output.finalize()
     return Fine(bytes)
 }

@@ -1,5 +1,6 @@
 namespace std.data.binary;
 
+using std.data.binary;
 using std.collection.{ArrayList};
 using std.types::{Result, Fine, Fail, Option, Some, None};
 

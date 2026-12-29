@@ -166,3 +166,22 @@ micro test_native_pe_literal_imports_and_resources() -> unit {
         case Fail(_): ()
     }
 }
+
+[test]
+micro test_pe_native_layout_checked_and_pe_write_bounds() -> unit {
+    let overflowed = pe_native_layout_compute(0xFFFFFFF0 as u32, 0x1000 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32)
+    if overflowed.is_some() {
+        panic("PE layout must reject RVA/file-size u32 overflow")
+    }
+    let normal = pe_native_layout_compute(3 as u32, 5 as u32, 0 as u32, 0 as u32, 0 as u32, 0 as u32)
+    if normal.is_none() {
+        panic("small PE layout must succeed")
+    }
+    let layout: PeNativeLayout = normal.unwrap()
+    if !layout.has_rdata || layout.has_data || layout.text.raw_size < 3 {
+        panic("PE layout optional section flags and raw_size mismatch")
+    }
+    if layout.rdata.raw_ptr < layout.text.raw_ptr || layout.file_size <= layout.size_of_headers {
+        panic("PE layout section placement must be monotonic and past headers")
+    }
+}
