@@ -8,10 +8,10 @@ using std.data.text.{
     TokenStream, SyntaxBuilder, SyntaxBuilderCheckpoint, SyntaxTree, TextSource, new_syntax_tree_for
 };
 
-# Valkyrie 递归下降解析器。
-# 语法树使用模块级索引数组（表达式/语句/块）；解析失败立即停止并携带位置。
-# 顶层文档解析（`parse_valkyrie_document`）保存检查点，失败声明回滚为污染区间并
-# 在下一个顶层声明边界继续，产出全部语法诊断；`parse_module` 本身按单声明严格模式工作。
+# Valkyrie 递归下降解析器（只产事件与无损 CST）。
+# Parser 不持有、不构造任何 AST 池；声明/表达式/语句/类型/模式的边界全部经
+# SyntaxBuilder 事件落成 CST 节点，类型化 AST 由独立 Builder 从 CST 提取。
+# 顶层文档解析保存检查点，失败声明回滚为污染区间并在下一个顶层声明边界继续。
 
 structure ValkyrieParserCheckpoint {
     cursor: usize
@@ -20,25 +20,6 @@ structure ValkyrieParserCheckpoint {
     primary_namespace: bool
     namespace_stack: [utf8]
     namespace_depth: i32
-    imports_length: usize
-    functions_length: usize
-    structures_length: usize
-    unites_length: usize
-    enums_length: usize
-    flags_length: usize
-    traits_length: usize
-    trait_impls_length: usize
-    constants_length: usize
-    attributes_length: usize
-    expressions_length: usize
-    statements_length: usize
-    blocks_length: usize
-    patterns_length: usize
-    match_arms_length: usize
-    type_syntaxes_length: usize
-    file_attributes: [ValkyrieAttribute]
-    lambda_owner_type: utf8
-    lambda_type_parameters: [utf8]
     builder_cp: Option<SyntaxBuilderCheckpoint<ValkyrieTokenKind, ValkyrieSyntaxKind>>
     emitted_rich: i32
 }
@@ -89,26 +70,7 @@ class ValkyrieParser {
     _primary_namespace: bool
     _namespace_stack: [utf8]
     _namespace_depth: i32
-    _imports: ArrayList<ValkyrieImport>
-    _functions: ArrayList<ValkyrieFunction>
-    _structures: ArrayList<ValkyrieStructure>
-    _unites: ArrayList<ValkyrieUnite>
-    _enums: ArrayList<ValkyrieEnum>
-    _flags: ArrayList<ValkyrieFlags>
-    _traits: ArrayList<ValkyrieTrait>
-    _trait_impls: ArrayList<ValkyrieTraitImpl>
-    _constants: ArrayList<ValkyrieConstant>
-    _attributes: ArrayList<ValkyrieAttribute>
-    _expressions: ArrayList<ValkyrieExpression>
-    _statements: ArrayList<ValkyrieStatement>
-    _blocks: ArrayList<ValkyrieBlock>
-    _patterns: ArrayList<ValkyriePattern>
-    _match_arms: ArrayList<ValkyrieMatchArm>
-    _type_syntaxes: ArrayList<ValkyrieTypeSyntax>
-    _lambda_owner_type: utf8
-    _lambda_type_parameters: [utf8]
     _diagnostics: ArrayList<ValkyrieDiagnostic>
-    _file_attributes: [ValkyrieAttribute]
     _builder: SyntaxBuilder<ValkyrieTokenKind, ValkyrieSyntaxKind>
     _emitted_rich: i32
     _snapshot: Option<TextSource>
@@ -132,26 +94,7 @@ imply ValkyrieParser {
             _primary_namespace: false,
             _namespace_stack: [],
             _namespace_depth: 0,
-            _imports: ArrayList::new(0),
-            _functions: ArrayList::new(0),
-            _structures: ArrayList::new(0),
-            _unites: ArrayList::new(0),
-            _enums: ArrayList::new(0),
-            _flags: ArrayList::new(0),
-            _traits: ArrayList::new(0),
-            _trait_impls: ArrayList::new(0),
-            _constants: ArrayList::new(0),
-            _attributes: ArrayList::new(0),
-            _expressions: ArrayList::new(0),
-            _statements: ArrayList::new(0),
-            _blocks: ArrayList::new(0),
-            _patterns: ArrayList::new(0),
-            _match_arms: ArrayList::new(0),
-            _type_syntaxes: ArrayList::new(0),
-            _lambda_owner_type: "",
-            _lambda_type_parameters: [],
             _diagnostics: ArrayList::new(0),
-            _file_attributes: [],
             _builder: SyntaxBuilder::new(),
             _emitted_rich: -1,
             _snapshot: None
@@ -315,7 +258,12 @@ imply ValkyrieParser {
     micro builder_tree(mut self) -> Option<SyntaxTree<ValkyrieTokenKind, ValkyrieSyntaxKind>> {
         match self._builder.build() {
             case Some(tree):
-                return Some(new_syntax_tree_for::<ValkyrieTokenKind, ValkyrieSyntaxKind>(tree.root, self._source))
+                match self._snapshot {
+                    case Some(source):
+                        return Some(new_syntax_tree_for::<ValkyrieTokenKind, ValkyrieSyntaxKind>(tree.root, source))
+                    case None:
+                        return None
+                }
             case None:
                 return None
         }
@@ -389,41 +337,6 @@ imply ValkyrieParser {
         return false
     }
 
-    micro push_expression(mut self, kind: ValkyrieExprKind, span: ValkyrieSpan) -> i32 {
-        return self.push_expression_form(kind, span, Ordinary)
-    }
-
-    micro push_expression_form(mut self, kind: ValkyrieExprKind, span: ValkyrieSpan, form: ValkyrieFunctionForm) -> i32 {
-        let id: i32 = self._expressions.length() as i32
-        self._expressions.push(ValkyrieExpression { kind: kind, span: span, form: form })
-        return id
-    }
-
-    micro push_statement(mut self, kind: ValkyrieStmtKind, span: ValkyrieSpan) -> i32 {
-        let id: i32 = self._statements.length() as i32
-        self._statements.push(ValkyrieStatement { kind: kind, span: span })
-        return id
-    }
-
-    micro push_block(mut self, block: ValkyrieBlock) -> i32 {
-        let id: i32 = self._blocks.length() as i32
-        self._blocks.push(block)
-        return id
-    }
-
-    micro push_pattern(mut self, pattern: ValkyriePattern) -> i32 {
-        let id: i32 = self._patterns.length() as i32
-        self._patterns.push(pattern)
-        return id
-    }
-
-    micro expression_span(self, id: i32) -> ValkyrieSpan {
-        if id < 0 || id as usize >= self._expressions.length() {
-            return empty_span()
-        }
-        return self._expressions⁅id as usize⁆.span
-    }
-
     # ── 顶层 ────────────────────────────────────────────────────
 
     micro parser_checkpoint(self) -> ValkyrieParserCheckpoint {
@@ -434,25 +347,6 @@ imply ValkyrieParser {
             primary_namespace: self._primary_namespace,
             namespace_stack: self._namespace_stack,
             namespace_depth: self._namespace_depth,
-            imports_length: self._imports.length(),
-            functions_length: self._functions.length(),
-            structures_length: self._structures.length(),
-            unites_length: self._unites.length(),
-            enums_length: self._enums.length(),
-            flags_length: self._flags.length(),
-            traits_length: self._traits.length(),
-            trait_impls_length: self._trait_impls.length(),
-            constants_length: self._constants.length(),
-            attributes_length: self._attributes.length(),
-            expressions_length: self._expressions.length(),
-            statements_length: self._statements.length(),
-            blocks_length: self._blocks.length(),
-            patterns_length: self._patterns.length(),
-            match_arms_length: self._match_arms.length(),
-            type_syntaxes_length: self._type_syntaxes.length(),
-            file_attributes: self._file_attributes,
-            lambda_owner_type: self._lambda_owner_type,
-            lambda_type_parameters: self._lambda_type_parameters,
             builder_cp: Some(self._builder.checkpoint()),
             emitted_rich: self._emitted_rich
         }
@@ -465,25 +359,6 @@ imply ValkyrieParser {
         self._primary_namespace = checkpoint.primary_namespace
         self._namespace_stack = checkpoint.namespace_stack
         self._namespace_depth = checkpoint.namespace_depth
-        self._imports.truncate(checkpoint.imports_length)
-        self._functions.truncate(checkpoint.functions_length)
-        self._structures.truncate(checkpoint.structures_length)
-        self._unites.truncate(checkpoint.unites_length)
-        self._enums.truncate(checkpoint.enums_length)
-        self._flags.truncate(checkpoint.flags_length)
-        self._traits.truncate(checkpoint.traits_length)
-        self._trait_impls.truncate(checkpoint.trait_impls_length)
-        self._constants.truncate(checkpoint.constants_length)
-        self._attributes.truncate(checkpoint.attributes_length)
-        self._expressions.truncate(checkpoint.expressions_length)
-        self._statements.truncate(checkpoint.statements_length)
-        self._blocks.truncate(checkpoint.blocks_length)
-        self._patterns.truncate(checkpoint.patterns_length)
-        self._match_arms.truncate(checkpoint.match_arms_length)
-        self._type_syntaxes.truncate(checkpoint.type_syntaxes_length)
-        self._file_attributes = checkpoint.file_attributes
-        self._lambda_owner_type = checkpoint.lambda_owner_type
-        self._lambda_type_parameters = checkpoint.lambda_type_parameters
         if checkpoint.builder_cp.is_some() {
             self._builder.rollback(checkpoint.builder_cp.unwrap())
         }
@@ -579,21 +454,17 @@ imply ValkyrieParser {
             self.parse_macro_insertion_point()
             return
         }
-        let attrs: [ValkyrieAttribute] = self.parse_attributes()
+        let attrs: i32 = self.parse_attributes()
         if self._failed {
             return
         }
 
-        let mut is_private: bool = false
         while !self._failed && (self.is_word("private") || self.is_word("public") || self.is_word("internal")) {
-            if self.is_word("private") {
-                is_private = true
-            }
             self.advance()
         }
 
         if self.at_end() {
-            if attrs.length() > 0 {
+            if attrs > 0 {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_missing_decl", [])
             }
             return
@@ -608,14 +479,13 @@ imply ValkyrieParser {
         let word: utf8 = valkyrie_token_text(tok)
         if word == "namespace" {
             self.parse_namespace_declaration()
-            if attrs.length() > 0 && !self._failed {
+            if attrs > 0 && !self._failed {
                 if !at_header || self._namespace_depth != 0 {
                     self.fail_with_arguments(tok, "valkyrie.parse.unsupported_decl", [
                         DiagnosticArgument { name: "word", value: word }
                     ])
                     return
                 }
-                self._file_attributes = attrs
             }
             return
         }
@@ -624,15 +494,15 @@ imply ValkyrieParser {
             return
         }
         if word == "micro" || word == "mezzo" || word == "macro" {
-            self.parse_function_declaration(attrs, is_private, "", true)
+            self.parse_function_declaration(true)
             return
         }
         if word == "structure" {
-            self.parse_structure_declaration(attrs, false, is_private)
+            self.parse_structure_declaration(false)
             return
         }
         if word == "class" {
-            self.parse_structure_declaration(attrs, true, is_private)
+            self.parse_structure_declaration(true)
             return
         }
         if word == "unite" || word == "union" {
@@ -648,7 +518,7 @@ imply ValkyrieParser {
             return
         }
         if word == "type" {
-            self.parse_type_alias_declaration(is_private)
+            self.parse_type_alias_declaration()
             return
         }
         if word == "imply" {
@@ -656,7 +526,7 @@ imply ValkyrieParser {
             return
         }
         if word == "trait" {
-            self.parse_trait_declaration(attrs)
+            self.parse_trait_declaration()
             return
         }
         if word == "let" {
@@ -664,6 +534,7 @@ imply ValkyrieParser {
             return
         }
         if word == "attribute" {
+            self._builder.begin_node(AttributeDeclaration)
             self.advance()
             let attr_name: ValkyrieToken = self.current()
             if !valkyrie_token_is_identifier(attr_name) {
@@ -672,6 +543,7 @@ imply ValkyrieParser {
             }
             self.advance()
             self.consume_symbol(";")
+            self._builder.finish_node()
             return
         }
 
@@ -680,7 +552,7 @@ imply ValkyrieParser {
         ])
     }
 
-    micro parse_module(mut self) -> ValkyrieModule {
+    micro parse_module(mut self) -> unit {
         self._builder.begin_node(File)
         while !self.at_end() {
             if self.is_symbol("\}") {
@@ -722,35 +594,13 @@ imply ValkyrieParser {
 
         self.flush_trailing_tokens()
         self._builder.finish_node()
-
-        return ValkyrieModule {
-            path: self._path,
-            namespace_path: self._root_namespace,
-            is_primary_namespace: self._primary_namespace,
-            imports: self._imports.to_array(),
-            functions: self._functions.to_array(),
-            structures: self._structures.to_array(),
-            unites: self._unites.to_array(),
-            enum_declarations: self._enums.to_array(),
-            flag_declarations: self._flags.to_array(),
-            traits: self._traits.to_array(),
-            trait_impls: self._trait_impls.to_array(),
-            constants: self._constants.to_array(),
-            file_attributes: self._file_attributes,
-            attributes: self._attributes.to_array(),
-            expressions: self._expressions.to_array(),
-            statements: self._statements.to_array(),
-            blocks: self._blocks.to_array(),
-            patterns: self._patterns.to_array(),
-            match_arms: self._match_arms.to_array(),
-            type_syntaxes: self._type_syntaxes.to_array()
-        }
     }
 
-    micro parse_attributes(mut self) -> [ValkyrieAttribute] {
-        let mut attrs: [ValkyrieAttribute] = []
+    # 属性列表：每条属性落成一个 Attribute 节点（参数为 AttributeArgument 节点）。
+    # 返回解析到的属性条数，供调用方做位置约束诊断。
+    micro parse_attributes(mut self) -> i32 {
+        let mut count: i32 = 0
         while !self._failed && self.is_symbol("[") {
-            let open_tok: ValkyrieToken = self.current()
             self.advance()
             let mut running: bool = true
             while running && !self._failed {
@@ -762,10 +612,10 @@ imply ValkyrieParser {
                 let name_tok: ValkyrieToken = self.current()
                 if !valkyrie_token_is_identifier(name_tok) {
                     self.fail_with_arguments(name_tok, "valkyrie.parse.attribute_name", [])
-                    return attrs
+                    return count
                 }
+                self._builder.begin_node(Attribute)
                 self.advance()
-                let mut args: ArrayList<ValkyrieAttributeArgument> = ArrayList::new(0)
                 if self.consume_symbol("(") {
                     let mut close_found: bool = false
                     while !self._failed && !self.at_end() && !close_found {
@@ -773,23 +623,18 @@ imply ValkyrieParser {
                             close_found = true
                             break
                         }
-                        let start: usize = self.current().span.start
-                        let mut label: utf8 = ""
-                        if valkyrie_token_is_identifier(self.current()) && (self.is_symbol_at(1, ":") || self.is_symbol_at(1, "=")) {
-                            label = valkyrie_token_text(self.current())
+                        let label_tok: ValkyrieToken = self.current()
+                        let labeled: bool = valkyrie_token_is_identifier(label_tok) && (self.is_symbol_at(1, ":") || self.is_symbol_at(1, "="))
+                        self._builder.begin_node(AttributeArgument)
+                        if labeled {
                             self.advance()
                             self.advance()
                         }
-                        let expression: i32 = self.parse_expression(0)
-                        if self._failed { return attrs }
-                        if expression < 0 {
-                            self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_arg", [])
-                            return attrs
+                        self.parse_expression(0)
+                        if self._failed {
+                            return count
                         }
-                        args.push(ValkyrieAttributeArgument {
-                            label: label, expression: expression,
-                            span: ValkyrieSpan { start: start, stop: self.previous_stop() }
-                        })
+                        self._builder.finish_node()
                         if !self.consume_symbol(",") {
                             if self.is_symbol(")") {
                                 self.advance()
@@ -797,22 +642,17 @@ imply ValkyrieParser {
                             }
                             else {
                                 self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_arg_separator", [])
-                                return attrs
+                                return count
                             }
                         }
                     }
                     if !close_found && !self._failed {
                         self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_close_paren", [])
-                        return attrs
+                        return count
                     }
                 }
-                let attribute: ValkyrieAttribute = ValkyrieAttribute {
-                    name: valkyrie_token_text(name_tok),
-                    arguments: args.to_array(),
-                    span: ValkyrieSpan { start: name_tok.span.start, stop: self.previous_stop() }
-                }
-                self._attributes.push(attribute)
-                attrs = valkyrie_push(attrs, attribute)
+                self._builder.finish_node()
+                count = count + 1
                 if self.consume_symbol(",") {
                     continue
                 }
@@ -821,13 +661,10 @@ imply ValkyrieParser {
                     continue
                 }
                 self.fail_with_arguments(self.current(), "valkyrie.parse.attribute_close_bracket", [])
-                return attrs
-            }
-            if attrs.length() == 0 && open_tok.span.start == 0 {
-                return attrs
+                return count
             }
         }
-        return attrs
+        return count
     }
 
     micro parse_path_text(mut self) -> utf8 {
@@ -849,6 +686,7 @@ imply ValkyrieParser {
 
     micro parse_namespace_declaration(mut self) -> unit {
         let kw: ValkyrieToken = self.current()
+        self._builder.begin_node(NamespaceDeclaration)
         self.advance()
         let primary: bool = self.consume_symbol("!")
         if primary {
@@ -874,6 +712,7 @@ imply ValkyrieParser {
         if self._root_namespace.length() == 0 {
             self._root_namespace = path
         }
+        self._builder.finish_node()
     }
 
     micro parse_using_bindings(mut self) -> unit {
@@ -910,19 +749,17 @@ imply ValkyrieParser {
 
     micro parse_using_declaration(mut self) -> unit {
         let kw: ValkyrieToken = self.current()
+        self._builder.begin_node(UsingDeclaration)
         self.advance()
-        let primary: bool = self.consume_symbol("!")
-        let path: utf8 = self.parse_path_text()
+        self.consume_symbol("!")
+        self.parse_path_text()
         if self._failed {
             return
         }
-        let mut bindings: [utf8] = []
-        let mut glob: bool = false
         if self.is_path_separator() && self.is_symbol_at(1, "\{") {
             self.advance()
             self.advance()
             let before: usize = self._cursor
-            # 绑定内容由专用循环采集
             let mut running: bool = true
             while running && !self._failed && !self.at_end() {
                 if self.is_symbol("\}") {
@@ -931,7 +768,6 @@ imply ValkyrieParser {
                     continue
                 }
                 if self.is_symbol("*") {
-                    glob = true
                     self.advance()
                 }
                 else {
@@ -940,7 +776,6 @@ imply ValkyrieParser {
                         self.fail_with_arguments(tok, "valkyrie.parse.using_binding", [])
                         return
                     }
-                    bindings = valkyrie_push(bindings, valkyrie_token_text(tok))
                     self.advance()
                 }
                 if !self.consume_symbol(",") {
@@ -960,7 +795,6 @@ imply ValkyrieParser {
             }
         }
 
-        let mut alias: utf8 = ""
         if self.is_word("as") {
             self.advance()
             let alias_tok: ValkyrieToken = self.current()
@@ -968,18 +802,10 @@ imply ValkyrieParser {
                 self.fail_with_arguments(alias_tok, "valkyrie.parse.using_alias", [])
                 return
             }
-            alias = valkyrie_token_text(alias_tok)
             self.advance()
         }
         self.consume_symbol(";")
-        self._imports.push(ValkyrieImport {
-            path: path,
-            bindings: bindings,
-            glob: glob,
-            alias: alias,
-            is_primary: primary,
-            span: ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
-        })
+        self._builder.finish_node()
     }
 
 }
