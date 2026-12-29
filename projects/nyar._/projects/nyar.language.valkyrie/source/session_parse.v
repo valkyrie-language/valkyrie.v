@@ -157,9 +157,28 @@ micro valkyrie_parse_source(mut reads: SessionReads, file: SessionFileId, mut pa
             let bound_view: Option<SyntaxTreeView<ValkyrieTokenKind, ValkyrieSyntaxKind>> = new_syntax_tree_view(document.cst, document.source)
             match bound_view {
                 case Some(view):
-                    let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
+                    # 只有 CST 含 `<% match arch %>` 时才通过 SessionReads.option 读取并记录 arch_tag 依赖；
+                    # 普通源码 reads.observations() 不增加 option，改 arch_tag 不会使普通源码解析失效。
+                    let mut target_arch: Option<utf8> = None
+                    if valkyrie_macro_uses_target(view) {
+                        target_arch = reads.option(valkyrie_macro_target_option_key())
+                    }
+                    let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand_for_target(view, target_arch)
                     if macro_result.diagnostics.length() > 0 {
                         return valkyrie_parse_response(reads, "", valkyrie_session_macro_diagnostics(macro_result.diagnostics, file.path, original))
+                    }
+                    if macro_result.source_changed {
+                        # 展开后文本（已删宏控制壳、保留选中分支声明）走同一 parse_valkyrie_document 正式入口。
+                        let expanded_snapshot: TextSource = text_source_for_label(source_label, frozen.version as usize, macro_result.expanded_text)
+                        match parse_valkyrie_document(file.path, expanded_snapshot) {
+                            case Fine(expanded_doc):
+                                let expanded_handle: utf8 = parses.publish(file, valkyrie_desugar_module_interpolations(expanded_doc.module))
+                                return valkyrie_parse_response(reads, expanded_handle, [])
+                            case Partial(expanded_partial):
+                                return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(expanded_partial.diagnostics, original))
+                            case Failed(expanded_failed):
+                                return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(expanded_failed, original))
+                        }
                     }
                 case None:
                     let unbound: ValkyrieDiagnostic = new_valkyrie_diagnostic_with_arguments(

@@ -7,7 +7,7 @@ using std.data.text.valkyrie::{parse_valkyrie_document, ValkyrieDocumentParseRes
 
 [test]
 micro macro_binding_reads_cst_tokens_instead_of_source_slices() -> unit {
-    let source: utf8 = """namespace sample;
+    let source: utf8 = r"""namespace sample;
 # Textual @ghost(1) in a comment is never a macro call.
 macro @compose(macro first: i32, mut second: i32) -> i32 {
     return first + second
@@ -32,11 +32,17 @@ micro caller() -> i32 {
                     if binding.parameters⁅0⁆ != "first" || binding.parameters⁅1⁆ != "second" {
                         panic("macro parameter modifiers must not enter parameter identities")
                     }
+                    if !binding.requires_at {
+                        panic("macro @compose must record that @ call syntax is required")
+                    }
                     if expansion.references.length() != 1 || expansion.references⁅0⁆.name != "compose" {
                         panic("comment text must not become a macro reference")
                     }
-                    if expansion.diagnostics.length() != 1 || expansion.diagnostics⁅0⁆.code != "valkyrie.macro.unexpanded" {
-                        panic("valid call must be rejected until hygienic expansion is wired")
+                    if expansion.reference_bindings.length() != 1 {
+                        panic("bound reference must resolve to its definition binding identity")
+                    }
+                    if expansion.diagnostics.length() != 1 || expansion.diagnostics⁅0⁆.code != "valkyrie.macro.body_stage_eval_required" {
+                        panic("bound macro with unavailable stage evaluator must report precise body_stage_eval_required code")
                     }
                 case None:
                     panic("macro fixture CST view must bind its source")

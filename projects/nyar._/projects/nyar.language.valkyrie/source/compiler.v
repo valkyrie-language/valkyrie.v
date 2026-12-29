@@ -83,7 +83,8 @@ micro valkyrie_run_frontend_with_analysis(
             case Fine(document):
                 match new_syntax_tree_view(document.cst, document.source) {
                     case Some(view):
-                        let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
+                        # 批编译无 Session option 输入：宏读取 arch 时给出精确 valkyrie.macro.missing_target 诊断，不硬编码目标。
+                let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
                         if macro_result.diagnostics.length() > 0 {
                             let macro_error: Diagnostic = macro_result.diagnostics⁅0⁆
                             let mut byte_start: usize = macro_error.span.start
