@@ -124,3 +124,56 @@ micro data_outcome_has_errors<T>(outcome: DataOutcome<T>) -> bool {
             true
     }
 }
+
+# 诊断必须绑定到明确的来源、修订和带单位范围；“阶段”和“适用域”由产出方定义，
+# 数据层不建全局错误码注册表。主位置与相关位置都保持原始单位。
+structure DataDiagnostic {
+    code: utf8
+    stage: utf8
+    domain: utf8
+    severity: Severity
+    message: utf8
+    origin: DataOrigin
+    related: [DataOrigin]
+}
+
+micro new_data_diagnostic(
+    code: utf8,
+    stage: utf8,
+    domain: utf8,
+    severity: Severity,
+    message: utf8,
+    origin: DataOrigin,
+    related: [DataOrigin]
+) -> DataDiagnostic {
+    return DataDiagnostic {
+        code: code,
+        stage: stage,
+        domain: domain,
+        severity: severity,
+        message: message,
+        origin: origin,
+        related: related
+    }
+}
+
+micro data_diagnostic_is_error(diagnostic: DataDiagnostic) -> bool {
+    return severity_is_error(diagnostic.severity)
+}
+
+# 输出端的短写与生命周期合同。`accept` 只报告实际接收量，不替调用方重试或截断；
+# 调用方必须据此记录已提交量和未消费后缀，结束后再显式提交或放弃事务。
+structure DataWriteResult {
+    accepted: usize
+    finished: bool
+}
+
+trait DataSink {
+    micro accept(mut self, bytes: [u8]) -> DataWriteResult
+    micro commit(mut self) -> DataWriteResult
+    micro rollback(mut self) -> unit
+}
+
+micro data_write_result_complete(result: DataWriteResult) -> bool {
+    return result.finished
+}
