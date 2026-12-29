@@ -47,7 +47,7 @@ private micro node_pointer_displacement(base: u32, offset: u32) -> Result<i32, u
 private micro node_pointer_load_value(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
     records: NodeRecordLayouts, table: TypeTable, base: X64ValueId, displacement: u32, ty: TypeId
 ) -> Result<NodeValue, utf8> {
-    if node_function_value(table, ty) {
+    if node_function_value(table, ty) || node_utf8_span(table, ty) {
         let code_at: i32 = match node_pointer_displacement(displacement, 0) {
             case Fine(value): value
             case Fail(error): return Fail(error)
@@ -134,8 +134,8 @@ private micro node_pointer_load_value(mut builder: X64ModuleBuilder, target: X64
 private micro node_pointer_store_value(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
     records: NodeRecordLayouts, table: TypeTable, base: X64ValueId, displacement: u32, input: NodeValue, ty: TypeId
 ) -> Result<bool, utf8> {
-    if node_function_value(table, ty) {
-        if input.words.length() != 2 { return Fail("invalid function store carrier") }
+    if node_function_value(table, ty) || node_utf8_span(table, ty) {
+        if input.words.length() != 2 { return Fail("invalid two-word store carrier") }
         let code_at: i32 = match node_pointer_displacement(displacement, 0) {
             case Fine(value): value
             case Fail(error): return Fail(error)

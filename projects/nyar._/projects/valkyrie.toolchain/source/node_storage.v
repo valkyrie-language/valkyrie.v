@@ -169,6 +169,15 @@ private micro node_storage_child(records: NodeRecordLayouts, table: TypeTable, t
         case None: ()
     }
     if !selected {
+        if node_utf8_span(table, ty) {
+            # Borrowed UTF-8 span: data address and byte length, neither an owned reference.
+            let bytes: X64FieldLayout = X64FieldLayout {size: 8, alignment: 8, managed: false}
+            let length: X64FieldLayout = X64FieldLayout {size: 8, alignment: 8, managed: false}
+            match x64_layout_record([bytes, length]) {
+                case Fine(memory): return Fine(NodeStorageLayout {owner: None, memory: memory, conditional: []})
+                case Fail(error): return Fail(error)
+            }
+        }
         if type_table_function(table, ty).is_some() {
             # Only the environment is a reference. The code address never is.
             let code: X64FieldLayout = X64FieldLayout {size: 8, alignment: 8, managed: false}
