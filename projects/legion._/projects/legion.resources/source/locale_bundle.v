@@ -94,7 +94,7 @@ micro locale_bundle_encode(entries: [LocaleBundleEntry]) -> [u8] {
     let _: DataOutcome<usize> = writer.write_bytes(locale_bundle_magic())
     let _: DataOutcome<usize> = writer.write_u32(locale_bundle_version(), Little)
     let _: DataOutcome<usize> = writer.write_u32(sorted.length() as u32, Little)
-    let checksum_voucher: Option<DataPatchVoucher> = match writer.reserve_patch_in(0, 0, 4) {
+    let checksum_voucher: Option<DataPatchVoucher> = match writer.reserve_patch_in(0, 0, 4, Little) {
         case Fine(voucher): Some(voucher)
         case Partial(voucher, _): Some(voucher)
         case Failed(_): None

@@ -28,6 +28,7 @@ enums CodecDiagnostic {
     WritePatchFragmentMismatch
     WritePatchOverlap
     WritePatchSlotInvalid
+    WritePatchEndianMismatch
     FieldOutOfRange
     ReferenceOutOfRange
     SequenceCountOverflow
@@ -58,6 +59,7 @@ micro codec_diagnostic_code(kind: CodecDiagnostic) -> utf8 {
         case WritePatchFragmentMismatch: "std.data.codec.invalid_patch"
         case WritePatchOverlap: "std.data.codec.invalid_patch"
         case WritePatchSlotInvalid: "std.data.codec.invalid_patch"
+        case WritePatchEndianMismatch: "std.data.codec.invalid_patch"
         case FieldOutOfRange: "std.data.codec.field_out_of_range"
         case ReferenceOutOfRange: "std.data.codec.reference_out_of_range"
         case SequenceCountOverflow: "std.data.codec.sequence_count_overflow"
@@ -89,6 +91,7 @@ micro codec_diagnostic_severity(kind: CodecDiagnostic) -> Severity {
         case WritePatchFragmentMismatch: Error
         case WritePatchOverlap: Error
         case WritePatchSlotInvalid: Error
+        case WritePatchEndianMismatch: Error
         case FieldOutOfRange: Error
         case ReferenceOutOfRange: Error
         case SequenceCountOverflow: Error
@@ -120,6 +123,7 @@ micro codec_diagnostic_message(kind: CodecDiagnostic) -> utf8 {
         case WritePatchFragmentMismatch: "回填凭证绑定的片段身份与槽位不符"
         case WritePatchOverlap: "回填槽与其它预留槽重叠"
         case WritePatchSlotInvalid: "回填槽身份无效"
+        case WritePatchEndianMismatch: "回填端序与预留槽编码不一致"
         case FieldOutOfRange: "字段值超出声明的取值范围"
         case ReferenceOutOfRange: "受检引用目标越出所属帧的有界范围"
         case SequenceCountOverflow: "序列计数乘跨度发生整数溢出"

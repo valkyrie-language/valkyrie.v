@@ -142,8 +142,8 @@ micro data_align_padding(position: usize, alignment: usize) -> Option<usize> {
     return Some(alignment - rem)
 }
 
-# 回填凭证：绑定实际 writer 身份、构建代数、片段身份、槽位、槽宽。
-# 凭证只在所属 writer 实例及代数内有效；回填时逐字段核对，跨实例、跨代、错片段、错槽、错宽、越界均拒绝。
+# 回填凭证：绑定实际 writer 身份、构建代数、片段身份、槽位、槽宽与预留编码端序。
+# 凭证只在所属 writer 实例及代数内有效；回填时逐字段核对，跨实例、跨代、错片段、错槽、错宽、错端序、越界均拒绝。
 class DataPatchWriterIdentity {
 }
 
@@ -154,6 +154,7 @@ structure DataPatchVoucher {
     offset: usize
     width: usize
     generation: u64
+    endian: DataEndian
 }
 
 class DataByteBuffer {

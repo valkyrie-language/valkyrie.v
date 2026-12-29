@@ -55,13 +55,13 @@ micro test_writer_limit_rejects_without_advancing() -> unit {
 micro test_writer_align_and_patch_rules() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
     writer.write_u8(0xAA as u8)
-    let patch: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(0, 0, 4)
+    let patch: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(0, 0, 4, Little)
     if data_outcome_has_errors(patch) {
         std::types::panic("reserve_patch_in must succeed")
     }
     let voucher: DataPatchVoucher = data_outcome_value_or(
         patch,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
     let offset: usize = voucher.offset
     if offset != 1 {
@@ -98,7 +98,7 @@ micro test_writer_align_and_patch_rules() -> unit {
 [test]
 micro test_writer_unfilled_patch_reports_missing() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
-    writer.reserve_patch_in(0, 0, 2)
+    writer.reserve_patch_in(0, 0, 2, Little)
     let finished: DataOutcome<[u8]> = writer.finish()
     if !data_outcome_has_errors(finished) {
         std::types::panic("unfilled patch must fail finish")
@@ -112,13 +112,13 @@ micro test_writer_unfilled_patch_reports_missing() -> unit {
 [test]
 micro test_patch_voucher_binds_generation_and_fragment() -> unit {
     let mut writer: DataByteWriter = data_byte_writer_generation(0, 5)
-    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(7, 3, 4)
+    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(7, 3, 4, Little)
     if data_outcome_has_errors(reserved) {
         std::types::panic("voucher reservation must succeed")
     }
     let voucher: DataPatchVoucher = data_outcome_value_or(
         reserved,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
     let filled: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0x11223344 as u32, Little)
     if data_outcome_has_errors(filled) {
@@ -135,10 +135,10 @@ micro test_patch_voucher_binds_generation_and_fragment() -> unit {
 [test]
 micro test_patch_voucher_rejects_wrong_width_without_mutating_bytes() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
-    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 1)
+    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 1, Little)
     let voucher: DataPatchVoucher = data_outcome_value_or(
         reserved,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
     writer.write_u8(0xAB as u8)
     let before: [u8] = writer.snapshot()
@@ -160,12 +160,12 @@ micro test_patch_voucher_rejects_wrong_width_without_mutating_bytes() -> unit {
 micro test_patch_voucher_rejects_same_generation_other_writer() -> unit {
     let mut first: DataByteWriter = data_byte_writer_generation(0, 9)
     let mut second: DataByteWriter = data_byte_writer_generation(0, 9)
-    let reserved: DataOutcome<DataPatchVoucher> = first.reserve_patch_in(4, 2, 4)
+    let reserved: DataOutcome<DataPatchVoucher> = first.reserve_patch_in(4, 2, 4, Little)
     let voucher: DataPatchVoucher = data_outcome_value_or(
         reserved,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
-    let second_reserved: DataOutcome<DataPatchVoucher> = second.reserve_patch_in(4, 2, 4)
+    let second_reserved: DataOutcome<DataPatchVoucher> = second.reserve_patch_in(4, 2, 4, Little)
     let before: [u8] = second.snapshot()
     let cross: DataOutcome<usize> = second.patch_voucher_u32(voucher, 7 as u32, Little)
     let after: [u8] = second.snapshot()
@@ -177,8 +177,8 @@ micro test_patch_voucher_rejects_same_generation_other_writer() -> unit {
 [test]
 micro test_patch_voucher_rejects_duplicate_slot_reservation() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
-    let first: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4)
-    let second: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4)
+    let first: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4, Little)
+    let second: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4, Little)
     if data_outcome_has_errors(first) || !data_outcome_has_errors(second) {
         std::types::panic("the same (fragment, slot) must not be reserved twice by one writer")
     }
@@ -187,15 +187,15 @@ micro test_patch_voucher_rejects_duplicate_slot_reservation() -> unit {
 [test]
 micro test_patch_voucher_u16_and_u64_write_their_own_width_only() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
-    let short_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 2)
-    let long_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 2, 8)
+    let short_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 2, Big)
+    let long_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 2, 8, Little)
     let short: DataPatchVoucher = data_outcome_value_or(
         short_reserved,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
     let long: DataPatchVoucher = data_outcome_value_or(
         long_reserved,
-        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
     )
     if data_outcome_has_errors(writer.patch_voucher_u16(short, 0xBEEF as u16, Big)) {
         std::types::panic("u16 voucher must accept a u16 patch")
@@ -209,6 +209,28 @@ micro test_patch_voucher_u16_and_u64_write_their_own_width_only() -> unit {
     let bytes: [u8] = data_outcome_value_or(writer.finish(), [])
     if bytes.length() != 10 || bytes⁅0⁆ != 0xBE as u8 || bytes⁅1⁆ != 0xEF as u8 {
         std::types::panic("u16 big-endian patch must land in its own slot only")
+    }
+}
+
+[test]
+micro test_patch_voucher_rejects_wrong_endian_without_mutating_bytes() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer(0)
+    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(2, 5, 4, Little)
+    let voucher: DataPatchVoucher = data_outcome_value_or(
+        reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0, endian: Little }
+    )
+    writer.write_u32(0x11223344 as u32, Little)
+    let before: [u8] = writer.snapshot()
+    let wrong: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0xAABBCCDD as u32, Big)
+    let after: [u8] = writer.snapshot()
+    if !data_outcome_has_errors(wrong) || before != after {
+        std::types::panic("a big-endian patch must be rejected for a little-endian reservation without mutating bytes")
+    }
+    # 被拒绝后槽位仍未领取，按预留端序回填仍应成功。
+    let correct: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0xAABBCCDD as u32, Little)
+    if data_outcome_has_errors(correct) {
+        std::types::panic("rejected wrong-endian patch must not consume the voucher")
     }
 }
 

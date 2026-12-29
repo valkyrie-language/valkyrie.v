@@ -18,6 +18,7 @@ structure DataPatchSite {
     offset: usize
     width: usize
     generation: u64
+    endian: DataEndian
     filled: bool
 }
 
@@ -213,9 +214,9 @@ imply DataByteWriter {
         return offset < last.offset + last.width
     }
 
-    # 预留定宽回填槽（宽度只能是 1/2/4/8），返回绑定本 writer 代数的回填凭证。
+    # 预留定宽回填槽（宽度只能是 1/2/4/8），返回绑定本 writer 代数与端序编码的回填凭证。
     # 同一 (fragment, slot) 重复预留是结构化失败；不同 writer 的凭证由 owner 隔离。
-    micro reserve_patch_in(mut self, fragment: u32, slot: u32, width: usize) -> DataOutcome<DataPatchVoucher> {
+    micro reserve_patch_in(mut self, fragment: u32, slot: u32, width: usize, endian: DataEndian) -> DataOutcome<DataPatchVoucher> {
         if width != 1 && width != 2 && width != 4 && width != 8 {
             return data_write_diag(self.position(), WritePatchWidthInvalid, self.position())
         }
@@ -242,6 +243,7 @@ imply DataByteWriter {
             offset: offset,
             width: width,
             generation: self.generation,
+            endian: endian,
             filled: false
         }
         self.patch_index.insert(key, self.patches.length())
@@ -252,7 +254,8 @@ imply DataByteWriter {
             slot: slot,
             offset: offset,
             width: width,
-            generation: self.generation
+            generation: self.generation,
+            endian: endian
         }
         return data_outcome_of(voucher)
     }
@@ -284,6 +287,18 @@ imply DataByteWriter {
         if site.width != voucher.width {
             return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
         }
+        match site.endian {
+            case Little:
+                match voucher.endian {
+                    case Little: ()
+                    case Big: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
+            case Big:
+                match voucher.endian {
+                    case Big: ()
+                    case Little: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
+        }
         if voucher.offset + voucher.width > self.bytes.length() {
             return data_write_diag(voucher.offset, WritePatchOutOfRange, voucher.offset)
         }
@@ -294,15 +309,28 @@ imply DataByteWriter {
             offset: site.offset,
             width: site.width,
             generation: site.generation,
+            endian: site.endian,
             filled: true
         }
         return data_outcome_of(voucher.offset)
     }
 
-    # 宽写校验与领取必须在写字节之前完成：凭证宽度与本次操作宽度不符时零字节改动。
+    # 宽写校验与领取必须在写字节之前完成：凭证宽度或端序与本次操作不符时零字节改动。
     micro patch_voucher_u16(mut self, voucher: DataPatchVoucher, value: u16, endian: DataEndian) -> DataOutcome<usize> {
         if voucher.width != 2 {
             return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        match voucher.endian {
+            case Little:
+                match endian {
+                    case Little: ()
+                    case Big: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
+            case Big:
+                match endian {
+                    case Big: ()
+                    case Little: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
         }
         let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
@@ -324,6 +352,18 @@ imply DataByteWriter {
     micro patch_voucher_u32(mut self, voucher: DataPatchVoucher, value: u32, endian: DataEndian) -> DataOutcome<usize> {
         if voucher.width != 4 {
             return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        match voucher.endian {
+            case Little:
+                match endian {
+                    case Little: ()
+                    case Big: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
+            case Big:
+                match endian {
+                    case Big: ()
+                    case Little: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
         }
         let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
@@ -348,6 +388,18 @@ imply DataByteWriter {
     micro patch_voucher_u64(mut self, voucher: DataPatchVoucher, value: u64, endian: DataEndian) -> DataOutcome<usize> {
         if voucher.width != 8 {
             return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        match voucher.endian {
+            case Little:
+                match endian {
+                    case Little: ()
+                    case Big: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
+            case Big:
+                match endian {
+                    case Big: ()
+                    case Little: return data_write_diag(voucher.offset, WritePatchEndianMismatch, voucher.offset)
+                }
         }
         let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
