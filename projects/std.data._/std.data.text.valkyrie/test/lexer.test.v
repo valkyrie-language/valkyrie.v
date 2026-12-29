@@ -8,7 +8,7 @@ micro lexer_preserves_unicode_lexemes_and_scalar_spans() -> unit {
     let quote: utf8 = encode_char_as_utf8('"')
     let quoted_text: utf8 = "r" ++ quote ++ "雪" ++ quote
     let source: utf8 = "# 😀\n`β😀` " ++ quoted_text ++ " === 1.5e-2"
-    match lex_valkyrie(source) {
+    match test_lex_valkyrie(source) {
         case Fine(tokens):
             if tokens.length() != 5 { std::types::panic("expected four tokens and EOF") }
             let name: ValkyrieToken = tokens⁅0⁆
@@ -39,7 +39,7 @@ micro lexer_preserves_unicode_lexemes_and_scalar_spans() -> unit {
 [test]
 micro lexer_exposes_trivia_and_recovers_after_illegal_unit() -> unit {
     let source: utf8 = "let x = 1 # note\n<# block #> ¥ after"
-    let lexed: ValkyrieLexResult = lex_valkyrie_lossless(source)
+    let lexed: ValkyrieLexResult = test_lex_lossless(source)
     if lexed.diagnostics.length() != 1 || lexed.diagnostics⁅0⁆.code != "valkyrie.parse.lex_unknown" {
         std::types::panic("illegal unit must produce one structured diagnostic and scanning must continue")
     }
@@ -84,7 +84,7 @@ micro lexer_exposes_trivia_and_recovers_after_illegal_unit() -> unit {
         std::types::panic("EOF must close the lossless stream at the final scalar position")
     }
 
-    let unclosed: ValkyrieLexResult = lex_valkyrie_lossless("<# open")
+    let unclosed: ValkyrieLexResult = test_lex_lossless("<# open")
     if unclosed.diagnostics.length() != 1 || unclosed.diagnostics⁅0⁆.code != "valkyrie.parse.lex_block_comment" {
         std::types::panic("unterminated block comment must report a diagnostic")
     }
@@ -96,7 +96,7 @@ micro lexer_exposes_trivia_and_recovers_after_illegal_unit() -> unit {
         std::types::panic("unterminated input must still end with EOF")
     }
 
-    let normalized: ValkyrieLexResult = lex_valkyrie_lossless("a∧b")
+    let normalized: ValkyrieLexResult = test_lex_lossless("a∧b")
     let normalized_tokens: [ValkyrieToken] = normalized.tokens
     let and_token: ValkyrieToken = normalized_tokens⁅1⁆
     if valkyrie_token_text(and_token) != "&&" || valkyrie_token_raw_text(and_token) != "∧" {

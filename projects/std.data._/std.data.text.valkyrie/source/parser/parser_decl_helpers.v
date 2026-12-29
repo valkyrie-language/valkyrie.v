@@ -30,7 +30,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(tok, "valkyrie.parse.generic_param", [])
                 return params
             }
-            params = val_push(params, valkyrie_token_text(tok))
+            params = valkyrie_push(params, valkyrie_token_text(tok))
             self.advance()
             if self.consume_symbol(":") { self.parse_parameter_bounds(tok, bounds) }
             if self.consume_symbol(",") {
@@ -108,6 +108,11 @@ imply ValkyrieParser {
     }
 
     micro parse_function_declaration(mut self, attrs: [ValkyrieAttribute], is_private: bool, owner_type: utf8, allow_bodyless: bool) -> unit {
+        let macro_definition: bool = self.is_word("macro")
+        if macro_definition {
+            self._builder.begin_node(MacroDefinition)
+        }
+        self._builder.begin_node(Function)
         let kw: ValkyrieToken = self.current()
         let mut keyword: utf8 = valkyrie_token_text(kw)
         let mut name_tok: ValkyrieToken = kw
@@ -117,6 +122,9 @@ imply ValkyrieParser {
         }
         else {
             self.advance()
+            if macro_definition && self.is_symbol("@") {
+                self.advance()
+            }
             name_tok = self.current()
         }
         if !valkyrie_token_is_identifier(name_tok) {
@@ -141,6 +149,9 @@ imply ValkyrieParser {
                     break
                 }
                 let mut is_mut: bool = false
+                if self.is_word("macro") {
+                    self.advance()
+                }
                 if self.is_word("mut") {
                     is_mut = true
                     self.advance()
@@ -179,7 +190,7 @@ imply ValkyrieParser {
                         return
                     }
                 }
-                params = val_push(params, ValkyrieParameter {
+                params = valkyrie_push(params, ValkyrieParameter {
                     name: IdentifierNode { name: valkyrie_token_text(p_name), span: p_name.span },
                     ty: p_ty,
                     ty_syntax: p_ty_syntax,
@@ -240,6 +251,10 @@ imply ValkyrieParser {
                 return
             }
         }
+        self._builder.finish_node()
+        if macro_definition {
+            self._builder.finish_node()
+        }
         self._functions.push(ValkyrieFunction {
             name: IdentifierNode { name: valkyrie_token_text(name_tok), span: name_tok.span },
             keyword: keyword,
@@ -286,7 +301,7 @@ imply ValkyrieParser {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.structure_positional_type", [])
                     return
                 }
-                fields = val_push(fields, ValkyrieField {
+                fields = valkyrie_push(fields, ValkyrieField {
                     name: "_{index}",
                     ty: ty,
                     ty_syntax: annotation.syntax,
@@ -362,7 +377,7 @@ imply ValkyrieParser {
                 }
                 self.consume_symbol(",")
                 self.consume_symbol(";")
-                fields = val_push(fields, ValkyrieField {
+                fields = valkyrie_push(fields, ValkyrieField {
                     name: valkyrie_token_text(f_name),
                     ty: f_ty,
                     ty_syntax: f_ty_syntax,

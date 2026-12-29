@@ -5,7 +5,7 @@ using std.data.text.valkyrie;
 [test]
 micro bare_nested_type_arguments_have_the_same_call_target_as_explicit_arguments() -> unit {
     let source: utf8 = r"micro bare(value: i64) -> i64 { return select<Box<Box<i64>>, i64>(value) } micro explicit(value: i64) -> i64 { return select::<Box<Box<i64>>, i64>(value) }"
-    match parse_valkyrie_source(source) {
+    match test_parse_valkyrie_source(source) {
         case Fine(module):
             let mut function_index: usize = 0
             while function_index < module.functions.length() {

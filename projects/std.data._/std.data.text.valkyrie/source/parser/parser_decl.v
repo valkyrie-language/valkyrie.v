@@ -334,7 +334,7 @@ imply ValkyrieParser {
                 self.advance()
                 let assoc_tok: ValkyrieToken = self.current()
                 if valkyrie_token_is_identifier(assoc_tok) {
-                    assoc_names = val_push(assoc_names, valkyrie_token_text(assoc_tok))
+                    assoc_names = valkyrie_push(assoc_names, valkyrie_token_text(assoc_tok))
                 }
                 while !self._failed && !self.at_end() {
                     if self.is_symbol(";") {
@@ -480,7 +480,7 @@ imply ValkyrieParser {
                 if trait_scalar > trait_start {
                     let segment: utf8 = trait_text.slice(trait_start, trait_scalar - trait_start).trim()
                     if segment.length() > 0 {
-                        trait_names = val_push(trait_names, segment)
+                        trait_names = valkyrie_push(trait_names, segment)
                     }
                 }
                 trait_start = trait_scalar + 1
@@ -557,8 +557,8 @@ imply ValkyrieParser {
                         }
                     }
                     if target_text.length() > 0 {
-                        assoc_names = val_push(assoc_names, valkyrie_token_text(assoc_tok))
-                        assoc_types = val_push(assoc_types, target_text.trim())
+                        assoc_names = valkyrie_push(assoc_names, valkyrie_token_text(assoc_tok))
+                        assoc_types = valkyrie_push(assoc_types, target_text.trim())
                     }
                 }
                 self.consume_symbol(";")
@@ -610,7 +610,7 @@ imply ValkyrieParser {
         self.consume_symbol(";")
         # 类型别名以结构声明承载，字段记录目标类型。
         let mut fields: [ValkyrieField] = []
-        fields = val_push(fields, ValkyrieField {
+        fields = valkyrie_push(fields, ValkyrieField {
             name: "target",
             ty: target,
             ty_syntax: annotation.syntax,
@@ -749,10 +749,12 @@ imply ValkyrieParser {
         let mut stmt_ids: ArrayList<i32> = ArrayList::new(16)
         let mut has_tail: bool = false
         let mut tail: i32 = -1
+        self._builder.begin_node(Block)
         while !self._failed && !self.at_end() {
             if self.is_symbol("\}") {
                 let close_tok: ValkyrieToken = self.current()
                 self.advance()
+                self._builder.finish_node()
                 return self.push_block(ValkyrieBlock {
                     statements: stmt_ids.to_array(),
                     has_tail: has_tail,
@@ -761,6 +763,13 @@ imply ValkyrieParser {
                 })
             }
             if self.consume_symbol(";") {
+                continue
+            }
+            if self.is_symbol("<%") {
+                self.parse_macro_insertion_point()
+                if self._failed {
+                    return -1
+                }
                 continue
             }
             if self.is_word("let") {
@@ -838,28 +847,34 @@ imply ValkyrieParser {
                 return -1
             }
             if self.is_assignment_operator() {
+                self.wrap_node(AssignmentStatement)
                 let op_tok: ValkyrieToken = self.current()
                 self.advance()
                 let rhs: i32 = self.parse_expression(0)
                 if self._failed {
+                    self._builder.finish_node()
                     return -1
                 }
                 let span: ValkyrieSpan = ValkyrieSpan {
                     start: stmt_start_tok.span.start,
                     stop: self.previous_stop()
                 }
+                self.consume_symbol(";")
+                self._builder.finish_node()
                 let sid: i32 = self.push_assignment(lhs, op_tok, rhs, span)
                 stmt_ids.push(sid)
-                self.consume_symbol(";")
                 continue
             }
+            self.wrap_node(ExpressionStatement)
             if self.consume_symbol(";") {
                 let span: ValkyrieSpan = ValkyrieSpan { start: stmt_start_tok.span.start, stop: self.previous_stop() }
                 let sid: i32 = self.push_statement(Expr { expr: lhs }, span)
                 stmt_ids.push(sid)
+                self._builder.finish_node()
                 continue
             }
             if accepts_tail && self.is_symbol("\}") && !has_tail {
+                self._builder.finish_node()
                 tail = lhs
                 has_tail = true
                 continue
@@ -867,10 +882,12 @@ imply ValkyrieParser {
             let span: ValkyrieSpan = ValkyrieSpan { start: stmt_start_tok.span.start, stop: self.previous_stop() }
             let sid: i32 = self.push_statement(Expr { expr: lhs }, span)
             stmt_ids.push(sid)
+            self._builder.finish_node()
         }
         if !self._failed {
             self.fail_with_arguments(self.current(), "valkyrie.parse.block_close", [])
         }
+        self._builder.finish_node()
         return -1
     }
 
@@ -942,6 +959,7 @@ imply ValkyrieParser {
     }
 
     micro parse_return_statement(mut self) -> i32 {
+        self._builder.begin_node(ReturnStatement)
         let kw: ValkyrieToken = self.current()
         self.advance()
         let mut has_value: bool = false
@@ -951,11 +969,13 @@ imply ValkyrieParser {
             has_value = true
             value = self.parse_expression(0)
             if self._failed {
+                self._builder.finish_node()
                 return -1
             }
         }
         self.consume_symbol(";")
         let span: ValkyrieSpan = ValkyrieSpan { start: kw.span.start, stop: self.previous_stop() }
+        self._builder.finish_node()
         return self.push_statement(Return { has_value: has_value, value: value }, span)
     }
 
@@ -982,7 +1002,7 @@ imply ValkyrieParser {
                 }
                 let span: ValkyrieSpan = self._statements⁅nested_stmt as usize⁆.span
                 let mut nested_ids: [i32] = []
-                nested_ids = val_push(nested_ids, nested_stmt)
+                nested_ids = valkyrie_push(nested_ids, nested_stmt)
                 else_block = self.push_block(ValkyrieBlock {
                     statements: nested_ids,
                     has_tail: false,

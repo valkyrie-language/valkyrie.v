@@ -4,7 +4,7 @@ using std.data.text.valkyrie;
 using std.types.{Fine, Fail};
 
 micro number_syntax_probe() -> i64 {
-    match lex_valkyrie("-1.25e-2_f24 12f80 34_f16 0xff32 0b1_0_u8 0x1e+2 0o7i8 1..2") {
+    match test_lex_valkyrie("-1.25e-2_f24 12f80 34_f16 0xff32 0b1_0_u8 0x1e+2 0o7i8 1..2") {
         case Fail(_): return -1
         case Fine(tokens):
             if tokens.length() != 14 || valkyrie_token_text(tokens⁅0⁆) != "-" { return -2 }
@@ -18,7 +18,7 @@ micro number_syntax_probe() -> i64 {
     }
     let source: utf8 = r'''micro sign() { return -1.25e+2f24 }
 micro select(x: Number) { match x { case 2f24: return 1 else: return 0 } }'''
-    match parse_valkyrie("numbers.v", source) {
+    match test_parse_valkyrie("numbers.v", source) {
         case Fail(_): return -10
         case Fine(module):
             if module.expressions.length() < 2 || module.patterns.length() == 0 { return -11 }
@@ -33,7 +33,7 @@ micro select(x: Number) { match x { case 2f24: return 1 else: return 0 } }'''
                 else: return -15
             }
             let pattern: ValkyriePattern = module.patterns⁅0⁆
-            if !val_pattern_is_literal(pattern) || pattern.text != "2f24" { return -16 }
+            if !valkyrie_pattern_is_literal(pattern) || pattern.text != "2f24" { return -16 }
             match pattern.token_kind {
                 case Float: return 42
                 else: return -17

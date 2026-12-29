@@ -15,7 +15,7 @@ micro raise_payload_arity(module: ValkyrieModule, statement: i32) -> i32 {
 }
 
 micro first_raise_payload_arity(source: utf8) -> i32 {
-    match parse_valkyrie_source(source) {
+    match test_parse_valkyrie_source(source) {
         case Fine(module): return raise_payload_arity(module, 0)
         case Fail(error): return -1
     }
@@ -35,7 +35,7 @@ micro raise_parentheses_are_tuple_payloads() -> unit {
 [test]
 micro raw_raise_bypasses_keyword_classification() -> unit {
     let source: utf8 = r"micro `raise`(value: i32) -> i32 { return value } micro run() -> i32 { return `raise`((7)) }"
-    match parse_valkyrie_source(source) {
+    match test_parse_valkyrie_source(source) {
         case Fine(module):
             if module.functions⁅0⁆.name.name != "raise" { std::types::panic("raw name was changed") }
             let body: ValkyrieBlock = module.blocks⁅module.functions⁅1⁆.body_block as usize⁆
@@ -60,7 +60,7 @@ micro bare_raise_cannot_be_named_or_take_a_scalar() -> unit {
     let invalid_sources: [utf8] = [r"micro run() { raise 7 }", r"micro raise() {}", r"micro run() { let value = raise() }"]
     let mut i: usize = 0
     while i < invalid_sources.length() {
-        match parse_valkyrie_source(invalid_sources⁅i⁆) {
+        match test_parse_valkyrie_source(invalid_sources⁅i⁆) {
             case Fine(module): std::types::panic("invalid bare raise was accepted")
             case Fail(error):
                 if i == 0 && error.code != "valkyrie.parse.raise_tuple" { std::types::panic(error.code) }

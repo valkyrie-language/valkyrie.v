@@ -9,7 +9,7 @@ structure Source { value: i64 }
 imply Source { micro select(self): i64 { return 1 } }
 imply Source: Protocol { micro select(self): i64 { return 2 } micro other(self): i64 { return 3 } }
 '''
-    match parse_valkyrie_source(source) {
+    match test_parse_valkyrie_source(source) {
         case Fine(module):
             if module.traits.length() != 1 || module.trait_impls.length() != 1 || module.functions.length() != 4 {
                 std::types::panic("unexpected declaration count")

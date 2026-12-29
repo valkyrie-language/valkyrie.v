@@ -22,7 +22,7 @@ trait Resource<T: Clone>: Base<T> where T: api::Marked + Writer {
 type View<T: Reader> where T: Iter<Item = Box<T>> = [T];
 [export] micro next(): T { return value }
 '''
-    let m: ValkyrieModule = match parse_valkyrie("types.v", source) {
+    let m: ValkyrieModule = match test_parse_valkyrie("types.v", source) {
         case Fine(module): module
         case Fail(_): return -1
     }
@@ -58,7 +58,7 @@ type View<T: Reader> where T: Iter<Item = Box<T>> = [T];
     ]
     let mut i: usize = 0
     while i < invalid.length() {
-        match parse_valkyrie("bad.v", invalid⁅i⁆) {
+        match test_parse_valkyrie("bad.v", invalid⁅i⁆) {
             case Fine(_): return -18 - (i as i64)
             case Fail(_): ()
         }

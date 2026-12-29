@@ -276,7 +276,6 @@ class ValkyrieTraitImpl {
     assoc_types: [utf8]
 }
 
-# 保留旧名作为模块别名，避免外部仅做导入时立即失效。
 class ValkyrieConstant {
     name: IdentifierNode
     namespace_path: utf8

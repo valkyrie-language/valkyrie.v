@@ -10,7 +10,7 @@ micro f(n:i64)->i64 {return read(n)}
 micro second<T,U>(x:T):U where T: api::Iter<Pair<T,U>, Item = Box<[U]>> & Reader + Writer, U: Mark⟨Item=T⟩;
 [export] micro tail<T>(x:T):T where T: Iterator<Item = T> { return x }
 '''
-    let module: ValkyrieModule = match parse_valkyrie("bounds.v", source) {
+    let module: ValkyrieModule = match test_parse_valkyrie("bounds.v", source) {
         case Fine(value): value
         case Fail(_): return -1
     }
@@ -35,15 +35,15 @@ micro second<T,U>(x:T):U where T: api::Iter<Pair<T,U>, Item = Box<[U]>> & Reader
     let tail: ValkyrieFunction = module.functions⁅3⁆
     if !tail.has_body || tail.attributes.length() != 1 || tail.attributes⁅0⁆.name != "export" { return -14 }
     if tail.bounds.length() != 1 || tail.bounds⁅0⁆.arguments⁅0⁆.ty != "T" { return -15 }
-    match parse_valkyrie("bad.v", "micro bad<T>(x:T):T where T: Mark<Item=>;") {
+    match test_parse_valkyrie("bad.v", "micro bad<T>(x:T):T where T: Mark<Item=>;") {
         case Fine(_): return -16
         case Fail(_): ()
     }
-    match parse_valkyrie("bad.v", "micro bad<T>(x:T):T where T Marker;") {
+    match test_parse_valkyrie("bad.v", "micro bad<T>(x:T):T where T Marker;") {
         case Fine(_): return -17
         case Fail(error): if error.code != "valkyrie.parse.bound_colon" { return -18 }
     }
-    match parse_valkyrie("inline.v", r"structure Box<T: Item> {} micro get<T: A + B<X, Y=Z>, U: C>(x:T):U where T: D;") {
+    match test_parse_valkyrie("inline.v", r"structure Box<T: Item> {} micro get<T: A + B<X, Y=Z>, U: C>(x:T):U where T: D;") {
         case Fail(_): return -19
         case Fine(parsed):
             if parsed.structures⁅0⁆.bounds⁅0⁆.trait_name != "Item" { return -20 }
@@ -51,7 +51,7 @@ micro second<T,U>(x:T):U where T: api::Iter<Pair<T,U>, Item = Box<[U]>> & Reader
             if requirements.length() != 4 || requirements⁅1⁆.arguments⁅1⁆.label != "Y" { return -21 }
             if requirements⁅2⁆.parameter != "U" || requirements⁅3⁆.trait_name != "D" { return -22 }
     }
-    match parse_valkyrie("bad.v", "micro bad<T:>(x:T):T;") {
+    match test_parse_valkyrie("bad.v", "micro bad<T:>(x:T):T;") {
         case Fine(_): return -23
         case Fail(_): ()
     }

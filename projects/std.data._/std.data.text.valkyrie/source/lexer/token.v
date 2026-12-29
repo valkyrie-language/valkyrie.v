@@ -2,11 +2,12 @@ namespace std.data.text.valkyrie;
 
 using std.data.text.valkyrie;
 
+using std.types.{Option};
 using std.text::{Utf8View, Utf8Text, TextSpan};
 
-# Reserved keywords are distinct from backtick identifiers.
-# Trivia and illegal units are first-class kinds: the lexer covers the whole
-# source and never drops trivia or stops at the first illegal unit.
+# 词法类别 `K` 只描述叶子的词法事实，与结构类别 `ValkyrieSyntaxKind` 分离。
+# 关键字不再各自占用顶层词类：`Keyword` 是统一类别，具体关键字由载荷
+# `ValkyrieKeyword` 携带。宏定界符与内部词素均保留为真实符号与词法单元。
 
 enums ValkyrieTokenKind {
     Identifier
@@ -17,20 +18,22 @@ enums ValkyrieTokenKind {
     Byte
     Symbol
     EndOfFile
-    RAISE_KEYWORD
+    Keyword
     Whitespace
     LineComment
     BlockComment
-    TemplateFragment
     Invalid
 }
 
-# Token stores only source identity and ranges. Lexeme bytes are never copied
-# into the token: `valkyrie_token_text` slices the immutable source on demand.
-# `span` is the scalar (UTF-8 code point) range used by the language front end;
-# byte offsets are cached so slicing does not rescan the source prefix.
-# For backtick names the full span retains the raw backticks while the text
-# byte range covers the dequoted name; both forms remain queryable.
+# 带载荷的关键字身份。保留字按规定位置解释；上下文词仍以 Identifier 进入，
+# 由语法规则在对应位置判定。
+enums ValkyrieKeyword {
+    Raise
+}
+
+# Token 只保存源身份与区间，不复制词素：`valkyrie_token_text` 按需从源切片。
+# `span` 是标量（UTF-8 码点）区间；字节区间被缓存，避免切片前重扫源前缀。
+# 反引号名整体 span 保留反引号，文本字节区间覆盖去定界名；两种形式均可查询。
 structure ValkyrieToken {
     kind: ValkyrieTokenKind
     source: utf8
@@ -44,6 +47,8 @@ structure ValkyrieToken {
     # 反引号包裹的非普通标识符按运算符拼写保留，供成员查询区分语法形式。
     operator_name: bool
     backtick: bool
+    # 仅当 kind == Keyword 时为 Some；载荷区分具体关键字身份。
+    keyword: Option<ValkyrieKeyword>
 }
 
 micro new_valkyrie_token(
@@ -67,7 +72,34 @@ micro new_valkyrie_token(
         line: line,
         column: column,
         operator_name: false,
-        backtick: false
+        backtick: false,
+        keyword: None
+    }
+}
+
+micro new_valkyrie_keyword_token(
+    keyword: ValkyrieKeyword,
+    source: utf8,
+    start: usize,
+    stop: usize,
+    byte_start: usize,
+    byte_stop: usize,
+    line: usize,
+    column: usize
+) -> ValkyrieToken {
+    return ValkyrieToken {
+        kind: Keyword,
+        source: source,
+        span: ValkyrieSpan { start: start, stop: stop },
+        byte_start: byte_start,
+        byte_stop: byte_stop,
+        text_byte_start: byte_start,
+        text_byte_stop: byte_stop,
+        line: line,
+        column: column,
+        operator_name: false,
+        backtick: false,
+        keyword: Some(keyword)
     }
 }
 
@@ -93,7 +125,8 @@ micro new_valkyrie_backtick_token(
         line: line,
         column: column,
         operator_name: operator_name,
-        backtick: true
+        backtick: true,
+        keyword: None
     }
 }
 
@@ -109,7 +142,8 @@ micro eof_valkyrie_token(source: utf8, position: usize, byte_position: usize, li
         line: line,
         column: column,
         operator_name: false,
-        backtick: false
+        backtick: false,
+        keyword: None
     }
 }
 
@@ -148,6 +182,7 @@ micro valkyrie_token_raw_text(token: ValkyrieToken) -> utf8 {
     return Utf8Text::from_bytes_unchecked(view.to_bytes())
 }
 
+# trivia 仅含空白与注释；宏片段是正式语法单元，不进入 trivia 通道。
 micro valkyrie_token_is_trivia(token: ValkyrieToken) -> bool {
     match token.kind {
         case Whitespace:
@@ -155,8 +190,6 @@ micro valkyrie_token_is_trivia(token: ValkyrieToken) -> bool {
         case LineComment:
             return true
         case BlockComment:
-            return true
-        case TemplateFragment:
             return true
         else:
             return false
@@ -172,9 +205,24 @@ micro valkyrie_token_is_invalid(token: ValkyrieToken) -> bool {
     }
 }
 
+# `raise` 是带载荷的关键字，不再是独立顶层词类。
 micro valkyrie_token_is_raise_keyword(token: ValkyrieToken) -> bool {
     match token.kind {
-        case RAISE_KEYWORD:
+        case Keyword:
+            match token.keyword {
+                case Some(Raise):
+                    return true
+                else:
+                    return false
+            }
+        else:
+            return false
+    }
+}
+
+micro valkyrie_token_is_keyword(token: ValkyrieToken) -> bool {
+    match token.kind {
+        case Keyword:
             return true
         else:
             return false

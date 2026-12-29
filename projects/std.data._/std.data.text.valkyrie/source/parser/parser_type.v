@@ -71,6 +71,7 @@ imply ValkyrieParser {
             if pointee < 0 {
                 if !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                    self._builder.missing_leaf("valkyrie.parse.path")
                 }
                 return -1
             }
@@ -90,6 +91,7 @@ imply ValkyrieParser {
             if target < 0 {
                 if !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                    self._builder.missing_leaf("valkyrie.parse.path")
                 }
                 return -1
             }
@@ -107,6 +109,7 @@ imply ValkyrieParser {
             if element < 0 {
                 if !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                    self._builder.missing_leaf("valkyrie.parse.path")
                 }
                 return -1
             }
@@ -128,6 +131,7 @@ imply ValkyrieParser {
     # 点分/双冒号路径名；紧邻的 `<` 视为泛型实参列表。
     micro parse_named_type(mut self) -> i32 {
         let start_tok: ValkyrieToken = self.current()
+        self._builder.begin_node(TypeName)
         let mut path: utf8 = valkyrie_token_text(start_tok)
         self.advance()
         while !self._failed && !self.at_end() {
@@ -154,13 +158,18 @@ imply ValkyrieParser {
             let open: ValkyrieToken = self.current()
             if valkyrie_token_is_symbol(open) && (valkyrie_token_text(open) == "<" || valkyrie_token_text(open) == "⟨") && open.span.start == previous_stop {
                 let arguments: [i32] = self.parse_type_arguments()
-                if self._failed { return -1 }
+                if self._failed {
+                    self._builder.finish_node()
+                    return -1
+                }
+                self._builder.finish_node()
                 return self.push_type_syntax(
                     TyApply { base: path, arguments: arguments },
                     start_tok.span.start,
                     self.previous_stop())
             }
         }
+        self._builder.finish_node()
         return self.push_type_syntax(TyNamed { path: path }, start_tok.span.start, previous_stop)
     }
 
@@ -171,14 +180,20 @@ imply ValkyrieParser {
         while !self._failed && !self.at_end() {
             let arg: i32 = self.parse_type_syntax(false, false)
             if arg < 0 {
-                if !self._failed { self.fail_with_arguments(self.current(), "valkyrie.parse.path", []) }
+                if !self._failed {
+                    self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                    self._builder.missing_leaf("valkyrie.parse.path")
+                }
                 return []
             }
             arguments.push(arg)
             if self.consume_symbol(close_text) { return arguments.to_array() }
             if !self.consume_symbol(",") { break }
         }
-        if !self._failed { self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", []) }
+        if !self._failed {
+            self.fail_with_arguments(self.current(), "valkyrie.parse.generic_separator", [])
+            self._builder.missing_leaf("valkyrie.parse.generic_separator")
+        }
         return []
     }
 
@@ -196,6 +211,7 @@ imply ValkyrieParser {
             if element < 0 {
                 if !self._failed {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                    self._builder.missing_leaf("valkyrie.parse.path")
                 }
                 return -1
             }
@@ -242,6 +258,7 @@ imply ValkyrieParser {
                 if param < 0 {
                     if !self._failed {
                         self.fail_with_arguments(self.current(), "valkyrie.parse.path", [])
+                        self._builder.missing_leaf("valkyrie.parse.path")
                     }
                     return -1
                 }
@@ -265,6 +282,7 @@ imply ValkyrieParser {
             returns = self.parse_type_syntax(false, false)
             if returns < 0 && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.function_return_type", [])
+                self._builder.missing_leaf("valkyrie.parse.function_return_type")
                 return -1
             }
         }

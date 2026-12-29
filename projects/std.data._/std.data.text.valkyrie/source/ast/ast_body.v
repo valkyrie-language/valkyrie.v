@@ -120,7 +120,13 @@ class ValkyriePattern {
     span: ValkyrieSpan
 }
 
-micro val_pattern_is_wildcard(pattern: ValkyriePattern) -> bool {
+# 模式绑定收集的中间结果：`bindings` 为绑定名，`binding_fields` 为对应字段名。
+structure ValkyriePatternBindings {
+    bindings: [utf8]
+    fields: [utf8]
+}
+
+micro valkyrie_pattern_is_wildcard(pattern: ValkyriePattern) -> bool {
     match pattern.kind {
         case Wildcard:
             return true
@@ -129,7 +135,7 @@ micro val_pattern_is_wildcard(pattern: ValkyriePattern) -> bool {
     }
 }
 
-micro val_pattern_is_literal(pattern: ValkyriePattern) -> bool {
+micro valkyrie_pattern_is_literal(pattern: ValkyriePattern) -> bool {
     match pattern.kind {
         case Literal:
             return true
@@ -138,7 +144,7 @@ micro val_pattern_is_literal(pattern: ValkyriePattern) -> bool {
     }
 }
 
-micro val_pattern_is_variant_name(pattern: ValkyriePattern) -> bool {
+micro valkyrie_pattern_is_variant_name(pattern: ValkyriePattern) -> bool {
     match pattern.kind {
         case VariantName:
             return true
@@ -147,7 +153,7 @@ micro val_pattern_is_variant_name(pattern: ValkyriePattern) -> bool {
     }
 }
 
-micro val_pattern_is_variant_positional(pattern: ValkyriePattern) -> bool {
+micro valkyrie_pattern_is_variant_positional(pattern: ValkyriePattern) -> bool {
     match pattern.kind {
         case VariantPositional:
             return true
@@ -156,7 +162,7 @@ micro val_pattern_is_variant_positional(pattern: ValkyriePattern) -> bool {
     }
 }
 
-micro val_pattern_is_variant_record(pattern: ValkyriePattern) -> bool {
+micro valkyrie_pattern_is_variant_record(pattern: ValkyriePattern) -> bool {
     match pattern.kind {
         case VariantRecord:
             return true
