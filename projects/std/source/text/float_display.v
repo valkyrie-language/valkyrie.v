@@ -3,6 +3,7 @@ namespace std.text;
 using std.text;
 
 using std.collection::{ArrayList};
+using std.primitive::{float64_bits, float32_bits};
 
 # 浮点 `Display`：最短可回读十进制文本，纯 V 实现（Dragon4 自由格式）。
 #
@@ -422,7 +423,7 @@ private micro binary_float_digits(
 }
 
 private micro display_float64(value: f64) -> utf8 {
-    let bits: u64 = value.to_bits()
+    let bits: u64 = float64_bits(value)
     # 符号位以 `2^62` 常量分块拆位：全部中间量保持在可表示范围内，
     # 不构造会越出无符号 64 位表示的乘积。
     let half: u64 = 4611686018427387904 as u64
@@ -465,7 +466,7 @@ private micro display_float64(value: f64) -> utf8 {
 }
 
 private micro display_float32(value: f32) -> utf8 {
-    let bits: u32 = value.to_bits()
+    let bits: u32 = float32_bits(value)
     let top: u32 = 0x80000000 as u32
     let fraction_scale: u32 = 0x800000 as u32
     let negative: bool = bits >= top
@@ -515,3 +516,5 @@ imply f64: Display {
         return display_float64(self)
     }
 }
+
+

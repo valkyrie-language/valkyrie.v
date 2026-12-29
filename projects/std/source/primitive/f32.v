@@ -3,8 +3,16 @@ namespace std.primitive;
 using std.primitive;
 
 imply f32 {
+    infix `==`(self, rhs: Self): bool {
+        return float32_equal(self, rhs)
+    }
+
     infix `!=`(self, rhs: Self): bool {
-        !(self == rhs)
+        return !float32_equal(self, rhs)
+    }
+
+    infix `<`(self, rhs: Self): bool {
+        return float32_less(self, rhs)
     }
 
     infix `<=`(self, rhs: Self): bool {
@@ -27,3 +35,5 @@ imply f32 {
         return self == rhs
     }
 }
+
+
