@@ -103,37 +103,49 @@ private micro node_storage_product(records: NodeRecordLayouts, table: TypeTable,
 
 private micro node_storage_sum(records: NodeRecordLayouts, table: TypeTable, ty: TypeId,
     owner: Option<TypeDeclId>, depth: usize) -> Result<NodeStorageLayout, utf8> {
+    if !type_table_is_closed(table, ty) { return Fail("open storage type") }
+    match records.representations.bindings.get(ty.value as u64) {
+        case Some(choice):
+            match choice {
+                case ProvidedRepresentation { candidate }: return Fail("unsupported substituted sum storage")
+                else: ()
+            }
+        case None: ()
+    }
     let shape: NodeSumCarrier = match node_sum_carrier(records, table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let mut payload: u32 = 0
-    let mut roots: ArrayList<NodeStorageRoot> = ArrayList::new(0)
+    if shape.words == 0 || shape.words > 268435455 { return Fail("sum storage overflow") }
+    let mut offsets: ArrayList<u32> = ArrayList::new(shape.words)
     let mut i: usize = 0
+    while i < shape.words {
+        offsets.push((i * 8) as u32)
+        i = i + 1
+    }
+    let mut roots: ArrayList<NodeStorageRoot> = ArrayList::new(0)
+    let closed: TypeTable = records.members.table
+    i = 0
     while i < shape.alternatives.length() {
         let fields: [NodeVariantField] = shape.alternatives⁅i⁆
-        if fields.length() != 0 {
-            let mut types: ArrayList<TypeId> = ArrayList::new(fields.length())
-            let mut j: usize = 0
-            while j < fields.length() {
-                types.push(fields⁅j⁆.ty)
-                j = j + 1
-            }
-            let member: NodeStorageLayout = match node_storage_product(records, records.members.table, None, types.to_array(), depth) {
+        let mut j: usize = 0
+        while j < fields.length() {
+            let field: NodeVariantField = fields⁅j⁆
+            if field.start + field.words > shape.words { return Fail("sum payload exceeds carrier") }
+            let child: NodeStorageLayout = match node_storage_child(records, closed, field.ty, depth + 1) {
                 case Fine(value): value
                 case Fail(error): return Fail(error)
             }
-            if member.memory.alignment > 8 || member.memory.size > 4294967280_u32 { return Fail("sum storage overflow") }
-            if member.memory.size > payload { payload = member.memory.size }
-            node_append_storage_roots(roots, member, 8, Some(i))
+            if child.memory.alignment > 8 || child.memory.size > (field.words * 8) as u32 {
+                return Fail("sum payload storage exceeds carrier slot")
+            }
+            let base: u32 = (field.start * 8) as u32
+            node_append_storage_roots(roots, child, base, Some(i))
+            j = j + 1
         }
         i = i + 1
     }
-    let size: u32 = ((payload + 15) / 8) * 8
-    let mut offsets: ArrayList<u32> = ArrayList::new(2)
-    offsets.push(0)
-    if payload != 0 { offsets.push(8) }
-    let memory: X64RecordLayout = X64RecordLayout {size: size, alignment: 8, offsets: offsets.to_array(), reference_offsets: []}
+    let memory: X64RecordLayout = X64RecordLayout {size: (shape.words * 8) as u32, alignment: 8, offsets: offsets.to_array(), reference_offsets: []}
     return Fine(NodeStorageLayout {owner: owner, memory: memory, conditional: roots.to_array()})
 }
 

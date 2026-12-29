@@ -78,7 +78,26 @@ private micro node_pointer_load_value(mut builder: X64ModuleBuilder, target: X64
             }
         case None: ()
     }
-    if node_is_sum(records, table, ty) { return Fail("typed storage sum requires variant-aware access") }
+    if node_is_sum(records, table, ty) {
+        let sum_shape: NodeSumCarrier = match node_sum_carrier(records, table, ty) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        let mut words: ArrayList<X64ValueId> = ArrayList::new(sum_shape.words)
+        let mut index: usize = 0
+        while index < sum_shape.words {
+            let offset: i32 = match node_pointer_displacement(displacement, (index * 8) as u32) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            match builder.load(target, block, base, offset, Mem64) {
+                case Fine(word): words.push(word)
+                case Fail(error): return Fail(error)
+            }
+            index = index + 1
+        }
+        return Fine(NodeValue {ty: ty, words: words.to_array()})
+    }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported typed storage pointee layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     let shape: NodeRecord = match node_record_layout(records, table, ty, owner) {
@@ -147,7 +166,26 @@ private micro node_pointer_store_value(mut builder: X64ModuleBuilder, target: X6
             }
         case None: ()
     }
-    if node_is_sum(records, table, ty) { return Fail("typed storage sum requires variant-aware access") }
+    if node_is_sum(records, table, ty) {
+        let sum_shape: NodeSumCarrier = match node_sum_carrier(records, table, ty) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        if input.words.length() != sum_shape.words { return Fail("invalid sum store carrier") }
+        let mut index: usize = 0
+        while index < sum_shape.words {
+            let offset: i32 = match node_pointer_displacement(displacement, (index * 8) as u32) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, block, base, offset, Mem64, input.words⁅index⁆) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            index = index + 1
+        }
+        return Fine(true)
+    }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported typed storage pointee layout") }
     let owner: TypeDeclId = table.records⁅ty.value as usize⁆.declaration
     let shape: NodeRecord = match node_record_layout(records, table, ty, owner) {
