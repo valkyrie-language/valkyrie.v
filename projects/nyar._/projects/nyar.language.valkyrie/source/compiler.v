@@ -3,7 +3,7 @@ namespace nyar.language.valkyrie;
 using nyar.language.valkyrie;
 using nyar;
 
-using std.types::{Result};
+using std.types::{Result, Option};
 using std.diagnostic.{Diagnostic};
 using std.collection::{ArrayList};
 using std.io;
@@ -36,9 +36,13 @@ micro valkyrie_stage_trace(message: utf8) -> unit {
 }
 
 micro valkyrie_run_frontend(units: [ValkyrieSourceUnit]) -> ValkyrieCompileResult {
+    return valkyrie_run_frontend_with_target(units, None)
+}
+
+micro valkyrie_run_frontend_with_target(units: [ValkyrieSourceUnit], target_arch: Option<utf8>) -> ValkyrieCompileResult {
     let no_ids: [utf8] = []
     let no_edges: [ValkyriePackageEdge] = []
-    return valkyrie_run_frontend_with_graph(units, no_ids, no_edges, false)
+    return valkyrie_run_frontend_with_graph_target(units, no_ids, no_edges, false, target_arch)
 }
 
 micro valkyrie_run_frontend_with_graph(
@@ -47,12 +51,42 @@ micro valkyrie_run_frontend_with_graph(
     package_edges: [ValkyriePackageEdge],
     stage_log: bool
 ) -> ValkyrieCompileResult {
-    return valkyrie_run_frontend_with_analysis(units, unit_package_ids, package_edges, stage_log, [])
+    return valkyrie_run_frontend_with_graph_target(units, unit_package_ids, package_edges, stage_log, None)
+}
+
+micro valkyrie_run_frontend_with_graph_target(
+    units: [ValkyrieSourceUnit],
+    unit_package_ids: [utf8],
+    package_edges: [ValkyriePackageEdge],
+    stage_log: bool,
+    target_arch: Option<utf8>
+) -> ValkyrieCompileResult {
+    return valkyrie_run_frontend_with_analysis_target(units, unit_package_ids, package_edges, stage_log, [], target_arch)
 }
 
 micro valkyrie_run_frontend_with_analysis(
     units: [ValkyrieSourceUnit], unit_package_ids: [utf8], package_edges: [ValkyriePackageEdge],
     stage_log: bool, extensions: [AnalysisExtension]
+) -> ValkyrieCompileResult {
+    return valkyrie_run_frontend_with_analysis_target(units, unit_package_ids, package_edges, stage_log, extensions, None)
+}
+
+micro valkyrie_diagnostic_failure(diagnostic: ValkyrieDiagnostic) -> ValkyrieCompileResult {
+    return failed_compile_result(compile_error_with_owner(
+        Parse,
+        diagnostic.owner,
+        diagnostic.code,
+        diagnostic.message,
+        diagnostic.arguments,
+        diagnostic.path,
+        diagnostic.span,
+        diagnostic.line,
+        diagnostic.column))
+}
+
+micro valkyrie_run_frontend_with_analysis_target(
+    units: [ValkyrieSourceUnit], unit_package_ids: [utf8], package_edges: [ValkyriePackageEdge],
+    stage_log: bool, extensions: [AnalysisExtension], target_arch: Option<utf8>
 ) -> ValkyrieCompileResult {
     if units.length() == 0 {
         return failed_compile_result(compile_error_with_owner(
@@ -83,8 +117,8 @@ micro valkyrie_run_frontend_with_analysis(
             case Fine(document):
                 match new_syntax_tree_view(document.cst, document.source) {
                     case Some(view):
-                        # 批编译无 Session option 输入：宏读取 arch 时给出精确 valkyrie.macro.missing_target 诊断，不硬编码目标。
-                let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
+                        # 目标 arch 由调用方显式传入；未传入时 match arch 给出精确 valkyrie.macro.missing_target 诊断，不硬编码目标。
+                        let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand_for_target(view, target_arch)
                         if macro_result.diagnostics.length() > 0 {
                             let macro_error: Diagnostic = macro_result.diagnostics⁅0⁆
                             let mut byte_start: usize = macro_error.span.start
@@ -106,6 +140,21 @@ micro valkyrie_run_frontend_with_analysis(
                                 macro_pos.line,
                                 macro_pos.column))
                         }
+                        if macro_result.source_changed {
+                            let expanded_snapshot: TextSource = text_source_for_owner(
+                                unit.package_name, unit_index, unit_label,
+                                valkyrie_batch_initial_generation(), macro_result.expanded_text)
+                            match parse_valkyrie_document(unit.path, expanded_snapshot) {
+                                case Fine(expanded_doc):
+                                    parsed_modules_list.push(valkyrie_desugar_module_interpolations(expanded_doc.module))
+                                case Partial(expanded_partial):
+                                    return valkyrie_diagnostic_failure(expanded_partial.diagnostics⁅0⁆)
+                                case Failed(expanded_failed):
+                                    return valkyrie_diagnostic_failure(expanded_failed⁅0⁆)
+                            }
+                        } else {
+                            parsed_modules_list.push(valkyrie_desugar_module_interpolations(document.module))
+                        }
                     case None:
                         # 视图无法绑定到解析快照：不得跳过宏检查继续发布模块。
                         return failed_compile_result(compile_error_with_owner(
@@ -119,33 +168,10 @@ micro valkyrie_run_frontend_with_analysis(
                             1,
                             1))
                 }
-                parsed_modules_list.push(valkyrie_desugar_module_interpolations(document.module))
             case Partial(document):
-                let diagnostic: ValkyrieDiagnostic = document.diagnostics⁅0⁆
-                let error: ValkyrieCompileError = compile_error_with_owner(
-                    Parse,
-                    diagnostic.owner,
-                    diagnostic.code,
-                    diagnostic.message,
-                    diagnostic.arguments,
-                    diagnostic.path,
-                    diagnostic.span,
-                    diagnostic.line,
-                    diagnostic.column)
-                return failed_compile_result(error)
+                return valkyrie_diagnostic_failure(document.diagnostics⁅0⁆)
             case Failed(diagnostics):
-                let diagnostic: ValkyrieDiagnostic = diagnostics⁅0⁆
-                let error: ValkyrieCompileError = compile_error_with_owner(
-                    Parse,
-                    diagnostic.owner,
-                    diagnostic.code,
-                    diagnostic.message,
-                    diagnostic.arguments,
-                    diagnostic.path,
-                    diagnostic.span,
-                    diagnostic.line,
-                    diagnostic.column)
-                return failed_compile_result(error)
+                return valkyrie_diagnostic_failure(diagnostics⁅0⁆)
         }
         unit_index = unit_index + 1
     }

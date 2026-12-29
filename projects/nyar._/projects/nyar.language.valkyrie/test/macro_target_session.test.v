@@ -254,3 +254,15 @@ micro `P2.4 target macro session expansion, invalidation, hygiene and counterexa
     if p24_probe_stage_and_unmatched_errors() != 42 { panic("p24 stage and unmatched counterexample failed") }
     if p24_probe_hygiene_serials() != 42 { panic("p24 hygiene serial probe failed") }
 }
+
+# 5. 批编译入口使用目标参数：显式 Some(arch) 展开后经同一 parse 入口收集分支声明；None 给精确 missing_target。
+micro p24_probe_batch_target_macro() -> i64 {
+    let src: utf8 = p24_fixture_source()
+    let unit: ValkyrieSourceUnit = ValkyrieSourceUnit { package_name: "app", path: "source/main.v", source: src }
+    let with_target: ValkyrieCompileResult = valkyrie_run_frontend_with_target([unit], Some("x86_64"))
+    if !with_target.success { return -1 }
+    let without_target: ValkyrieCompileResult = valkyrie_run_frontend_with_target([unit], None)
+    if without_target.success { return -2 }
+    if without_target.error.code != "valkyrie.macro.missing_target" { return -3 }
+    return 42
+}
