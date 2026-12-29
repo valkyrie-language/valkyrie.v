@@ -65,6 +65,9 @@ structure ParserTokenView<Token, K> {
     is_keyword: micro(Token) -> bool
     is_symbol: micro(Token) -> bool
     is_end: micro(Token) -> bool
+    # 输入是否已经终结：未终结时越过当前已给单元是“等待更多输入”，
+    # 不得误判为文末匹配失败，也不得登记 EOF 观察。
+    input_complete: bool
 }
 
 micro parser_token_view<Token, K>(
@@ -74,7 +77,8 @@ micro parser_token_view<Token, K>(
     text_length: micro(Token) -> usize,
     is_keyword: micro(Token) -> bool,
     is_symbol: micro(Token) -> bool,
-    is_end: micro(Token) -> bool
+    is_end: micro(Token) -> bool,
+    input_complete: bool
 ) -> ParserTokenView<Token, K> {
     return ParserTokenView {
         tokens: tokens,
@@ -83,7 +87,8 @@ micro parser_token_view<Token, K>(
         text_length: text_length,
         is_keyword: is_keyword,
         is_symbol: is_symbol,
-        is_end: is_end
+        is_end: is_end,
+        input_complete: input_complete
     }
 }
 
@@ -589,7 +594,9 @@ imply RuleRuntime<Token, K, N, Cache> {
     micro current(mut self) -> Option<Token> {
         self.observe(self._position)
         if self._position >= self._view.tokens.length() {
-            self.observe_eof()
+            if self._view.input_complete {
+                self.observe_eof()
+            }
             return None
         }
         let token: Token = self._view.tokens⁅self._position⁆
@@ -603,7 +610,9 @@ imply RuleRuntime<Token, K, N, Cache> {
         let index: usize = self._position + distance
         self.observe(index)
         if index >= self._view.tokens.length() {
-            self.observe_eof()
+            if self._view.input_complete {
+                self.observe_eof()
+            }
             return None
         }
         return Some(self._view.tokens⁅index⁆)
@@ -698,6 +707,13 @@ imply RuleRuntime<Token, K, N, Cache> {
             observed_eof: self._observed_eof,
             node: node
         }
+    }
+
+    private micro missing_input(self, expected: [utf8]) -> RuleResult<K, N> {
+        if self._view.input_complete {
+            return self.failure(Mismatch, "unexpected end of input", expected)
+        }
+        return self.failure(NeedMoreInput, "more input required", expected)
     }
 
     private micro budget_exhausted(self) -> RuleResult<K, N> {
@@ -823,7 +839,7 @@ imply RuleRuntime<Token, K, N, Cache> {
             case Literal { text }:
                 match self.current() {
                     case None:
-                        return self.failure(NeedMoreInput, "unexpected end of input", [text])
+                        return self.missing_input([text])
                     case Some(token):
                         if self._view.is_end(token) || self._view.spelling(token) != text {
                             return self.failure(Mismatch, "literal mismatch", [text])
@@ -834,7 +850,7 @@ imply RuleRuntime<Token, K, N, Cache> {
             case Keyword { text }:
                 match self.current() {
                     case None:
-                        return self.failure(NeedMoreInput, "unexpected end of input", [text])
+                        return self.missing_input([text])
                     case Some(token):
                         if !self._view.is_keyword(token) || self._view.spelling(token) != text {
                             return self.failure(Mismatch, "keyword mismatch", [text])
@@ -845,7 +861,7 @@ imply RuleRuntime<Token, K, N, Cache> {
             case Symbol { text }:
                 match self.current() {
                     case None:
-                        return self.failure(NeedMoreInput, "unexpected end of input", [text])
+                        return self.missing_input([text])
                     case Some(token):
                         if !self._view.is_symbol(token) || self._view.spelling(token) != text {
                             return self.failure(Mismatch, "symbol mismatch", [text])
@@ -856,7 +872,7 @@ imply RuleRuntime<Token, K, N, Cache> {
             case TokenKind { kind }:
                 match self.current() {
                     case None:
-                        return self.failure(NeedMoreInput, "unexpected end of input", [])
+                        return self.missing_input([])
                     case Some(token):
                         if self._classify(token) != kind || self._view.is_end(token) {
                             return self.failure(Mismatch, "token kind mismatch", [])
@@ -867,6 +883,9 @@ imply RuleRuntime<Token, K, N, Cache> {
             case EndOfFile:
                 match self.current() {
                     case None:
+                        if !self._view.input_complete {
+                            return self.failure(NeedMoreInput, "more input required", [])
+                        }
                         return self.success(self._position, None)
                     case Some(token):
                         if self._view.is_end(token) {
@@ -1135,6 +1154,7 @@ structure ParseRunResult<K, N> {
     examined_end: usize
     observed_eof: bool
     diagnostics: [ParseDiagnostic]
+    failure: Option<ParseFailure>
 }
 
 private micro run_parser_with<Token, K, N, Cache>(
@@ -1161,7 +1181,8 @@ private micro run_parser_with<Token, K, N, Cache>(
         examined_start: runtime.examined_start(),
         examined_end: runtime.examined_end(),
         observed_eof: runtime.observed_eof(),
-        diagnostics: runtime.diagnostics()
+        diagnostics: runtime.diagnostics(),
+        failure: matched.failure
     }
 }
 
@@ -1186,7 +1207,8 @@ micro run_parser_from<Token, K>(
         examined_start: runtime.examined_start(),
         examined_end: runtime.examined_end(),
         observed_eof: runtime.observed_eof(),
-        diagnostics: runtime.diagnostics()
+        diagnostics: runtime.diagnostics(),
+        failure: matched.failure
     }
 }
 

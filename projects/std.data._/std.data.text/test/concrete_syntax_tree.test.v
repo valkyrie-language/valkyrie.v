@@ -110,6 +110,13 @@ micro test_syntax_tree_view_binds_snapshot_and_rejects_length_mismatch() -> unit
     if mismatched.is_some() {
         panic("root width and snapshot length mismatch must reject binding")
     }
+
+    # 同一身份与代次但内容不同（等长换源）也必须拒绝：内容指纹是树与快照的共同证据。
+    let rebased: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ba")
+    let rebound: Option<SyntaxTreeView<usize, usize>> = new_syntax_tree_view(tree, rebased)
+    if rebound.is_some() {
+        panic("same identity and generation with different content must reject binding")
+    }
 }
 
 [test]

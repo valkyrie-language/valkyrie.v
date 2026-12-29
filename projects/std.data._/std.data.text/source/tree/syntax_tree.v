@@ -66,10 +66,16 @@ micro syntax_node_length<K, N>(node: SyntaxNode<K, N>) -> usize {
     }
 }
 
-# 树可携带解析时的来源修订作为绑定证据；只有来源身份与代次同时一致才允许构造视图。
+# 树携带解析时的来源修订与内容证据（快照指纹）；只有来源身份、代次与内容指纹
+# 同时一致才允许构造视图。指纹不充当来源身份，只证明树与快照是同一份内容。
+structure SyntaxTreeOrigin {
+    revision: DataRevision
+    content_fingerprint: usize
+}
+
 structure SyntaxTree<K, N> {
     root: SyntaxNode<K, N>
-    origin: Option<DataRevision>
+    origin: Option<SyntaxTreeOrigin>
 }
 
 micro new_syntax_tree<K, N>(root: SyntaxNode<K, N>) -> SyntaxTree<K, N> {
@@ -77,11 +83,23 @@ micro new_syntax_tree<K, N>(root: SyntaxNode<K, N>) -> SyntaxTree<K, N> {
 }
 
 micro new_syntax_tree_for<K, N>(root: SyntaxNode<K, N>, source: TextSource) -> SyntaxTree<K, N> {
-    return SyntaxTree { root: root, origin: Some(source.revision) }
+    return SyntaxTree {
+        root: root,
+        origin: Some(SyntaxTreeOrigin {
+            revision: source.revision,
+            content_fingerprint: source.fingerprint
+        })
+    }
 }
 
 micro syntax_tree_with_source<K, N>(tree: SyntaxTree<K, N>, source: TextSource) -> SyntaxTree<K, N> {
-    return SyntaxTree { root: tree.root, origin: Some(source.revision) }
+    return SyntaxTree {
+        root: tree.root,
+        origin: Some(SyntaxTreeOrigin {
+            revision: source.revision,
+            content_fingerprint: source.fingerprint
+        })
+    }
 }
 
 # ---------- 结构自洽校验 ----------
@@ -145,10 +163,13 @@ micro new_syntax_tree_view<K, N>(tree: SyntaxTree<K, N>, source: TextSource) -> 
     }
     match tree.origin {
         case Some(origin):
-            if origin.generation != source.revision.generation {
+            if origin.revision.generation != source.revision.generation {
                 return None
             }
-            if !data_source_identity_equal(origin.source, source.revision.source) {
+            if !data_source_identity_equal(origin.revision.source, source.revision.source) {
+                return None
+            }
+            if origin.content_fingerprint != source.fingerprint {
                 return None
             }
         case None:

@@ -59,7 +59,8 @@ micro test_token_view(tokens: [TestParserToken]) -> ParserTokenView<TestParserTo
         test_token_length,
         test_token_keyword,
         test_token_symbol,
-        test_token_end
+        test_token_end,
+        true
     )
 }
 
@@ -480,5 +481,77 @@ micro test_optional_only_absorbs_plain_mismatch() -> unit {
     let committed: ParseRunResult<usize, ParserSyntaxKind> = run_parser_from(grammar, test_token_view([test_token("literal", "a", 0, 1), test_token("literal", "b", 1, 2)]), test_token_category, ParserRuleIdentity { index: 1 }, settings, 0, fingerprint, 0)
     if committed.ok {
         std::types::panic("optional must not swallow a committed failure")
+    }
+}
+
+# 未终结的空输入：前瞻等待更多输入而非成功或失败；Optional 也不得把等待收束成缺席。
+micro test_open_token_view(tokens: [TestParserToken]) -> ParserTokenView<TestParserToken, usize> {
+    return parser_token_view::<TestParserToken, usize>(
+        tokens,
+        test_token_kind,
+        test_token_spelling,
+        test_token_length,
+        test_token_keyword,
+        test_token_symbol,
+        test_token_end,
+        false
+    )
+}
+
+[test]
+micro test_lookahead_distinguishes_open_and_complete_empty_input() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let peek_a: i32 = builder.lookahead(builder.literal("a"))
+    let _root: ParserRuleIdentity = builder.rule("root", peek_a)
+    let grammar: Grammar = builder.build()
+    let settings: DataSettings = test_settings()
+    let fingerprint: usize = data_settings_fingerprint(settings)
+    let open_input: ParseRunResult<usize, ParserSyntaxKind> = run_parser_from(grammar, test_open_token_view([]), test_token_category, _root, settings, 0, fingerprint, 0)
+    if open_input.ok || open_input.next != 0 || open_input.observed_eof {
+        std::types::panic("lookahead on open empty input must wait without consuming or observing EOF")
+    }
+    match open_input.failure {
+        case Some(failure):
+            match failure.kind {
+                case NeedMoreInput: ()
+                else: std::types::panic("open empty input must report NeedMoreInput")
+            }
+        case None:
+            std::types::panic("waiting result must carry a failure kind")
+    }
+    let complete_input: ParseRunResult<usize, ParserSyntaxKind> = run_parser_from(grammar, test_token_view([]), test_token_category, _root, settings, 0, fingerprint, 0)
+    if complete_input.ok || complete_input.next != 0 {
+        std::types::panic("lookahead on complete empty input must fail without consuming")
+    }
+    match complete_input.failure {
+        case Some(failure):
+            match failure.kind {
+                case Mismatch: ()
+                else: std::types::panic("complete empty input must report plain Mismatch")
+            }
+        case None:
+            std::types::panic("mismatch result must carry a failure kind")
+    }
+}
+
+[test]
+micro test_optional_propagates_waiting_input() -> unit {
+    let mut builder: GrammarBuilder = GrammarBuilder::new()
+    let opt: i32 = builder.optional(builder.literal("a"))
+    let _root: ParserRuleIdentity = builder.rule("root", opt)
+    let grammar: Grammar = builder.build()
+    let settings: DataSettings = test_settings()
+    let result: ParseRunResult<usize, ParserSyntaxKind> = run_parser_from(grammar, test_open_token_view([]), test_token_category, _root, settings, 0, data_settings_fingerprint(settings), 0)
+    if result.ok {
+        std::types::panic("optional must not absorb waiting-for-input as absence")
+    }
+    match result.failure {
+        case Some(failure):
+            match failure.kind {
+                case NeedMoreInput: ()
+                else: std::types::panic("optional must keep NeedMoreInput visible")
+            }
+        case None:
+            std::types::panic("waiting result must carry a failure kind")
     }
 }

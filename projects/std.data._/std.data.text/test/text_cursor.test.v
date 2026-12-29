@@ -371,7 +371,7 @@ micro test_pratt_expression_loop_and_events() -> unit {
     let mixed: [TcPrattToken] = tc_pratt_tokens([3, 9, 1, 9, 2, 9])
     let language: TcPrattContext = TcPrattContext { consumed: 0 }
     let mixed_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
-        mixed, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+        mixed, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end, true
     )
     let mixed_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
         table, mixed_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
@@ -422,7 +422,7 @@ micro test_pratt_expression_loop_and_events() -> unit {
     # 左结合：a + b + c 的根右操作数是原子 c。
     let left_assoc: [TcPrattToken] = tc_pratt_tokens([9, 1, 9, 1, 9])
     let left_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
-        left_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+        left_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end, true
     )
     let left_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
         table, left_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
@@ -456,7 +456,7 @@ micro test_pratt_expression_loop_and_events() -> unit {
     # 右结合：a ^ b ^ c 的根右操作数本身是 ^。
     let right_assoc: [TcPrattToken] = tc_pratt_tokens([9, 4, 9, 4, 9])
     let right_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
-        right_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+        right_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end, true
     )
     let right_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
         table, right_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
@@ -487,7 +487,7 @@ micro test_pratt_expression_loop_and_events() -> unit {
     # 原子缺席必须失败，不能吞掉运算符。
     let broken: [TcPrattToken] = tc_pratt_tokens([9, 1])
     let broken_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
-        broken, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+        broken, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end, true
     )
     let broken_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
         table, broken_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
