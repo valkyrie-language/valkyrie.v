@@ -135,6 +135,34 @@ structure DataBindingCandidate {
     priority: usize
 }
 
+# 投影可见字段集合：只接受已声明允许集合内的字段本地句柄；请求集合只能是
+# 允许集合的子集，嵌套/复用分支不能借父投影扩大私有字段可见性。
+structure DataFieldSet {
+    fields: [DataLocalHandle]
+}
+
+micro data_field_set_contains(set: DataFieldSet, candidate: DataLocalHandle) -> bool {
+    let mut i: usize = 0
+    while i < set.fields.length {
+        if data_local_handle_equal(set.fields⁅i⁆, candidate) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+micro data_field_set_is_subset(requested: DataFieldSet, allowed: DataFieldSet) -> bool {
+    let mut i: usize = 0
+    while i < requested.fields.length {
+        if !data_field_set_contains(allowed, requested.fields⁅i⁆) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
 # 同优先级出现多个候选即歧义；无候选也拒绝（由调用方把 0 候选判为未绑定）。
 micro data_binding_has_ambiguity(candidates: [DataBindingCandidate]) -> bool {
     if candidates.length == 0 {

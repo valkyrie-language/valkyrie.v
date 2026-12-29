@@ -199,3 +199,8 @@ micro data_batch_receipt_per_item(committed: [DataCommittedItem], problems: [Dat
         prefix_count: 0
     }
 }
+
+# 批量恢复：交付模式由请求显式选择，回执按该模式报告准确已提交集合或前缀。
+trait DataBatchRestorer<Input> {
+    micro restore_batch(self, inputs: [Input], request: DataRestoreRequest, delivery: DataBatchDelivery) -> DataOutcome<DataBatchReceipt>
+}
