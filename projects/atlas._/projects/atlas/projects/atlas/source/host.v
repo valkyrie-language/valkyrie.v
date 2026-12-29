@@ -3,6 +3,8 @@
 namespace atlas.core;
 
 using std.text;
+using std.types.{Result, Fine, Fail, Option, Some, None};
+using std.data.protocol.websocket.{WebSocketDeframer, WebSocketEvent, WebSocketError, WebSocketBytes, websocket_encode_text};
 using atlas.http;
 using atlas.wire;
 using atlas.systems;
@@ -176,12 +178,14 @@ imply AtlasHost {
             if chunk.is_empty() {
                 open = false
             } else {
-                open = self.feed_ws_bytes(connection_id, handler_id, utf8_to_bytes(chunk))
+                open = self.feed_ws_bytes(connection_id, handler_id, chunk.bytes())
                 let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)
                 let mut i: i32 = 0
                 while i < conn.outbound_texts.length {
-                    let frame: [i32] = WebSocketEnframer::text().enframe_text(conn.outbound_texts[i])
-                    self.io.write(fd, bytes_to_utf8(frame))
+                    match websocket_encode_text(conn.outbound_texts[i], false, []) {
+                        case Fine(frame): self.io.write(fd, Utf8Text::from_bytes(frame.bytes))
+                        case Fail(error): let _ignored: WebSocketError = error
+                    }
                     i = i + 1
                 }
             }
@@ -209,23 +213,35 @@ imply AtlasHost {
         }
     }
 
-    micro feed_ws_bytes(mut self, connection_id: utf8, handler_id: utf8, data: [i32]): bool {
+    micro feed_ws_bytes(mut self, connection_id: utf8, handler_id: utf8, data: [u8]): bool {
         let mut deframer: WebSocketDeframer = WebSocketDeframer::server()
         deframer.feed(data)
         let mut open: bool = true
-        while deframer.try_get_next_frame() {
-            match deframer.current_opcode {
-                case Text:
-                    let message: utf8 = deframer.current_text()
-                    self.feed_ws_text(connection_id, message)
-                case Close:
+        let mut reading: bool = true
+        while reading {
+            match deframer.try_next_event() {
+                case Fine(value):
+                    match value {
+                        case Some(event):
+                            match event {
+                                case Text { message }:
+                                    self.feed_ws_text(connection_id, message)
+                                case Close { code: _, reason: _ }:
+                                    open = false
+                                case Ping { payload: _ }:
+                                    let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)
+                                    let _handler: utf8 = handler_id
+                                    let _path: utf8 = conn.path
+                                case _:
+                                    ()
+                            }
+                        case None:
+                            reading = false
+                    }
+                case Fail(error):
+                    let _ignored: WebSocketError = error
                     open = false
-                case Ping:
-                    let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)
-                    let _handler: utf8 = handler_id
-                    let _path: utf8 = conn.path
-                else:
-                    ()
+                    reading = false
             }
         }
         let conn: AtlasWebSocketConnection = self.ws_manager.get(connection_id)

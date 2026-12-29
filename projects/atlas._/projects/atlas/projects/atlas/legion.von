@@ -3,7 +3,10 @@
     version: "workspace",
     description: "Atlas 后端框架核心 — Domain Adapter Pattern（DAP）的 Valkyrie 实现",
     type: "library",
-    dependencies: { "std": { version: "workspace" } },
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.protocol.websocket": { version: "workspace" }
+    },
     build: [
         {
             target: "ovm"

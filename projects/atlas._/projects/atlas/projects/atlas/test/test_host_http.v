@@ -4,6 +4,9 @@ using atlas;
 using atlas.core;
 using atlas.http;
 using atlas.ws;
+using std.text.{Utf8Text};
+using std.types.{Result, Fine, Fail};
+using std.data.protocol.websocket.{WebSocketBytes, WebSocketError, websocket_encode_text};
 
 [test]
 micro `parse and serve_once health`() {
@@ -56,13 +59,18 @@ micro `run websocket upgrade keeps hijacked connection`() {
     host = host.use_websocket(routes)
     host = host.build()
 
-    let framed: [i32] = WebSocketEnframer::text().enframe_text("hey")
+    let mask: [u8] = [u8(1), u8(2), u8(3), u8(4)]
     let upgrade: utf8 = "GET /ws/echo HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: abc\r\n\r\n"
     let mut io: AtlasTransport = AtlasTransport::idle()
     io.active = true
     push(io.queued_fds, 7)
     push(io.queued_raw, upgrade)
-    push(io.queued_raw, bytes_to_utf8(framed))
+    match websocket_encode_text("hey", true, mask) {
+        case Fine(frame): push(io.queued_raw, Utf8Text::from_bytes(frame.bytes))
+        case Fail(error):
+            let _ignored: WebSocketError = error
+            panic("client frame must encode")
+    }
     host = host.use_io(io)
     host.run()
     if host.last_hijacked == false {
