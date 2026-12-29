@@ -46,6 +46,7 @@ enums RemapFallbackReason {
     GenerationNotAdvancing
     AnchorUnmapped
     RangeIntersectsEdit
+    TokenSlotByteMapMismatch
 }
 
 micro remap_fallback_reason_text(reason: RemapFallbackReason) -> utf8 {
@@ -55,6 +56,7 @@ micro remap_fallback_reason_text(reason: RemapFallbackReason) -> utf8 {
         case GenerationNotAdvancing: "next generation must strictly follow the previous one"
         case AnchorUnmapped: "lexer anchor cannot be remapped across the edit"
         case RangeIntersectsEdit: "parser observed range intersects an edit and cannot be reused"
+        case TokenSlotByteMapMismatch: "parser cache entries use token slot coordinates and cannot be remapped by a byte edit map; explicit parser cache fallback"
     }
 }
 
@@ -117,34 +119,6 @@ private micro text_incremental_remap_lexer_entry<Token, State>(
 }
 
 # 语法条目重定位：起点与观察区间都可映射时，写回新起点、新区间与新修订代次。
-private micro text_incremental_remap_parser_entry<K, N>(
-    entry: ParserCachedRule<K, N>,
-    next_generation: usize,
-    map: TextEditMap
-) -> Option<ParserCachedRule<K, N>> {
-    match text_edit_map_range(map, entry.examined_start, entry.examined_end) {
-        case Some(mapped_examined):
-            match text_edit_map_range(map, entry.start, entry.start + entry.consumed) {
-                case Some(mapped_body):
-                    return Some(ParserCachedRule {
-                        rule: entry.rule,
-                        start: mapped_body.start,
-                        consumed: entry.consumed,
-                        examined_start: mapped_examined.start,
-                        examined_end: mapped_examined.end,
-                        observed_eof: entry.observed_eof,
-                        revision_generation: next_generation,
-                        context_fingerprint: entry.context_fingerprint,
-                        subtree: entry.subtree
-                    })
-                case None:
-                    return None
-            }
-        case None:
-            return None
-    }
-}
-
 class TextIncrementalCache<Token, State: Equal, K, N, Ast> {
     _generation: usize
     _capacity: usize
@@ -272,35 +246,18 @@ imply TextIncrementalCache<Token, State, K, N, Ast> {
             case None: ()
         }
 
+        # ParserCachedRule 的 start/consumed/examined_* 是 token 槽位坐标；字节 TextEditMap
+        # 不具备 token 边界证据，绝不跨单位直接映射——语法段显式完整回退并记录原因。
         match self._parser {
             case Some(parser):
-                let keys: [u64] = parser.keys().to_array()
-                let mut next_parser: HashMap<u64, ParserCachedRule<K, N>> = HashMap::new(0)
-                let mut index: usize = 0
-                while index < keys.length() {
-                    let entry: ParserCachedRule<K, N> = parser.get(keys⁅index⁆).unwrap()
-                    match text_incremental_remap_parser_entry::<K, N>(entry, next_generation, map) {
-                        case Some(mapped):
-                            if self._capacity > 0 {
-                                let slot: u64 = text_incremental_parser_slot(
-                                    mapped.rule.index,
-                                    mapped.start,
-                                    mapped.revision_generation,
-                                    mapped.context_fingerprint,
-                                    self._capacity
-                                )
-                                next_parser.insert(slot, mapped)
-                            }
-                            kept = kept + 1
-                        case None:
-                            dropped = dropped + 1
-                            if first_reason.length() == 0 {
-                                first_reason = remap_fallback_reason_text(RangeIntersectsEdit)
-                            }
+                let parser_len: usize = parser.length()
+                if parser_len > 0 {
+                    dropped = dropped + parser_len
+                    if first_reason.length() == 0 {
+                        first_reason = remap_fallback_reason_text(TokenSlotByteMapMismatch)
                     }
-                    index = index + 1
                 }
-                self._parser = Some(next_parser)
+                parser.clear()
             case None: ()
         }
 

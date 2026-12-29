@@ -4,22 +4,28 @@ using std.primitive.{usize};
 
 using std.text.{utf8};
 
-# 来源身份与修订。`serial` 标识一次来源创建；`label` 只用于展示，不参与身份比较。
-# 内容指纹不属于身份，也不得单独证明修订当前有效。
+# 来源身份与修订。身份由所有者作用域 `scope` 与所有者分配的 `serial` 共同给出；
+# `label` 只用于展示与候选筛选，内容摘要/标签哈希不作为跨所有者身份的充分依据。
 structure DataSourceIdentity {
+    scope: utf8
     serial: usize
     label: utf8
 }
 
-micro new_data_source_identity(serial: usize, label: utf8) -> DataSourceIdentity {
+micro new_data_source_identity_in_scope(scope: utf8, serial: usize, label: utf8) -> DataSourceIdentity {
     return DataSourceIdentity {
+        scope: scope,
         serial: serial,
         label: label
     }
 }
 
+micro new_data_source_identity(serial: usize, label: utf8) -> DataSourceIdentity {
+    return new_data_source_identity_in_scope("", serial, label)
+}
+
 micro data_source_identity_equal(left: DataSourceIdentity, right: DataSourceIdentity) -> bool {
-    return left.serial == right.serial
+    return left.scope == right.scope && left.serial == right.serial
 }
 
 structure DataRevision {
@@ -38,6 +44,14 @@ micro data_revision_initial(source: DataSourceIdentity) -> DataRevision {
     return DataRevision {
         source: source,
         generation: 0
+    }
+}
+
+# 正式批次/会话产出的首个文本快照从代次 1 起步（不以固定代次 0 掩盖修订推进）。
+micro data_revision_first_snapshot(source: DataSourceIdentity) -> DataRevision {
+    return DataRevision {
+        source: source,
+        generation: 1
     }
 }
 

@@ -76,7 +76,9 @@ micro valkyrie_run_frontend_with_analysis(
     while unit_index < units.length() {
         let unit: ValkyrieSourceUnit = units⁅unit_index⁆
         let unit_label: utf8 = "nyar.language.valkyrie:" + unit.package_name + ":" + unit.path
-        let unit_snapshot: TextSource = text_source_for_label(unit_label, 0, unit.source)
+        # 批编译快照身份由所有者包作用域与单元序号产生（非标签哈希/代次恒 0 自证）；
+        # 初始修订代次取显式非零常量，后续编辑经 data_revision_advance 严格递增。
+        let unit_snapshot: TextSource = text_source_for_owner(unit.package_name, unit_index, unit_label, valkyrie_batch_initial_generation(), unit.source)
         match parse_valkyrie_document(unit.path, unit_snapshot) {
             case Fine(document):
                 match new_syntax_tree_view(document.cst, document.source) {
@@ -430,4 +432,9 @@ micro valkyrie_run_frontend_with_locale(
             1))
     }
     return frontend
+}
+
+
+micro valkyrie_batch_initial_generation() -> usize {
+    return 1
 }

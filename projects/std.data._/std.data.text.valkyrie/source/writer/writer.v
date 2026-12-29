@@ -2,7 +2,7 @@ namespace std.data.text.valkyrie;
 
 using std.data.text.valkyrie;
 
-using std.data.{DataOutcome, data_outcome_failed};
+using std.data.{DataOutcome, DataRevision, data_outcome_failed};
 using std.data.text.{
     SyntaxTreeView, TextSource, TextEdit,
     new_syntax_tree_view, write_lossless_tree, apply_checked_replacement
@@ -37,7 +37,8 @@ micro write_valkyrie_document_cst(document: ValkyrieParsedDocument) -> DataOutco
 # 返回替换后的源快照与源映射（由调用方按需读取）。
 micro valkyrie_apply_replacement(
     source: TextSource,
+    expected_base_revision: DataRevision,
     edits: [TextEdit]
 ) -> DataOutcome<TextSource> {
-    return apply_checked_replacement(source, edits)
+    return apply_checked_replacement(source, expected_base_revision, edits)
 }

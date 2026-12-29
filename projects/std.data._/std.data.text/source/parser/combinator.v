@@ -1,6 +1,6 @@
 namespace std.data.text;
 
-using std.data.text.{SyntaxNode, SyntaxTree, SyntaxBuilder, SyntaxBuilderCheckpoint, ParserCache, DisabledParserCache, ParserCachedRule, DataSettings, parser_rule_observations_still_valid};
+using std.data.text.{SyntaxNode, SyntaxTree, SyntaxBuilder, SyntaxBuilderCheckpoint, ParserCache, DisabledParserCache, ParserCachedRule, DataSettings, parser_rule_observations_still_valid, TokenSlotIndex, new_token_slot_index};
 using std.collection.{ArrayList};
 using std.types.{Option, Some, None};
 
@@ -767,10 +767,18 @@ imply RuleRuntime<Token, K, N, Cache> {
         }
         let definition: ParserRule = self._grammar.rules⁅rule_index⁆
         let start: usize = self._position
+        let rule_entry_state: usize = self._state
         if self._rule_cache.is_some() {
             match self._cache_adapter.lookup(self._rule_cache.unwrap(), rule, start, self._generation, self._fingerprint) {
                 case Some(entry):
-                    if parser_rule_observations_still_valid(entry, self._examined_end, self._observed_eof) {
+                    if parser_rule_observations_still_valid(
+                        entry,
+                        new_token_slot_index(start),
+                        self._state,
+                        self._fingerprint,
+                        self._view.tokens.length(),
+                        self._view.input_complete
+                    ) {
                         self.credit_observation(entry.examined_start, entry.examined_end, entry.observed_eof)
                         self._builder.attach(entry.subtree)
                         self._position = start + entry.consumed
@@ -789,16 +797,30 @@ imply RuleRuntime<Token, K, N, Cache> {
         self._active_rules.push(rule_index)
         self._active_positions.push(start)
         self._active_states.push(self._state)
+        # 为当前规则建立独立观察区间：不复用外层累计 _examined_end / 粘性 _observed_eof。
+        self._observed_start = start
         self._examined_end = start
+        self._observed_eof = false
         self._depth = self._depth + 1
         let matched: RuleResult<K, N> = self.run_node(definition.node)
         self._depth = self._depth - 1
         self._active_rules.pop()
         self._active_positions.pop()
         self._active_states.pop()
+        let rule_min_slot: usize = self._observed_start
+        let rule_max_slot: usize = self._examined_end
+        let rule_observed_eof: bool = self._observed_eof
+        # 合并回外层时先还原外层基线，再对规则实际观察区间取并集，双向不丢事实。
+        self._observed_start = outer_observed_start
+        self._examined_end = outer_examined_end
+        self._observed_eof = outer_observed_eof
+        self.credit_observation(rule_min_slot, rule_max_slot, rule_observed_eof)
         if !matched.matched {
             self.restore(checkpoint)
-            self.credit_observation(outer_observed_start, outer_examined_end, outer_observed_eof)
+            self._observed_start = outer_observed_start
+            self._examined_end = outer_examined_end
+            self._observed_eof = outer_observed_eof
+            self.credit_observation(rule_min_slot, rule_max_slot, rule_observed_eof)
             if self._diagnostics.length() == diagnostics_before {
                 self.record_diagnostic("PARSE_UNEXPECTED", "Rule did not match: " ++ definition.name)
             }
@@ -809,16 +831,16 @@ imply RuleRuntime<Token, K, N, Cache> {
                 rule: rule,
                 start: start,
                 consumed: self._position - start,
-                examined_start: start,
-                examined_end: self._examined_end,
-                observed_eof: self._observed_eof,
+                examined_start: rule_min_slot,
+                examined_end: rule_max_slot,
+                observed_eof: rule_observed_eof,
                 revision_generation: self._generation,
                 context_fingerprint: self._fingerprint,
+                entry_state: rule_entry_state,
                 subtree: matched.node.unwrap()
             }
             self._cache_adapter.store(self._rule_cache.unwrap(), entry)
         }
-        self.credit_observation(outer_observed_start, outer_examined_end, outer_observed_eof)
         return matched
     }
 

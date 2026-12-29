@@ -1,6 +1,6 @@
 namespace std.data.text;
 
-using std.data.{DataOutcome, data_outcome_of, data_outcome_value_or, new_data_source_identity};
+using std.data.{DataOutcome, DataRevision, data_outcome_of, data_outcome_value_or, new_data_source_identity, new_data_source_identity_in_scope, data_source_identity_equal};
 using std.data.text.{
     TextSource,
     SyntaxNode,
@@ -75,7 +75,7 @@ micro test_write_lossless_tree_keeps_poison_children_and_skips_missing() -> unit
 [test]
 micro test_checked_replacement_applies_valid_edit() -> unit {
     let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
-    let next: DataOutcome<TextSource> = apply_checked_replacement(source, [new_text_edit(0, 1, "x")])
+    let next: DataOutcome<TextSource> = apply_checked_replacement(source, source.revision, [new_text_edit(0, 1, "x")])
     let next_source: TextSource = data_outcome_value_or(next, source)
     if next_source.text != "xb" {
         panic("valid replacement must produce the new snapshot")
@@ -90,6 +90,7 @@ micro test_checked_replacement_rejects_overlap() -> unit {
     let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
     let next: DataOutcome<TextSource> = apply_checked_replacement(
         source,
+        source.revision,
         [new_text_edit(0, 1, "x"), new_text_edit(0, 2, "y")]
     )
     match next {
@@ -106,7 +107,7 @@ micro test_checked_replacement_rejects_overlap() -> unit {
 micro test_checked_replacement_rejects_utf8_scalar_split() -> unit {
     # "é" 为两个 UTF-8 字节；在首个续字节处切分必须拒绝。
     let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "é")
-    let next: DataOutcome<TextSource> = apply_checked_replacement(source, [new_text_edit(0, 1, "x")])
+    let next: DataOutcome<TextSource> = apply_checked_replacement(source, source.revision, [new_text_edit(0, 1, "x")])
     match next {
         case Fine(value):
             panic("splitting a UTF-8 scalar must be rejected")
@@ -143,5 +144,50 @@ micro test_model_encoder_produces_format_output() -> unit {
     let output: utf8 = data_outcome_value_or(result, "")
     if output != "n:7" {
         panic("model encoder must produce its format output")
+    }
+}
+
+
+[test]
+micro test_checked_replacement_rejects_stale_base_revision() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let stale_base: DataRevision = source.revision
+    let first: TextSource = data_outcome_value_or(
+        apply_checked_replacement(source, source.revision, [new_text_edit(0, 1, "x")]),
+        source
+    )
+    # 第一次替换已把 first 推进到代次 1；再拿旧基准 stale_base(0) 去改 first 必须被拒绝。
+    let second: DataOutcome<TextSource> = apply_checked_replacement(
+        first,
+        stale_base,
+        [new_text_edit(1, 2, "y")]
+    )
+    match second {
+        case Fine(value):
+            panic("stale expected_base_revision must be rejected")
+        case Partial(value, diagnostics):
+            panic("stale expected_base_revision must fail outright, not partially apply")
+        case Failed(diagnostics):
+            ()
+    }
+}
+
+[test]
+micro test_source_identity_scope_distinguishes_same_serial() -> unit {
+    # 两个不同所有者分配了相同 serial 和 label；scope 不同则身份不相等，跨源基准修订被拒绝。
+    let id_a = new_data_source_identity_in_scope("pkg.a", 7, "main.v")
+    let id_b = new_data_source_identity_in_scope("pkg.b", 7, "main.v")
+    if data_source_identity_equal(id_a, id_b) {
+        panic("identities from different owner scopes must not be equal")
+    }
+    let a: TextSource = text_source_new(id_a, 1, "ab")
+    let wrong_rev = DataRevision { source: id_b, generation: 1 }
+    match apply_checked_replacement(a, wrong_rev, [new_text_edit(0, 1, "x")]) {
+        case Fine(value):
+            panic("revision belonging to a different scope must be rejected")
+        case Partial(value, diagnostics):
+            panic("foreign-scope revision must fail outright")
+        case Failed(diagnostics):
+            ()
     }
 }

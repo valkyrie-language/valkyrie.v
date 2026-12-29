@@ -1,6 +1,7 @@
 namespace std.data.text;
 
 using std.data.{DataRevision, DataSourceIdentity, new_data_revision, new_data_source_identity};
+using std.data.{new_data_source_identity_in_scope};
 using std.text.{utf8, Utf8Builder};
 
 # 不可变文本快照：内容一经创建不再改写；修订与来源分离于内容。
@@ -66,9 +67,21 @@ micro data_text_source_label_serial(label: utf8) -> usize {
     return serial
 }
 
-micro text_source_for_label(label: utf8, generation: usize, text: utf8) -> TextSource {
-    let identity: DataSourceIdentity = new_data_source_identity(data_text_source_label_serial(label), label)
-    return text_source_new(identity, generation, text)
+micro text_source_for_label(label: utf8, revision: usize, text: utf8) -> TextSource {
+    let serial: usize = data_text_source_label_serial(label)
+    return text_source_new(new_data_source_identity(serial, label), revision, text)
+}
+
+# 所有者显式来源构造：serial 由所有者（包/会话/编辑器文档）分配，不做标签哈希；
+# scope 标识所有者命名空间，不同所有者即使 label 相同也不会因 serial 碰撞而身份相等。
+micro text_source_for_owner(
+    scope: utf8,
+    serial: usize,
+    label: utf8,
+    revision: usize,
+    text: utf8
+) -> TextSource {
+    return text_source_new(new_data_source_identity_in_scope(scope, serial, label), revision, text)
 }
 
 # 分块输入必须一次性物化为同一不可变快照。物化是一次显式复制；索引与解析

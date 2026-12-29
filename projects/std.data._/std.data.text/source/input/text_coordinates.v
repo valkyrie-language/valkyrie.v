@@ -123,3 +123,59 @@ micro text_coordinate_utf16_to_byte(text: utf8, code_unit_offset: usize) -> Opti
     }
     return None
 }
+
+# ---------- 名义坐标类型（禁止 UTF-8 字节、Unicode 标量、token 槽位与 trivia 槽位混用） ----------
+
+structure TextByteOffset {
+    value: usize
+}
+
+structure TextScalarCoordinate {
+    value: usize
+}
+
+structure TokenSlotIndex {
+    slot: usize
+}
+
+structure TriviaSlotIndex {
+    slot: usize
+}
+
+micro new_text_byte_offset(value: usize) -> TextByteOffset { return TextByteOffset { value: value } }
+micro new_text_scalar_coordinate(value: usize) -> TextScalarCoordinate { return TextScalarCoordinate { value: value } }
+micro new_token_slot_index(slot: usize) -> TokenSlotIndex { return TokenSlotIndex { slot: slot } }
+micro new_trivia_slot_index(slot: usize) -> TriviaSlotIndex { return TriviaSlotIndex { slot: slot } }
+
+micro text_byte_offset_value(offset: TextByteOffset) -> usize { return offset.value }
+micro text_scalar_coordinate_value(coord: TextScalarCoordinate) -> usize { return coord.value }
+micro token_slot_index_value(slot: TokenSlotIndex) -> usize { return slot.slot }
+micro trivia_slot_index_value(slot: TriviaSlotIndex) -> usize { return slot.slot }
+
+# 名义 UTF-8 字节偏移 → 名义 Unicode 标量坐标：非标量边界返回 None。
+micro text_byte_offset_to_scalar_coordinate(text: utf8, offset: TextByteOffset) -> Option<TextScalarCoordinate> {
+    match text_coordinate_byte_to_scalar(text, offset.value) {
+        case Some(scalars):
+            return Some(TextScalarCoordinate { value: scalars })
+        case None:
+            return None
+    }
+}
+
+# 名义 Unicode 标量坐标 → 名义 UTF-8 字节偏移：越界返回 None。
+micro text_scalar_coordinate_to_byte_offset(text: utf8, coord: TextScalarCoordinate) -> Option<TextByteOffset> {
+    let length: usize = text.byte_length()
+    let mut byte_pos: usize = 0
+    let mut remaining: usize = coord.value
+    while remaining > 0 {
+        if byte_pos >= length {
+            return None
+        }
+        byte_pos = byte_pos + text.char_width_at(byte_pos)
+        remaining = remaining - 1
+    }
+    if byte_pos > length {
+        return None
+    }
+    return Some(TextByteOffset { value: byte_pos })
+}

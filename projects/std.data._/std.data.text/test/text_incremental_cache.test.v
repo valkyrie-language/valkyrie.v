@@ -52,6 +52,7 @@ micro probe_rule_entry_at(generation: usize, start: usize, length: usize) -> Par
         observed_eof: false,
         revision_generation: generation,
         context_fingerprint: 3,
+        entry_state: 0,
         subtree: subtree
     }
 }
@@ -158,18 +159,10 @@ micro test_incremental_cache_remap_reuses_moved_suffix_after_head_insertion() ->
         panic("stale anchor must not remain queryable after remap")
     }
 
-    let rule_entry: Option<ParserCachedRule<usize, usize>> = cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 8, 1, 3)
-    if rule_entry.is_none() {
-        panic("moved syntax entry must be reusable under the new start and generation")
-    }
-    if rule_entry.unwrap().examined_start != 8 || rule_entry.unwrap().examined_end != 11 {
-        panic("remapped rule observation range must be rewritten")
-    }
-    if cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 12, 1, 3).is_none() {
-        panic("second moved syntax entry must be reusable at anchor 12")
-    }
-    if cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 3, 0, 3).is_some() {
-        panic("stale syntax entry must not resolve under the old generation")
+    # token 槽位坐标的语法条目不得由字节 map 假映射：语法段显式淘汰，旧新锚点均不命中。
+    if cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 8, 1, 3).is_some()
+        || cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 12, 1, 3).is_some() {
+        panic("token-slot parser entries must be explicitly evicted rather than byte-mapped")
     }
 }
 
@@ -248,5 +241,46 @@ micro test_incremental_cache_remap_falls_back_when_anchor_intersects_edit() -> u
     }
     if cache.entry_count() != 0 {
         panic("fallback must drop all entries")
+    }
+}
+
+
+[test]
+micro test_incremental_cache_parser_only_unit_fallback_records_reason() -> unit {
+    let mut cache: TextIncrementalCache<u32, u32, usize, usize, u64> = TextIncrementalCache::new(0, 8)
+    cache.enable_parser()
+    cache.store_parser_rule(probe_rule_entry())
+    let identity = new_data_source_identity(41, "probe.md")
+    let map: Option<TextEditMap> = text_edit_map_new(new_data_revision(identity, 0), 10, [new_text_edit(0, 0, "X")])
+    let result = cache.remap_edit(0, 1, map.unwrap())
+    if result.remapped || result.reason.length() == 0 {
+        panic("parser-only byte-map remap must fall back with a recorded unit-mismatch reason")
+    }
+    if cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 0, 1, 3).is_some() {
+        panic("fell-back parser entries must not remain queryable")
+    }
+}
+
+[test]
+micro test_incremental_cache_all_eight_stage_combinations() -> unit {
+    let mut mask: usize = 0
+    while mask < 8 {
+        let mut cache: TextIncrementalCache<u32, u32, usize, usize, u64> = TextIncrementalCache::new(0, 16)
+        if mask % 2 == 1 { cache.enable_lexer() }
+        if (mask / 2) % 2 == 1 { cache.enable_parser() }
+        if (mask / 4) % 2 == 1 { cache.enable_builder() }
+        cache.store_lexer_fragment(0, probe_fragment())
+        cache.store_parser_rule(probe_rule_entry())
+        cache.store_builder_result(3, 42)
+        if (cache.lookup_lexer_fragment(0, 0).is_some()) != (mask % 2 == 1) {
+            panic("lexer cache enable bit mismatch across eight combinations")
+        }
+        if (cache.lookup_parser_rule(ParserRuleIdentity { index: 7 }, 0, 0, 3).is_some()) != ((mask / 2) % 2 == 1) {
+            panic("parser cache enable bit mismatch across eight combinations")
+        }
+        if (cache.lookup_builder_result(3).is_some()) != ((mask / 4) % 2 == 1) {
+            panic("builder cache enable bit mismatch across eight combinations")
+        }
+        mask = mask + 1
     }
 }
