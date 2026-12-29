@@ -1,10 +1,11 @@
 namespace std.data.binary;
 
 using std.collection.{ArrayList};
-using std.types.{Option, Some, None, Result};
+using std.types::{Result, Fine, Fail, Option, Some, None};
 
-# std.data.binary 公共布局设施：字节缓冲、地址标签与受检回填。
-# 本层不知道指令、节名或容器格式；指令格式库与机器发射层共用同一套布局身份。
+# std.data.binary 公共布局设施：字节缓冲、地址标签索引、片段身份、槽位、受检偏移与回填凭证。
+# 本层不知道指令、节名、容器格式或符号；格式库与机器发射层共用同一套布局身份。
+# 标签按身份排序保存，查找走二分索引；重复标签在登记时即拒绝，不在查找时容忍。
 
 structure LabelId {
     value: u32
@@ -23,16 +24,33 @@ micro data_label_id_eq(left: LabelId, right: LabelId) -> bool {
     return left.value == right.value
 }
 
-# 按结构化标签身份查偏移；缺失返回 None，不用负偏移或零偏移作哨兵。
-micro data_label_offset(labels: [DataLabel], id: LabelId) -> Option<u32> {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if data_label_id_eq(labels⁅index⁆.id, id) {
-            return Some(labels⁅index⁆.offset)
+# 二分查找：返回槽位序号；未命中返回 None。标签数组必须按 id.value 升序。
+private micro data_label_binary_search(labels: [DataLabel], id: LabelId) -> Option<usize> {
+    let mut lo: usize = 0
+    let mut hi: usize = labels.length()
+    while lo < hi {
+        let mid: usize = lo + (hi - lo) / 2
+        let mid_id: u32 = labels⁅mid⁆.id.value
+        if mid_id == id.value {
+            return Some(mid)
         }
-        index = index + 1
+        if mid_id < id.value {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
     }
     return None
+}
+
+# 按结构化标签身份查偏移；缺失返回 None，不用负偏移或零偏移作哨兵。
+micro data_label_offset(labels: [DataLabel], id: LabelId) -> Option<u32> {
+    match data_label_binary_search(labels, id) {
+        case Some(index):
+            return Some(labels⁅index⁆.offset)
+        case None:
+            return None
+    }
 }
 
 micro data_label_exists(labels: [DataLabel], id: LabelId) -> bool {
@@ -45,51 +63,97 @@ micro data_label_exists(labels: [DataLabel], id: LabelId) -> bool {
 }
 
 micro data_label_list_has(labels: ArrayList<DataLabel>, id: LabelId) -> bool {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if data_label_id_eq(labels⁅index⁆.id, id) {
+    match data_label_binary_search(labels.to_array(), id) {
+        case Some(_):
             return true
-        }
-        index = index + 1
+        case None:
+            return false
     }
-    return false
 }
 
+# 已排序数组：仅相邻身份可能重复；扫描相邻对即可判定唯一性。
 micro data_labels_unique(labels: [DataLabel]) -> bool {
-    let mut left: usize = 0
-    while left < labels.length() {
-        let mut right: usize = left + 1
-        while right < labels.length() {
-            if data_label_id_eq(labels⁅left⁆.id, labels⁅right⁆.id) {
-                return false
-            }
-            right = right + 1
+    if labels.length() <= 1 {
+        return true
+    }
+    let mut index: usize = 1
+    while index < labels.length() {
+        if labels⁅index⁆.id.value == labels⁅index - 1⁆.id.value {
+            return false
         }
-        left = left + 1
+        index = index + 1
     }
     return true
 }
 
-# 定义新标签；重复定义结构化失败。
+# 定义新标签；重复定义结构化失败。插入保持按身份升序，供二分查找。
 micro data_define_label(mut labels: ArrayList<DataLabel>, id: LabelId, offset: u32) -> Result<usize, utf8> {
-    if data_label_list_has(labels, id) {
-        return Fail("重复定义布局标签")
+    let snapshot: [DataLabel] = labels.to_array()
+    match data_label_binary_search(snapshot, id) {
+        case Some(_):
+            return Fail("重复定义布局标签")
+        case None: ()
     }
-    labels.push(DataLabel { id: id, offset: offset })
-    return Fine(labels.length() - 1)
+    let mut lo: usize = 0
+    let mut hi: usize = snapshot.length()
+    while lo < hi {
+        let mid: usize = lo + (hi - lo) / 2
+        if snapshot⁅mid⁆.id.value < id.value {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    labels.insert(lo + 1, DataLabel { id: id, offset: offset })
+    return Fine(lo)
 }
 
-# 覆盖写入/追加数据标签的偏移；用于数据段布局登记。
+# 覆盖写入/追加数据标签的偏移；已存在则原位更新，不存在则按序插入。
 micro data_set_label(mut labels: ArrayList<DataLabel>, id: LabelId, offset: u32) -> unit {
-    let mut index: usize = 0
-    while index < labels.length() {
-        if data_label_id_eq(labels⁅index⁆.id, id) {
+    let snapshot: [DataLabel] = labels.to_array()
+    match data_label_binary_search(snapshot, id) {
+        case Some(index):
             labels⁅index⁆ = DataLabel { id: id, offset: offset }
             return
-        }
-        index = index + 1
+        case None: ()
     }
-    labels.push(DataLabel { id: id, offset: offset })
+    let mut lo: usize = 0
+    let mut hi: usize = snapshot.length()
+    while lo < hi {
+        let mid: usize = lo + (hi - lo) / 2
+        if snapshot⁅mid⁆.id.value < id.value {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    labels.insert(lo + 1, DataLabel { id: id, offset: offset })
+}
+
+# 对齐填充字节数：对齐宽度为 0 由调用方判为非法；返回 None 表示已在边界。
+micro data_align_padding(position: usize, alignment: usize) -> Option<usize> {
+    if alignment == 0 {
+        return None
+    }
+    let rem: usize = position % alignment
+    if rem == 0 {
+        return Some(0)
+    }
+    return Some(alignment - rem)
+}
+
+# 回填凭证：绑定实际 writer 身份、构建代数、片段身份、槽位、槽宽。
+# 凭证只在所属 writer 实例及代数内有效；回填时逐字段核对，跨实例、跨代、错片段、错槽、错宽、越界均拒绝。
+class DataPatchWriterIdentity {
+}
+
+structure DataPatchVoucher {
+    owner: DataPatchWriterIdentity
+    fragment: u32
+    slot: u32
+    offset: usize
+    width: usize
+    generation: u64
 }
 
 class DataByteBuffer {

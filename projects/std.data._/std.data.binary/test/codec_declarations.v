@@ -75,7 +75,7 @@ micro test_read_past_end_keeps_cursor() -> unit {
 micro test_read_view_windows_share_source() -> unit {
     let mut cursor: DataByteCursor = data_byte_cursor(data_byte_view_of(lane_bytes()))
     cursor.skip(2)
-    let sub: DataByteView = data_outcome_value_or(cursor.read_view(3), DataByteView { bytes: [], base: 0, length: 0 })
+    let sub: DataByteView = data_outcome_value_or(cursor.read_view(3), DataByteView { bytes: [], base: 0, length: 0, origin: DataByteSourceIdentity {} })
     if sub.base != 2 {
         std::types::panic("subview base must track parent offset")
     }

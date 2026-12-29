@@ -1,5 +1,17 @@
 namespace std.data.binary;
 
+# Ownership freeze (2026-12-28):
+# - root package owns bounded byte/bit views, frames and parent checkpoints,
+#   field/record combinators, checked measurement, layout, write/backfill and
+#   local assembly.
+# - it never owns concrete format names, product records, magic numbers,
+#   resource packages, language types, ABI decisions or linker policy.
+# - Product resource bundles, their records, ordering, checksum, read/write and
+#   samples belong to the Legion resource module; this root package carries no
+#   product magic number, resource record, dialect constant or sample.
+# - binary codecs share source/revision/diagnostic/outcome rules with std.data
+#   but never reuse text lexer/parser/tree contracts.
+
 using std.data::{DataOutcome, data_outcome_failed, data_outcome_of, data_outcome_partial};
 using std.data.binary.{CodecDiagnostic, codec_diagnostic};
 using std.diagnostic::{Span, new_span};
@@ -48,13 +60,16 @@ structure DataBitPosition {
     bit_offset: usize
 }
 
-# 字节视图：底层字节数组 + 偏移基址 + 长度。
-# 容器格式里的"节/段/载荷"都是父源上的窗口，不复制字节；
-# `base` 是视图相对父源的绝对偏移基址，`Span` 单位=字节。
+# 来源身份：同一份字节数组派生的所有子视图共享；不同来源即使基址、长度、内容相同也不相等。
+class DataByteSourceIdentity {
+}
+
+# 字节视图：底层字节数组 + 偏移基址 + 长度 + 不可混淆的来源身份。
 structure DataByteView {
     bytes: [u8]
     base: usize
     length: usize
+    origin: DataByteSourceIdentity
 }
 
 # 视图构造并校验窗口合法性：`base + length` 不得越出底层数组。
@@ -69,12 +84,12 @@ micro data_byte_view(bytes: [u8], base: usize, length: usize) -> DataOutcome<Dat
         let span: Span = new_span(base, capacity)
         return data_outcome_failed<DataByteView>([codec_diagnostic(ViewLengthBeyondBuffer, span)])
     }
-    return data_outcome_of(DataByteView { bytes: bytes, base: base, length: length })
+    return data_outcome_of(DataByteView { bytes: bytes, base: base, length: length, origin: DataByteSourceIdentity {} })
 }
 
 # 整数组视图：全量窗口的便捷构造。
 micro data_byte_view_of(bytes: [u8]) -> DataByteView {
-    return DataByteView { bytes: bytes, base: 0, length: std::collection::array::length(bytes) }
+    return DataByteView { bytes: bytes, base: 0, length: std::collection::array::length(bytes), origin: DataByteSourceIdentity {} }
 }
 
 # 字节级顺序读取器：游标语义，全部读取越界时结构化失败。
@@ -212,7 +227,7 @@ imply DataByteCursor: DataByteReader {
         if self.remaining() < length {
             return codec_input_exhausted<DataByteView>(self.view.base + self.offset)
         }
-        let sub: DataByteView = DataByteView { bytes: self.view.bytes, base: self.view.base + self.offset, length: length }
+        let sub: DataByteView = DataByteView { bytes: self.view.bytes, base: self.view.base + self.offset, length: length, origin: self.view.origin }
         self.offset = self.offset + length
         return data_outcome_of(sub)
     }

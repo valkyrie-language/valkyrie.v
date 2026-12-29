@@ -55,11 +55,15 @@ micro test_writer_limit_rejects_without_advancing() -> unit {
 micro test_writer_align_and_patch_rules() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
     writer.write_u8(0xAA as u8)
-    let patch: DataOutcome<usize> = writer.reserve_patch(4)
+    let patch: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(0, 0, 4)
     if data_outcome_has_errors(patch) {
-        std::types::panic("reserve_patch must succeed")
+        std::types::panic("reserve_patch_in must succeed")
     }
-    let offset: usize = data_outcome_value_or(patch, 0)
+    let voucher: DataPatchVoucher = data_outcome_value_or(
+        patch,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    let offset: usize = voucher.offset
     if offset != 1 {
         std::types::panic("patch slot offset mismatch")
     }
@@ -68,15 +72,15 @@ micro test_writer_align_and_patch_rules() -> unit {
     if writer.position() != 8 {
         std::types::panic("align must pad to next boundary")
     }
-    let filled: DataOutcome<usize> = writer.patch_u32(offset, 0x11223344 as u32, Little)
+    let filled: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0x11223344 as u32, Little)
     if data_outcome_has_errors(filled) {
-        std::types::panic("patch_u32 must succeed")
+        std::types::panic("patch_voucher_u32 must succeed")
     }
-    let duplicate: DataOutcome<usize> = writer.patch_u32(offset, 0 as u32, Little)
+    let duplicate: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0 as u32, Little)
     if !data_outcome_has_errors(duplicate) {
         std::types::panic("duplicate patch fill must fail")
     }
-    let wrong_width: DataOutcome<usize> = writer.patch_u16(offset, 0 as u16, Little)
+    let wrong_width: DataOutcome<usize> = writer.patch_voucher_u16(voucher, 0 as u16, Little)
     if !data_outcome_has_errors(wrong_width) {
         std::types::panic("wrong patch width must fail")
     }
@@ -94,7 +98,7 @@ micro test_writer_align_and_patch_rules() -> unit {
 [test]
 micro test_writer_unfilled_patch_reports_missing() -> unit {
     let mut writer: DataByteWriter = data_byte_writer(0)
-    writer.reserve_patch(2)
+    writer.reserve_patch_in(0, 0, 2)
     let finished: DataOutcome<[u8]> = writer.finish()
     if !data_outcome_has_errors(finished) {
         std::types::panic("unfilled patch must fail finish")
@@ -102,6 +106,109 @@ micro test_writer_unfilled_patch_reports_missing() -> unit {
     let diag: Diagnostic = data_outcome_diagnostics(finished)⁅0⁆
     if !diagnostic_code(diag).equals("std.data.codec.invalid_patch") {
         std::types::panic("missing patch diagnostic code mismatch")
+    }
+}
+
+[test]
+micro test_patch_voucher_binds_generation_and_fragment() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer_generation(0, 5)
+    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(7, 3, 4)
+    if data_outcome_has_errors(reserved) {
+        std::types::panic("voucher reservation must succeed")
+    }
+    let voucher: DataPatchVoucher = data_outcome_value_or(
+        reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    let filled: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0x11223344 as u32, Little)
+    if data_outcome_has_errors(filled) {
+        std::types::panic("matching voucher must fill the slot")
+    }
+    let mut other: DataByteWriter = data_byte_writer(0)
+    other.write_u8(0 as u8)
+    let cross: DataOutcome<usize> = other.patch_voucher_u32(voucher, 1 as u32, Little)
+    if !data_outcome_has_errors(cross) {
+        std::types::panic("voucher from another generation must be rejected")
+    }
+}
+
+[test]
+micro test_patch_voucher_rejects_wrong_width_without_mutating_bytes() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer(0)
+    let reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 1)
+    let voucher: DataPatchVoucher = data_outcome_value_or(
+        reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    writer.write_u8(0xAB as u8)
+    let before: [u8] = writer.snapshot()
+    let wrong: DataOutcome<usize> = writer.patch_voucher_u32(voucher, 0x11223344 as u32, Little)
+    let after: [u8] = writer.snapshot()
+    if !data_outcome_has_errors(wrong) || before.length() != after.length() {
+        std::types::panic("a u32 patch must be rejected for a one-byte voucher")
+    }
+    let mut index: usize = 0
+    while index < before.length() {
+        if before⁅index⁆ != after⁅index⁆ {
+            std::types::panic("a rejected voucher patch must not mutate any byte")
+        }
+        index = index + 1
+    }
+}
+
+[test]
+micro test_patch_voucher_rejects_same_generation_other_writer() -> unit {
+    let mut first: DataByteWriter = data_byte_writer_generation(0, 9)
+    let mut second: DataByteWriter = data_byte_writer_generation(0, 9)
+    let reserved: DataOutcome<DataPatchVoucher> = first.reserve_patch_in(4, 2, 4)
+    let voucher: DataPatchVoucher = data_outcome_value_or(
+        reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    let second_reserved: DataOutcome<DataPatchVoucher> = second.reserve_patch_in(4, 2, 4)
+    let before: [u8] = second.snapshot()
+    let cross: DataOutcome<usize> = second.patch_voucher_u32(voucher, 7 as u32, Little)
+    let after: [u8] = second.snapshot()
+    if data_outcome_has_errors(second_reserved) || !data_outcome_has_errors(cross) || before != after {
+        std::types::panic("same generation writers must not share patch authority")
+    }
+}
+
+[test]
+micro test_patch_voucher_rejects_duplicate_slot_reservation() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer(0)
+    let first: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4)
+    let second: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(3, 1, 4)
+    if data_outcome_has_errors(first) || !data_outcome_has_errors(second) {
+        std::types::panic("the same (fragment, slot) must not be reserved twice by one writer")
+    }
+}
+
+[test]
+micro test_patch_voucher_u16_and_u64_write_their_own_width_only() -> unit {
+    let mut writer: DataByteWriter = data_byte_writer(0)
+    let short_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 1, 2)
+    let long_reserved: DataOutcome<DataPatchVoucher> = writer.reserve_patch_in(1, 2, 8)
+    let short: DataPatchVoucher = data_outcome_value_or(
+        short_reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    let long: DataPatchVoucher = data_outcome_value_or(
+        long_reserved,
+        DataPatchVoucher { owner: DataPatchWriterIdentity {}, fragment: 0, slot: 0, offset: 0, width: 0, generation: 0 }
+    )
+    if data_outcome_has_errors(writer.patch_voucher_u16(short, 0xBEEF as u16, Big)) {
+        std::types::panic("u16 voucher must accept a u16 patch")
+    }
+    if !data_outcome_has_errors(writer.patch_voucher_u32(short, 0 as u32, Little)) {
+        std::types::panic("a filled u16 voucher must reject a later u32 patch")
+    }
+    if data_outcome_has_errors(writer.patch_voucher_u64(long, 0x0102030405060708 as u64, Little)) {
+        std::types::panic("u64 voucher must accept a u64 patch")
+    }
+    let bytes: [u8] = data_outcome_value_or(writer.finish(), [])
+    if bytes.length() != 10 || bytes⁅0⁆ != 0xBE as u8 || bytes⁅1⁆ != 0xEF as u8 {
+        std::types::panic("u16 big-endian patch must land in its own slot only")
     }
 }
 

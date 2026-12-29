@@ -1,18 +1,29 @@
 namespace std.data.binary;
 
-using std.collection::{ArrayList};
-using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_has_errors};
-using std.data.binary.{CodecDiagnostic, DataEndian, codec_diagnostic};
+using std.collection::{ArrayList, HashMap};
+using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed, data_outcome_has_errors};
+using std.data.binary.{CodecDiagnostic, DataEndian, DataPatchVoucher, codec_diagnostic};
 using std.diagnostic::{Span, new_span};
+using std.types::{Option, Some, None};
 
 # BIN1 共用字节写出层：有界写入、计量写入、对齐填充与定宽回填。
 # 写出与计量共享同一组边界规则；`limit == 0` 表示不设容量上限。
-# 回填槽必须先预留再填写，重复填写、漏填、错宽或越界偏移均结构化失败。
+# 回填槽先预留再填写；重复填写、漏填、错宽、跨代、错片段、越界偏移或槽位重叠均结构化失败。
+# 回填凭证绑定本次构建代数、片段身份、槽位、槽宽与编码宽度。
 
 structure DataPatchSite {
+    owner: DataPatchWriterIdentity
+    fragment: u32
+    slot: u32
     offset: usize
     width: usize
+    generation: u64
     filled: bool
+}
+
+# 槽位键：同一 writer 内 (fragment, slot) 唯一；跨 writer 由 owner 与代次二次校验。
+micro data_patch_slot_key(fragment: u32, slot: u32) -> u64 {
+    return ((fragment as u64) << 32) | (slot as u64)
 }
 
 trait DataByteSink {
@@ -28,15 +39,25 @@ trait DataByteSink {
 class DataByteWriter {
     bytes: ArrayList<u8>
     limit: usize
+    generation: u64
+    owner: DataPatchWriterIdentity
     patches: ArrayList<DataPatchSite>
+    patch_index: HashMap<u64, usize>
 }
 
 micro data_byte_writer(limit: usize) -> DataByteWriter {
+    return data_byte_writer_generation(limit, 0)
+}
+
+micro data_byte_writer_generation(limit: usize, generation: u64) -> DataByteWriter {
     let initial: usize = if limit > 0 { limit } else { 16 }
     return DataByteWriter {
         bytes: ArrayList::new(initial),
         limit: limit,
-        patches: ArrayList::new(0)
+        generation: generation,
+        owner: DataPatchWriterIdentity {},
+        patches: ArrayList::new(0),
+        patch_index: HashMap::new(0)
     }
 }
 
@@ -123,7 +144,11 @@ imply DataByteWriter: DataByteSink {
     micro write_bytes(mut self, bytes: [u8]) -> DataOutcome<usize> {
         let count: usize = bytes.length()
         if !self.can_advance(count) {
-            return data_write_limit(self.position(), self.position())
+            # 短写：已接收量为当前位置，目标量为请求字节数；不截断、不谎称全部写入。
+            let at: usize = self.position()
+            return data_outcome_partial(at, [
+                codec_diagnostic(WriteShort, new_span(at, at))
+            ])
         }
         let mut index: usize = 0
         while index < count {
@@ -134,14 +159,14 @@ imply DataByteWriter: DataByteSink {
     }
 
     micro align(mut self, alignment: usize) -> DataOutcome<usize> {
-        if alignment == 0 {
-            return data_write_diag(self.position(), AlignmentZeroWidth, self.position())
+        match data_align_padding(self.position(), alignment) {
+            case None:
+                return data_write_diag(self.position(), AlignmentZeroWidth, self.position())
+            case Some(0):
+                return data_outcome_of(self.position())
+            case Some(padding):
+                return self.write_zeros(padding)
         }
-        let remainder: usize = self.position() % alignment
-        if remainder == 0 {
-            return data_outcome_of(self.position())
-        }
-        return self.write_zeros(alignment - remainder)
     }
 }
 
@@ -179,8 +204,18 @@ imply DataByteWriter {
         return data_outcome_of(self.position())
     }
 
-    # 预留定宽回填槽（宽度只能是 1/2/4/8），返回槽起始偏移。
-    micro reserve_patch(mut self, width: usize) -> DataOutcome<usize> {
+    # 槽位顺序追加且偏移严格递增：新槽与已有槽重叠当且仅当与最后一个槽重叠。
+    private micro site_overlaps(self, offset: usize, width: usize) -> bool {
+        if self.patches.length() == 0 {
+            return false
+        }
+        let last: DataPatchSite = self.patches⁅self.patches.length() - 1⁆
+        return offset < last.offset + last.width
+    }
+
+    # 预留定宽回填槽（宽度只能是 1/2/4/8），返回绑定本 writer 代数的回填凭证。
+    # 同一 (fragment, slot) 重复预留是结构化失败；不同 writer 的凭证由 owner 隔离。
+    micro reserve_patch_in(mut self, fragment: u32, slot: u32, width: usize) -> DataOutcome<DataPatchVoucher> {
         if width != 1 && width != 2 && width != 4 && width != 8 {
             return data_write_diag(self.position(), WritePatchWidthInvalid, self.position())
         }
@@ -188,51 +223,92 @@ imply DataByteWriter {
         if !self.can_advance(width) {
             return data_write_limit(offset, offset)
         }
+        if self.site_overlaps(offset, width) {
+            return data_write_diag(offset, WritePatchOverlap, offset)
+        }
+        let key: u64 = data_patch_slot_key(fragment, slot)
+        if self.patch_index.get(key).is_some() {
+            return data_write_diag(offset, WritePatchSlotInvalid, offset)
+        }
         let mut index: usize = 0
         while index < width {
             self.append_byte(0 as u8)
             index = index + 1
         }
-        self.patches.push(DataPatchSite { offset: offset, width: width, filled: false })
-        return data_outcome_of(offset)
+        let site: DataPatchSite = DataPatchSite {
+            owner: self.owner,
+            fragment: fragment,
+            slot: slot,
+            offset: offset,
+            width: width,
+            generation: self.generation,
+            filled: false
+        }
+        self.patch_index.insert(key, self.patches.length())
+        self.patches.push(site)
+        let voucher: DataPatchVoucher = DataPatchVoucher {
+            owner: self.owner,
+            fragment: fragment,
+            slot: slot,
+            offset: offset,
+            width: width,
+            generation: self.generation
+        }
+        return data_outcome_of(voucher)
     }
 
-    micro find_patch(self, offset: usize) -> i32 {
-        let mut index: usize = 0
-        while index < self.patches.length() {
-            if self.patches⁅index⁆.offset == offset {
-                return index as i32
-            }
-            index = index + 1
+    # 凭凭证领取槽位：核对 owner、代数、槽位键、偏移、宽度与越界；全部通过后才置 filled。
+    micro claim_voucher(mut self, voucher: DataPatchVoucher) -> DataOutcome<usize> {
+        if voucher.owner != self.owner {
+            return data_write_diag(voucher.offset, WritePatchSlotInvalid, voucher.offset)
         }
-        return -1
-    }
-
-    micro claim_patch(mut self, offset: usize, width: usize) -> DataOutcome<usize> {
-        let found: i32 = self.find_patch(offset)
-        if found < 0 {
-            return data_write_diag(offset, WritePatchOutOfRange, offset)
+        if voucher.generation != self.generation {
+            return data_write_diag(voucher.offset, WritePatchGenerationMismatch, voucher.offset)
         }
-        let site: DataPatchSite = self.patches⁅found as usize⁆
+        let key: u64 = data_patch_slot_key(voucher.fragment, voucher.slot)
+        let found: Option<usize> = self.patch_index.get(key)
+        if found.is_none() {
+            return data_write_diag(voucher.offset, WritePatchSlotInvalid, voucher.offset)
+        }
+        let site_index: usize = found.unwrap()
+        let site: DataPatchSite = self.patches⁅site_index⁆
+        if site.generation != voucher.generation {
+            return data_write_diag(voucher.offset, WritePatchGenerationMismatch, voucher.offset)
+        }
+        if site.offset != voucher.offset {
+            return data_write_diag(voucher.offset, WritePatchFragmentMismatch, voucher.offset)
+        }
         if site.filled {
-            return data_write_diag(offset, WritePatchDuplicate, offset)
+            return data_write_diag(voucher.offset, WritePatchDuplicate, voucher.offset)
         }
-        if site.width != width {
-            return data_write_diag(offset, WritePatchWidthInvalid, offset)
+        if site.width != voucher.width {
+            return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
         }
-        self.patches⁅found as usize⁆ = DataPatchSite {
+        if voucher.offset + voucher.width > self.bytes.length() {
+            return data_write_diag(voucher.offset, WritePatchOutOfRange, voucher.offset)
+        }
+        self.patches⁅site_index⁆ = DataPatchSite {
+            owner: site.owner,
+            fragment: site.fragment,
+            slot: site.slot,
             offset: site.offset,
             width: site.width,
+            generation: site.generation,
             filled: true
         }
-        return data_outcome_of(offset)
+        return data_outcome_of(voucher.offset)
     }
 
-    micro patch_u16(mut self, offset: usize, value: u16, endian: DataEndian) -> DataOutcome<usize> {
-        let claimed: DataOutcome<usize> = self.claim_patch(offset, 2)
+    # 宽写校验与领取必须在写字节之前完成：凭证宽度与本次操作宽度不符时零字节改动。
+    micro patch_voucher_u16(mut self, voucher: DataPatchVoucher, value: u16, endian: DataEndian) -> DataOutcome<usize> {
+        if voucher.width != 2 {
+            return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
             let low: u8 = (value & (0xFF as u16)) as u8
             let high: u8 = ((value >> 8) & (0xFF as u16)) as u8
+            let offset: usize = voucher.offset
             match endian {
                 case Little:
                     self.bytes⁅offset⁆ = low
@@ -245,10 +321,14 @@ imply DataByteWriter {
         return claimed
     }
 
-    micro patch_u32(mut self, offset: usize, value: u32, endian: DataEndian) -> DataOutcome<usize> {
-        let claimed: DataOutcome<usize> = self.claim_patch(offset, 4)
+    micro patch_voucher_u32(mut self, voucher: DataPatchVoucher, value: u32, endian: DataEndian) -> DataOutcome<usize> {
+        if voucher.width != 4 {
+            return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
             let mask: u32 = 0xFF as u32
+            let offset: usize = voucher.offset
             let mut index: usize = 0
             while index < 4 {
                 let mut shift: u32 = 0
@@ -265,10 +345,14 @@ imply DataByteWriter {
         return claimed
     }
 
-    micro patch_u64(mut self, offset: usize, value: u64, endian: DataEndian) -> DataOutcome<usize> {
-        let claimed: DataOutcome<usize> = self.claim_patch(offset, 8)
+    micro patch_voucher_u64(mut self, voucher: DataPatchVoucher, value: u64, endian: DataEndian) -> DataOutcome<usize> {
+        if voucher.width != 8 {
+            return data_write_diag(voucher.offset, WritePatchWidthInvalid, voucher.offset)
+        }
+        let claimed: DataOutcome<usize> = self.claim_voucher(voucher)
         if !data_outcome_has_errors(claimed) {
             let mask: u64 = 0xFF as u64
+            let offset: usize = voucher.offset
             let mut index: usize = 0
             while index < 8 {
                 let mut shift: u64 = 0
@@ -283,6 +367,11 @@ imply DataByteWriter {
             }
         }
         return claimed
+    }
+
+    # 未经验证的当前字节快照：供回填前计算校验和/布局复核；不校验预留槽是否已填写。
+    micro snapshot(self) -> [u8] {
+        return self.bytes.to_array()
     }
 
     # 结束写出：所有预留槽必须已填写，否则返回带未填诊断的部分结果。
@@ -304,7 +393,7 @@ imply DataByteWriter {
 }
 
 # 计量写出器：与 DataByteWriter 使用同一套容量与对齐规则，只累计长度不保存字节。
-structure DataMeasureSink {
+struct DataMeasureSink {
     offset: usize
     limit: usize
 }
@@ -339,14 +428,14 @@ imply DataMeasureSink: DataByteSink {
     }
 
     micro align(mut self, alignment: usize) -> DataOutcome<usize> {
-        if alignment == 0 {
-            return data_write_diag(self.offset, AlignmentZeroWidth, self.offset)
+        match data_align_padding(self.offset, alignment) {
+            case None:
+                return data_write_diag(self.offset, AlignmentZeroWidth, self.offset)
+            case Some(0):
+                return data_outcome_of(self.offset)
+            case Some(padding):
+                return self.advance(padding)
         }
-        let remainder: usize = self.offset % alignment
-        if remainder == 0 {
-            return data_outcome_of(self.offset)
-        }
-        return self.advance(alignment - remainder)
     }
 }
 
