@@ -1,5 +1,7 @@
 namespace std.data.text.von;
 
+using std.data.text.von;
+
 using std.collection.{ArrayList};
 using std.data.text.{DataToken, LexScanner, TextSource, TokenStream, lex_scanner, token_stream};
 using std.diagnostic.{new_span};
