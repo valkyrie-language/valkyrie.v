@@ -995,7 +995,7 @@ micro valkyrie_parse_cst_document(path: utf8, source: TextSource) -> ValkyrieCst
     }
     let cst: SyntaxTree<ValkyrieTokenKind, ValkyrieSyntaxKind> = match parser.builder_tree() {
         case Some(tree): tree
-        case None: new_syntax_tree_for(new_syntax_node(File, 0, [new_syntax_missing(0, "valkyrie.parse.empty")]), source)
+        case None: new_syntax_tree_for::<ValkyrieTokenKind, ValkyrieSyntaxKind>(new_syntax_node::<ValkyrieTokenKind, ValkyrieSyntaxKind>(File, 0, [new_syntax_missing::<ValkyrieTokenKind, ValkyrieSyntaxKind>(0, "valkyrie.parse.empty")]), source)
     }
     return ValkyrieCstParseOutput {
         diagnostics: diagnostics.to_array(),

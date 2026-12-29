@@ -2,7 +2,7 @@ namespace std.data.text.valkyrie;
 
 using std.data.text.valkyrie;
 
-using std.text.{Utf8Builder, Utf8ByteIndicator, byte_indicates};
+using std.text.{Utf8Builder};
 
 # 引号捕获与转义解码的唯一实现（§4.10）：
 # - 词法只按等长引号串记录原始捕获，不解码、不决定 char/文本类型。
@@ -21,16 +21,12 @@ structure ValkyrieQuoteCapture {
 }
 
 micro valkyrie_source_chars(source: utf8) -> [char] {
-    let mut iter: Utf8ByteIndicator = byte_indicates(source)
     let mut chars: [char] = []
-    let mut running: bool = true
-    while running {
-        match iter.next() {
-            case Some(item):
-                chars = chars ++ [item.1]
-            case None:
-                running = false
-        }
+    let mut offset: usize = 0
+    let total: usize = source.byte_length()
+    while offset < total {
+        chars = chars ++ [source.character_at_byte(offset)]
+        offset = offset + source.char_width_at(offset)
     }
     return chars
 }
@@ -145,16 +141,6 @@ micro valkyrie_parse_quote_capture(raw: utf8, base: usize) -> Option<ValkyrieQuo
         content_stop: length - run,
         span: ValkyrieSpan { start: base, stop: base + length }
     })
-}
-
-micro valkyrie_chars_text(chars: [char], start: usize, stop: usize) -> utf8 {
-    let mut builder: Utf8Builder = Utf8Builder::new(stop - start)
-    let mut index: usize = start
-    while index < stop && index < chars.length() {
-        builder.append(chars⁅index⁆)
-        index = index + 1
-    }
-    return builder.build()
 }
 
 micro valkyrie_hex_digit_value(ch: char) -> i32 {

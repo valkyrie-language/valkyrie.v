@@ -52,7 +52,7 @@ micro von_lex_string(scanner: LexScanner<unit>, tokens: ArrayList<DataToken<VonT
         case Some(_):
             ()
         case None:
-            return Fail(new_von_diagnostic("字符串缺少结束引号", start, start))
+            return von_fail(new_von_diagnostic("字符串缺少结束引号", start, start))
     }
     let mut running: bool = true
     while running {
@@ -66,14 +66,14 @@ micro von_lex_string(scanner: LexScanner<unit>, tokens: ArrayList<DataToken<VonT
                             ()
                         }
                     von_emit(tokens, StringLiteral, start, scanner.position())
-                    return Fine(())
+                    return von_fine(())
                 }
                 if ch == '\\' {
                     match scanner.advance() {
                         case Some(_):
                             ()
                         case None:
-                            return Fail(new_von_diagnostic("字符串转义缺少后续字符", start, scanner.position()))
+                            return von_fail(new_von_diagnostic("字符串转义缺少后续字符", start, scanner.position()))
                         }
                 }
                 match scanner.advance() {
@@ -83,10 +83,14 @@ micro von_lex_string(scanner: LexScanner<unit>, tokens: ArrayList<DataToken<VonT
                         ()
                     }
             case None:
-                return Fail(new_von_diagnostic("字符串缺少结束引号", start, scanner.position()))
+                return von_fail(new_von_diagnostic("字符串缺少结束引号", start, scanner.position()))
             }
     }
-    return Fine(())
+    return von_fine(())
+}
+
+micro von_after_offset(position: usize) -> usize {
+    return position + 1
 }
 
 micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
@@ -145,7 +149,7 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                         case Fine(_):
                             ()
                         case Fail(error):
-                            return Fail(error)
+                            return von_fail(error)
                     }
                 }
                 else if is_von_digit(ch) || ch == '-' {
@@ -187,12 +191,12 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                     }
                 }
                 else:
-                    return Fail(new_von_diagnostic("存在无法识别的 VON 字符", start, start + 1))
+                    return von_fail(new_von_diagnostic("存在无法识别的 VON 字符", scanner.position(), von_after_offset(scanner.position())))
             case None:
                 running = false
         }
     }
 
     von_emit(tokens, EndOfFile, scanner.position(), scanner.position())
-    return Fine(token_stream(tokens.to_array(), von_is_trivia))
+    return von_fine(token_stream(tokens.to_array(), von_is_trivia))
 }

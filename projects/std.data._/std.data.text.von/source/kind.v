@@ -15,3 +15,38 @@ enums VonTokenKind {
     Comma
     EndOfFile
 }
+
+micro von_kind_is_colon(kind: VonTokenKind) -> bool {
+    match kind {
+        case Colon: true
+        else: false
+    }
+}
+
+micro von_kind_is_comma(kind: VonTokenKind) -> bool {
+    match kind {
+        case Comma: true
+        else: false
+    }
+}
+
+micro von_kind_is_right_brace(kind: VonTokenKind) -> bool {
+    match kind {
+        case RightBrace: true
+        else: false
+    }
+}
+
+micro von_kind_is_right_bracket(kind: VonTokenKind) -> bool {
+    match kind {
+        case RightBracket: true
+        else: false
+    }
+}
+
+micro von_kind_is_end_of_file(kind: VonTokenKind) -> bool {
+    match kind {
+        case EndOfFile: true
+        else: false
+    }
+}

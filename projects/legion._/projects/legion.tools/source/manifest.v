@@ -137,7 +137,7 @@ micro legion_read_manifest_text(path: utf8, language: utf8) -> VonParseResult<ut
 micro legion_read_von_document(path: utf8, language: utf8) -> VonParseResult<VonValue> {
     match legion_read_manifest_text(path, language) {
         case Fine(text):
-            return parse_von(text_source_for_label("legion.manifest:" + path, 0, text))
+            return parse_von(text_source_for_label("legion.manifest:" ++ path, 0, text))
         case Fail(error):
             return Fail(error)
     }
@@ -437,7 +437,7 @@ micro legion_workspace_manifest_from_von(document: VonValue, language: utf8) -> 
 micro legion_read_project_manifest(path: utf8, workspace_auto_core: bool, workspace_auto_std: bool, has_workspace_default: bool, language: utf8) -> VonParseResult<LegionProjectManifest> {
     match legion_read_manifest_text(path, language) {
         case Fine(text):
-            match parse_von(text_source_for_label("legion.project-manifest:" + path, 0, text)) {
+            match parse_von(text_source_for_label("legion.project-manifest:" ++ path, 0, text)) {
                 case Fine(document):
                     return legion_project_manifest_from_von(document, digest_hex_text(digest_sha256(text.bytes())), workspace_auto_core, workspace_auto_std, has_workspace_default, language)
                 case Fail(error):

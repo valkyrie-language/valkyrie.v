@@ -149,7 +149,7 @@ micro valkyrie_parse_source(mut reads: SessionReads, file: SessionFileId, mut pa
     let frozen: SessionSource = original.unwrap()
     let source: utf8 = frozen.text
     let file: SessionFileId = frozen.file
-    let source_label: utf8 = "nyar.language.valkyrie.session:" + file.package_id + ":" + file.path
+    let source_label: utf8 = "nyar.language.valkyrie.session:" ++ file.package_id ++ ":" ++ file.path
     let source_snapshot: TextSource = text_source_for_label(source_label, frozen.version as usize, source)
     match parse_valkyrie_document(file.path, source_snapshot) {
         case Fine(document):

@@ -139,7 +139,7 @@ private micro locale_bundle_read_text(mut cursor: DataByteCursor) -> Result<utf8
                 index = index + 1
             }
             return Fine(std::text::Utf8Text::from_bytes_unchecked(chunk.to_array()))
-        case Fail(_):
+        case Failed(_):
             return Fail("locale bundle text field truncated")
     }
 }

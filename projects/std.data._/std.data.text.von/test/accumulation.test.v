@@ -53,7 +53,7 @@ micro test_von_parse_array_keeps_items() -> unit {
     match parse_von(text_source_for_label("von.test:array", 0, "[1, 2, 3]")) {
         case Fine(value):
             match value {
-                case Array(items):
+                case Sequence(items):
                     if items.length() != 3 {
                         panic("数组元素必须完整保留")
                     }
@@ -86,7 +86,7 @@ micro test_von_single_string_array_not_swallowed() -> unit {
                         panic("members 字段必须保留")
                     }
                     match fields[0].value {
-                        case Array(items):
+                        case Sequence(items):
                             if items.length() != 1 {
                                 panic("单元素字符串数组必须恰有一个元素，不得被吞成右括号")
                             }
@@ -153,7 +153,7 @@ micro test_von_array_objects_and_trailing_comma() -> unit {
                         panic("数组尾部逗号后对象字段必须继续解析")
                     }
                     match fields[0].value {
-                        case Array(items):
+                        case Sequence(items):
                             if items.length() != 2 {
                                 panic("build 数组两个对象元素必须全部保留")
                             }

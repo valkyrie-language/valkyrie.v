@@ -337,7 +337,7 @@ micro legion_diagnostic_entries_for_language(packages: [LegionLocalePackage], la
 
 # 从语言包 locale/<language>.von 文本构造资源记录，供原生交付资源包编码。
 micro locale_resources_from_text(source: utf8, language: utf8, path: utf8, owner: utf8) -> [LocaleResource] {
-    let source_label: utf8 = "legion.locale-resource:" + owner + ":" + language + ":" + path
+    let source_label: utf8 = "legion.locale-resource:" ++ owner ++ ":" ++ language ++ ":" ++ path
     match parse_von(text_source_for_label(source_label, 0, source)) {
         case Fine(value):
             let fields: [VonField] = von_as_object(value)

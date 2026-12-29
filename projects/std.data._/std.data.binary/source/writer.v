@@ -72,6 +72,11 @@ micro data_write_diag<T>(placeholder: T, kind: CodecDiagnostic, at: usize) -> Da
     return data_outcome_partial(placeholder, [codec_diagnostic(kind, span)])
 }
 
+micro data_write_patch_failure(kind: CodecDiagnostic, at: usize) -> DataOutcome<DataPatchVoucher> {
+    let span: Span = new_span(at, at)
+    return data_outcome_failed([codec_diagnostic(kind, span)])
+}
+
 imply DataByteWriter: DataByteSink {
     micro position(self) -> usize {
         return self.bytes.length()
@@ -221,18 +226,18 @@ imply DataByteWriter {
     # 同一 (fragment, slot) 重复预留是结构化失败；不同 writer 的凭证由 owner 隔离。
     micro reserve_patch_in(mut self, fragment: u32, slot: u32, width: usize, endian: DataEndian) -> DataOutcome<DataPatchVoucher> {
         if width != 1 && width != 2 && width != 4 && width != 8 {
-            return data_write_diag(self.position(), WritePatchWidthInvalid, self.position())
+            return data_write_patch_failure(WritePatchWidthInvalid, self.position())
         }
         let offset: usize = self.position()
         if !self.can_advance(width) {
-            return data_write_limit(offset, offset)
+            return data_write_patch_failure(WriteLimitExceeded, offset)
         }
         if self.site_overlaps(offset, width) {
-            return data_write_diag(offset, WritePatchOverlap, offset)
+            return data_write_patch_failure(WritePatchOverlap, offset)
         }
         let key: u64 = data_patch_slot_key(fragment, slot)
         if self.patch_index.get(key).is_some() {
-            return data_write_diag(offset, WritePatchSlotInvalid, offset)
+            return data_write_patch_failure(WritePatchSlotInvalid, offset)
         }
         let mut index: usize = 0
         while index < width {

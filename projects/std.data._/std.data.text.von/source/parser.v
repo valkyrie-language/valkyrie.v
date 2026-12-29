@@ -63,7 +63,7 @@ private micro von_hex4(text: utf8, start: usize) -> i32 {
 private micro von_decode_string(raw: utf8, source_start: usize) -> VonParseResult<utf8> {
     let length: usize = raw.byte_length()
     if length < 2 {
-        return Fail(von_value_diagnostic("字符串字面量缺少引号", source_start, source_start + 1))
+        return von_fail(von_value_diagnostic("字符串字面量缺少引号", source_start, source_start + 1))
     }
     let inner: utf8 = raw.byte_slice(1, length - 2)
     let inner_length: usize = inner.byte_length()
@@ -78,32 +78,32 @@ private micro von_decode_string(raw: utf8, source_start: usize) -> VonParseResul
         }
         else {
             if i + 1 >= inner_length {
-                return Fail(von_value_diagnostic("字符串转义缺少后续字符", source_start + 1 + i, source_start + 2 + i))
+                return von_fail(von_value_diagnostic("字符串转义缺少后续字符", source_start + 1 + i, source_start + 2 + i))
             }
             let esc: u8 = inner.byte_at(i + 1)
             if esc == 0x75 {
                 if i + 6 > inner_length {
-                    return Fail(von_value_diagnostic("\\u 转义不足四位十六进制", source_start + 1 + i, source_start + 2 + i))
+                    return von_fail(von_value_diagnostic("\\u 转义不足四位十六进制", source_start + 1 + i, source_start + 2 + i))
                 }
                 let first: i32 = von_hex4(inner, i + 2)
                 if first < 0 {
-                    return Fail(von_value_diagnostic("\\u 转义含非十六进制字符", source_start + 1 + i, source_start + 3 + i))
+                    return von_fail(von_value_diagnostic("\\u 转义含非十六进制字符", source_start + 1 + i, source_start + 3 + i))
                 }
                 let mut code: u32 = first as u32
                 let mut consumed: usize = 6
                 if code >= 0xD800 && code <= 0xDBFF {
                     if i + 12 > inner_length || inner.byte_at(i + 6) != 0x5C || inner.byte_at(i + 7) != 0x75 {
-                        return Fail(von_value_diagnostic("高代理项后缺少低代理项 \\u 转义", source_start + 1 + i, source_start + 7 + i))
+                        return von_fail(von_value_diagnostic("高代理项后缺少低代理项 \\u 转义", source_start + 1 + i, source_start + 7 + i))
                     }
                     let second: i32 = von_hex4(inner, i + 8)
                     if second < 0 || second < 0xDC00 || second > 0xDFFF {
-                        return Fail(von_value_diagnostic("低代理项码位非法", source_start + 7 + i, source_start + 13 + i))
+                        return von_fail(von_value_diagnostic("低代理项码位非法", source_start + 7 + i, source_start + 13 + i))
                     }
                     code = 0x10000 + ((code - 0xD800) << 10) + (second as u32 - 0xDC00)
                     consumed = 12
                 }
                 else if code >= 0xDC00 && code <= 0xDFFF {
-                    return Fail(von_value_diagnostic("存在落单低代理项", source_start + 1 + i, source_start + 7 + i))
+                    return von_fail(von_value_diagnostic("存在落单低代理项", source_start + 1 + i, source_start + 7 + i))
                 }
                 builder.append(code as char)
                 i = i + consumed
@@ -112,19 +112,19 @@ private micro von_decode_string(raw: utf8, source_start: usize) -> VonParseResul
                 match esc {
                     case 0x62: builder.append(0x08 as char); i = i + 2
                     case 0x66: builder.append(0x0C as char); i = i + 2
-                    case 0x6E: builder.append('\n'); i = i + 2
-                    case 0x72: builder.append('\r'); i = i + 2
-                    case 0x74: builder.append('\t'); i = i + 2
-                    case 0x22: builder.append('"'); i = i + 2
-                    case 0x5C: builder.append('\\'); i = i + 2
-                    case 0x2F: builder.append('/'); i = i + 2
+                    case 0x6E: builder.append('\n' as char); i = i + 2
+                    case 0x72: builder.append('\r' as char); i = i + 2
+                    case 0x74: builder.append('\t' as char); i = i + 2
+                    case 0x22: builder.append('"' as char); i = i + 2
+                    case 0x5C: builder.append('\\' as char); i = i + 2
+                    case 0x2F: builder.append('/' as char); i = i + 2
                     else:
-                        return Fail(von_value_diagnostic("不支持的字符串转义序列", source_start + 1 + i, source_start + 3 + i))
+                        return von_fail(von_value_diagnostic("不支持的字符串转义序列", source_start + 1 + i, source_start + 3 + i))
                 }
             }
         }
     }
-    return Fine(builder.build())
+    return von_fine(builder.build())
 }
 
 micro von_next(cursor: TokenStreamCursor<VonTokenKind>) -> Option<DataToken<VonTokenKind>> {
@@ -137,22 +137,22 @@ private micro von_token_value(token: DataToken<VonTokenKind>, cursor: TokenStrea
         case StringLiteral:
             match von_decode_string(von_source_slice(source, token), token.span.start) {
                 case Fine(decoded):
-                    return Fine(Text(decoded))
+                    return von_fine(von_text(decoded))
                 case Fail(error):
-                    return Fail(error)
+                    return von_fail(error)
             }
         case NumberLiteral:
-            return Fine(Number(von_source_slice(source, token)))
+            return von_fine(von_number(von_source_slice(source, token)))
         case BooleanLiteral:
-            return Fine(Flag(von_source_slice(source, token) == "true"))
+            return von_fine(von_flag(von_source_slice(source, token) == "true"))
         case Identifier:
-            return Fine(Name(von_source_slice(source, token)))
+            return von_fine(von_name(von_source_slice(source, token)))
         case LeftBrace:
             return von_parse_object(cursor, source)
         case LeftBracket:
             return von_parse_array(cursor, source)
         else:
-            return Fail(von_value_diagnostic("当前位置不能解析为 VON 值", token.span.start, von_token_stop(token)))
+            return von_fail(von_value_diagnostic("当前位置不能解析为 VON 值", token.span.start, von_token_stop(token)))
     }
 }
 
@@ -162,18 +162,18 @@ private micro von_parse_value(cursor: TokenStreamCursor<VonTokenKind>, source: T
             return von_token_value(token, cursor, source)
         case None:
             let eof: usize = source.byte_length
-            return Fail(von_value_diagnostic("当前位置不能解析为 VON 值", eof, eof + 1))
+            return von_fail(von_value_diagnostic("当前位置不能解析为 VON 值", eof, eof + 1))
     }
 }
 
 private micro von_parse_field_name(source: TextSource, token: DataToken<VonTokenKind>) -> VonParseResult<utf8> {
     match token.kind {
         case Identifier:
-            return Fine(von_source_slice(source, token))
+            return von_fine(von_source_slice(source, token))
         case StringLiteral:
             return von_decode_string(von_source_slice(source, token), token.span.start)
         else:
-            return Fail(von_value_diagnostic("对象字段名必须是标识符或字符串", token.span.start, von_token_stop(token)))
+            return von_fail(von_value_diagnostic("对象字段名必须是标识符或字符串", token.span.start, von_token_stop(token)))
     }
 }
 
@@ -185,7 +185,7 @@ private micro von_parse_object_member(cursor: TokenStreamCursor<VonTokenKind>, s
                 return Some(von_value_diagnostic("对象字段名不能为空", key_token.span.start, von_token_stop(key_token)))
             }
             match von_next(cursor) {
-                case Some(colon) if colon.kind == Colon:
+                case Some(colon) if von_kind_is_colon(colon.kind):
                     ()
                 case Some(token):
                     return Some(von_value_diagnostic("对象字段名后缺少冒号", token.span.start, von_token_stop(token)))
@@ -207,91 +207,91 @@ private micro von_parse_object_member(cursor: TokenStreamCursor<VonTokenKind>, s
 private micro von_parse_object(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     let mut fields: ArrayList<VonField> = ArrayList::new(0)
     match von_next(cursor) {
-        case Some(close) if close.kind == RightBrace:
-            return Fine(Object(fields.to_array()))
+        case Some(close) if von_kind_is_right_brace(close.kind):
+            return von_fine(von_object(fields.to_array()))
         case Some(key_token):
             let first_error: Option<Diagnostic> = von_parse_object_member(cursor, source, key_token, fields)
             match first_error {
                 case Some(error):
-                    return Fail(error)
+                    return von_fail(error)
                 case None:
                     ()
             }
         case None:
-            return Fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
+            return von_fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
     }
     let mut running: bool = true
     while running {
         match von_next(cursor) {
-            case Some(comma) if comma.kind == Comma:
+            case Some(comma) if von_kind_is_comma(comma.kind):
                 match von_next(cursor) {
                     # VON 允许尾逗号（仓库真实 legion.von 与 locale 文件大量使用）；
                     # 但不允许孤立逗号 {,} 或连续逗号，后者进入字段名分支报错。
-                    case Some(close) if close.kind == RightBrace:
+                    case Some(close) if von_kind_is_right_brace(close.kind):
                         running = false
                     case Some(key_token):
                         let error: Option<Diagnostic> = von_parse_object_member(cursor, source, key_token, fields)
                         match error {
                             case Some(diagnostic):
-                                return Fail(diagnostic)
+                                return von_fail(diagnostic)
                             case None:
                                 ()
                         }
                     case None:
-                        return Fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
+                        return von_fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
                 }
-            case Some(close) if close.kind == RightBrace:
+            case Some(close) if von_kind_is_right_brace(close.kind):
                 running = false
             case Some(token):
-                return Fail(von_value_diagnostic("对象字段后缺少逗号或结束大括号", token.span.start, von_token_stop(token)))
+                return von_fail(von_value_diagnostic("对象字段后缺少逗号或结束大括号", token.span.start, von_token_stop(token)))
             case None:
-                return Fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
+                return von_fail(new_von_diagnostic("对象缺少结束大括号", source.byte_length, source.byte_length + 1))
         }
     }
-    return Fine(Object(fields.to_array()))
+    return von_fine(von_object(fields.to_array()))
 }
 
 private micro von_parse_array(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     let mut items: ArrayList<VonValue> = ArrayList::new(0)
     match von_next(cursor) {
-        case Some(close) if close.kind == RightBracket:
-            return Fine(Array(items.to_array()))
+        case Some(close) if von_kind_is_right_bracket(close.kind):
+            return von_fine(von_array(items.to_array()))
         case Some(first):
             match von_token_value(first, cursor, source) {
                 case Fine(parsed):
                     items.push(parsed)
                 case Fail(error):
-                    return Fail(error)
+                    return von_fail(error)
             }
         case None:
-            return Fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
+            return von_fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
     }
     let mut running: bool = true
     while running {
         match von_next(cursor) {
-            case Some(comma) if comma.kind == Comma:
+            case Some(comma) if von_kind_is_comma(comma.kind):
                 match von_next(cursor) {
-                    case Some(close) if close.kind == RightBracket:
+                    case Some(close) if von_kind_is_right_bracket(close.kind):
                         running = false
                     case Some(next_token):
                         match von_token_value(next_token, cursor, source) {
                             case Fine(parsed):
                                 items.push(parsed)
                             case Fail(error):
-                                return Fail(error)
+                                return von_fail(error)
                         }
                     case None:
-                        return Fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
+                        return von_fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
                 }
-            case Some(close) if close.kind == RightBracket:
+            case Some(close) if von_kind_is_right_bracket(close.kind):
                 running = false
             case Some(token):
-                return Fail(von_value_diagnostic("数组元素后缺少逗号或结束方括号", token.span.start, von_token_stop(token)))
+                return von_fail(von_value_diagnostic("数组元素后缺少逗号或结束方括号", token.span.start, von_token_stop(token)))
             case None:
-                return Fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
+                return von_fail(new_von_diagnostic("数组缺少结束方括号", source.byte_length, source.byte_length + 1))
         }
     }
-    return Fine(Array(items.to_array()))
+    return von_fine(von_array(items.to_array()))
 }
 
 micro parse_von_tokens(stream: TokenStream<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
@@ -299,13 +299,13 @@ micro parse_von_tokens(stream: TokenStream<VonTokenKind>, source: TextSource) ->
     match von_parse_value(cursor, source) {
         case Fine(parsed):
             match von_next(cursor) {
-                case Some(tail) if tail.kind != EndOfFile:
-                    return Fail(von_value_diagnostic("VON 文档尾部存在多余内容", tail.span.start, von_token_stop(tail)))
+                case Some(tail) if !von_kind_is_end_of_file(tail.kind):
+                    return von_fail(von_value_diagnostic("VON 文档尾部存在多余内容", tail.span.start, von_token_stop(tail)))
                 else:
-                    return Fine(parsed)
+                    return von_fine(parsed)
             }
         case Fail(error):
-            return Fail(error)
+            return von_fail(error)
     }
 }
 
@@ -314,6 +314,6 @@ micro parse_von(snapshot: TextSource) -> VonParseResult<VonValue> {
         case Fine(stream):
             return parse_von_tokens(stream, snapshot)
         case Fail(error):
-            return Fail(error)
+            return von_fail(error)
     }
 }

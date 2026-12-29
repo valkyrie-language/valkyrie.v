@@ -251,7 +251,7 @@ micro node_pointer_store(mut builder: X64ModuleBuilder, target: X64FunctionId, b
 # typed storage owners use the explicit storage helpers instead.
 micro node_checked_memory_pointee(table: TypeTable, pointer: NodeValue, ty: TypeId, write: bool) -> Result<TypeId, utf8> {
     if pointer.words.length() != 1 { return Fail("invalid data pointer carrier") }
-    let record = match type_table_data_pointer(table, pointer.ty) {
+    let record: TypeRecord = match type_table_data_pointer(table, pointer.ty) {
         case Some(value): value
         case None: return Fail("pointer is not a data pointer")
     }

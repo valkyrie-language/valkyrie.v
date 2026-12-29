@@ -148,6 +148,16 @@ micro data_align_padding(position: usize, alignment: usize) -> Option<usize> {
 class DataPatchWriterIdentity {
 }
 
+imply DataPatchWriterIdentity: std::operator::Equal {
+    infix `==`(self, other: Self): bool {
+        return std::operator::reference_equal(self, other)
+    }
+
+    infix `!=`(self, other: Self): bool {
+        return !(self == other)
+    }
+}
+
 structure DataPatchVoucher {
     owner: DataPatchWriterIdentity
     fragment: u32

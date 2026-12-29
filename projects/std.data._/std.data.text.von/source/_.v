@@ -16,6 +16,16 @@ unite VonParseResult<T> {
     Fail { error: Diagnostic }
 }
 
+micro von_fine<T>(value: T) -> VonParseResult<T> {
+    let parsed: VonParseResult<T> = Fine { value: value }
+    return parsed
+}
+
+micro von_fail<T>(error: Diagnostic) -> VonParseResult<T> {
+    let parsed: VonParseResult<T> = Fail { error: error }
+    return parsed
+}
+
 micro new_von_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
     return von_diagnostic(VonDefect { detail: message }, new_span(start, stop))
 }

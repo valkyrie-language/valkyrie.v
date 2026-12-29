@@ -705,7 +705,7 @@ micro pe_write_native_image(image: PeNativeImage) -> Result<[u8], utf8> {
         while fixup_index < image.text_rel32_fixups.length() {
             let fixup: PeRel32Fixup = image.text_rel32_fixups⁅fixup_index⁆
             let field: usize = fixup.field as usize
-            if field >= text_writer.position() || 4 > text_writer.position() - field {
+            if field >= text_writer.position() || (4 as usize) > text_writer.position() - field {
                 return Fail("导入修复项字段越界")
             }
             if !layout.has_idata {

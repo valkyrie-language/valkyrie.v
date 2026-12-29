@@ -13,7 +13,7 @@ unite VonValue {
     [constructor]
     Name { value: utf8 }
     [constructor]
-    Array { items: [VonValue] }
+    Sequence { items: [VonValue] }
     [constructor]
     Object { fields: [VonField] }
     Empty
@@ -22,6 +22,30 @@ unite VonValue {
 structure VonField {
     name: utf8
     value: VonValue
+}
+
+micro von_text(value: utf8) -> VonValue {
+    return Text { value: value }
+}
+
+micro von_flag(value: bool) -> VonValue {
+    return Flag { value: value }
+}
+
+micro von_number(value: utf8) -> VonValue {
+    return Number { value: value }
+}
+
+micro von_name(value: utf8) -> VonValue {
+    return Name { value: value }
+}
+
+micro von_array(items: [VonValue]) -> VonValue {
+    return Sequence { items: items }
+}
+
+micro von_object(fields: [VonField]) -> VonValue {
+    return Object { fields: fields }
 }
 
 micro new_von_field(name: utf8, value: VonValue) -> VonField {
@@ -83,7 +107,7 @@ micro von_as_bool(value: VonValue) -> bool {
 
 micro von_as_array(value: VonValue) -> [VonValue] {
     match value {
-        case Array(items):
+        case Sequence(items):
             return items
         else:
             return []

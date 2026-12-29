@@ -38,6 +38,7 @@ micro node_array_construction_plan(records: NodeRecordLayouts, table: TypeTable,
             match choice {
                 case ProvidedRepresentation { candidate }: return Fail("array provider carrier construction is not bound")
                 case DeclaredDefault: ()
+                case OrdinaryRepresentation: ()
             }
         case None: ()
     }

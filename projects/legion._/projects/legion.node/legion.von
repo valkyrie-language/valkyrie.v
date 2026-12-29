@@ -6,6 +6,7 @@
     artifact: "library",
     dependencies: {
         "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" },
         "std.data.text.von": { version: "workspace" },
         "nyar": { version: "workspace" },
         "valkyrie.toolchain": { version: "workspace" },

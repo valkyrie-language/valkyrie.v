@@ -492,7 +492,7 @@ private micro macro_walk(
                         diagnostics.push(Diagnostic {
                             code: "valkyrie.macro.duplicate_definition",
                             severity: Error,
-                            message: "duplicate macro definition: " + name,
+                            message: "duplicate macro definition: " ++ name,
                             span: new_span(offset, offset + text_length),
                             related: bindings⁅existing as usize⁆.definition_span
                         })
@@ -513,7 +513,7 @@ private micro macro_walk(
                             diagnostics.push(Diagnostic {
                                 code: "valkyrie.macro.duplicate_parameter",
                                 severity: Error,
-                                message: "duplicate macro parameter in definition: " + name,
+                                message: "duplicate macro parameter in definition: " ++ name,
                                 span: new_span(offset, offset + text_length),
                                 related: new_span(0, 0)
                             })
@@ -626,17 +626,17 @@ private micro macro_render_range(
                     match kind {
                         case MacroDefinition:
                             # 宏定义体是模板声明本身，保留原文交由正常声明收集与后续捕获规则处理。
-                            out = out + view.source.text.byte_slice(c_start, c_len)
+                            out = out ++ view.source.text.byte_slice(c_start, c_len)
                         else:
                             let sub_offsets: [usize] = macro_child_offsets(nested, c_start)
                             let mut inner_sub_fragments: ArrayList<ValkyrieMacroFragmentReplacement> = ArrayList::new(0)
-                            out = out + macro_render_range(view, nested, sub_offsets, 0, nested.length(), target_arch, diagnostics, inner_sub_fragments)
+                            out = out ++ macro_render_range(view, nested, sub_offsets, 0, nested.length(), target_arch, diagnostics, inner_sub_fragments)
                     }
                 case Token(token_kind, token_length):
-                    out = out + view.source.text.byte_slice(c_start, token_length)
+                    out = out ++ view.source.text.byte_slice(c_start, token_length)
                 case Poison(p_length, p_children, p_reason):
                     let p_offsets: [usize] = macro_child_offsets(p_children, c_start)
-                    out = out + macro_render_range(view, p_children, p_offsets, 0, p_children.length(), target_arch, diagnostics, replacements)
+                    out = out ++ macro_render_range(view, p_children, p_offsets, 0, p_children.length(), target_arch, diagnostics, replacements)
                 else:
                     ()
             }
@@ -685,7 +685,7 @@ private micro macro_render_range(
                 diagnostics.push(Diagnostic {
                     code: "valkyrie.macro.unknown_target_input",
                     severity: Error,
-                    message: "macro match input is not the formal target arch input: " + variable,
+                    message: "macro match input is not the formal target arch input: " ++ variable,
                     span: match_span,
                     related: new_span(0, 0)
                 })
@@ -726,7 +726,7 @@ private micro macro_render_range(
                     diagnostics.push(Diagnostic {
                         code: "valkyrie.macro.no_matching_branch",
                         severity: Error,
-                        message: "macro match has no matching case and no else branch for arch: " + arch_value,
+                        message: "macro match has no matching case and no else branch for arch: " ++ arch_value,
                         span: match_span,
                         related: new_span(0, 0)
                     })
@@ -739,7 +739,7 @@ private micro macro_render_range(
                         related_definition: match_span,
                         binding_id: 0
                     })
-                    out = out + branch_text
+                    out = out ++ branch_text
                 }
                 index = end_idx + 1
             }
@@ -817,7 +817,7 @@ imply ValkyrieMacroExpander {
                 diagnostics.push(Diagnostic {
                     code: "valkyrie.macro.undefined",
                     severity: Error,
-                    message: "undefined macro: " + reference.name,
+                    message: "undefined macro: " ++ reference.name,
                     span: reference.span,
                     related: new_span(0, 0)
                 })
@@ -831,7 +831,7 @@ imply ValkyrieMacroExpander {
                 diagnostics.push(Diagnostic {
                     code: "valkyrie.macro.body_stage_eval_required",
                     severity: Error,
-                    message: "bound macro body stage evaluation is not available in this expander: " + reference.name,
+                    message: "bound macro body stage evaluation is not available in this expander: " ++ reference.name,
                     span: reference.span,
                     related: found_span
                 })

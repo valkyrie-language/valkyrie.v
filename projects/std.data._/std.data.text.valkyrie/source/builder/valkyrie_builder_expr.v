@@ -1390,12 +1390,15 @@ imply ValkyrieAstBuilder {
                     }
                     if valkyrie_builder_token_is_identifier(tok) {
                         if i + 1 < tokens.length() && tokens⁅i + 1⁆.text == ":" && i + 2 < tokens.length() && valkyrie_builder_token_is_identifier(tokens⁅i + 2⁆) {
-                            fields_arr = fields_arr ++ [tok.text]
-                            bindings_arr = bindings_arr ++ [tokens⁅i + 2⁆.text]
+                            let field_name: utf8 = tok.text
+                            let binding_name: utf8 = tokens⁅i + 2⁆.text
+                            fields_arr = fields_arr ++ [field_name]
+                            bindings_arr = bindings_arr ++ [binding_name]
                             i = i + 3
                         } else {
-                            bindings_arr = bindings_arr ++ [tok.text]
-                            fields_arr = fields_arr ++ [tok.text]
+                            let item_name: utf8 = tok.text
+                            bindings_arr = bindings_arr ++ [item_name]
+                            fields_arr = fields_arr ++ [item_name]
                             i = i + 1
                         }
                     } else {

@@ -9,6 +9,7 @@
         "nyar.package_registry": { version: "workspace" },
         "std.data.digest": { version: "workspace" },
         "std.data.binary": { version: "workspace" },
+        "std.data.text": { version: "workspace" },
         "std.data.text.von": { version: "workspace" },
         "legion.resources": { version: "workspace" }
     },

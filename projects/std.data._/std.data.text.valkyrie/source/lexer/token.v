@@ -210,8 +210,13 @@ micro valkyrie_token_is_raise_keyword(token: ValkyrieToken) -> bool {
     match token.kind {
         case Keyword:
             match token.keyword {
-                case Some(Raise):
-                    return true
+                case Some(keyword):
+                    match keyword {
+                        case Raise:
+                            return true
+                        else:
+                            return false
+                    }
                 else:
                     return false
             }
