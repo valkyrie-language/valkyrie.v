@@ -5,7 +5,6 @@ using nyar.{SessionLinkSource, SessionFileId, SessionOption};
 using nyar.language.valkyrie.{CallableInstances, ItemInstanceId};
 using nyar.language.valkyrie.type_table.{TypeId, TypeTable, type_table_kind_is_nominal, type_table_child_count};
 using std.data.digest.{digest_sha256, digest_hex_text};
-using std.data.text.assembly.{AssemblyUnit, AssemblyDefinition, read_assembly_unit};
 using nyar.emitter.native.x64.program.{X64ModuleBuilder, X64FunctionId};
 using nyar.emitter.native.x64.leaf.{Win64Leaf, assemble_win64_leaf, assemble_win64_address_leaf, assemble_win64_relocated_leaf};
 using std.types.{Result, Fine, Fail, Option, Some, None};
@@ -46,7 +45,7 @@ class Win64ArchiveMember {
     file: SessionFileId
     digest: utf8
     library: utf8
-    definition: AssemblyDefinition
+    definition: DeliveryDefinition
     binding: Option<Win64StaticBinding>
 }
 
@@ -57,7 +56,7 @@ micro win64_archive(sources: [SessionLinkSource]) -> Result<[Win64ArchiveMember]
         let source: SessionLinkSource = sources⁅i⁆
         i = i + 1
         if digest_hex_text(digest_sha256(source.text.bytes())) != source.digest { return Fail("static source changed") }
-        let unit: AssemblyUnit = match read_assembly_unit(source.text) {
+        let unit: DeliveryUnit = match read_delivery_unit(source.text) {
             case Fine(value): value
             case Fail(error): return Fail(source.file.path ++ ": " ++ error)
         }

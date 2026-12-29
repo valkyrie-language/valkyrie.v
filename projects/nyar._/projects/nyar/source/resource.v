@@ -34,17 +34,12 @@ structure LocaleConflict {
 }
 
 # 规范形态 `§valkyrie.parse.no_sources` 归一为资源键 `valkyrie.parse.no_sources`；
-# 兼容 `§.a.b` / `§a::b` / `§a⸬b` 等旧写法。
+# 键段只以 `.` 分隔，不保留旧分隔写法。
 micro locale_normalize_key(text: utf8) -> utf8 {
     let mut key: utf8 = text.trim()
     if key.starts_with("§") {
         key = key.slice(1, key.length() - 1)
     }
-    if key.starts_with(".") {
-        key = key.slice(1, key.length() - 1)
-    }
-    key = key.replace("::", ".")
-    key = key.replace("⸬", ".")
     return key
 }
 

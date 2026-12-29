@@ -8,7 +8,7 @@ using std.collection.{ArrayList, HashMap};
 using std.types.{Result, Fine, Fail, Option, Some, None};
 
 # A class payload is distinct from both its reference and a by-value record.
-# This layout accepts contiguous full-width integers and raw data addresses.
+# Each admitted field uses one existing internal word carrier.
 micro node_class_fields(bindings: NodeRecordLayouts, table: TypeTable, ty: TypeId, owner: TypeDeclId) -> Result<[TypeId], utf8> {
     let fields: [TypeId] = match node_class_member_types(bindings, table, ty, owner) {
         case Fine(found): found
@@ -66,7 +66,7 @@ micro node_class_member_types(bindings: NodeRecordLayouts, table: TypeTable, ty:
 
 private micro node_frame_field(bindings: NodeRecordLayouts, field: TypeId) -> Result<bool, utf8> {
     let closed: TypeTable = bindings.members.table
-    if !node_data_pointer(closed, field, false).is_some() {
+    if !node_data_pointer(closed, field, false).is_some() && node_enum_size(bindings, closed, field) == 0 {
         match x64_word_domain(closed, field) {
             case Fine(domain):
                 if domain.width != 64 { return Fail("class field requires a different layout") }

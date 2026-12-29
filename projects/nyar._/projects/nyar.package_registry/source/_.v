@@ -5,6 +5,7 @@ using nyar.package_registry;
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};
+using std.data.text.{TextSource, text_source_for_label};
 using std.data.text.von;
 using std.diagnostic::{Diagnostic};
 
@@ -186,14 +187,14 @@ micro read_package_meta(path: utf8) -> Package {
     let source: Result<utf8, IoError> = std.io.read_file_text(path)
     match source {
         case Fine(text):
-            return parse_package_meta(text)
+            return parse_package_meta(path, text)
         case Fail(error):
             return empty_package()
     }
 }
 
-private micro parse_package_meta(source: utf8) -> Package {
-    let parsed: VonParseResult<VonValue> = parse_von(source)
+private micro parse_package_meta(path: utf8, source: utf8) -> Package {
+    let parsed: VonParseResult<VonValue> = parse_von(text_source_for_label("nyar.package-registry:package-meta:" + path, 0, source))
     if von_parse_take_fail(parsed).is_some() {
         return empty_package()
     }

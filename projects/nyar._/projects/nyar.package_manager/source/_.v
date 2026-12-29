@@ -5,6 +5,7 @@ using nyar.package_manager;
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Option, Result};
+using std.data.text.{TextSource, text_source_for_label};
 using std.data.text.von;
 using nyar.package_registry;
 
@@ -155,14 +156,14 @@ micro load_package_manifest(root: utf8) -> PmResult<PackageManifest> {
     let source: Result<utf8, IoError> = std.io.read_file_text(path)
     match source {
         case Fine(text):
-            return parse_package_manifest(text)
+            return parse_package_manifest(path, text)
         case Fail(error):
             return Fail { error: "could not read legion.von: " ++ path }
     }
 }
 
-private micro parse_package_manifest(source: utf8) -> PmResult<PackageManifest> {
-    let parsed: VonParseResult<VonValue> = parse_von(source)
+private micro parse_package_manifest(path: utf8, source: utf8) -> PmResult<PackageManifest> {
+    let parsed: VonParseResult<VonValue> = parse_von(text_source_for_label("nyar.package-manager:manifest:" + path, 0, source))
     if von_parse_take_fail(parsed).is_some() {
         return Fail { error: "invalid legion.von" }
     }
@@ -256,7 +257,7 @@ micro load_lock_file(root: utf8) -> LockFile {
 
 private micro parse_lock_file(path: utf8, source: utf8) -> LockFile {
     let mut lock: LockFile = empty_lock(path)
-    let parsed: VonParseResult<VonValue> = parse_von(source)
+    let parsed: VonParseResult<VonValue> = parse_von(text_source_for_label("nyar.package-manager:lock:" + path, 0, source))
     if von_parse_take_fail(parsed).is_none() {
         let document: VonValue = von_parse_take_fine(parsed).unwrap()
         lock.version = von_as_text(von_find_field(document, "version"))
