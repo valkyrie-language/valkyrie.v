@@ -72,7 +72,7 @@ micro padding(x: i64) -> i64 {
     let source: utf8 = builder.build()
     let unit: ValkyrieSourceUnit = specialization_unit(source)
     let mut parsed: [ValkyrieModule] = []
-    match parse_valkyrie(unit.path, unit.source) {
+    match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module):
             parsed = [module]
         case Fail(_):
@@ -116,7 +116,7 @@ micro probe(x: i64) -> i64 {
 '''
     let unit: ValkyrieSourceUnit = specialization_unit(source)
     let mut parsed: [ValkyrieModule] = []
-    match parse_valkyrie(unit.path, unit.source) {
+    match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module):
             parsed = [module]
         case Fail(_):

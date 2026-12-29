@@ -49,7 +49,7 @@ class ValkyrieSpecNodeMap {
     count: usize
 }
 
-micro val_spec_map_new(capacity: usize) -> ValkyrieSpecNodeMap {
+micro specialization_node_map_new(capacity: usize) -> ValkyrieSpecNodeMap {
     let mut keys: ArrayList<i32> = ArrayList::new(capacity)
     let mut values: ArrayList<i32> = ArrayList::new(capacity)
     let mut index: usize = 0
@@ -61,7 +61,7 @@ micro val_spec_map_new(capacity: usize) -> ValkyrieSpecNodeMap {
     return ValkyrieSpecNodeMap { keys: keys, values: values, count: 0 }
 }
 
-private micro val_spec_map_slot(map: ValkyrieSpecNodeMap, key: i32) -> usize {
+private micro specialization_node_map_slot(map: ValkyrieSpecNodeMap, key: i32) -> usize {
     let capacity: usize = map.keys.length()
     let mut slot: usize = (key as usize) % capacity
     while true {
@@ -73,30 +73,30 @@ private micro val_spec_map_slot(map: ValkyrieSpecNodeMap, key: i32) -> usize {
     return slot
 }
 
-micro val_spec_map_find(map: ValkyrieSpecNodeMap, key: i32) -> i32 {
+micro specialization_node_map_find(map: ValkyrieSpecNodeMap, key: i32) -> i32 {
     if key < 0 || map.count == 0 {
         return -1
     }
-    return map.values⁅val_spec_map_slot(map, key)⁆
+    return map.values⁅specialization_node_map_slot(map, key)⁆
 }
 
-micro val_spec_map_put(mut map: ValkyrieSpecNodeMap, key: i32, value: i32) -> ValkyrieSpecNodeMap {
+micro specialization_node_map_put(mut map: ValkyrieSpecNodeMap, key: i32, value: i32) -> ValkyrieSpecNodeMap {
     if key < 0 {
         return map
     }
     let mut target: ValkyrieSpecNodeMap = map
     if target.keys.length() == 0 {
-        target = val_spec_map_new(8)
+        target = specialization_node_map_new(8)
     }
-    let mut slot: usize = val_spec_map_slot(target, key)
+    let mut slot: usize = specialization_node_map_slot(target, key)
     if target.keys⁅slot⁆ < 0 {
         if target.count >= target.keys.length() / 2 {
-            let mut grown: ValkyrieSpecNodeMap = val_spec_map_new(target.keys.length() * 2)
+            let mut grown: ValkyrieSpecNodeMap = specialization_node_map_new(target.keys.length() * 2)
             let mut index: usize = 0
             while index < target.keys.length() {
                 let old_key: i32 = target.keys⁅index⁆
                 if old_key >= 0 {
-                    let new_slot: usize = val_spec_map_slot(grown, old_key)
+                    let new_slot: usize = specialization_node_map_slot(grown, old_key)
                     grown.keys⁅new_slot⁆ = old_key
                     grown.values⁅new_slot⁆ = target.values⁅index⁆
                 }
@@ -104,7 +104,7 @@ micro val_spec_map_put(mut map: ValkyrieSpecNodeMap, key: i32, value: i32) -> Va
             }
             grown.count = target.count
             target = grown
-            slot = val_spec_map_slot(target, key)
+            slot = specialization_node_map_slot(target, key)
         }
         target.keys⁅slot⁆ = key
         target.count = target.count + 1
@@ -158,12 +158,12 @@ imply ValkyrieSpecializeClone {
             match_arms: ArrayList::new(4),
             functions: ArrayList::new(4),
             function_sources: ArrayList::new(4),
-            expr_map: val_spec_map_new(0),
-            stmt_map: val_spec_map_new(0),
-            block_map: val_spec_map_new(0),
-            pattern_map: val_spec_map_new(0),
-            arm_map: val_spec_map_new(0),
-            function_map: val_spec_map_new(0),
+            expr_map: specialization_node_map_new(0),
+            stmt_map: specialization_node_map_new(0),
+            block_map: specialization_node_map_new(0),
+            pattern_map: specialization_node_map_new(0),
+            arm_map: specialization_node_map_new(0),
+            function_map: specialization_node_map_new(0),
             touched_nodes: 0,
             failed: false
         }
@@ -188,14 +188,14 @@ imply ValkyrieSpecializeClone {
         if old_id < 0 || old_id as usize >= self.source.patterns.length() {
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.pattern_map, old_id)
+        let cached: i32 = specialization_node_map_find(self.pattern_map, old_id)
         if cached >= 0 {
             return cached
         }
         let pattern: ValkyriePattern = self.source.patterns⁅old_id as usize⁆
         let new_id: i32 = self.patterns.length() as i32
         self.patterns.push(pattern)
-        self.pattern_map = val_spec_map_put(self.pattern_map, old_id, new_id)
+        self.pattern_map = specialization_node_map_put(self.pattern_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
     }
@@ -204,7 +204,7 @@ imply ValkyrieSpecializeClone {
         if old_id < 0 || old_id as usize >= self.source.match_arms.length() {
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.arm_map, old_id)
+        let cached: i32 = specialization_node_map_find(self.arm_map, old_id)
         if cached >= 0 {
             return cached
         }
@@ -219,7 +219,7 @@ imply ValkyrieSpecializeClone {
             body: mapped_body,
             span: arm.span
         })
-        self.arm_map = val_spec_map_put(self.arm_map, old_id, new_id)
+        self.arm_map = specialization_node_map_put(self.arm_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
     }
@@ -228,7 +228,7 @@ imply ValkyrieSpecializeClone {
         if old_id < 0 || old_id as usize >= self.source.blocks.length() {
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.block_map, old_id)
+        let cached: i32 = specialization_node_map_find(self.block_map, old_id)
         if cached >= 0 {
             return cached
         }
@@ -247,7 +247,7 @@ imply ValkyrieSpecializeClone {
             tail: mapped_tail,
             span: block.span
         })
-        self.block_map = val_spec_map_put(self.block_map, old_id, new_id)
+        self.block_map = specialization_node_map_put(self.block_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
     }
@@ -256,7 +256,7 @@ imply ValkyrieSpecializeClone {
         if old_id < 0 || old_id as usize >= self.source.statements.length() {
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.stmt_map, old_id)
+        let cached: i32 = specialization_node_map_find(self.stmt_map, old_id)
         if cached >= 0 {
             return cached
         }
@@ -303,7 +303,7 @@ imply ValkyrieSpecializeClone {
         }
         let new_id: i32 = self.statements.length() as i32
         self.statements.push(ValkyrieStatement { kind: kind, span: stmt.span })
-        self.stmt_map = val_spec_map_put(self.stmt_map, old_id, new_id)
+        self.stmt_map = specialization_node_map_put(self.stmt_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
     }
@@ -313,7 +313,7 @@ imply ValkyrieSpecializeClone {
             self.failed = true
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.function_map, old_function_index)
+        let cached: i32 = specialization_node_map_find(self.function_map, old_function_index)
         if cached >= 0 {
             return cached
         }
@@ -325,7 +325,7 @@ imply ValkyrieSpecializeClone {
         let new_index: i32 = self.functions.length() as i32
         self.functions.push(original)
         self.function_sources.push(old_function_index)
-        self.function_map = val_spec_map_put(self.function_map, old_function_index, new_index)
+        self.function_map = specialization_node_map_put(self.function_map, old_function_index, new_index)
         let new_body: i32 = self.map_block(original.body_block)
         if self.failed || new_body < 0 {
             return -1
@@ -358,7 +358,7 @@ imply ValkyrieSpecializeClone {
         if old_id < 0 || old_id as usize >= self.source.expressions.length() {
             return -1
         }
-        let cached: i32 = val_spec_map_find(self.expr_map, old_id)
+        let cached: i32 = specialization_node_map_find(self.expr_map, old_id)
         if cached >= 0 {
             return cached
         }
@@ -442,7 +442,7 @@ imply ValkyrieSpecializeClone {
         }
         let new_id: i32 = self.expressions.length() as i32
         self.expressions.push(ValkyrieExpression { kind: kind, span: expr.span, form: expr.form })
-        self.expr_map = val_spec_map_put(self.expr_map, old_id, new_id)
+        self.expr_map = specialization_node_map_put(self.expr_map, old_id, new_id)
         self.touched_nodes = self.touched_nodes + 1
         return new_id
     }

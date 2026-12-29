@@ -24,7 +24,7 @@ micro inherited() {}
 [gate(other = "x")] micro wrong_label() {}
 [when(system = "{dynamic}")] micro interpolated() {}
 [when(system = "linux")] [when(vendor = "pc")] micro duplicate() {}'''
-    let parsed: ValkyrieModule = match parse_valkyrie("candidate.v", source) {
+    let parsed: ValkyrieModule = match test_parse_valkyrie("candidate.v", source) {
         case Fine(module): module
         case Fail(_): return -1
     }
@@ -65,7 +65,7 @@ micro inherited() {}
         if rejected.valid || rejected.requirements.length() != 0 { return -20 - slot as i64 }
         slot = slot + 1
     }
-    match parse_valkyrie("plain.v", r'''[when(system = "windows")] micro local() {} micro plain() {}''') {
+    match test_parse_valkyrie("plain.v", r'''[when(system = "windows")] micro local() {} micro plain() {}''') {
         case Fine(plain):
             let sibling: ProviderConditions = provider_declaration_conditions(plain, 1)
             if !sibling.valid || sibling.requirements.length() != 0 { return -40 }
@@ -83,11 +83,11 @@ micro provider_origin_probe() -> i64 {
         package_name: "sample", path: "right.v",
         source: r'''namespace right; [gate(feature = "example")] micro candidate() {}'''
     }
-    let first: ValkyrieModule = match parse_valkyrie(a.path, a.source) {
+    let first: ValkyrieModule = match test_parse_valkyrie(a.path, a.source) {
         case Fine(module): module
         case Fail(_): return -1
     }
-    let second: ValkyrieModule = match parse_valkyrie(b.path, b.source) {
+    let second: ValkyrieModule = match test_parse_valkyrie(b.path, b.source) {
         case Fine(module): module
         case Fail(_): return -2
     }

@@ -26,7 +26,7 @@ micro checked_integer_probe() -> i64 {
 [export] micro select(x:Wide):Wide { match x { case 7: return 18446744073709551616 else: return x } }
 private micro unused():Wide { return 123 }
 """ }
-    let parsed: ValkyrieModule = match parse_valkyrie(unit.path, unit.source) {
+    let parsed: ValkyrieModule = match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module): module
         case Fail(_): return -1
     }

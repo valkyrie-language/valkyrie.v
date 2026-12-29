@@ -34,7 +34,7 @@ micro run():Flag {
     return true
 }
 """ }
-    let parsed: ValkyrieModule = match parse_valkyrie(unit.path, unit.source) {
+    let parsed: ValkyrieModule = match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module): module
         case Fail(_): return -4
     }

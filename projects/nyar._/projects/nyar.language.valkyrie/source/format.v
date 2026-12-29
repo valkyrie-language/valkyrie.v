@@ -110,7 +110,7 @@ imply ValkyrieFormatter {
 }
 
 micro valkyrie_format_source(source: utf8) -> utf8 {
-    let chars: [char] = val_source_chars(source)
+    let chars: [char] = valkyrie_source_chars(source)
     let length: usize = chars.length()
     let mut formatter: ValkyrieFormatter = ValkyrieFormatter::new(length + 1 as usize)
     let mut index: usize = 0
@@ -190,7 +190,7 @@ micro valkyrie_format_source(source: utf8) -> utf8 {
             }
         }
         if quote_index >= 0 {
-            let capture_end: usize = val_skip_quote_capture(chars, quote_index as usize, length)
+            let capture_end: usize = valkyrie_skip_quote_capture(chars, quote_index as usize, length)
             if capture_end <= quote_index as usize {
                 # 未闭合捕获：按普通字符处理，保留输入。
                 formatter.append_outside(ch)

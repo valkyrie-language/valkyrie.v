@@ -4,8 +4,10 @@ using nyar.language.valkyrie;
 using nyar;
 
 using std.types::{Result};
+using std.diagnostic.{Diagnostic};
 using std.collection::{ArrayList};
 using std.io;
+using std.data.text.{TextSource, new_syntax_tree_view, text_source_for_label};
 using std.data.text.valkyrie;
 using nyar.language.valkyrie.hir;
 using nyar.language.valkyrie.type_table.{TypeTable, TypeRemap, type_table_for_module};
@@ -73,10 +75,55 @@ micro valkyrie_run_frontend_with_analysis(
     let mut unit_index: usize = 0
     while unit_index < units.length() {
         let unit: ValkyrieSourceUnit = units⁅unit_index⁆
-        match parse_valkyrie(unit.path, unit.source) {
-            case Fine(module):
-                parsed_modules_list.push(valkyrie_desugar_module_interpolations(module))
-            case Fail(diagnostic):
+        let unit_label: utf8 = "nyar.language.valkyrie:" + unit.package_name + ":" + unit.path
+        let unit_snapshot: TextSource = text_source_for_label(unit_label, 0, unit.source)
+        match parse_valkyrie_document(unit.path, unit_snapshot) {
+            case Fine(document):
+                match new_syntax_tree_view(document.cst, document.source) {
+                    case Some(view):
+                        let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
+                        if macro_result.diagnostics.length() > 0 {
+                            let macro_error: Diagnostic = macro_result.diagnostics⁅0⁆
+                            return failed_compile_result(compile_error_with_owner(
+                                Parse,
+                                "nyar.language.valkyrie",
+                                macro_error.code,
+                                macro_error.message,
+                                [],
+                                unit.path,
+                                ValkyrieSpan { start: macro_error.span.start, stop: macro_error.span.stop },
+                                1,
+                                1))
+                        }
+                    case None:
+                        # 视图无法绑定到解析快照：不得跳过宏检查继续发布模块。
+                        return failed_compile_result(compile_error_with_owner(
+                            Parse,
+                            "nyar.language.valkyrie",
+                            "valkyrie.parse.view_unbound",
+                            "syntax tree view could not bind to the parsed source snapshot",
+                            [],
+                            unit.path,
+                            ValkyrieSpan { start: 0, stop: 0 },
+                            1,
+                            1))
+                }
+                parsed_modules_list.push(valkyrie_desugar_module_interpolations(document.module))
+            case Partial(document):
+                let diagnostic: ValkyrieDiagnostic = document.diagnostics⁅0⁆
+                let error: ValkyrieCompileError = compile_error_with_owner(
+                    Parse,
+                    diagnostic.owner,
+                    diagnostic.code,
+                    diagnostic.message,
+                    diagnostic.arguments,
+                    diagnostic.path,
+                    diagnostic.span,
+                    diagnostic.line,
+                    diagnostic.column)
+                return failed_compile_result(error)
+            case Failed(diagnostics):
+                let diagnostic: ValkyrieDiagnostic = diagnostics⁅0⁆
                 let error: ValkyrieCompileError = compile_error_with_owner(
                     Parse,
                     diagnostic.owner,

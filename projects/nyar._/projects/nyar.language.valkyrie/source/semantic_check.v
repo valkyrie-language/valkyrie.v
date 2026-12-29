@@ -463,7 +463,8 @@ imply ValkyrieAnalyzer {
         }
         let mut cursor: usize = 0
         while cursor < field.length() {
-            if !is_val_digit(field.character_at(cursor)) { return None }
+            let ch: char = field.character_at(cursor)
+            if ch < '0' || ch > '9' { return None }
             cursor = cursor + 1
         }
         let position: i64 = match valkyrie_parse_i64_literal(field) {

@@ -14,7 +14,7 @@ micro left(x:A)->A {return retained(retained(x))}
 micro right(x:B)->B {return retained(x)}
 """ }
     let mut parsed: [ValkyrieModule] = []
-    match parse_valkyrie(unit.path, unit.source) {
+    match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module): parsed = [module]
         case Fail(_): return -1
     }

@@ -136,7 +136,7 @@ micro valkyrie_semantic_highlight_tokens(
         }
         if ch == '"' || ch == '\u0027' {
             let start: usize = index
-            index = val_skip_quote_capture(chars, index, length)
+            index = valkyrie_skip_quote_capture(chars, index, length)
             if index <= start {
                 index = length
             }
@@ -150,7 +150,7 @@ micro valkyrie_semantic_highlight_tokens(
                 index = index + 1
             }
             if index < length && (chars⁅index⁆ == '"' || chars⁅index⁆ == '\u0027') {
-                index = val_skip_quote_capture(chars, index, length)
+                index = valkyrie_skip_quote_capture(chars, index, length)
                 tokens.push(HighlightToken { start: start, stop: index, kind: "string" })
                 continue
             }

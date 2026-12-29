@@ -29,16 +29,6 @@ micro run(value: i64) -> i64 { return pick(value) }
     }
 }
 
-micro session_with_budget(base: SessionInput, revision: u64, budget: utf8) -> SessionInput {
-    return SessionInput {
-        link_sources: [],
-        demand: base.demand, revision: revision, packages: base.packages, sources: base.sources, edges: base.edges,
-        options: [SessionOption { name: "arch_tag", value: "arm" },
-                  SessionOption { name: "package_name.app", value: "app" },
-                  SessionOption { name: "package_name.math#1", value: "math" },
-                  SessionOption { name: "valkyrie.specialization_budget", value: budget }]
-    }
-}
 
 micro valkyrie_session_probe() -> i64 {
     let valid: utf8 = r"""namespace math;
@@ -74,42 +64,6 @@ micro pick(value: i64) -> i64 { return missing }
     if !session_valid_byte_range(broken, loc.start, loc.end) || broken.byte_at(loc.start) != 109 { return -10 }
     let stats: StageQueryStats = session.stage_stats()
     if stats.recomputes != 3 || stats.hits != 1 { return -11 }
-    let template: utf8 = r"""namespace math;
-<% match arch %>
-<% case "arm" %>
-structure Item { value: i64 }
-micro identity<T>(x: T) -> T { return x }
-[export]
-micro pick(value: i64) -> i64 {
-    let item: Item = Item { value: value }
-    let chosen: Item = identity(item)
-    return chosen.value
-}
-<% else %>
-micro invalid(
-<% end match %>
-"""
-    let selected: SessionInput = valkyrie_session_fixture(4, template, "", "arm")
-    if !session.install(selected) || session.check_for_build(request).input.is_none() { return -13 }
-    let specialized: [utf8] = store.checked(selected, "app").unwrap().module_package_ids
-    if specialized.length() != 3 || specialized⁅2⁆ != "math#1" { return -14 }
-    let wrong: SessionInput = valkyrie_session_fixture(5, template, "", "wasm32")
-    if !session.install(wrong) || store.checked(wrong, "app").is_some() { return -15 }
-    let rejected: SessionBuildGate = session.check_for_build(request)
-    if rejected.input.is_some() || rejected.check.value.is_none() { return -16 }
-    if rejected.check.value.unwrap()⁅0⁆.stage != "parse" || session.stage_stats().hits != 3 { return -17 }
-    let limited: SessionInput = session_with_budget(selected, 6, "0")
-    if !session.install(limited) || store.checked(limited, "app").is_some() { return -18 }
-    let exhausted: SessionBuildGate = session.check_for_build(request)
-    if exhausted.input.is_some() || exhausted.check.value.is_none() || exhausted.check.value.unwrap()⁅0⁆.code != "valkyrie.typecheck.specialization_limit" { return -19 }
-    let parses: usize = session.stage_stats().recomputes
-    let allowed: SessionInput = session_with_budget(selected, 7, "1")
-    if !session.install(allowed) || session.check_for_build(request).input.is_none() { return -20 }
-    if store.checked(allowed, "app").unwrap().instances.length() != 1 || session.stage_stats().recomputes != parses { return -21 }
-    let invalid: SessionInput = session_with_budget(selected, 8, "-1")
-    if !session.install(invalid) { return -22 }
-    let denied: SessionBuildGate = session.check_for_build(request)
-    if denied.input.is_some() || denied.check.value.is_none() || denied.check.value.unwrap()⁅0⁆.code != "valkyrie.check.invalid_instance_budget" { return -23 }
     return 42
 }
 

@@ -4,10 +4,11 @@ using nyar;
 using nyar.language.valkyrie;
 using std.collection.{ArrayList, HashMap};
 using std.types.{Option, Some, None};
+using std.data.text.{TextSource, SyntaxTreeView, new_syntax_tree_view, text_source_for_label};
 using std.data.text.valkyrie;
 
 # Sessions address UTF-8 bytes. The parser reports scalar offsets in the
-# expanded text, whose scalar positions coincide with the original input.
+# preserved source, whose scalar positions coincide with the original input.
 micro valkyrie_session_diagnostic(error: ValkyrieCompileError, original: Option<SessionSource>) -> SessionDiagnostic {
     let mut arguments: ArrayList<SessionOption> = ArrayList::new(error.arguments.length())
     let mut index: usize = 0
@@ -99,29 +100,55 @@ micro valkyrie_parse_response(reads: SessionReads, handle: utf8, diagnostics: [S
     }
 }
 
+micro valkyrie_session_parse_diagnostics(diagnostics: [ValkyrieDiagnostic], original: Option<SessionSource>) -> [SessionDiagnostic] {
+    let mut out: ArrayList<SessionDiagnostic> = ArrayList::new(diagnostics.length())
+    let mut index: usize = 0
+    while index < diagnostics.length() {
+        let diagnostic: ValkyrieDiagnostic = diagnostics⁅index⁆
+        let error: ValkyrieCompileError = compile_error_with_owner(
+            Parse, diagnostic.owner, diagnostic.code, diagnostic.message, diagnostic.arguments,
+            diagnostic.path, diagnostic.span, diagnostic.line, diagnostic.column)
+        out.push(valkyrie_session_diagnostic(error, original))
+        index = index + 1
+    }
+    return out.to_array()
+}
+
+# 宏展开未实现前不再预读 `arch_tag` 或伪造宏依赖；宏语法在正式展开器落地前按语法错误处理。
 micro valkyrie_parse_source(mut reads: SessionReads, file: SessionFileId, mut parses: ValkyrieParseStore) -> StageQueryResult {
     let original: Option<SessionSource> = reads.source(file)
     if original.is_none() {
         return valkyrie_parse_response(reads, "", [valkyrie_session_error("valkyrie.parse.missing_source", file)])
     }
-    let mut source: utf8 = original.unwrap().text
-    if valkyrie_source_has_arch_directive(source) {
-        let arch: Option<utf8> = reads.option("arch_tag")
-        if arch.is_none() || arch.unwrap().length() == 0 {
-            return valkyrie_parse_response(reads, "", [valkyrie_session_error("valkyrie.parse.missing_arch", file)])
-        }
-        source = valkyrie_expand_arch_template(source, arch.unwrap())
-    }
-    match parse_valkyrie(file.path, source) {
-        case Fine(module):
+    let frozen: SessionSource = original.unwrap()
+    let source: utf8 = frozen.text
+    let file: SessionFileId = frozen.file
+    let source_label: utf8 = "nyar.language.valkyrie.session:" + file.package_id + ":" + file.path
+    let source_snapshot: TextSource = text_source_for_label(source_label, frozen.version as usize, source)
+    match parse_valkyrie_document(file.path, source_snapshot) {
+        case Fine(document):
+            # 与批编译同一准入：视图绑定失败或仍有未展开宏调用时不得发布模块。
+            let bound_view: Option<SyntaxTreeView<ValkyrieTokenKind, ValkyrieSyntaxKind>> = new_syntax_tree_view(document.cst, document.source)
+            match bound_view {
+                case Some(view):
+                    let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
+                    if macro_result.diagnostics.length() > 0 {
+                        return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(macro_result.diagnostics, original))
+                    }
+                case None:
+                    let unbound: ValkyrieDiagnostic = new_valkyrie_diagnostic_with_arguments(
+                        file.path, "valkyrie.parse.view_unbound", [], 0, 0, 1, 1)
+                    let mut unbound_list: ArrayList<ValkyrieDiagnostic> = ArrayList::new(1)
+                    unbound_list.push(unbound)
+                    return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(unbound_list.to_array(), original))
+            }
             # StagePending invokes this owner only after cancellation and
             # revision checks. A pending query cannot evict a committed parse.
-            let handle: utf8 = parses.publish(file, valkyrie_desugar_module_interpolations(module))
+            let handle: utf8 = parses.publish(file, valkyrie_desugar_module_interpolations(document.module))
             return valkyrie_parse_response(reads, handle, [])
-        case Fail(diagnostic):
-            let error: ValkyrieCompileError = compile_error_with_owner(
-                Parse, diagnostic.owner, diagnostic.code, diagnostic.message, diagnostic.arguments,
-                diagnostic.path, diagnostic.span, diagnostic.line, diagnostic.column)
-            return valkyrie_parse_response(reads, "", [valkyrie_session_diagnostic(error, original)])
+        case Partial(document):
+            return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(document.diagnostics, original))
+        case Failed(diagnostics):
+            return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(diagnostics, original))
     }
 }

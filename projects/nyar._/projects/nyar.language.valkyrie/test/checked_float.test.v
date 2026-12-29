@@ -49,7 +49,7 @@ imply Small { prefix `-`(self):Small{return self} }
 [export] micro negative():Small {return -2.98023223876953125e-8}
 private micro unused():Small {return 65520.0}
 """ }
-    let parsed: ValkyrieModule = match parse_valkyrie(unit.path, unit.source) {
+    let parsed: ValkyrieModule = match test_parse_valkyrie(unit.path, unit.source) {
         case Fine(module): module
         case Fail(_): return -12
     }

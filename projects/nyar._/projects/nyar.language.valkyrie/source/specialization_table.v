@@ -36,7 +36,7 @@ micro same_instance_proof(a: ValkyrieConstraintEvidence, b: ValkyrieConstraintEv
         && a.implementation.module_index == b.implementation.module_index && a.implementation.impl_index == b.implementation.impl_index
 }
 
-micro val_spec_evidence_eq(a: [ValkyrieConstraintEvidence], b: [ValkyrieConstraintEvidence]) -> bool {
+micro specialization_evidence_equal(a: [ValkyrieConstraintEvidence], b: [ValkyrieConstraintEvidence]) -> bool {
     if a.length() != b.length() {
         return false
     }
@@ -48,7 +48,7 @@ micro val_spec_evidence_eq(a: [ValkyrieConstraintEvidence], b: [ValkyrieConstrai
     return true
 }
 
-micro val_spec_key_hash(key: SpecializationInstanceKey) -> usize {
+micro specialization_key_hash(key: SpecializationInstanceKey) -> usize {
     let mut hash: usize = 2166136261
     hash = (hash ^ key.declaration.index) * 16777619
     match key.receiver_type {
@@ -103,9 +103,9 @@ micro same_instance_substitution(a: SpecializationInstanceKey, b: Specialization
     return true
 }
 
-micro val_spec_key_eq(a: SpecializationInstanceKey, b: SpecializationInstanceKey) -> bool {
+micro specialization_key_equal(a: SpecializationInstanceKey, b: SpecializationInstanceKey) -> bool {
     return a.declaration.index == b.declaration.index && same_instance_substitution(a, b)
-        && val_spec_evidence_eq(a.evidence, b.evidence)
+        && specialization_evidence_equal(a.evidence, b.evidence)
 }
 
 # Per-analysis interner. Bucket capacity is storage policy and never limits
@@ -162,10 +162,10 @@ imply SpecializationTable {
 
     micro lookup(mut self, key: SpecializationInstanceKey) -> Option<ItemInstanceId> {
         if self.heads.length() == 0 { return None }
-        let mut cursor: i64 = self.heads⁅val_spec_key_hash(key) % self.heads.length()⁆
+        let mut cursor: i64 = self.heads⁅specialization_key_hash(key) % self.heads.length()⁆
         while cursor >= 0 {
             let item: ValkyrieSpecializationRecord = self.records⁅cursor as usize⁆
-            if val_spec_key_eq(item.key, key) {
+            if specialization_key_equal(item.key, key) {
                 self.reused = self.reused + 1
                 return Some(item.instance)
             }
@@ -180,7 +180,7 @@ imply SpecializationTable {
         while heads.length() < capacity { heads.push(-1) }
         let mut i: usize = 0
         while i < self.records.length() {
-            let slot: usize = val_spec_key_hash(self.records⁅i⁆.key) % capacity
+            let slot: usize = specialization_key_hash(self.records⁅i⁆.key) % capacity
             self.next⁅i⁆ = heads⁅slot⁆
             heads⁅slot⁆ = i as i64
             i = i + 1
@@ -190,7 +190,7 @@ imply SpecializationTable {
 
     micro intern(mut self, key: SpecializationInstanceKey, body: DeclarationId) -> ItemInstanceId {
         if self.records.length() == self.heads.length() { self.grow() }
-        let slot: usize = val_spec_key_hash(key) % self.heads.length()
+        let slot: usize = specialization_key_hash(key) % self.heads.length()
         let id: ItemInstanceId = ItemInstanceId { index: self.records.length() }
         self.records.push(ValkyrieSpecializationRecord { instance: id, key: key, body: body })
         self.next.push(self.heads⁅slot⁆)

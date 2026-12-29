@@ -1,1 +1,0 @@
-namespace nyar.language.valkyrie;

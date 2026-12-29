@@ -48,7 +48,7 @@ micro `in memory frontend reports structured failure without legion manifest`() 
 
 [test]
 micro `locale keys normalize and conflicts keep both sources`() {
-    if locale_normalize_key("§.compiler::type_mismatch") != "compiler.type_mismatch" {
+    if locale_normalize_key("§compiler.type_mismatch") != "compiler.type_mismatch" {
         panic("locale key must normalize to the same identity")
     }
     let resources: [LocaleResource] = [
@@ -62,7 +62,7 @@ micro `locale keys normalize and conflicts keep both sources`() {
         LocaleResource {
             package_name: "b",
             language: "zh-CN",
-            key: "compiler::type_mismatch",
+            key: "compiler.type_mismatch",
             template: "重复键",
             path: "b/locale/zh-CN/compiler.ftl"
         }
@@ -140,7 +140,7 @@ micro `frontend locale validation rejects missing key and accepts resolved key`(
         LocaleResource {
             package_name: "host_probe",
             language: "zh-CN",
-            key: "§.greeting",
+            key: "§greeting",
             template: "你好",
             path: "host_probe/locale/zh-CN/main.ftl"
         }

@@ -136,7 +136,7 @@ imply ValkyrieAnalyzer {
                     }
                 }
                 if arm.guard < 0 {
-                    if val_pattern_is_wildcard(pattern) { has_else = true }
+                    if valkyrie_pattern_is_wildcard(pattern) { has_else = true }
                     match self._pattern_variants⁅arm.pattern as usize⁆ {
                         case Some(bound): covered⁅bound.variant.index as usize⁆ = true
                         case None: ()
@@ -318,7 +318,7 @@ imply ValkyrieAnalyzer {
         let mut fields: [ValkyrieField] = []
         let mut parameters: [utf8] = []
         if type_declaration_is_enum(owner.kind) {
-            if !val_pattern_is_variant_name(pattern) {
+            if !valkyrie_pattern_is_variant_name(pattern) {
                 self.fail_at_with_arguments(
                     Typecheck,
                     "valkyrie.typecheck.pattern_variant_binding",
