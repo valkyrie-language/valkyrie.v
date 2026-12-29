@@ -271,6 +271,76 @@ micro node_instruction(mut builder: X64ModuleBuilder, modules: [MirModule], bodi
                 case Fail(error): return Fail(error)
             }
             return node_variant_get(records, table, input, instruction.ty, field)
+        case ArrayLiteral { elements }:
+            let plan: NodeArrayConstructionPlan = match node_array_construction_plan(records, table, instruction.ty, elements.length()) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let mut base: X64ValueId = match builder.integer_constant(target, active.current, 0) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            if plan.buffer_words != 0 {
+                base = match active.reserve(builder, plan.buffer_words) {
+                    case Fine(value): value
+                    case Fail(error): return Fail(error)
+                }
+            }
+            let mut e: usize = 0
+            while e < elements.length() {
+                let element: NodeValue = match node_value(values, elements⁅e⁆) {
+                    case Fine(value): value
+                    case Fail(error): return Fail(error)
+                }
+                if element.ty.value != plan.element_ty.value { return Fail("array element type mismatch") }
+                let displacement: u64 = (e as u64) * (plan.stride as u64)
+                if displacement > 2147483647_u64 { return Fail("array element displacement overflow") }
+                match node_pointer_store_value(builder, target, active.current, records, table, base, displacement as u32, element, plan.element_ty) {
+                    case Fine(_): ()
+                    case Fail(error): return Fail(error)
+                }
+                e = e + 1
+            }
+            let storage_ref: X64ValueId = match active.reserve(builder, 4) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let capacity_value: X64ValueId = match builder.integer_constant(target, active.current, plan.count as i64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let stride_value: X64ValueId = match builder.integer_constant(target, active.current, plan.stride as i64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            let alignment_value: X64ValueId = match builder.integer_constant(target, active.current, plan.alignment as i64) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, storage_ref, 0, Mem64, base) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, storage_ref, 8, Mem64, capacity_value) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, storage_ref, 16, Mem64, stride_value) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, storage_ref, 24, Mem64, alignment_value) {
+                case Fine(_): ()
+                case Fail(error): return Fail(error)
+            }
+            let array_ref: X64ValueId = match active.reserve(builder, 1) {
+                case Fine(value): value
+                case Fail(error): return Fail(error)
+            }
+            match builder.store(target, active.current, array_ref, 0, Mem64, storage_ref) {
+                case Fine(_): return Fine(NodeValue { ty: instruction.ty, words: [array_ref] })
+                case Fail(error): return Fail(error)
+            }
         case ConstUnit:
             if !type_table_is_unit(table, instruction.ty) { return Fail("invalid unit value") }
             return Fine(NodeValue { ty: instruction.ty, words: [] })

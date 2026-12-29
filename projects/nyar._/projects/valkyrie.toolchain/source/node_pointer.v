@@ -131,7 +131,7 @@ private micro node_pointer_load_value(mut builder: X64ModuleBuilder, target: X64
 
 # Typed storage write: unpack the checked carrier by its declared fields, then
 # store each field at its own physical displacement.
-private micro node_pointer_store_value(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
+micro node_pointer_store_value(mut builder: X64ModuleBuilder, target: X64FunctionId, block: X64BlockId,
     records: NodeRecordLayouts, table: TypeTable, base: X64ValueId, displacement: u32, input: NodeValue, ty: TypeId
 ) -> Result<bool, utf8> {
     if node_function_value(table, ty) || node_utf8_span(table, ty) {
