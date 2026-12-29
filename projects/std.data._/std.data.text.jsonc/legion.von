@@ -1,0 +1,17 @@
+{
+    name: "std.data.text.jsonc",
+    version: "workspace",
+    description: "JSONC (JSON with comments, optional trailing commas) text parser",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" },
+        "std.data.text.json": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}

@@ -1,0 +1,17 @@
+{
+    name: "std.data.text.json5",
+    version: "workspace",
+    description: "JSON5 text parser (single quotes, identifier keys, hex, loose decimals, Infinity/NaN)",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" },
+        "std.data.text.json": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}

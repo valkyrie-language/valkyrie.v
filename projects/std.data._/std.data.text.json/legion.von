@@ -1,0 +1,16 @@
+{
+    name: "std.data.text.json",
+    version: "workspace",
+    description: "RFC 8259 JSON text parser, model, queries and writer",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" }
+    },
+    build: [
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}
