@@ -16,7 +16,7 @@ micro von_source_slice(source: TextSource, token: DataToken<VonTokenKind>) -> ut
     if length <= 0 {
         return ""
     }
-    return source.text.slice(token.span.start, length)
+    return source.text.byte_slice(token.span.start, length)
 }
 
 # 解码引号内字符串字面量；常见转义映射到控制/引号/反斜杠形态。
@@ -25,7 +25,7 @@ micro von_decode_string(raw: utf8) -> utf8 {
     if length < 2 {
         return ""
     }
-    let inner: utf8 = raw.slice(1, length - 2)
+    let inner: utf8 = raw.byte_slice(1, length - 2)
     let mut builder: Utf8Builder = Utf8Builder::new(inner.byte_length())
     let mut i: usize = 0
     while i < inner.byte_length() {

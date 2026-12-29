@@ -44,7 +44,7 @@ micro markdown_bump(state: MarkdownBuildState) -> MarkdownBuildState {
 # 节点相对其兄弟起点的绝对切片；长度由树节点 `text_length` 给出。
 micro markdown_node_text(node: SyntaxNode<MarkdownTokenKind, MarkdownTokenKind>, state: MarkdownBuildState) -> utf8 {
     let length: usize = syntax_node_length(node)
-    return state.text.slice(state.origin, length)
+    return state.text.byte_slice(state.origin, length)
 }
 
 micro markdown_child_state(state: MarkdownBuildState, children: [SyntaxNode<MarkdownTokenKind, MarkdownTokenKind>], index: usize) -> MarkdownBuildState {

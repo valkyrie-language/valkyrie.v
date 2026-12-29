@@ -76,7 +76,7 @@ micro markdown_table_row_cells(node: SyntaxNode<MarkdownTokenKind, MarkdownToken
             let mut cells: [utf8] = []
             let mut segment: usize = 0
             while segment + 1 < pipes.length() {
-                let cell: utf8 = markdown_trim(state.text.slice(pipe_stops⁅segment⁆, pipes⁅segment + 1⁆ - pipe_stops⁅segment⁆))
+                let cell: utf8 = markdown_trim(state.text.byte_slice(pipe_stops⁅segment⁆, pipes⁅segment + 1⁆ - pipe_stops⁅segment⁆))
                 cells = push(cells, cell)
                 segment = segment + 1
             }
@@ -84,7 +84,7 @@ micro markdown_table_row_cells(node: SyntaxNode<MarkdownTokenKind, MarkdownToken
                 let tail_start: usize = pipe_stops⁅pipe_stops.length() - 1⁆
                 let line_stop: usize = state.origin + syntax_node_length(node)
                 if line_stop > tail_start {
-                    let tail: utf8 = markdown_trim(state.text.slice(tail_start, line_stop - tail_start))
+                    let tail: utf8 = markdown_trim(state.text.byte_slice(tail_start, line_stop - tail_start))
                     if tail.length() > 0 {
                         cells = push(cells, tail)
                     }

@@ -5,36 +5,101 @@ using std.text.{Utf8Builder};
 using std.types.{Result, Fine, Fail};
 
 # Strict JSON number spellings accepted on the encode side. NaN and Infinity
-# are not valid JSON and are rejected here rather than emitted as literals.
+# are not valid JSON and neither are non-JSON numeric forms such as `0x10`.
 private micro json_number_is_finite(raw: utf8) -> bool {
-    let lowered: utf8 = raw
-    return lowered != "NaN" && lowered != "Infinity" && lowered != "-Infinity"
-        && lowered != "inf" && lowered != "-inf"
+    let length: usize = raw.byte_length()
+    if length == 0 {
+        return false
+    }
+    let mut i: usize = 0
+    if raw.byte_at(i) == 0x2D {
+        i = i + 1
+        if i >= length {
+            return false
+        }
+    }
+    if raw.byte_at(i) == 0x30 {
+        i = i + 1
+        if i < length && raw.byte_at(i) >= 0x30 && raw.byte_at(i) <= 0x39 {
+            return false
+        }
+    }
+    else if raw.byte_at(i) >= 0x31 && raw.byte_at(i) <= 0x39 {
+        while i < length && raw.byte_at(i) >= 0x30 && raw.byte_at(i) <= 0x39 {
+            i = i + 1
+        }
+    }
+    else {
+        return false
+    }
+    if i < length && raw.byte_at(i) == 0x2E {
+        i = i + 1
+        if i >= length || raw.byte_at(i) < 0x30 || raw.byte_at(i) > 0x39 {
+            return false
+        }
+        while i < length && raw.byte_at(i) >= 0x30 && raw.byte_at(i) <= 0x39 {
+            i = i + 1
+        }
+    }
+    if i < length && (raw.byte_at(i) == 0x65 || raw.byte_at(i) == 0x45) {
+        i = i + 1
+        if i < length && (raw.byte_at(i) == 0x2B || raw.byte_at(i) == 0x2D) {
+            i = i + 1
+        }
+        if i >= length || raw.byte_at(i) < 0x30 || raw.byte_at(i) > 0x39 {
+            return false
+        }
+        while i < length && raw.byte_at(i) >= 0x30 && raw.byte_at(i) <= 0x39 {
+            i = i + 1
+        }
+    }
+    return i == length
+}
+
+private micro json_append_hex4(builder: Utf8Builder, code: u32) -> unit {
+    let digits: utf8 = "0123456789abcdef"
+    builder.append(digits.byte_at(((code >> 12) & 0xF as u32) as usize) as char)
+    builder.append(digits.byte_at(((code >> 8) & 0xF as u32) as usize) as char)
+    builder.append(digits.byte_at(((code >> 4) & 0xF as u32) as usize) as char)
+    builder.append(digits.byte_at((code & 0xF as u32) as usize) as char)
 }
 
 private micro json_encode_string(text: utf8, builder: Utf8Builder) -> unit {
     builder.append('"')
     let mut i: usize = 0
     while i < text.byte_length() {
-        let byte: u8 = text.byte_at(i)
-        match byte {
-            case 0x22: builder.append('\"'); i = i + 1
-            case 0x5C: builder.append('\\'); builder.append('\\'); i = i + 1
-            case 0x08: builder.append('\\'); builder.append('b'); i = i + 1
-            case 0x0C: builder.append('\\'); builder.append('f'); i = i + 1
-            case 0x0A: builder.append('\\'); builder.append('n'); i = i + 1
-            case 0x0D: builder.append('\\'); builder.append('r'); i = i + 1
-            case 0x09: builder.append('\\'); builder.append('t'); i = i + 1
-            else:
-                if byte < 0x20 {
-                    builder.append('\\'); builder.append('u')
-                    builder.append_u64(byte as u64)
-                }
-                else {
-                    builder.append(byte as char)
-                }
-                i = i + 1
+        let scalar: char = text.character_at_byte(i)
+        let width: usize = text.char_width_at(i)
+        let code: u32 = scalar as u32
+        if code == 0x22 {
+            builder.append('\\'); builder.append('"')
         }
+        else if code == 0x5C {
+            builder.append('\\'); builder.append('\\')
+        }
+        else if code == 0x08 {
+            builder.append('\\'); builder.append('b')
+        }
+        else if code == 0x0C {
+            builder.append('\\'); builder.append('f')
+        }
+        else if code == 0x0A {
+            builder.append('\\'); builder.append('n')
+        }
+        else if code == 0x0D {
+            builder.append('\\'); builder.append('r')
+        }
+        else if code == 0x09 {
+            builder.append('\\'); builder.append('t')
+        }
+        else if code < 0x20 {
+            builder.append('\\'); builder.append('u')
+            json_append_hex4(builder, code)
+        }
+        else {
+            builder.append(scalar)
+        }
+        i = i + width
     }
     builder.append('"')
 }

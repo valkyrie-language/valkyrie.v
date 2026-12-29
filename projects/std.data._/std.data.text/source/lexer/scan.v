@@ -106,7 +106,7 @@ imply LexScanner<State> {
         if stop < start || stop > length || start > length {
             return ""
         }
-        return self._cursor.source.slice(start, stop - start)
+        return self._cursor.source.byte_slice(start, stop - start)
     }
 
     # 消费满足谓词的连续码点，返回消费字节数。

@@ -11,7 +11,7 @@ using std.diagnostic.{Diagnostic, new_span};
 micro template_text(source: TextSource, token: DataToken<TemplateTokenKind>) -> utf8 {
     let length: usize = token.span.end - token.span.start
     if length <= 0 { return "" }
-    return source.text.slice(token.span.start, length)
+    return source.text.byte_slice(token.span.start, length)
 }
 
 micro template_find_close(source: TextSource, tokens: [DataToken<TemplateTokenKind>], start: usize, stop: usize) -> usize {

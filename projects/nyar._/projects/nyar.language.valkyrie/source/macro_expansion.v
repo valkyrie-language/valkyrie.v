@@ -60,7 +60,7 @@ private micro macro_read_function(
         let child: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind> = children⁅index⁆
         match child {
             case Token(kind, text_length):
-                let text: utf8 = view.source.text.slice(child_offset, text_length)
+                let text: utf8 = view.source.text.byte_slice(child_offset, text_length)
                 if !finished && text == "@" {
                     waiting_parameter = false
                 } else if !finished && text == "(" {
@@ -98,7 +98,7 @@ private micro macro_first_name(
     match node {
         case Token(kind, text_length):
             if macro_is_name_token(kind) {
-                name.push(view.source.text.slice(offset, text_length))
+                name.push(view.source.text.byte_slice(offset, text_length))
                 return true
             }
             return false
@@ -142,7 +142,7 @@ private micro macro_read_call(
         let child: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind> = children⁅index⁆
         match child {
             case Token(kind, text_length):
-                let text: utf8 = view.source.text.slice(child_offset, text_length)
+                let text: utf8 = view.source.text.byte_slice(child_offset, text_length)
                 if text == "@" && !seen_at {
                     seen_at = true
                 } else if seen_at && macro_first_name(view, child, child_offset, name) {

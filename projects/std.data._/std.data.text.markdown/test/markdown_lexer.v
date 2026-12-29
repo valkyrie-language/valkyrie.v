@@ -58,7 +58,7 @@ micro test_markdown_lex_heading_tokens() -> unit {
     if tokens⁅1⁆.kind != Whitespace {
         panic("whitespace token expected")
     }
-    if tokens⁅2⁆.kind != Text || !source.text.slice(tokens⁅2⁆.span.start, tokens⁅2⁆.span.end - tokens⁅2⁆.span.start).equals("Title") {
+    if tokens⁅2⁆.kind != Text || !source.text.byte_slice(tokens⁅2⁆.span.start, tokens⁅2⁆.span.end - tokens⁅2⁆.span.start).equals("Title") {
         panic("title text mismatch")
     }
 }
@@ -73,7 +73,7 @@ micro test_markdown_lex_run_markers_and_unclosed_fence() -> unit {
     if tokens⁅0⁆.kind != Backtick || tokens⁅0⁆.span.end != 3 {
         panic("backtick run length mismatch")
     }
-    if !source.text.slice(tokens⁅0⁆.span.start, tokens⁅0⁆.span.end - tokens⁅0⁆.span.start).equals("```") {
+    if !source.text.byte_slice(tokens⁅0⁆.span.start, tokens⁅0⁆.span.end - tokens⁅0⁆.span.start).equals("```") {
         panic("backtick run text mismatch")
     }
     if tokens⁅1⁆.kind != Text {

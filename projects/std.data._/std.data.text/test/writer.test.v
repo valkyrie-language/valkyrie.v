@@ -40,6 +40,22 @@ micro test_write_lossless_tree_replays_bound_snapshot() -> unit {
 }
 
 [test]
+micro test_write_lossless_tree_replays_utf8_bytes_not_scalars() -> unit {
+    # 树叶宽度是 UTF-8 字节：中=3、😀=4、b=1；按标量切片会错位。
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "中😀b")
+    let first: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(1, 3)
+    let second: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(2, 4)
+    let third: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(3, 1)
+    let root: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(0, 8, [first, second, third])
+    let tree: SyntaxTree<usize, usize> = new_syntax_tree::<usize, usize>(root)
+    let view: SyntaxTreeView<usize, usize> = new_syntax_tree_view(syntax_tree_with_source(tree, source), source).unwrap()
+    let replayed: utf8 = data_outcome_value_or(write_lossless_tree(view), "")
+    if replayed != "中😀b" {
+        panic("lossless replay must slice leaves by UTF-8 byte offsets")
+    }
+}
+
+[test]
 micro test_write_lossless_tree_keeps_poison_children_and_skips_missing() -> unit {
     let a: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(1, 1)
     let b: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(2, 1)

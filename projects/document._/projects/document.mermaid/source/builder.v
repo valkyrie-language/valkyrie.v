@@ -25,7 +25,7 @@ structure MermaidBuildState {
 }
 
 micro mermaid_lexeme(state: MermaidBuildState, leaf: MermaidLeaf) -> utf8 {
-    return state.text.slice(state.origin + leaf.start, leaf.end - leaf.start)
+    return state.text.byte_slice(state.origin + leaf.start, leaf.end - leaf.start)
 }
 
 micro mermaid_node_span(node: SyntaxNode<MermaidTokenKind, MermaidTokenKind>, state: MermaidBuildState) -> Span {

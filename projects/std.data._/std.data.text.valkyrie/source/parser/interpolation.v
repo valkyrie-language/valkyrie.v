@@ -192,7 +192,7 @@ imply ValkyrieParser {
                 let segment_bytes_start: usize = valkyrie_char_bytes_before(content, segment_start)
                 let segment_bytes_stop: usize = valkyrie_char_bytes_before(content, scan)
                 if segment_bytes_stop > segment_bytes_start {
-                    let raw_segment: utf8 = content.slice(segment_bytes_start, segment_bytes_stop - segment_bytes_start)
+                    let raw_segment: utf8 = content.byte_slice(segment_bytes_start, segment_bytes_stop - segment_bytes_start)
                     match valkyrie_decode_cooked_text(raw_segment, inner_start + segment_start) {
                         case Fine(decoded_segment):
                             let segment_id: i32 = self.push_expression(
@@ -233,7 +233,7 @@ imply ValkyrieParser {
         let tail_bytes_start: usize = valkyrie_char_bytes_before(content, segment_start)
         let tail_bytes_stop: usize = content.byte_length()
         if tail_bytes_stop > tail_bytes_start {
-            let raw_tail: utf8 = content.slice(tail_bytes_start, tail_bytes_stop - tail_bytes_start)
+            let raw_tail: utf8 = content.byte_slice(tail_bytes_start, tail_bytes_stop - tail_bytes_start)
             match valkyrie_decode_cooked_text(raw_tail, inner_start + segment_start) {
                 case Fine(decoded_tail):
                     let tail_id: i32 = self.push_expression(

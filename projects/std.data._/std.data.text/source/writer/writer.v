@@ -37,7 +37,7 @@ private micro replay_syntax_node<K, N>(
             return cursor
         case Token(kind, text_length):
             if text_length > 0 {
-                builder.append(source.text.slice(offset, text_length))
+                builder.append(source.text.byte_slice(offset, text_length))
             }
             return offset + text_length
         case Missing(text_length, reason):

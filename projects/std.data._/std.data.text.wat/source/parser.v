@@ -15,7 +15,7 @@ micro wat_source_text(source: TextSource, token: DataToken<WatTokenKind>) -> utf
     if length <= 0 {
         return ""
     }
-    return source.text.slice(token.span.start, length)
+    return source.text.byte_slice(token.span.start, length)
 }
 
 micro wat_text_is(source: TextSource, token: DataToken<WatTokenKind>, spelling: utf8) -> bool {
@@ -39,7 +39,7 @@ micro wat_u32(text: utf8) -> u32 {
 micro wat_string_content(raw: utf8) -> utf8 {
     let length: usize = raw.byte_length()
     if length >= 2 {
-        return raw.slice(1, length - 2)
+        return raw.byte_slice(1, length - 2)
     }
     return raw
 }

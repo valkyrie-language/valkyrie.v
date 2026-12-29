@@ -8,7 +8,7 @@ using std.data.text.{DataToken, TextSource, TokenStream, token_stream_significan
 micro wit_text(source: TextSource, token: DataToken<WitTokenKind>) -> utf8 {
     let length: usize = token.span.end - token.span.start
     if length <= 0 { return "" }
-    return source.text.slice(token.span.start, length)
+    return source.text.byte_slice(token.span.start, length)
 }
 
 micro wit_is(source: TextSource, token: DataToken<WitTokenKind>, word: utf8) -> bool {

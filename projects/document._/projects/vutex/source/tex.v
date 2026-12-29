@@ -80,7 +80,7 @@ micro tex_map_some(state: TexBuildState, node: MathNode) -> TexMapOut {
 }
 
 micro tex_lexeme(state: TexBuildState, width: usize) -> utf8 {
-    return state.text.slice(state.origin, width)
+    return state.text.byte_slice(state.origin, width)
 }
 
 micro tex_span(state: TexBuildState, width: usize) -> Span {
@@ -194,7 +194,7 @@ micro tex_build_atom(children: [SyntaxNode<TexTokenKind, TexTokenKind>], state: 
             match kind {
                 case Command:
                     let lexeme: utf8 = tex_lexeme(child_state, width)
-                    let name: utf8 = lexeme.slice(1, width - 1)
+                    let name: utf8 = lexeme.byte_slice(1, width - 1)
                     let glyph: Option<utf8> = tex_greek_glyph(name)
                     if glyph.is_some() {
                         return tex_map_some(state, math_symbol(glyph.unwrap()))

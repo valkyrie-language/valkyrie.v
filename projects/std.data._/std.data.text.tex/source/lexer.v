@@ -56,7 +56,7 @@ micro tex_emit(tokens: ArrayList<DataToken<TexTokenKind>>, kind: TexTokenKind, s
 }
 
 micro tex_command_kind(source: TextSource, start: usize, end: usize) -> TexTokenKind {
-    let name: utf8 = source.text.slice(start, end - start)
+    let name: utf8 = source.text.byte_slice(start, end - start)
     return tex_command_table().get(name).unwrap_or(Command)
 }
 

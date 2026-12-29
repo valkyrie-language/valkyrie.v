@@ -12,7 +12,7 @@ private micro json_source_slice(source: TextSource, span: Span) -> utf8 {
     if length <= 0 {
         return ""
     }
-    return source.text.slice(span.start, length)
+    return source.text.byte_slice(span.start, length)
 }
 
 # Decode the quoted JSON string literal into its decoded content. Common escapes
@@ -23,7 +23,7 @@ private micro json_decode_string(raw: utf8) -> utf8 {
     if length < 2 {
         return ""
     }
-    let inner: utf8 = raw.slice(1, length - 2)
+    let inner: utf8 = raw.byte_slice(1, length - 2)
     let mut builder: Utf8Builder = Utf8Builder::new(inner.byte_length())
     let mut i: usize = 0
     while i < inner.byte_length() {

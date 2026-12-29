@@ -3,6 +3,7 @@ namespace std.data.text.json;
 using std.data.{new_data_source_identity, data_outcome_value_or, data_outcome_has_errors};
 using std.data.text.{TextSource, text_source_new};
 using std.diagnostic.{new_span};
+using std.text.{Utf8Builder};
 
 [test]
 micro test_json_object_member_order_and_query() -> unit {
@@ -53,6 +54,53 @@ micro test_json_duplicate_keys_are_retained() -> unit {
     }
     match json_object_fold(root, Reject) {
         case Fine(_): panic("Reject must reject duplicate keys")
+        case Fail(_): ()
+    }
+}
+
+[test]
+micro test_json_non_ascii_string_is_sliced_by_utf8_bytes() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(73, "unicode.json"), 0, """{"k":"中文😀"}""")
+    let outcome = parse_json(source)
+    if data_outcome_has_errors(outcome) {
+        panic("non-ASCII JSON string must parse")
+    }
+    let root: JsonValue = data_outcome_value_or(outcome, JsonNull)
+    match json_object_member_by_key(root, "k") {
+        case Some(member):
+            match member.value {
+                case JsonString { raw: _, decoded, span: _ }:
+                    if decoded != "中文😀" {
+                        panic("decoded non-ASCII JSON string must preserve all scalars")
+                    }
+                case _: panic("member k must be a string")
+            }
+        case None: panic("member k must be present")
+    }
+}
+
+[test]
+micro test_json_encode_preserves_non_ascii_string() -> unit {
+    let mut quoted_builder: Utf8Builder = Utf8Builder::new(12)
+    quoted_builder.append('"')
+    quoted_builder.append("中文😀")
+    quoted_builder.append('"')
+    let quoted: utf8 = quoted_builder.build()
+    let value: JsonValue = JsonString { raw: quoted, decoded: "中文😀", span: new_span(0, 8) }
+    match json_encode(value) {
+        case Fine(text):
+            if text != quoted {
+                panic("encoded non-ASCII JSON string must keep UTF-8 scalars intact")
+            }
+        case Fail(_): panic("non-ASCII JSON string must encode")
+    }
+}
+
+[test]
+micro test_json_encode_rejects_non_json_number_spelling() -> unit {
+    let value: JsonValue = JsonNumber { raw: "0x10", span: new_span(0, 4) }
+    match json_encode(value) {
+        case Fine(_): panic("hexadecimal spelling must not encode as strict JSON")
         case Fail(_): ()
     }
 }
