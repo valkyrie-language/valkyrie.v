@@ -1,1021 +1,407 @@
 namespace std.data.text.wat;
 
-micro parse_wat(source: utf8) -> WatParseResult<WatModule> {
-    let tokens = lex_wat(source)?
-    return parse_wat_tokens(tokens)
-}
+using std.collection.{ArrayList};
+using std.data.{DataOutcome, data_outcome_failed, data_outcome_of, data_outcome_partial};
+using std.data.text.{DataToken, TextSource, TokenStream, token_stream_significant_tokens};
+using std.diagnostic.{Diagnostic};
+using std.text.{utf8};
+using std.types.{Option, Some, None};
 
-micro wat_peek(tokens: [WatToken], index: usize) -> WatToken {
-    if index >= tokens.length {
-        return eof_wat_token(index, 0, 0)
+# WAT 文本结构解析：基于公共词法流构造 WatModule；不保留旧 token 扫描壳。
+# 语法树以 token 区段为界，词素直接按 span 从 TextSource 切回。
+
+micro wat_source_text(source: TextSource, token: DataToken<WatTokenKind>) -> utf8 {
+    let length: usize = token.span.end - token.span.start
+    if length <= 0 {
+        return ""
     }
-    return tokens[index]
+    return source.text.slice(token.span.start, length)
 }
 
-# 仅用于特定值比较（如 Punctuation("(")），非数据变体比较也安全
-micro wat_expect(tokens: [WatToken], index: usize, expected: WatTokenKind) -> WatParseResult<usize> {
-    let token: WatToken = wat_peek(tokens, index)
-    if token.kind == expected {
-        return Fine(index + 1)
+micro wat_text_is(source: TextSource, token: DataToken<WatTokenKind>, spelling: utf8) -> bool {
+    return wat_source_text(source, token) == spelling
+}
+
+micro wat_u32(text: utf8) -> u32 {
+    let mut value: u32 = 0
+    let mut index: usize = 0
+    while index < text.byte_length() {
+        let byte: u8 = text.byte_at(index)
+        if byte < 48 || byte > 57 {
+            return value
+        }
+        value = value * 10 + (byte - 48) as u32
+        index = index + 1
     }
-    return Fail(new_wat_diagnostic("期望 Token 类型不匹配", token.span.start, token.span.stop))
+    return value
 }
 
-micro parse_wat_tokens(tokens: [WatToken]) -> WatParseResult<WatModule> {
-    let idx1 = wat_expect(tokens, 0, Punctuation("("))?
-    let idx2 = wat_expect(tokens, idx1, ModuleKeyword)?
-    let mut i: usize = idx2
-
-                    let mut module_name: utf8 = ""
-                    match wat_peek(tokens, i).kind {
-                        case Identifier(name):
-                            module_name = name
-                            i = i + 1
-                        case String(name):
-                            module_name = name
-                            i = i + 1
-                        else: return Fail(wat_unexpected(tokens, i))
-                    }
-
-                    let mut imports: ArrayList<WatImport> = ArrayList::new(0)
-                    let mut exports: ArrayList<WatExport> = ArrayList::new(0)
-                    let mut functions: ArrayList<WatFunction> = ArrayList::new(0)
-                    let mut memories: ArrayList<WatMemory> = ArrayList::new(0)
-                    let mut tables: ArrayList<WatTable> = ArrayList::new(0)
-                    let mut globals: ArrayList<WatGlobal> = ArrayList::new(0)
-                    let mut data_segments: ArrayList<WatDataSegment> = ArrayList::new(0)
-                    let mut type_definitions: ArrayList<WatTypeDefinition> = ArrayList::new(0)
-                    let mut elem_segments: ArrayList<WatElemSegment> = ArrayList::new(0)
-                    let mut start_function: utf8 = ""
-
-                    while i < tokens.length {
-                        match wat_peek(tokens, i).kind {
-                            case EndOfFile:
-                                return Fail(new_wat_diagnostic("模块缺少结束括号", wat_peek(tokens, i).span.start, wat_peek(tokens, i).span.stop))
-                            case Punctuation(")"):
-                                i = i + 1
-                                break
-                            case Punctuation("("):
-                                i = i + 1
-                                match wat_peek(tokens, i).kind {
-                                    case FuncKeyword:
-                                        let result = parse_wat_func(tokens, i)?
-                                                functions.push(result.value)
-                                                i = result.next_index
-                                    case TypeKeyword:
-                                        let result = parse_wat_type_def(tokens, i)?
-                                                type_definitions.push(result.value)
-                                                i = result.next_index
-                                    case ImportKeyword:
-                                        let result = parse_wat_import(tokens, i)?
-                                                imports.push(result.value)
-                                                i = result.next_index
-                                    case ExportKeyword:
-                                        let result = parse_wat_export(tokens, i)?
-                                                exports.push(result.value)
-                                                i = result.next_index
-                                    case MemoryKeyword:
-                                        let result = parse_wat_memory(tokens, i)?
-                                                memories.push(result.value)
-                                                i = result.next_index
-                                    case TableKeyword:
-                                        let result = parse_wat_table(tokens, i)?
-                                                tables.push(result.value)
-                                                i = result.next_index
-                                    case GlobalKeyword:
-                                        let result = parse_wat_global(tokens, i)?
-                                                globals.push(result.value)
-                                                i = result.next_index
-                                    case DataKeyword:
-                                        let result = parse_wat_data(tokens, i)?
-                                                data_segments.push(result.value)
-                                                i = result.next_index
-                                    case ElemKeyword:
-                                        let result = parse_wat_elem(tokens, i)?
-                                                elem_segments.push(result.value)
-                                                i = result.next_index
-                                    case StartKeyword:
-                                        i = i + 1
-                                        match wat_peek(tokens, i).kind {
-                                            case Identifier(text):
-                                                start_function = text
-                                                i = i + 1
-                                            case Number(text):
-                                                start_function = text
-                                                i = i + 1
-                                            else: return Fail(wat_unexpected(tokens, i))
-                                        }
-                                    else: return Fail(wat_unexpected(tokens, i))
-                                }
-                                i = wat_expect(tokens, i, Punctuation(")"))?
-                            else:
-                                i = i + 1
-                        }
-                    }
-
-                    return Fine(WatModule {
-                        name: module_name,
-                        imports: imports.to_array(),
-                        exports: exports.to_array(),
-                        functions: functions.to_array(),
-                        memories: memories.to_array(),
-                        tables: tables.to_array(),
-                        globals: globals.to_array(),
-                        data_segments: data_segments.to_array(),
-                        type_definitions: type_definitions.to_array(),
-                        elem_segments: elem_segments.to_array(),
-                        start_function: start_function
-                    })
-}
-
-structure WatParsed<T> {
-    value: T
-    next_index: usize
-}
-
-# 未覆盖的语法分支按结构化失败返回：不静默跳过、不猜测后续 token。
-micro wat_unexpected(tokens: [WatToken], index: usize) -> Diagnostic {
-    let token: WatToken = wat_peek(tokens, index)
-    return new_wat_diagnostic("不支持的 WAT 语法分支", token.span.start, token.span.stop)
-}
-
-micro wat_parsed<T>(value: T, next_index: usize) -> WatParsed<T> {
-    return WatParsed {
-        value: value,
-        next_index: next_index
+micro wat_string_content(raw: utf8) -> utf8 {
+    let length: usize = raw.byte_length()
+    if length >= 2 {
+        return raw.slice(1, length - 2)
     }
+    return raw
 }
 
-micro parse_wat_func(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatFunction>> {
-    let mut i: usize = index + 1
-
-    let mut name: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            name = text
-            i = i + 1
-        case String(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
+micro wat_matching_paren(source: TextSource, tokens: [DataToken<WatTokenKind>], open: usize) -> usize {
+    let mut depth: i32 = 0
+    let mut index: usize = open
+    while index < tokens.length() {
+        let text: utf8 = wat_source_text(source, tokens⁅index⁆)
+        if text == "(" {
+            depth = depth + 1
+        } else if text == ")" {
+            depth = depth - 1
+            if depth <= 0 {
+                return index
+            }
+        }
+        index = index + 1
     }
+    return tokens.length()
+}
 
-    let mut export_name: utf8 = ""
-    let mut import_module: utf8 = ""
-    let mut import_name: utf8 = ""
-    let mut parameters: [WatParameter] = []
-    let mut results: [utf8] = []
-    let mut locals: [WatLocal] = []
-    let mut instructions: [WatInstruction] = []
+micro wat_find_next_kw(source: TextSource, tokens: [DataToken<WatTokenKind>], start: usize, stop: usize, word: utf8) -> i32 {
+    let mut index: usize = start
+    while index < stop && index < tokens.length() {
+        if wat_source_text(source, tokens⁅index⁆) == word {
+            return index as i32
+        }
+        index = index + 1
+    }
+    return -1
+}
 
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ExportKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                export_name = text
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        i = wat_expect(tokens, i, Punctuation(")"))?
-                    case ImportKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                import_module = text
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                import_name = text
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        i = wat_expect(tokens, i, Punctuation(")"))?
-                    case ParamKeyword:
-                        let result = parse_wat_param(tokens, i)?
-                        push(parameters, result.value)
-                        i = result.next_index
-                    case ResultKeyword:
-                        let result = parse_wat_result(tokens, i)?
-                        push(results, result.value)
-                        i = result.next_index
-                    case LocalKeyword:
-                        let result = parse_wat_local(tokens, i)?
-                        push(locals, result.value)
-                        i = result.next_index
-                    case TypeKeyword:
-                        i = i + 1
-                        i = wat_expect(tokens, i, Punctuation(")"))?
-                    else:
-                        let result = parse_wat_instruction_folded(tokens, i)?
-                        push(instructions, result.value)
-                        i = result.next_index
+micro wat_collect_subforms(source: TextSource, tokens: [DataToken<WatTokenKind>], start: usize, stop: usize) -> [WatParameter] {
+    let mut out: ArrayList<WatParameter> = ArrayList::new(0)
+    let mut index: usize = start
+    while index < stop && index < tokens.length() {
+        if wat_text_is(source, tokens⁅index⁆, "(") && index + 1 < tokens.length() && wat_text_is(source, tokens⁅index + 1⁆, "param") {
+            let close: usize = wat_matching_paren(source, tokens, index)
+            let mut name: utf8 = ""
+            let mut value_type: utf8 = ""
+            let mut cursor: usize = index + 2
+            while cursor < close && cursor < tokens.length() {
+                let text: utf8 = wat_source_text(source, tokens⁅cursor⁆)
+                if text == "(param" {
+                } else if text == ")" {
+                } else if text == "$" || text.starts_with("$") {
+                    name = text
+                } else if value_type == "" && (text == "i32" || text == "i64" || text == "f32" || text == "f64" || text == "funcref") {
+                    value_type = text
                 }
-            else:
-                break
+                cursor = cursor + 1
+            }
+            out.push(WatParameter { name: name, value_type: value_type })
+            index = close + 1
+        } else {
+            index = index + 1
         }
     }
+    return out.to_array()
+}
 
-    return Fine(wat_parsed(WatFunction {
+micro wat_collect_results(source: TextSource, tokens: [DataToken<WatTokenKind>], start: usize, stop: usize) -> [utf8] {
+    let mut out: ArrayList<utf8> = ArrayList::new(0)
+    let mut index: usize = start
+    while index < stop && index < tokens.length() {
+        if wat_text_is(source, tokens⁅index⁆, "(") && index + 1 < tokens.length() && wat_text_is(source, tokens⁅index + 1⁆, "result") {
+            let close: usize = wat_matching_paren(source, tokens, index)
+            let mut cursor: usize = index + 2
+            while cursor < close && cursor < tokens.length() {
+                let text: utf8 = wat_source_text(source, tokens⁅cursor⁆)
+                if text != ")" && text != "result" {
+                    out.push(text)
+                }
+                cursor = cursor + 1
+            }
+            index = close + 1
+        } else {
+            index = index + 1
+        }
+    }
+    return out.to_array()
+}
+
+micro wat_parse_function(source: TextSource, tokens: [DataToken<WatTokenKind>], open: usize, close: usize) -> WatFunction {
+    let mut name: utf8 = ""
+    let mut cursor: usize = open + 1
+    if cursor < close && wat_source_text(source, tokens⁅cursor⁆).starts_with("$") {
+        name = wat_source_text(source, tokens⁅cursor⁆)
+        cursor = cursor + 1
+    }
+    let parameters: [WatParameter] = wat_collect_subforms(source, tokens, cursor, close)
+    let results: [utf8] = wat_collect_results(source, tokens, cursor, close)
+    let mut local_list: ArrayList<WatLocal> = ArrayList::new(0)
+    let mut instructions: ArrayList<WatInstruction> = ArrayList::new(0)
+    let mut scan: usize = cursor
+    while scan < close && scan < tokens.length() {
+        let text: utf8 = wat_source_text(source, tokens⁅scan⁆)
+        if text == "(" && scan + 1 < close && wat_text_is(source, tokens⁅scan + 1⁆, "local") {
+            let local_end: usize = wat_matching_paren(source, tokens, scan)
+            let mut local_name: utf8 = ""
+            let mut local_type: utf8 = ""
+            let mut i: usize = scan + 2
+            while i < local_end && i < tokens.length() {
+                let part: utf8 = wat_source_text(source, tokens⁅i⁆)
+                if part.starts_with("$") {
+                    local_name = part
+                } else if part != ")" && part != "local" {
+                    local_type = part
+                }
+                i = i + 1
+            }
+            local_list.push(WatLocal { name: local_name, value_type: local_type })
+            scan = local_end + 1
+            continue
+        }
+        if tokens⁅scan⁆.kind == Opcode {
+            instructions.push(Generic { value: WatGenericInstruction { opcode: text, operands: [] } })
+        }
+        scan = scan + 1
+    }
+    return WatFunction {
         name: name,
         parameters: parameters,
         results: results,
-        locals: locals,
-        instructions: instructions,
-        export_name: export_name,
-        import_module: import_module,
-        import_name: import_name
-    }, i))
+        locals: local_list.to_array(),
+        instructions: instructions.to_array(),
+        export_name: "",
+        import_module: "",
+        import_name: ""
+    }
 }
 
-micro parse_wat_param(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatParameter>> {
-    let mut i: usize = index + 1
-    let mut name: utf8 = ""
-    let mut value_type: utf8 = "i32"
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
+micro wat_parse_top(source: TextSource, tokens: [DataToken<WatTokenKind>], open: usize, close: usize, module: WatModule) -> WatModule {
+    if open + 1 >= close {
+        return module
     }
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(id) if is_wat_value_type(id):
-            value_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
+    let head: utf8 = wat_source_text(source, tokens⁅open + 1⁆)
+    let mut result: WatModule = module
+    if head == "func" {
+        let function_def: WatFunction = wat_parse_function(source, tokens, open, close)
+        let mut list: ArrayList<WatFunction> = ArrayList::new(result.functions.length() + 1)
+        let mut index: usize = 0
+        while index < result.functions.length() {
+            list.push(result.functions⁅index⁆)
+            index = index + 1
+        }
+        list.push(function_def)
+        result = WatModule {
+            name: result.name,
+            imports: result.imports,
+            exports: result.exports,
+            functions: list.to_array(),
+            memories: result.memories,
+            tables: result.tables,
+            globals: result.globals,
+            data_segments: result.data_segments,
+            type_definitions: result.type_definitions,
+            elem_segments: result.elem_segments,
+            start_function: result.start_function
+        }
+        return result
     }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(WatParameter {
-        name: name,
-        value_type: value_type
-    }, i))
-}
-
-micro parse_wat_result(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<utf8>> {
-    let mut i: usize = index + 1
-    let mut result_type: utf8 = "i32"
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(id) if is_wat_value_type(id):
-            result_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(result_type, i))
-}
-
-micro parse_wat_local(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatLocal>> {
-    let mut i: usize = index + 1
-    let mut name: utf8 = ""
-    let mut value_type: utf8 = "i32"
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(id) if is_wat_value_type(id):
-            value_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(WatLocal {
-        name: name,
-        value_type: value_type
-    }, i))
-}
-
-micro parse_wat_type_def(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatTypeDefinition>> {
-    let mut i: usize = index + 1
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut parameters: [utf8] = []
-    let mut results: [utf8] = []
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ParamKeyword:
-                        i = i + 1
-                        while true {
-                            match wat_peek(tokens, i).kind {
-                                case Identifier(id) if is_wat_value_type(id):
-                                    push(parameters, id)
-                                    i = i + 1
-                                else:
-                                    break
-                            }
-                        }
-                    case ResultKeyword:
-                        i = i + 1
-                        while true {
-                            match wat_peek(tokens, i).kind {
-                                case Identifier(id) if is_wat_value_type(id):
-                                    push(results, id)
-                                    i = i + 1
-                                else:
-                                    break
-                            }
-                        }
-                    else: return Fail(wat_unexpected(tokens, i))
+    if head == "memory" {
+        let mut name: utf8 = ""
+        let mut initial: u32 = 0
+        let mut maximum: u32 = 0
+        let mut cursor: usize = open + 2
+        while cursor < close {
+            let text: utf8 = wat_source_text(source, tokens⁅cursor⁆)
+            if text.starts_with("$") {
+                name = text
+            } else if text != ")" {
+                if initial == 0 {
+                    initial = wat_u32(text)
+                } else if maximum == 0 {
+                    maximum = wat_u32(text)
                 }
-                i = wat_expect(tokens, i, Punctuation(")"))?
-            else:
-                break
+            }
+            cursor = cursor + 1
+        }
+        let mut list: ArrayList<WatMemory> = ArrayList::new(result.memories.length() + 1)
+        let mut index: usize = 0
+        while index < result.memories.length() {
+            list.push(result.memories⁅index⁆)
+            index = index + 1
+        }
+        list.push(WatMemory { name: name, initial_pages: initial, max_pages: maximum })
+        result = WatModule {
+            name: result.name,
+            imports: result.imports,
+            exports: result.exports,
+            functions: result.functions,
+            memories: list.to_array(),
+            tables: result.tables,
+            globals: result.globals,
+            data_segments: result.data_segments,
+            type_definitions: result.type_definitions,
+            elem_segments: result.elem_segments,
+            start_function: result.start_function
+        }
+        return result
+    }
+    if head == "export" {
+        let mut export_name: utf8 = ""
+        let mut kind: utf8 = ""
+        let mut target_index: u32 = 0
+        let mut cursor: usize = open + 2
+        while cursor < close {
+            let text: utf8 = wat_source_text(source, tokens⁅cursor⁆)
+            if text.starts_with(r'"') && export_name == "" {
+                export_name = wat_string_content(text)
+            } else if text == "func" || text == "memory" || text == "table" || text == "global" {
+                kind = text
+                if cursor + 1 < close {
+                    target_index = wat_u32(wat_source_text(source, tokens⁅cursor + 1⁆))
+                }
+            }
+            cursor = cursor + 1
+        }
+        let mut list: ArrayList<WatExport> = ArrayList::new(result.exports.length() + 1)
+        let mut index: usize = 0
+        while index < result.exports.length() {
+            list.push(result.exports⁅index⁆)
+            index = index + 1
+        }
+        list.push(WatExport { name: export_name, kind: kind, index: target_index })
+        result = WatModule {
+            name: result.name,
+            imports: result.imports,
+            exports: list.to_array(),
+            functions: result.functions,
+            memories: result.memories,
+            tables: result.tables,
+            globals: result.globals,
+            data_segments: result.data_segments,
+            type_definitions: result.type_definitions,
+            elem_segments: result.elem_segments,
+            start_function: result.start_function
+        }
+        return result
+    }
+    if head == "start" {
+        let mut start_name: utf8 = ""
+        if open + 2 < close {
+            start_name = wat_source_text(source, tokens⁅open + 2⁆)
+        }
+        return WatModule {
+            name: result.name,
+            imports: result.imports,
+            exports: result.exports,
+            functions: result.functions,
+            memories: result.memories,
+            tables: result.tables,
+            globals: result.globals,
+            data_segments: result.data_segments,
+            type_definitions: result.type_definitions,
+            elem_segments: result.elem_segments,
+            start_function: start_name
         }
     }
-
-    return Fine(wat_parsed(WatTypeDefinition {
-        parameters: parameters,
-        results: results
-    }, i))
-}
-
-micro parse_wat_import(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImport>> {
-    let mut i: usize = index + 1
-
-    let mut module: utf8 = ""
-    let mut field: utf8 = ""
-
-    match wat_peek(tokens, i).kind {
-        case String(text):
-            module = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-    match wat_peek(tokens, i).kind {
-        case String(text):
-            field = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut descriptor: WatImportDescriptor = Func(WatFuncImportDescriptor {
-        id: "",
-        type_ref: "",
-        parameters: [],
-        results: []
-    })
-
-    i = wat_expect(tokens, i, Punctuation("("))?
-    let result = parse_wat_import_descriptor(tokens, i)?
-    descriptor = result.value
-    i = result.next_index
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(WatImport {
-        module: module,
-        field: field,
-        descriptor: descriptor
-    }, i))
-}
-
-micro parse_wat_import_descriptor(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImportDescriptor>> {
-    match wat_peek(tokens, index).kind {
-        case FuncKeyword:
-            return parse_wat_func_import_desc(tokens, index)
-        case MemoryKeyword:
-            return parse_wat_memory_import_desc(tokens, index)
-        case TableKeyword:
-            return parse_wat_table_import_desc(tokens, index)
-        case GlobalKeyword:
-            return parse_wat_global_import_desc(tokens, index)
-        else: return Fail(wat_unexpected(tokens, index))
-    }
-    return Fail(new_wat_diagnostic("未知的导入描述符类型", wat_peek(tokens, index).span.start, wat_peek(tokens, index).span.stop))
-}
-
-micro parse_wat_func_import_desc(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImportDescriptor>> {
-    let mut i: usize = index + 1
-
-    let mut id: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            id = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut type_ref: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            type_ref = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut parameters: [WatParameter] = []
-    let mut results: [utf8] = []
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ParamKeyword:
-                        let result = parse_wat_param(tokens, i)?
-                        push(parameters, result.value)
-                        i = result.next_index
-                    case ResultKeyword:
-                        let result = parse_wat_result(tokens, i)?
-                        push(results, result.value)
-                        i = result.next_index
-                    else:
-                        i = wat_expect(tokens, i, Punctuation(")"))?
+    if head == "type" {
+        let mut params: [utf8] = []
+        let mut results: [utf8] = []
+        let mut cursor: usize = open + 2
+        while cursor < close {
+            if wat_text_is(source, tokens⁅cursor⁆, "(") && cursor + 1 < close && wat_text_is(source, tokens⁅cursor + 1⁆, "func") {
+                let func_end: usize = wat_matching_paren(source, tokens, cursor)
+                let collected_params: [WatParameter] = wat_collect_subforms(source, tokens, cursor, func_end)
+                let params_builder: ArrayList<utf8> = ArrayList::new(collected_params.length())
+                let mut pindex: usize = 0
+                while pindex < collected_params.length() {
+                    params_builder.push(collected_params⁅pindex⁆.value_type)
+                    pindex = pindex + 1
                 }
-            else:
-                break
+                params = params_builder.to_array()
+                results = wat_collect_results(source, tokens, cursor, func_end)
+            }
+            cursor = cursor + 1
         }
+        let mut list: ArrayList<WatTypeDefinition> = ArrayList::new(result.type_definitions.length() + 1)
+        let mut index: usize = 0
+        while index < result.type_definitions.length() {
+            list.push(result.type_definitions⁅index⁆)
+            index = index + 1
+        }
+        list.push(WatTypeDefinition { parameters: params, results: results })
+        result = WatModule {
+            name: result.name,
+            imports: result.imports,
+            exports: result.exports,
+            functions: result.functions,
+            memories: result.memories,
+            tables: result.tables,
+            globals: result.globals,
+            data_segments: result.data_segments,
+            type_definitions: list.to_array(),
+            elem_segments: result.elem_segments,
+            start_function: result.start_function
+        }
+        return result
     }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(Func(WatFuncImportDescriptor {
-        id: id,
-        type_ref: type_ref,
-        parameters: parameters,
-        results: results
-    }), i))
+    return result
 }
 
-micro parse_wat_memory_import_desc(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImportDescriptor>> {
-    let mut i: usize = index + 1
-
-    let mut id: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            id = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
+micro wat_parse_tokens(source: TextSource, stream: TokenStream<WatTokenKind>) -> DataOutcome<WatModule> {
+    let tokens: [DataToken<WatTokenKind>] = token_stream_significant_tokens(stream)
+    let mut module: WatModule = WatModule {
+        name: "", imports: [], exports: [], functions: [], memories: [], tables: [],
+        globals: [], data_segments: [], type_definitions: [], elem_segments: [], start_function: ""
     }
-
-    let mut min_pages: u32 = 0
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut max_pages: u32 = 0
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(Memory(WatMemoryImportDescriptor {
-        id: id,
-        min_pages: min_pages,
-        max_pages: max_pages
-    }), i))
-}
-
-micro parse_wat_table_import_desc(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImportDescriptor>> {
-    let mut i: usize = index + 1
-
-    let mut id: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            id = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut element_type: utf8 = "funcref"
-    match wat_peek(tokens, i).kind {
-        case Identifier(id) if is_wat_value_type(id):
-            element_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut min_size: u32 = 0
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut max_size: u32 = 0
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(Table(WatTableImportDescriptor {
-        id: id,
-        element_type: element_type,
-        min_size: min_size,
-        max_size: max_size
-    }), i))
-}
-
-micro parse_wat_global_import_desc(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatImportDescriptor>> {
-    let mut i: usize = index + 1
-
-    let mut id: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            id = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut is_mutable: bool = false
-    let mut value_type: utf8 = "i32"
-
-    match wat_peek(tokens, i).kind {
-        case Punctuation("("):
-            i = i + 1
-            match wat_peek(tokens, i).kind {
-                case MutKeyword:
-                    i = i + 1
-                    is_mutable = true
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            match wat_peek(tokens, i).kind {
-                case Identifier(id) if is_wat_value_type(id):
-                    value_type = id
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            i = wat_expect(tokens, i, Punctuation(")"))?
-        case Identifier(id) if is_wat_value_type(id):
-            value_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    i = wat_expect(tokens, i, Punctuation(")"))?
-
-    return Fine(wat_parsed(Global(WatGlobalImportDescriptor {
-        id: id,
-        is_mutable: is_mutable,
-        value_type: value_type
-    }), i))
-}
-
-micro parse_wat_export(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatExport>> {
-    let mut i: usize = index + 1
-
-    let mut name: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case String(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut kind: utf8 = "func"
-    let mut export_index: u32 = 0
-
-    match wat_peek(tokens, i).kind {
-        case Punctuation("("):
-            i = i + 1
-            match wat_peek(tokens, i).kind {
-                case FuncKeyword:
-                    kind = "func"
-                    i = i + 1
-                case MemoryKeyword:
-                    kind = "memory"
-                    i = i + 1
-                case TableKeyword:
-                    kind = "table"
-                    i = i + 1
-                case GlobalKeyword:
-                    kind = "global"
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            match wat_peek(tokens, i).kind {
-                case Identifier(text):
-                    i = i + 1
-                case Number(text):
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            i = wat_expect(tokens, i, Punctuation(")"))?
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    return Fine(wat_parsed(WatExport {
-        name: name,
-        kind: kind,
-        index: export_index
-    }, i))
-}
-
-micro parse_wat_memory(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatMemory>> {
-    let mut i: usize = index + 1
-
-    let mut name: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ExportKeyword | ImportKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                    else: return Fail(wat_unexpected(tokens, i))
+    let mut index: usize = 0
+    while index < tokens.length() {
+        let text: utf8 = wat_source_text(source, tokens⁅index⁆)
+        if text == "(" && index + 1 < tokens.length() && wat_text_is(source, tokens⁅index + 1⁆, "module") {
+            let close: usize = wat_matching_paren(source, tokens, index)
+            if index + 2 < tokens.length() && wat_source_text(source, tokens⁅index + 2⁆).starts_with("$") {
+                module = WatModule {
+                    name: wat_source_text(source, tokens⁅index + 2⁆),
+                    imports: module.imports,
+                    exports: module.exports,
+                    functions: module.functions,
+                    memories: module.memories,
+                    tables: module.tables,
+                    globals: module.globals,
+                    data_segments: module.data_segments,
+                    type_definitions: module.type_definitions,
+                    elem_segments: module.elem_segments,
+                    start_function: module.start_function
                 }
-                i = wat_expect(tokens, i, Punctuation(")"))?
-            else:
-                break
-        }
-    }
-
-    let mut initial_pages: u32 = 0
-    let mut max_pages: u32 = 0
-
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-            match wat_peek(tokens, i).kind {
-                case Number(text):
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
             }
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    return Fine(wat_parsed(WatMemory {
-        name: name,
-        initial_pages: initial_pages,
-        max_pages: max_pages
-    }, i))
-}
-
-micro parse_wat_table(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatTable>> {
-    let mut i: usize = index + 1
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ExportKeyword | ImportKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                    else: return Fail(wat_unexpected(tokens, i))
+            let mut cursor: usize = index + 2
+            while cursor < close {
+                if wat_text_is(source, tokens⁅cursor⁆, "(") {
+                    let form_end: usize = wat_matching_paren(source, tokens, cursor)
+                    module = wat_parse_top(source, tokens, cursor, form_end, module)
+                    cursor = form_end + 1
+                } else {
+                    cursor = cursor + 1
                 }
-                i = wat_expect(tokens, i, Punctuation(")"))?
-            else:
-                break
-        }
-    }
-
-    let mut element_type: utf8 = "funcref"
-    match wat_peek(tokens, i).kind {
-        case Identifier(id) if is_wat_value_type(id):
-            element_type = id
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut initial_size: u32 = 0
-    let mut max_size: u32 = 0
-
-    match wat_peek(tokens, i).kind {
-        case Number(text):
-            i = i + 1
-            match wat_peek(tokens, i).kind {
-                case Number(text):
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
             }
-        else: return Fail(wat_unexpected(tokens, i))
+            return data_outcome_of::<WatModule>(module)
+        }
+        index = index + 1
     }
-
-    return Fine(wat_parsed(WatTable {
-        element_type: element_type,
-        initial_size: initial_size,
-        max_size: max_size
-    }, i))
+    return data_outcome_failed::<WatModule>([new_wat_diagnostic("missing module form", 0, source.byte_length)])
 }
 
-micro parse_wat_global(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatGlobal>> {
-    let mut i: usize = index + 1
-
-    let mut name: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            name = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut value_type: utf8 = "i32"
-    let mut is_mutable: bool = false
-    let mut init_instructions: [WatInstruction] = []
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ExportKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case String(text):
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        i = wat_expect(tokens, i, Punctuation(")"))?
-                    case MutKeyword:
-                        i = i + 1
-                        is_mutable = true
-                        match wat_peek(tokens, i).kind {
-                            case Identifier(id) if is_wat_value_type(id):
-                                value_type = id
-                                i = i + 1
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        i = wat_expect(tokens, i, Punctuation(")"))?
-                    else:
-                        let result = parse_wat_instruction_folded(tokens, i)?
-                        push(init_instructions, result.value)
-                        i = result.next_index
-                }
-            else:
-                break
-        }
-    }
-
-    return Fine(wat_parsed(WatGlobal {
-        name: name,
-        value_type: value_type,
-        is_mutable: is_mutable,
-        init_instructions: init_instructions
-    }, i))
-}
-
-micro parse_wat_data(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatDataSegment>> {
-    let mut i: usize = index + 1
-
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                while true {
-                    match wat_peek(tokens, i).kind {
-                        case Punctuation(")"):
-                            break
-                        case EndOfFile:
-                            break
-                        else:
-                            i = i + 1
-                    }
-                }
-                i = wat_expect(tokens, i, Punctuation(")"))?
-            else:
-                break
-        }
-    }
-
-    let mut data: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case String(text):
-            data = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    return Fine(wat_parsed(WatDataSegment {
-        memory_index: 0,
-        offset_instructions: [],
-        data: data
-    }, i))
-}
-
-micro parse_wat_elem(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatElemSegment>> {
-    let mut i: usize = index + 1
-
-    let mut table: utf8 = ""
-    match wat_peek(tokens, i).kind {
-        case Identifier(text):
-            table = text
-            i = i + 1
-        else: return Fail(wat_unexpected(tokens, i))
-    }
-
-    let mut offset: utf8 = ""
-    let mut elements: [utf8] = []
-
-    while true {
-        match wat_peek(tokens, i).kind {
-            case Punctuation("("):
-                i = i + 1
-                match wat_peek(tokens, i).kind {
-                    case ItemKeyword:
-                        i = i + 1
-                        while true {
-                            match wat_peek(tokens, i).kind {
-                                case Punctuation(")"):
-                                    break
-                                case EndOfFile:
-                                    break
-                                case Identifier(text):
-                                    push(elements, text)
-                                    i = i + 1
-                                case Number(text):
-                                    push(elements, text)
-                                    i = i + 1
-                                else:
-                                    i = i + 1
-                            }
-                        }
-                    case OffsetKeyword:
-                        i = i + 1
-                        match wat_peek(tokens, i).kind {
-                            case Opcode(text):
-                                offset = text
-                            else: return Fail(wat_unexpected(tokens, i))
-                        }
-                        i = i + 1
-                        while true {
-                            match wat_peek(tokens, i).kind {
-                                case Punctuation(")"):
-                                    break
-                                case EndOfFile:
-                                    break
-                                else:
-                                    i = i + 1
-                            }
-                        }
-                    else: return Fail(wat_unexpected(tokens, i))
-                }
-                i = wat_expect(tokens, i, Punctuation(")"))?
-            else:
-                break
-        }
-    }
-
-    return Fine(wat_parsed(WatElemSegment {
-        table: table,
-        offset: offset,
-        elements: elements
-    }, i))
-}
-
-micro parse_wat_instruction_folded(tokens: [WatToken], index: usize) -> WatParseResult<WatParsed<WatInstruction>> {
-    let mut i: usize = index
-
-    match wat_peek(tokens, i).kind {
-        case Opcode("i32.const") | Opcode("i64.const") | Opcode("f32.const") | Opcode("f64.const"):
-            let opcode: utf8 = match wat_peek(tokens, i).kind {
-                case Opcode(text):
-                    text
-                else:
-                    ""
+micro parse_wat_document(source: TextSource) -> DataOutcome<WatModule> {
+    match lex_wat(source) {
+        case Fine(stream):
+            return wat_parse_tokens(source, stream)
+        case Partial(stream, diagnostics):
+            match wat_parse_tokens(source, stream) {
+                case Fine(value):
+                    return data_outcome_partial::<WatModule>(value, diagnostics)
+                case Partial(value, inner):
+                    return data_outcome_partial::<WatModule>(value, diagnostics)
+                case Failed(payload):
+                    return data_outcome_failed::<WatModule>(diagnostics)
             }
-            i = i + 1
-            let mut value: utf8 = ""
-            match wat_peek(tokens, i).kind {
-                case Number(text):
-                    value = text
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            let mut vt: utf8 = opcode[0 .. opcode.length - 6]
-            return Fine(wat_parsed(Const(WatConstInstruction {
-                opcode: opcode,
-                value_type: vt,
-                value: value
-            }), i))
-        case Opcode("local.get") | Opcode("local.set") | Opcode("local.tee") | Opcode("global.get") | Opcode("global.set"):
-            let opcode: utf8 = match wat_peek(tokens, i).kind {
-                case Opcode(text):
-                    text
-                else:
-                    ""
-            }
-            i = i + 1
-            let mut variable: utf8 = ""
-            match wat_peek(tokens, i).kind {
-                case Identifier(text):
-                    variable = text
-                    i = i + 1
-                case Number(text):
-                    variable = text
-                    i = i + 1
-                else: return Fail(wat_unexpected(tokens, i))
-            }
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            return Fine(wat_parsed(Variable(WatVariableInstruction {
-                opcode: opcode,
-                variable: variable
-            }), i))
-        case Opcode("drop") | Opcode("select") | Opcode("return") | Opcode("nop") | Opcode("unreachable"):
-            let opcode: utf8 = match wat_peek(tokens, i).kind {
-                case Opcode(text):
-                    text
-                else:
-                    ""
-            }
-            i = i + 1
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            return Fine(wat_parsed(Simple(WatSimpleInstruction {
-                opcode: opcode
-            }), i))
-        case Opcode(opcode):
-            i = i + 1
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            return Fine(wat_parsed(Generic(WatGenericInstruction {
-                opcode: opcode,
-                operands: []
-            }), i))
-
-        case BlockKeyword | LoopKeyword | IfKeyword:
-            let opcode: utf8 = match wat_peek(tokens, i).kind {
-                case BlockKeyword:
-                    "block"
-                case LoopKeyword:
-                    "loop"
-                case IfKeyword:
-                    "if"
-                else:
-                    ""
-            }
-            i = i + 1
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            return Fine(wat_parsed(Control(WatControlInstruction {
-                opcode: opcode,
-                label: "",
-                results: [],
-                body: [],
-                else_body: [],
-                targets: []
-            }), i))
-
-        else:
-            i = wat_expect(tokens, i, Punctuation(")"))?
-            return Fine(wat_parsed(Simple(WatSimpleInstruction {
-                opcode: "nop"
-            }), i))
+        case Failed(payload):
+            return data_outcome_failed::<WatModule>(payload.diagnostics)
     }
 }

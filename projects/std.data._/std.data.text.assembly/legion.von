@@ -1,0 +1,13 @@
+{
+    name: "std.data.text.assembly",
+    version: "workspace",
+    description: "Intel-syntax assembly language grammar (directives, labels, instruction body)",
+    type: "library",
+    dependencies: { "std": { version: "workspace" } },
+    build: [
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}

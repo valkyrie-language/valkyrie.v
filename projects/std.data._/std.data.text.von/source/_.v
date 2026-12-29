@@ -1,20 +1,10 @@
-namespace! std.data.text.von;
-
-using std.data.text.von;
-using std.collection.{ArrayList};
-
-# Local source span for VON text (not Valkyrie `.v` / `std.data.text.valkyrie`).
-structure TextSpan {
-    start: usize
-    stop: usize
-}
+namespace std.data.text.von;
 
 using std.diagnostic::{Diagnostic, new_span};
 using std.types::{Option, Some, None};
 
 # 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
-# 旧轨包：诊断码表随错误容许改造补齐，暂以单码占位。
-# `TextSpan` 是包内其余 AST/词法文件的局部 span，随旧轨改造一并收敛，本文件不再使用。
+# 局部 span 已删除：位置一律走 `std.diagnostic::Span`，绑定在不可变源快照上。
 
 [tag(VonParseResultKind)]
 unite VonParseResult<T> {

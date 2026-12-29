@@ -1,14 +1,14 @@
 namespace std.data.text.tex;
 
-using std.diagnostic::{Diagnostic, Severity, Span, Error, Warning, new_span};
+using std.diagnostic.{Diagnostic, Severity, Span, Error, Warning, new_span};
 
-# tex 包唯一诊断码表：变体决定稳定 code、严重度与展示文案。
+# tex 格式包诊断码表：只登记词法/语法缺陷；产品装配诊断归 `vutex` 适配器。
+# 变体决定稳定 code、严重度与展示文案。
+
 enums TexDiagnostic {
 
     LexIllegalCodePoint
 
-    BuildUnknownCommand
-    BuildUnknownEnvironment
     ParseUnclosedDelimiter
     ParseUnclosedEnvironment
     ParseMissingAtom
@@ -21,11 +21,7 @@ enums TexDiagnostic {
 
 micro tex_diagnostic_code(kind: TexDiagnostic) -> utf8 {
     match kind {
-
         case LexIllegalCodePoint: "tex.lex.illegal_code_point"
-
-        case BuildUnknownCommand: "tex.build.unknown_command"
-        case BuildUnknownEnvironment: "tex.build.unknown_environment"
         case ParseUnclosedDelimiter: "tex.parse.unclosed_delimiter"
         case ParseUnclosedEnvironment: "tex.parse.unclosed_environment"
         case ParseMissingAtom: "tex.parse.missing_atom"
@@ -39,11 +35,7 @@ micro tex_diagnostic_code(kind: TexDiagnostic) -> utf8 {
 
 micro tex_diagnostic_severity(kind: TexDiagnostic) -> Severity {
     match kind {
-
         case LexIllegalCodePoint: Warning
-
-        case BuildUnknownCommand: Warning
-        case BuildUnknownEnvironment: Warning
         case ParseUnclosedDelimiter: Error
         case ParseUnclosedEnvironment: Error
         case ParseMissingAtom: Error
@@ -57,11 +49,7 @@ micro tex_diagnostic_severity(kind: TexDiagnostic) -> Severity {
 
 micro tex_diagnostic_message(kind: TexDiagnostic) -> utf8 {
     match kind {
-
         case LexIllegalCodePoint: "code point outside the TeX math subset"
-
-        case BuildUnknownCommand: "command outside the supported subset, kept as plain symbol"
-        case BuildUnknownEnvironment: "environment outside the supported subset, kept as a matrix grid"
         case ParseUnclosedDelimiter: "delimited group misses its right delimiter"
         case ParseUnclosedEnvironment: "environment misses its end command"
         case ParseMissingAtom: "script or command expects an atom"

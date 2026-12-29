@@ -1,294 +1,168 @@
 namespace std.data.text.wat;
 
-⍝ 将关键字文本映射为对应的 token kind
-micro wat_keyword_kind(word: utf8) -> WatTokenKind {
-    if word == "module" {
-        return ModuleKeyword
-    }
-    if word == "func" {
-        return FuncKeyword
-    }
-    if word == "import" {
-        return ImportKeyword
-    }
-    if word == "export" {
-        return ExportKeyword
-    }
-    if word == "memory" {
-        return MemoryKeyword
-    }
-    if word == "table" {
-        return TableKeyword
-    }
-    if word == "global" {
-        return GlobalKeyword
-    }
-    if word == "data" {
-        return DataKeyword
-    }
-    if word == "type" {
-        return TypeKeyword
-    }
-    if word == "param" {
-        return ParamKeyword
-    }
-    if word == "result" {
-        return ResultKeyword
-    }
-    if word == "local" {
-        return LocalKeyword
-    }
-    if word == "block" {
-        return BlockKeyword
-    }
-    if word == "loop" {
-        return LoopKeyword
-    }
-    if word == "if" {
-        return IfKeyword
-    }
-    if word == "then" {
-        return ThenKeyword
-    }
-    if word == "else" {
-        return ElseKeyword
-    }
-    if word == "end" {
-        return EndKeyword
-    }
-    if word == "start" {
-        return StartKeyword
-    }
-    if word == "elem" {
-        return ElemKeyword
-    }
-    if word == "offset" {
-        return OffsetKeyword
-    }
-    if word == "item" {
-        return ItemKeyword
-    }
-    if word == "mut" {
-        return MutKeyword
-    }
-    return Identifier(word)
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_of, data_outcome_partial};
+using std.data.text::{
+    TextSource, LexScanner, DataToken, TokenStream, token_stream, lex_scanner
+};
+using std.diagnostic.{Diagnostic, new_span};
+using std.text.{utf8};
+using std.types.{Option, Some, None};
+
+micro wat_is_space(ch: char) -> bool {
+    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'
 }
 
-micro is_wat_keyword(word: utf8) -> bool {
-    return word == "module" || word == "func" || word == "import" || word == "export"
-        || word == "memory" || word == "table" || word == "global" || word == "data"
-        || word == "type" || word == "param" || word == "result" || word == "local"
-        || word == "block" || word == "loop" || word == "if" || word == "then"
-        || word == "else" || word == "end" || word == "start" || word == "elem"
-        || word == "offset" || word == "item" || word == "mut"
+micro wat_is_digit(ch: char) -> bool {
+    return ch >= '0' && ch <= '9'
 }
 
-micro is_wat_plain_opcode(word: utf8) -> bool {
-    return word == "call" || word == "call_indirect" || word == "nop"
-        || word == "drop" || word == "select" || word == "return"
-        || word == "unreachable" || word == "br" || word == "br_if"
-        || word == "br_table"
+micro wat_is_letter(ch: char) -> bool {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
 }
 
-micro is_wat_dotted_opcode(word: utf8) -> bool {
-    let mut has_dot: bool = false
-    let mut i: usize = 0
-    while i < word.length {
-        if word[i] == "." {
-            has_dot = true
-            break
-        }
-        i = i + 1
-    }
-    if !has_dot {
-        return false
-    }
-    return word[0] != "." && is_wat_letter(word[0])
+micro wat_is_letter_or_digit(ch: char) -> bool {
+    return wat_is_letter(ch) || wat_is_digit(ch)
 }
 
-micro lex_wat(source: utf8) -> WatParseResult<[WatToken]> {
-    let mut tokens: ArrayList<WatToken> = ArrayList::new(0)
-    let mut pos: usize = 0
-    let mut line: usize = 1
-    let mut col: usize = 1
-    let length: usize = source.length
+micro wat_emit(tokens: ArrayList<DataToken<WatTokenKind>>, kind: WatTokenKind, start: usize, stop: usize) -> unit {
+    tokens.push(DataToken {
+        kind: kind,
+        span: new_span(start, stop)
+    })
+}
 
-    while pos < length {
-        let ch: utf8 = source[pos]
+micro wat_is_trivia_token(token: DataToken<WatTokenKind>) -> bool {
+    return wat_kind_is_trivia(token.kind)
+}
 
-        if ch == " " || ch == "\t" || ch == "\r" || ch == "\n" {
-            if ch == "\n" {
-                line = line + 1
-                col = 0
-            }
-            pos = pos + 1
-            col = col + 1
-            continue
-        }
+# 词法段：`TextSource` 快照 -> `TokenStream<WatTokenKind>`。
+# 空白与注释进 trivia 通道；词素原文按 span 从快照切回，不另存第二份文本表。
+micro lex_wat(source: TextSource) -> DataOutcome<TokenStream<WatTokenKind>> {
+    let mut tokens: ArrayList<DataToken<WatTokenKind>> = ArrayList::new(0)
+    let mut diagnostics: ArrayList<Diagnostic> = ArrayList::new(0)
+    let mut scanner: LexScanner<unit> = lex_scanner(source, ())
 
-        if ch == ";" && pos + 1 < length && source[pos + 1] == ";" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            while pos < length && source[pos] != "\n" {
-                pos = pos + 1
-            }
-            tokens.push(new_wat_token(Comment(""), start, pos, start_line, start_col))
-            continue
-        }
+    while !scanner.at_end() {
+        let start: usize = scanner.position()
+        match scanner.peek() {
+            case Some(ch):
+                if wat_is_space(ch) {
+                    scanner.scan_space(wat_is_space)
+                    wat_emit(tokens, Space, start, scanner.position())
+                    continue
+                }
 
-        if ch == "(" && pos + 1 < length && source[pos + 1] == ";" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut depth: i32 = 1
-            pos = pos + 2
-            while pos < length && depth > 0 {
-                if source[pos] == "(" && pos + 1 < length && source[pos + 1] == ";" {
-                    depth = depth + 1
-                    pos = pos + 2
-                } else {
-                    if source[pos] == ";" && pos + 1 < length && source[pos + 1] == ")" {
-                        depth = depth - 1
-                        pos = pos + 2
+                # 行注释 `;;`。
+                if ch == ';' && scanner.lookahead(1) == Some(';') {
+                    match scanner.scan_line_comment(";;") {
+                        case Some(span):
+                            wat_emit(tokens, Comment, span.start, span.end)
+                        case None:
+                            ()
+                    }
+                    continue
+                }
+
+                # 块注释 `(; ... ;)`。
+                if ch == '(' && scanner.lookahead(1) == Some(';') {
+                    match scanner.scan_delimited("(;", ";)") {
+                        case Some(span):
+                            wat_emit(tokens, Comment, span.start, span.end)
+                        case None:
+                            diagnostics.push(new_wat_diagnostic("块注释缺少结束符 ;)", start, source.byte_length))
+                            scanner.scan_while(wat_is_letter_or_digit)
+                            wat_emit(tokens, Comment, start, scanner.position())
+                    }
+                    continue
+                }
+
+                if ch == '(' || ch == ')' {
+                    scanner.advance()
+                    wat_emit(tokens, Punctuation, start, scanner.position())
+                    continue
+                }
+
+                if ch == '$' {
+                    scanner.advance()
+                    scanner.scan_while(wat_identifier_part)
+                    wat_emit(tokens, Identifier, start, scanner.position())
+                    continue
+                }
+
+                if ch == '"' {
+                    scanner.advance()
+                    let mut terminated: bool = false
+                    while !scanner.at_end() {
+                        match scanner.peek() {
+                            case Some(inside):
+                                if inside == '\\' {
+                                    scanner.advance()
+                                    scanner.advance()
+                                } else if inside == '"' {
+                                    scanner.advance()
+                                    terminated = true
+                                    break
+                                } else {
+                                    scanner.advance()
+                                }
+                            case None:
+                                ()
+                        }
+                    }
+                    if !terminated {
+                        diagnostics.push(new_wat_diagnostic("字符串缺少结束引号", start, source.byte_length))
+                    }
+                    wat_emit(tokens, String, start, scanner.position())
+                    continue
+                }
+
+                if wat_is_digit(ch) || ch == '-' {
+                    scanner.advance()
+                    scanner.scan_while(wat_number_part)
+                    wat_emit(tokens, Number, start, scanner.position())
+                    continue
+                }
+
+                if wat_is_letter(ch) || ch == '_' {
+                    scanner.scan_identifier(wat_is_identifier_start, wat_identifier_part)
+                    let spelling: utf8 = scanner.slice(start, scanner.position())
+                    if is_wat_keyword(spelling) {
+                        wat_emit(tokens, Keyword, start, scanner.position())
+                    } else if is_wat_value_type(spelling) {
+                        wat_emit(tokens, Identifier, start, scanner.position())
+                    } else if is_wat_plain_opcode(spelling) || is_wat_dotted_opcode(spelling) {
+                        wat_emit(tokens, Opcode, start, scanner.position())
                     } else {
-                        pos = pos + 1
+                        wat_emit(tokens, Identifier, start, scanner.position())
                     }
+                    continue
                 }
-            }
-            tokens.push(new_wat_token(Comment(""), start, pos, start_line, start_col))
-            continue
+
+                diagnostics.push(new_wat_diagnostic("存在无法识别的 WAT 字符", start, start + 1))
+                scanner.advance()
+            case None:
+                ()
         }
-
-        if ch == "(" || ch == ")" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            pos = pos + 1
-            col = col + 1
-            tokens.push(new_wat_token(Punctuation(ch), start, pos, start_line, start_col))
-            continue
-        }
-
-        if ch == "$" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = "$"
-            pos = pos + 1
-            while pos < length {
-                let cur: utf8 = source[pos]
-                if is_wat_letter_or_digit(cur) || cur == "_" || cur == "." || cur == "-" || cur == ">" || cur == "<" {
-                    text = text + cur
-                    pos = pos + 1
-                } else {
-                    break
-                }
-            }
-            tokens.push(new_wat_token(Identifier(text), start, pos, start_line, start_col))
-            continue
-        }
-
-        if ch == '''"''' {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = '''"'''
-            pos = pos + 1
-            while pos < length && source[pos] != '''"''' {
-                if source[pos] == "\\" {
-                    text = text + "\\"
-                    pos = pos + 1
-                    if pos < length {
-                        text = text + source[pos]
-                        pos = pos + 1
-                    }
-                } else {
-                    text = text + source[pos]
-                    pos = pos + 1
-                }
-            }
-            if pos < length {
-                text = text + '''"'''
-                pos = pos + 1
-            }
-            tokens.push(new_wat_token(String(text), start, pos, start_line, start_col))
-            continue
-        }
-
-        if is_wat_digit(ch) || ch == "-" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = ""
-            if ch == "-" {
-                text = text + "-"
-                pos = pos + 1
-            }
-            while pos < length {
-                let cur: utf8 = source[pos]
-                if is_wat_digit(cur) || cur == "." || cur == "x" || cur == "e" || cur == "E"
-                    || cur == "+" || cur == "-" || cur == "p" || cur == "P"
-                    || is_wat_hex_digit(cur) {
-                    text = text + cur
-                    pos = pos + 1
-                } else {
-                    break
-                }
-            }
-            tokens.push(new_wat_token(Number(text), start, pos, start_line, start_col))
-            continue
-        }
-
-        if is_wat_letter(ch) || ch == "_" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = ""
-            while pos < length {
-                let cur: utf8 = source[pos]
-                if is_wat_letter_or_digit(cur) || cur == "_" || cur == "." || cur == "/" {
-                    text = text + cur
-                    pos = pos + 1
-                } else {
-                    break
-                }
-            }
-
-            if is_wat_keyword(text) {
-                let kind: WatTokenKind = wat_keyword_kind(text)
-                tokens.push(new_wat_token(kind, start, pos, start_line, start_col))
-            } else if is_wat_value_type(text) {
-                tokens.push(new_wat_token(Identifier(text), start, pos, start_line, start_col))
-            } else if is_wat_plain_opcode(text) || is_wat_dotted_opcode(text) {
-                tokens.push(new_wat_token(Opcode(text), start, pos, start_line, start_col))
-            } else {
-                tokens.push(new_wat_token(Identifier(text), start, pos, start_line, start_col))
-            }
-            continue
-        }
-
-        return Fail(new_wat_diagnostic("存在无法识别的 WAT 字符", pos, pos + 1))
     }
 
-    tokens.push(eof_wat_token(pos, line, col))
-    return Fine(tokens.to_array())
+    let stream: TokenStream<WatTokenKind> = token_stream(tokens.to_array(), wat_is_trivia_token)
+    if diagnostics.length() > 0 {
+        return data_outcome_partial(stream, diagnostics.to_array())
+    }
+    return data_outcome_of(stream)
 }
 
-micro is_wat_digit(ch: utf8) -> bool {
-    return ch >= "0" && ch <= "9"
+private micro wat_is_identifier_start(ch: char) -> bool {
+    return wat_is_letter(ch) || ch == '_'
 }
 
-micro is_wat_letter(ch: utf8) -> bool {
-    return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
+private micro wat_identifier_part(ch: char) -> bool {
+    return wat_is_letter_or_digit(ch) || ch == '_' || ch == '.' || ch == '-' || ch == '>' || ch == '<'
 }
 
-micro is_wat_letter_or_digit(ch: utf8) -> bool {
-    return is_wat_letter(ch) || is_wat_digit(ch)
-}
-
-micro is_wat_hex_digit(ch: utf8) -> bool {
-    return is_wat_digit(ch)
-        || (ch >= "a" && ch <= "f")
-        || (ch >= "A" && ch <= "F")
+private micro wat_number_part(ch: char) -> bool {
+    return wat_is_digit(ch) || ch == '.' || ch == 'x' || ch == 'e' || ch == 'E'
+        || ch == '+' || ch == '-' || ch == 'p' || ch == 'P'
+        || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
 }

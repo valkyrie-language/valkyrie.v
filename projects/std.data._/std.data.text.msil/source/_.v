@@ -1,27 +1,7 @@
 namespace std.data.text.msil;
 
-# Local source span for MSIL text (not Valkyrie `.v` / `std.data.text.valkyrie`).
-structure TextSpan {
-    start: usize
-    stop: usize
-}
-
-using std.diagnostic::{Diagnostic, new_span};
-
-# 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
-# 旧轨包：诊断码表随错误容许改造补齐，暂以单码占位。
-# `TextSpan` 是包内其余 AST/词法文件的局部 span，随旧轨改造一并收敛，本文件不再使用。
-
-[tag(MsilParseResultKind)]
-unite MsilParseResult<T> {
-    [tag(0)]
-    [constructor]
-    Fine { value: T }
-    [tag(1)]
-    [constructor]
-    Fail { error: Diagnostic }
-}
-
-micro new_msil_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
-    return msil_diagnostic(MsilDefect { detail: message }, new_span(start, stop))
-}
+# std.data.text.msil — MSIL/ILASM 文本格式包。
+#
+# 词法段 `lex_msil(TextSource) -> DataOutcome<TokenStream<MsilTokenKind>>`。
+# 旧浅层 token 扫描 builder 已清退；结构模型由后续 CST 驱动实现负责。
+# 诊断统一收敛到 `std.diagnostic::Diagnostic`；词素按 span 从快照切回，不另存文本表。

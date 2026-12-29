@@ -10,19 +10,22 @@ unite WitDiagnostic {
 
 micro wit_diagnostic_code(kind: WitDiagnostic) -> utf8 {
     match kind {
-        case WitDefect(_): "std.data.text.wit.defect"
+        case WitDefect(_):
+            "std.data.text.wit.defect"
     }
 }
 
 micro wit_diagnostic_severity(kind: WitDiagnostic) -> Severity {
     match kind {
-        case WitDefect(_): Error
+        case WitDefect(_):
+            Error
     }
 }
 
 micro wit_diagnostic_message(kind: WitDiagnostic) -> utf8 {
     match kind {
-        case WitDefect(payload): payload
+        case WitDefect(payload):
+            payload
     }
 }
 
@@ -36,12 +39,6 @@ micro wit_diagnostic(kind: WitDiagnostic, span: Span) -> Diagnostic {
     }
 }
 
-micro wit_diagnostic_related(kind: WitDiagnostic, span: Span, related: Span) -> Diagnostic {
-    return Diagnostic {
-        code: wit_diagnostic_code(kind),
-        severity: wit_diagnostic_severity(kind),
-        message: wit_diagnostic_message(kind),
-        span: span,
-        related: related
-    }
+micro new_wit_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
+    return wit_diagnostic(WitDefect { detail: message }, new_span(start, stop))
 }

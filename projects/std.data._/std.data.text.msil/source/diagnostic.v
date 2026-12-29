@@ -45,3 +45,7 @@ micro msil_diagnostic_related(kind: MsilDiagnostic, span: Span, related: Span) -
         related: related
     }
 }
+
+micro new_msil_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
+    return msil_diagnostic(MsilDefect { detail: message }, new_span(start, stop))
+}

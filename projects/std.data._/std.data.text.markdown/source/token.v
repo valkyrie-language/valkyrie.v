@@ -1,8 +1,10 @@
 namespace std.data.text.markdown;
 
-# Markdown 词法类标签。词素原文不重复存放，按 `span` 从源文本切回（无损）。
+# Markdown 词法类与结构类标签。词素原文不重复存放，按 `span` 从绑定快照切回（无损）。
 # 同类连续字符合并为一个 token（`###`、``` ``` ```、`**` 等 run），
 # 配对/闭合与否是 parser 的判断，不属于 kind。
+# token 形态统一为 `std.data.text::DataToken<MarkdownTokenKind>`，不另设富 token 表；
+# 结构节点为 `std.data.text::SyntaxNode<MarkdownTokenKind, MarkdownTokenKind>`。
 [tag(MarkdownTokenKindTag)]
 unite MarkdownTokenKind {
     Text
@@ -40,19 +42,4 @@ unite MarkdownTokenKind {
     NodeFence
     NodeFootnoteDef
     NodeThematicBreak
-}
-
-structure MarkdownToken {
-    kind: MarkdownTokenKind
-    span: TextSpan
-}
-
-micro new_markdown_token(kind: MarkdownTokenKind, start: usize, stop: usize) -> MarkdownToken {
-    return MarkdownToken {
-        kind: kind,
-        span: TextSpan {
-            start: start,
-            stop: stop
-        }
-    }
 }

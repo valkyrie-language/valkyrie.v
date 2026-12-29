@@ -1,20 +1,15 @@
 namespace std.data.text.von;
 
-using std.data.text.von;
+using std.collection.{ArrayList};
+using std.data.text.{DataToken, LexScanner, TextSource, TokenStream, lex_scanner, token_stream};
+using std.diagnostic.{new_span};
+using std.types.{Option, Some, None};
 
-using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
-
-⍝ ── 词法合同 ────────────────────────────────────────────────────
-⍝ 单一前向游标：`VonLexCursor` 是扫描位置的唯一所有者。
-⍝   - `pending` 是唯一前看槽，持有“下一个未消费码点”；peek 只读，不动游标。
-⍝   - `advance` 是唯一消费路径：取走 `pending`、推进码点位置，并从底层
-⍝     `byte_indicates` 线性迭代器（均摊 O(1)/码点）补满 `pending`。
-⍝   - 状态转移规则：peek 到的字符要么留在 `pending`（未消费，交下一轮处理），
-⍝     要么随当前词素被 `advance` 消费——二者必居其一，不存在第三份游标状态。
-⍝ 位置单位：token span 一律为码点口径（与 `slice` 同源）；字节偏移只在迭代器
-⍝ 内部推进，绝不进入 token。
-⍝ 词素文本：标识符/数字直接 `slice` 引用源区间；字符串字面量含转义解码，
-⍝ 用 `Utf8Builder` 构造。
+# ── 词法合同 ────────────────────────────────────────────────────
+# 扫描状态全部经公共 `LexScanner`；本包只定义 VON 规则谓词。
+# token 形态统一为 `DataToken<VonTokenKind>`，只存 kind 与 span；词素原文按 span
+# 从绑定源快照切回，字符串转义在取值段解码，不在词法层另存第二份文本表。
+# 空白与 `#` 注释是 trivia，不进语法通道；流仍保留完整有序序列。
 
 micro is_von_whitespace(ch: char) -> bool {
     return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'
@@ -37,176 +32,165 @@ micro is_von_identifier_continue(ch: char) -> bool {
         || ch == '-'
 }
 
-structure VonLexCursor {
-    iter: Utf8ByteIndicator
-    pending: Option<(usize, char)>
-    position: usize
+micro von_emit(tokens: ArrayList<DataToken<VonTokenKind>>, kind: VonTokenKind, start: usize, stop: usize) -> unit {
+    tokens.push(DataToken {
+        kind: kind,
+        span: new_span(start, stop)
+    })
 }
 
-micro von_lex_cursor_new(source: utf8) -> VonLexCursor {
-    let mut iter: Utf8ByteIndicator = byte_indicates(source)
-    let first: Option<(usize, char)> = iter.next()
-    return VonLexCursor {
-        iter: iter,
-        pending: first,
-        position: 0
-    }
+micro von_is_trivia(token: DataToken<VonTokenKind>) -> bool {
+    return false
 }
 
-imply VonLexCursor {
-    micro at_end(self) -> bool {
-        return self.pending.is_none()
+# 扫描字符串字面量（含开闭引号）；缺结束引号或转义缺后续字符时报告失败。
+# 词素文本不在此解码，解析段按 span 从源切回并解码转义。
+micro von_lex_string(scanner: LexScanner<unit>, tokens: ArrayList<DataToken<VonTokenKind>>, start: usize) -> VonParseResult<unit> {
+    match scanner.advance() {
+        case Some(_):
+            ()
+        case None:
+            return Fail(new_von_diagnostic("字符串缺少结束引号", start, start))
     }
-
-    ⍝ 前看下一个未消费码点；不移动游标。
-    micro peek(self) -> Option<char> {
-        if self.pending.is_none() {
-            return None
-        }
-
-        return Some(self.pending.unwrap().1)
-    }
-
-    micro peek_is(self, ch: char) -> bool {
-        return self.pending.is_some() && self.pending.unwrap().1 == ch
-    }
-
-    ⍝ 唯一消费路径：取走 `pending` 中的码点，推进码点位置，再补满前看槽。
-    micro advance(mut self) -> char {
-        let ch: char = self.pending.unwrap().1
-        self.pending = self.iter.next()
-        self.position = self.position + 1
-        return ch
-    }
-
-    ⍝ 字符串字面量：当前 `pending` 必须是开引号。转义解码后的内容以
-    ⍝ `Utf8Builder` 构造；缺结束引号或转义缺后续字符都结构化失败。
-    micro lex_string(mut self, start: usize) -> VonParseResult<utf8> {
-        self.advance()
-        let mut builder: Utf8Builder = Utf8Builder::new(8)
-        while !self.at_end() {
-            let c: char = self.advance()
-            if c == '''"''' {
-                return Fine(builder.build())
-            }
-
-            if c == '\\' {
-                if self.at_end() {
-                    return Fail(new_von_diagnostic("字符串转义缺少后续字符", start, self.position))
+    let mut running: bool = true
+    while running {
+        match scanner.peek() {
+            case Some(ch):
+                if ch == '''"''' {
+                    match scanner.advance() {
+                        case Some(_):
+                            ()
+                        case None:
+                            ()
+                        }
+                    von_emit(tokens, StringLiteral, start, scanner.position())
+                    return Fine(())
                 }
-
-                let mut esc: char = self.advance()
-                if esc == 'n' {
-                    esc = '\n'
-                } else if esc == 'r' {
-                    esc = '\r'
-                } else if esc == 't' {
-                    esc = '\t'
+                if ch == '\\' {
+                    match scanner.advance() {
+                        case Some(_):
+                            ()
+                        case None:
+                            return Fail(new_von_diagnostic("字符串转义缺少后续字符", start, scanner.position()))
+                        }
                 }
-                builder.append(esc)
-            } else {
-                builder.append(c)
+                match scanner.advance() {
+                    case Some(_):
+                        ()
+                    case None:
+                        ()
+                    }
+            case None:
+                return Fail(new_von_diagnostic("字符串缺少结束引号", start, scanner.position()))
             }
-        }
-
-        return Fail(new_von_diagnostic("字符串缺少结束引号", start, self.position))
     }
+    return Fine(())
 }
 
-micro lex_von(source: utf8) -> VonParseResult<[VonToken]> {
-    let mut tokens: ArrayList<VonToken> = ArrayList::new(0)
-    let mut cursor: VonLexCursor = von_lex_cursor_new(source)
+micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
+    let mut tokens: ArrayList<DataToken<VonTokenKind>> = ArrayList::new(0)
+    let mut scanner: LexScanner<unit> = lex_scanner(source, ())
+    let mut running: bool = true
 
-    while !cursor.at_end() {
-        let start: usize = cursor.position
-        let ch: char = cursor.peek().unwrap()
-
-        if is_von_whitespace(ch) {
-            cursor.advance()
-            continue
+    while running {
+        match scanner.peek() {
+            case Some(ch):
+                let start: usize = scanner.position()
+                if is_von_whitespace(ch) {
+                    scanner.scan_while(is_von_whitespace)
+                }
+                else if ch == '#' {
+                    scanner.advance()
+                    while !scanner.at_end() {
+                        match scanner.peek() {
+                            case Some(next):
+                                if next == '\n' {
+                                    break
+                                }
+                                else:
+                                    scanner.advance()
+                            case None:
+                                ()
+                        }
+                    }
+                }
+                else if ch == '\{' {
+                    scanner.advance()
+                    von_emit(tokens, LeftBrace, start, scanner.position())
+                }
+                else if ch == '\}' {
+                    scanner.advance()
+                    von_emit(tokens, RightBrace, start, scanner.position())
+                }
+                else if ch == '[' {
+                    scanner.advance()
+                    von_emit(tokens, LeftBracket, start, scanner.position())
+                }
+                else if ch == ']' {
+                    scanner.advance()
+                    von_emit(tokens, RightBracket, start, scanner.position())
+                }
+                else if ch == ':' {
+                    scanner.advance()
+                    von_emit(tokens, Colon, start, scanner.position())
+                }
+                else if ch == ',' {
+                    scanner.advance()
+                    von_emit(tokens, Comma, start, scanner.position())
+                }
+                else if ch == '''"''' {
+                    match von_lex_string(scanner, tokens, start) {
+                        case Fine(_):
+                            ()
+                        case Fail(error):
+                            return Fail(error)
+                    }
+                }
+                else if is_von_digit(ch) || ch == '-' {
+                    scanner.advance()
+                    while !scanner.at_end() {
+                        match scanner.peek() {
+                            case Some(next):
+                                if is_von_digit(next) || next == '-' || next == '.' {
+                                    scanner.advance()
+                                }
+                                else:
+                                    break
+                            case None:
+                                ()
+                        }
+                    }
+                    von_emit(tokens, NumberLiteral, start, scanner.position())
+                }
+                else if is_von_identifier_start(ch) {
+                    scanner.advance()
+                    while !scanner.at_end() {
+                        match scanner.peek() {
+                            case Some(next):
+                                if is_von_identifier_continue(next) {
+                                    scanner.advance()
+                                }
+                                else:
+                                    break
+                            case None:
+                                ()
+                        }
+                    }
+                    let spelling: utf8 = scanner.slice(start, scanner.position())
+                    if spelling == "true" || spelling == "false" {
+                        von_emit(tokens, BooleanLiteral, start, scanner.position())
+                    }
+                    else {
+                        von_emit(tokens, Identifier, start, scanner.position())
+                    }
+                }
+                else:
+                    return Fail(new_von_diagnostic("存在无法识别的 VON 字符", start, start + 1))
+            case None:
+                running = false
         }
-
-        if ch == '#' {
-            cursor.advance()
-            while !cursor.at_end() && !cursor.peek_is('\n') {
-                cursor.advance()
-            }
-            # 终止换行留在 `pending`（未消费），由下一轮按空白处理；注释是 trivia，不产 token。
-            continue
-        }
-
-        if ch == '\{' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(LeftBrace, start, cursor.position))
-            continue
-        }
-
-        if ch == '\}' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(RightBrace, start, cursor.position))
-            continue
-        }
-
-        if ch == '[' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(LeftBracket, start, cursor.position))
-            continue
-        }
-
-        if ch == ']' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(RightBracket, start, cursor.position))
-            continue
-        }
-
-        if ch == ':' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(Colon, start, cursor.position))
-            continue
-        }
-
-        if ch == ',' {
-            cursor.advance()
-            tokens.push(new_von_marker_token(Comma, start, cursor.position))
-            continue
-        }
-
-        if ch == '''"''' {
-            match cursor.lex_string(start) {
-                case Fine(text):
-                    tokens.push(new_von_token(StringLiteral, text, start, cursor.position))
-                    continue
-                case Fail(error):
-                    return Fail(error)
-            }
-        }
-
-        if is_von_digit(ch) || ch == '-' {
-            cursor.advance()
-            while !cursor.at_end() && (is_von_digit(cursor.peek().unwrap()) || cursor.peek_is('-') || cursor.peek_is('.')) {
-                cursor.advance()
-            }
-            tokens.push(new_von_token(NumberLiteral, source.slice(start, cursor.position - start), start, cursor.position))
-            continue
-        }
-
-        if is_von_identifier_start(ch) {
-            cursor.advance()
-            while !cursor.at_end() && is_von_identifier_continue(cursor.peek().unwrap()) {
-                cursor.advance()
-            }
-            let text: utf8 = source.slice(start, cursor.position - start)
-            if text == "true" || text == "false" {
-                tokens.push(new_von_token(BooleanLiteral, text, start, cursor.position))
-            } else {
-                tokens.push(new_von_token(Identifier, text, start, cursor.position))
-            }
-            continue
-        }
-
-        return Fail(new_von_diagnostic("存在无法识别的 VON 字符", start, start + 1))
     }
 
-    tokens.push(eof_von_token(cursor.position))
-    return Fine(tokens.to_array())
+    von_emit(tokens, EndOfFile, scanner.position(), scanner.position())
+    return Fine(token_stream(tokens.to_array(), von_is_trivia))
 }

@@ -1,10 +1,17 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataOutcome, data_outcome_partial};
-using std.data.text::{DataCstNode, DataSettings, data_cst_node, data_cst_span, data_cst_token, new_data_token};
-using std.diagnostic::{Span, new_span};
+using std.collection.{ArrayList};
+using std.data.{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed};
+using std.data.text.{
+    DataToken, SyntaxNode, SyntaxTree, TokenStream, new_syntax_node, new_syntax_token,
+    new_syntax_tree, new_syntax_tree_view, syntax_tree_with_source, SyntaxTreeView, token_stream_significant_tokens,
+    syntax_node_length
+};
+using std.diagnostic.{Diagnostic, Span, new_span};
+using std.types.{Option, Some, None};
 
-# 语法段：词法 token 流 -> 块级无损 CST（`DataCstNode<MarkdownTokenKind>`）。
+# 语法段：`TokenStream<MarkdownTokenKind>` -> 块级无损语法树
+# （`SyntaxNode<MarkdownTokenKind, MarkdownTokenKind>`）。
 # 行在 `Newline` 处切分；行分类看首个非空白 token：
 # - `Hash` run 1..=6 + `Whitespace` → `NodeHeading`
 # - `Backtick` run ≥3 → `NodeFence`（开闭成对；未闭合收编到源末，trivia 不丢）
@@ -14,33 +21,35 @@ using std.diagnostic::{Span, new_span};
 # - 全空（无 token）→ 丢弃（段落分隔事实由块序列表达）
 # - 其余 → `NodeParagraph`（连续非空行聚成一个段落节点）
 #
-# `NodeFence` 子节点 = 开行 token、内容行 token（含 `Newline`）、闭行 token（若闭合）。
+# 节点只保存相对文本长度；绝对位置由绑定的 `TextSource` 视图累计得到。
 
 structure MarkdownLine {
-    tokens: [MarkdownToken]
-    start: usize
-    stop: usize
+    tokens: [DataToken<MarkdownTokenKind>]
 }
 
-micro markdown_line_tokens(line: MarkdownLine) -> [DataToken<MarkdownTokenKind>] {
-    let mut out: [DataToken<MarkdownTokenKind>] = []
+micro markdown_token_width(token: DataToken<MarkdownTokenKind>) -> usize {
+    return token.span.end - token.span.start
+}
+
+micro markdown_line_width(line: MarkdownLine) -> usize {
+    let mut total: usize = 0
     let mut index: usize = 0
     while index < line.tokens.length() {
-        let token: MarkdownToken = line.tokens⁅index⁆
-        out = push(out, new_data_token(token.kind, token.span.start, token.span.stop))
+        total = total + markdown_token_width(line.tokens⁅index⁆)
         index = index + 1
     }
-    return out
+    return total
 }
 
-micro markdown_fold_lines(tokens: [MarkdownToken]) -> [MarkdownLine] {
-    let mut lines: [MarkdownLine] = []
-    let mut current: [MarkdownToken] = []
+micro markdown_fold_lines(stream: TokenStream<MarkdownTokenKind>) -> [MarkdownLine] {
+    let all: [DataToken<MarkdownTokenKind>] = token_stream_significant_tokens(stream)
+    let mut lines: ArrayList<MarkdownLine> = ArrayList::new(0)
+    let mut current: ArrayList<DataToken<MarkdownTokenKind>> = ArrayList::new(0)
     let mut index: usize = 0
-    while index <= tokens.length() {
-        let mut at_break: bool = index == tokens.length()
+    while index <= all.length() {
+        let mut at_break: bool = index == all.length()
         if !at_break {
-            match tokens⁅index⁆.kind {
+            match all⁅index⁆.kind {
                 case Newline:
                     at_break = true
                 else:
@@ -49,22 +58,18 @@ micro markdown_fold_lines(tokens: [MarkdownToken]) -> [MarkdownLine] {
         }
         if at_break {
             if current.length() > 0 {
-                lines = push(lines, MarkdownLine {
-                    tokens: current,
-                    start: current⁅0⁆.span.start,
-                    stop: current⁅current.length() - 1⁆.span.stop
-                })
+                lines.push(MarkdownLine { tokens: current.to_array() })
+                current = ArrayList::new(0)
             }
-            current = []
         } else {
-            current = push(current, tokens⁅index⁆)
+            current.push(all⁅index⁆)
         }
         index = index + 1
     }
-    return lines
+    return lines.to_array()
 }
 
-micro markdown_first_significant(line: MarkdownLine) -> Option<MarkdownToken> {
+micro markdown_first_significant(line: MarkdownLine) -> Option<DataToken<MarkdownTokenKind>> {
     let mut index: usize = 0
     while index < line.tokens.length() {
         match line.tokens⁅index⁆.kind {
@@ -77,56 +82,6 @@ micro markdown_first_significant(line: MarkdownLine) -> Option<MarkdownToken> {
     return None
 }
 
-micro markdown_count_leading(line: MarkdownLine, kind: MarkdownTokenKind) -> usize {
-    let first: Option<MarkdownToken> = markdown_first_significant(line)
-    if first.is_none() {
-        return 0
-    }
-    let token: MarkdownToken = first.unwrap()
-    let mut same: bool = false
-    match token.kind {
-        case Hash:
-            same = kind_is_hash(kind)
-        case Backtick:
-            same = kind_is_backtick(kind)
-        case Minus:
-            same = kind_is_minus(kind)
-        else:
-            same = false
-    }
-    if !same {
-        return 0
-    }
-    return token.span.stop - token.span.start
-}
-
-micro kind_is_hash(kind: MarkdownTokenKind) -> bool {
-    match kind {
-        case Hash:
-            return true
-        else:
-            return false
-    }
-}
-
-micro kind_is_backtick(kind: MarkdownTokenKind) -> bool {
-    match kind {
-        case Backtick:
-            return true
-        else:
-            return false
-    }
-}
-
-micro kind_is_minus(kind: MarkdownTokenKind) -> bool {
-    match kind {
-        case Minus:
-            return true
-        else:
-            return false
-    }
-}
-
 micro markdown_is_thematic(line: MarkdownLine) -> bool {
     let mut minus_count: usize = 0
     let mut index: usize = 0
@@ -135,7 +90,7 @@ micro markdown_is_thematic(line: MarkdownLine) -> bool {
             case Minus:
                 minus_count = minus_count + 1
             case Whitespace:
-                minus_count = minus_count
+                ()
             else:
                 return false
         }
@@ -146,12 +101,12 @@ micro markdown_is_thematic(line: MarkdownLine) -> bool {
 
 # `Minus`(单个) + `Whitespace` + 非空白内容。
 micro markdown_is_list_item(line: MarkdownLine) -> bool {
-    let first: Option<MarkdownToken> = markdown_first_significant(line)
+    let first: Option<DataToken<MarkdownTokenKind>> = markdown_first_significant(line)
     if first.is_none() {
         return false
     }
-    let token: MarkdownToken = first.unwrap()
-    if token.span.stop - token.span.start != 1 {
+    let token: DataToken<MarkdownTokenKind> = first.unwrap()
+    if markdown_token_width(token) != 1 {
         return false
     }
     match token.kind {
@@ -162,70 +117,121 @@ micro markdown_is_list_item(line: MarkdownLine) -> bool {
     }
 }
 
-micro markdown_parse(tokens: [MarkdownToken], settings: DataSettings) -> DataOutcome<DataCstNode<MarkdownTokenKind>> {
-    let lines: [MarkdownLine] = markdown_fold_lines(tokens)
-    let mut children: [DataCstNode<MarkdownTokenKind>] = []
+micro markdown_parse_stream(stream: TokenStream<MarkdownTokenKind>) -> DataOutcome<SyntaxTree<MarkdownTokenKind, MarkdownTokenKind>> {
+    let lines: [MarkdownLine] = markdown_fold_lines(stream)
+    let mut children: ArrayList<SyntaxNode<MarkdownTokenKind, MarkdownTokenKind>> = ArrayList::new(0)
     let mut index: usize = 0
     while index < lines.length() {
         let line: MarkdownLine = lines⁅index⁆
-        let first: Option<MarkdownToken> = markdown_first_significant(line)
+        let first: Option<DataToken<MarkdownTokenKind>> = markdown_first_significant(line)
         if first.is_none() {
             index = index + 1
         } else {
-            let token: MarkdownToken = first.unwrap()
+            let token: DataToken<MarkdownTokenKind> = first.unwrap()
             match token.kind {
                 case Hash:
-                    let level: usize = token.span.stop - token.span.start
+                    let level: usize = markdown_token_width(token)
                     if level >= 1 && level <= 6 && line.tokens.length() > 1 {
-                        children = push(children, data_cst_node(NodeHeading, new_span(line.start, line.stop), markdown_line_tokens(line)))
+                        children.push(new_syntax_node(NodeHeading, markdown_line_width(line), markdown_line_children(line)))
                         index = index + 1
                     } else {
                         let paragraph: MarkdownParagraphOut = markdown_collect_paragraph(lines, index)
-                        children = push(children, paragraph.node)
+                        children.push(paragraph.node)
                         index = paragraph.next
                     }
                 case Backtick:
-                    if token.span.stop - token.span.start >= 3 {
+                    if markdown_token_width(token) >= 3 {
                         let fence: MarkdownFenceOut = markdown_collect_fence(lines, index)
-                        children = push(children, fence.node)
+                        children.push(fence.node)
                         index = fence.next
                     } else {
                         let paragraph: MarkdownParagraphOut = markdown_collect_paragraph(lines, index)
-                        children = push(children, paragraph.node)
+                        children.push(paragraph.node)
                         index = paragraph.next
                     }
                 case Pipe:
                     let table: MarkdownTableOut = markdown_collect_table(lines, index)
-                    children = push(children, table.node)
+                    children.push(table.node)
                     index = table.next
                 case Minus:
                     if markdown_is_thematic(line) {
-                        children = push(children, data_cst_node(NodeThematicBreak, new_span(line.start, line.stop), markdown_line_tokens(line)))
+                        children.push(new_syntax_node(NodeThematicBreak, markdown_line_width(line), markdown_line_children(line)))
                         index = index + 1
                     } else if markdown_is_list_item(line) {
                         let list: MarkdownListOut = markdown_collect_list(lines, index)
-                        children = push(children, list.node)
+                        children.push(list.node)
                         index = list.next
                     } else {
                         let paragraph: MarkdownParagraphOut = markdown_collect_paragraph(lines, index)
-                        children = push(children, paragraph.node)
+                        children.push(paragraph.node)
                         index = paragraph.next
                     }
-                case BracketOpen:
-                    let paragraph: MarkdownParagraphOut = markdown_collect_paragraph(lines, index)
-                    children = push(children, paragraph.node)
-                    index = paragraph.next
                 else:
                     let paragraph: MarkdownParagraphOut = markdown_collect_paragraph(lines, index)
-                    children = push(children, paragraph.node)
+                    children.push(paragraph.node)
                     index = paragraph.next
             }
         }
     }
 
-    let mut span: Span = new_span(0, 0)
-    if children.length() > 0 {
-        span = new_span(data_cst_span(children⁅0⁆).start, data_cst_span(children⁅children.length() - 1⁆).end)
+    let mut total: usize = 0
+    let mut child_index: usize = 0
+    while child_index < children.length() {
+        total = total + syntax_node_length(children⁅child_index⁆)
+        child_index = child_index + 1
     }
-    return data_outcome_partial(data_cst_node(NodeDocument, span, children), [])
+    let root: SyntaxNode<MarkdownTokenKind, MarkdownTokenKind> = new_syntax_node(NodeDocument, total, children.to_array())
+    return data_outcome_of(new_syntax_tree(root))
+}
+
+private micro markdown_bind_view(tree: SyntaxTree<MarkdownTokenKind, MarkdownTokenKind>, source: TextSource) -> Option<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>> {
+    return new_syntax_tree_view(syntax_tree_with_source(tree, source), source)
+}
+
+# 词法 + 解析 + 绑定快照视图的统一入口；树结构自洽且根宽度对齐快照时才绑定。
+micro markdown_parse_source(source: TextSource) -> DataOutcome<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>> {
+    match markdown_lex(source) {
+        case Fine(stream):
+            match markdown_parse_stream(stream) {
+                case Fine(tree):
+                    match markdown_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_of(view)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>([
+                                markdown_diagnostic(LexIllegalCodePoint, new_span(0, 0))
+                            ])
+                    }
+                case Partial(tree, diagnostics):
+                    match markdown_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(diagnostics)
+                    }
+                case Failed(diagnostics):
+                    return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(diagnostics)
+            }
+        case Partial(stream, diagnostics):
+            match markdown_parse_stream(stream) {
+                case Fine(tree):
+                    match markdown_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(diagnostics)
+                    }
+                case Partial(tree, inner):
+                    match markdown_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(inner)
+                    }
+                case Failed(inner):
+                    return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(inner)
+            }
+        case Failed(diagnostics):
+            return data_outcome_failed::<SyntaxTreeView<MarkdownTokenKind, MarkdownTokenKind>>(diagnostics)
+    }
 }

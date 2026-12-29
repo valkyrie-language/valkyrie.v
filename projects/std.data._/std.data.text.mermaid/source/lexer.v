@@ -1,21 +1,15 @@
 namespace std.data.text.mermaid;
 
-using std.data::{DataOutcome, data_outcome_failed, data_outcome_partial};
-using std.data.text::{TextSource, DataSettings, DataToken, new_data_token};
-using std.diagnostic::{Diagnostic, new_span};
-using std.text::{Utf8ByteIndicator, byte_indicates};
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_partial, data_outcome_of};
+using std.data.text.{DataToken, LexScanner, TextSource, TokenStream, lex_scanner, token_stream};
+using std.diagnostic.{Diagnostic, new_span};
+using std.types.{Option, Some, None};
 
-# 词法段：源文本 -> token 流。`\r\n` 合并为单个 `Newline`。
-# `-` 系：`-->` 为 `Arrow`，`->>` 为 `SeqArrow`；其余 `-`/`>` 形态产 `Illegal`
-# 并登记 `mermaid.lex.malformed_arrow`（Warning）后继续。
-
-micro mermaid_lex(source: TextSource, settings: DataSettings) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
-    return mermaid_scan(source.text)
-}
-
-micro mermaid_lex_text(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
-    return mermaid_scan(text)
-}
+# 词法段：`TextSource` 快照 -> `TokenStream<MermaidTokenKind>`。`\r\n` 合并为单个 `Newline`。
+# `-` 系：`-->` 为 `Arrow`，`->>` 为 `SeqArrow`；`<-->` 为 `BiArrow`；
+# 其余 `-`/`>`/`<` 形态产 `Illegal` 并登记诊断后继续。
+# 扫描经公共 `LexScanner`；词素原文按 span 从快照切回，不另存第二份文本表。
 
 micro mermaid_is_text_char(ch: char) -> bool {
     if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' {
@@ -27,139 +21,211 @@ micro mermaid_is_text_char(ch: char) -> bool {
     return true
 }
 
-micro mermaid_scan(text: utf8) -> DataOutcome<[DataToken<MermaidTokenKind>]> {
-    let mut tokens: [DataToken<MermaidTokenKind>] = []
-    let mut diagnostics: [Diagnostic] = []
-    let mut iter: Utf8ByteIndicator = byte_indicates(text)
-    let mut index: usize = 0
-    let mut pending: Option<(usize, char)> = iter.next()
-    while pending.is_some() {
-        let ch: char = pending.unwrap().1
-        let start: usize = index
-        index = index + 1
-        if ch == '\n' || ch == '\r' {
-            let look: Option<(usize, char)> = iter.next()
-            if ch == '\r' && look.is_some() && look.unwrap().1 == '\n' {
-                index = index + 1
-                pending = iter.next()
-            } else {
-                pending = look
-            }
-            tokens = push(tokens, new_data_token(Newline, start, index))
-        } else if ch == ' ' || ch == '\t' {
-            let mut look: Option<(usize, char)> = iter.next()
-            while look.is_some() && (look.unwrap().1 == ' ' || look.unwrap().1 == '\t') {
-                index = index + 1
-                look = iter.next()
-            }
-            pending = look
-            tokens = push(tokens, new_data_token(Space, start, index))
-        } else if ch == '<' {
-            let first: Option<(usize, char)> = iter.next()
-            if first.is_some() && first.unwrap().1 == '-' {
-                index = index + 1
-                let second: Option<(usize, char)> = iter.next()
-                if second.is_some() && second.unwrap().1 == '-' {
-                    index = index + 1
-                    let third: Option<(usize, char)> = iter.next()
-                    if third.is_some() && third.unwrap().1 == '-' {
-                        index = index + 1
-                        let fourth: Option<(usize, char)> = iter.next()
-                        if fourth.is_some() && fourth.unwrap().1 == '>' {
-                            index = index + 1
-                            tokens = push(tokens, new_data_token(BiArrow, start, index))
-                            pending = iter.next()
-                        } else {
-                            tokens = push(tokens, new_data_token(Illegal, start, index))
-                            diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, index)))
-                            pending = fourth
-                        }
-                    } else {
-                        tokens = push(tokens, new_data_token(Illegal, start, index))
-                        diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, index)))
-                        pending = third
+micro mermaid_is_trivia(token: DataToken<MermaidTokenKind>) -> bool {
+    return false
+}
+
+micro mermaid_emit(tokens: ArrayList<DataToken<MermaidTokenKind>>, kind: MermaidTokenKind, start: usize, stop: usize) -> unit {
+    tokens.push(DataToken {
+        kind: kind,
+        span: new_span(start, stop)
+    })
+}
+
+micro mermaid_lex(source: TextSource) -> DataOutcome<TokenStream<MermaidTokenKind>> {
+    let mut tokens: ArrayList<DataToken<MermaidTokenKind>> = ArrayList::new(0)
+    let mut diagnostics: ArrayList<Diagnostic> = ArrayList::new(0)
+    let mut scanner: LexScanner<unit> = lex_scanner(source, ())
+    let mut running: bool = true
+
+    while running {
+        match scanner.peek() {
+            case Some(ch):
+                let start: usize = scanner.position()
+                if ch == '\n' || ch == '\r' {
+                    match scanner.advance() {
+                        case Some(first):
+                            if first == '\r' {
+                                match scanner.peek() {
+                                    case Some(next):
+                                        if next == '\n' {
+                                            scanner.advance()
+                                        }
+                                    case None:
+                                        ()
+                                }
+                            }
+                        case None:
+                            ()
                     }
-                } else {
-                    tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowMissingBody, new_span(start, index)))
-                    pending = second
+                    mermaid_emit(tokens, Newline, start, scanner.position())
                 }
-            } else {
-                tokens = push(tokens, new_data_token(Illegal, start, index))
-                diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneAngleBracket, new_span(start, index)))
-                pending = first
-            }
-        } else if ch == '-' {
-            let first: Option<(usize, char)> = iter.next()
-            if first.is_some() && first.unwrap().1 == '-' {
-                index = index + 1
-                let second: Option<(usize, char)> = iter.next()
-                if second.is_some() && second.unwrap().1 == '>' {
-                    index = index + 1
-                    tokens = push(tokens, new_data_token(Arrow, start, index))
-                    pending = iter.next()
-                } else {
-                    tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowDashRunWithoutHead, new_span(start, index)))
-                    pending = second
+                else if ch == ' ' || ch == '\t' {
+                    while scanner.peek() == Some(' ') || scanner.peek() == Some('\t') {
+                        scanner.advance()
+                    }
+                    mermaid_emit(tokens, Space, start, scanner.position())
                 }
-            } else if first.is_some() && first.unwrap().1 == '>' {
-                index = index + 1
-                let second: Option<(usize, char)> = iter.next()
-                if second.is_some() && second.unwrap().1 == '>' {
-                    index = index + 1
-                    tokens = push(tokens, new_data_token(SeqArrow, start, index))
-                    pending = iter.next()
-                } else {
-                    tokens = push(tokens, new_data_token(Illegal, start, index))
-                    diagnostics = push(diagnostics, mermaid_diagnostic(LexMalformedArrowSequenceWithoutSecondHead, new_span(start, index)))
-                    pending = second
+                else if ch == '<' {
+                    scanner.advance()
+                    let mut saw_dash: bool = false
+                    match scanner.peek() {
+                        case Some(a):
+                            if a == '-' {
+                                saw_dash = true
+                                scanner.advance()
+                            }
+                        case None:
+                            ()
+                    }
+                    if saw_dash {
+                        match scanner.peek() {
+                            case Some(b):
+                                if b == '-' {
+                                    scanner.advance()
+                                    match scanner.peek() {
+                                        case Some(c):
+                                            if c == '-' {
+                                                scanner.advance()
+                                                match scanner.peek() {
+                                                    case Some(d):
+                                                        if d == '>' {
+                                                            scanner.advance()
+                                                            mermaid_emit(tokens, BiArrow, start, scanner.position())
+                                                        }
+                                                        else:
+                                                            mermaid_emit(tokens, Illegal, start, scanner.position())
+                                                            diagnostics.push(mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, scanner.position())))
+                                                    case None:
+                                                        mermaid_emit(tokens, Illegal, start, scanner.position())
+                                                        diagnostics.push(mermaid_diagnostic(LexMalformedArrowMissingHead, new_span(start, scanner.position())))
+                                                }
+                                            }
+                                            else:
+                                                mermaid_emit(tokens, Illegal, start, scanner.position())
+                                                diagnostics.push(mermaid_diagnostic(LexMalformedArrowMissingBody, new_span(start, scanner.position())))
+                                        case None:
+                                            mermaid_emit(tokens, Illegal, start, scanner.position())
+                                            diagnostics.push(mermaid_diagnostic(LexMalformedArrowMissingBody, new_span(start, scanner.position())))
+                                    }
+                                }
+                                else:
+                                    mermaid_emit(tokens, Illegal, start, scanner.position())
+                                    diagnostics.push(mermaid_diagnostic(LexLoneAngleBracket, new_span(start, scanner.position())))
+                            case None:
+                                mermaid_emit(tokens, Illegal, start, scanner.position())
+                                diagnostics.push(mermaid_diagnostic(LexLoneAngleBracket, new_span(start, scanner.position())))
+                        }
+                    }
                 }
-            } else {
-                tokens = push(tokens, new_data_token(Illegal, start, index))
-                diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneDashOutsideArrow, new_span(start, index)))
-                pending = first
-            }
-        } else if ch == '>' {
-            tokens = push(tokens, new_data_token(Illegal, start, index))
-            diagnostics = push(diagnostics, mermaid_diagnostic(LexLoneArrowHead, new_span(start, index)))
-            pending = iter.next()
-        } else if ch == '|' {
-            tokens = push(tokens, new_data_token(Pipe, start, index))
-            pending = iter.next()
-        } else if ch == '[' {
-            tokens = push(tokens, new_data_token(LBracket, start, index))
-            pending = iter.next()
-        } else if ch == ']' {
-            tokens = push(tokens, new_data_token(RBracket, start, index))
-            pending = iter.next()
-        } else if ch == '(' {
-            tokens = push(tokens, new_data_token(LParen, start, index))
-            pending = iter.next()
-        } else if ch == ')' {
-            tokens = push(tokens, new_data_token(RParen, start, index))
-            pending = iter.next()
-        } else if ch == '\{' {
-            tokens = push(tokens, new_data_token(LBrace, start, index))
-            pending = iter.next()
-        } else if ch == '\}' {
-            tokens = push(tokens, new_data_token(RBrace, start, index))
-            pending = iter.next()
-        } else if ch == ':' {
-            tokens = push(tokens, new_data_token(Colon, start, index))
-            pending = iter.next()
-        } else if ch == '%' {
-            tokens = push(tokens, new_data_token(Percent, start, index))
-            pending = iter.next()
-        } else {
-            let mut look: Option<(usize, char)> = iter.next()
-            while look.is_some() && mermaid_is_text_char(look.unwrap().1) {
-                index = index + 1
-                look = iter.next()
-            }
-            pending = look
-            tokens = push(tokens, new_data_token(Text, start, index))
+                else if ch == '-' {
+                    scanner.advance()
+                    match scanner.peek() {
+                        case Some(a):
+                            if a == '-' {
+                                scanner.advance()
+                                match scanner.peek() {
+                                    case Some(b):
+                                        if b == '>' {
+                                            scanner.advance()
+                                            mermaid_emit(tokens, Arrow, start, scanner.position())
+                                        }
+                                        else:
+                                            mermaid_emit(tokens, Illegal, start, scanner.position())
+                                            diagnostics.push(mermaid_diagnostic(LexMalformedArrowDashRunWithoutHead, new_span(start, scanner.position())))
+                                    case None:
+                                        mermaid_emit(tokens, Illegal, start, scanner.position())
+                                        diagnostics.push(mermaid_diagnostic(LexMalformedArrowDashRunWithoutHead, new_span(start, scanner.position())))
+                                }
+                            }
+                            else if a == '>' {
+                                scanner.advance()
+                                match scanner.peek() {
+                                    case Some(b):
+                                        if b == '>' {
+                                            scanner.advance()
+                                            mermaid_emit(tokens, SeqArrow, start, scanner.position())
+                                        }
+                                        else:
+                                            mermaid_emit(tokens, Illegal, start, scanner.position())
+                                            diagnostics.push(mermaid_diagnostic(LexMalformedArrowSequenceWithoutSecondHead, new_span(start, scanner.position())))
+                                    case None:
+                                        mermaid_emit(tokens, Illegal, start, scanner.position())
+                                        diagnostics.push(mermaid_diagnostic(LexMalformedArrowSequenceWithoutSecondHead, new_span(start, scanner.position())))
+                                }
+                            }
+                            else:
+                                mermaid_emit(tokens, Illegal, start, scanner.position())
+                                diagnostics.push(mermaid_diagnostic(LexLoneDashOutsideArrow, new_span(start, scanner.position())))
+                        case None:
+                            mermaid_emit(tokens, Illegal, start, scanner.position())
+                            diagnostics.push(mermaid_diagnostic(LexLoneDashOutsideArrow, new_span(start, scanner.position())))
+                    }
+                }
+                else if ch == '>' {
+                    scanner.advance()
+                    mermaid_emit(tokens, Illegal, start, scanner.position())
+                    diagnostics.push(mermaid_diagnostic(LexLoneArrowHead, new_span(start, scanner.position())))
+                }
+                else if ch == '|' {
+                    scanner.advance()
+                    mermaid_emit(tokens, Pipe, start, scanner.position())
+                }
+                else if ch == '[' {
+                    scanner.advance()
+                    mermaid_emit(tokens, LBracket, start, scanner.position())
+                }
+                else if ch == ']' {
+                    scanner.advance()
+                    mermaid_emit(tokens, RBracket, start, scanner.position())
+                }
+                else if ch == '(' {
+                    scanner.advance()
+                    mermaid_emit(tokens, LParen, start, scanner.position())
+                }
+                else if ch == ')' {
+                    scanner.advance()
+                    mermaid_emit(tokens, RParen, start, scanner.position())
+                }
+                else if ch == '\{' {
+                    scanner.advance()
+                    mermaid_emit(tokens, LBrace, start, scanner.position())
+                }
+                else if ch == '\}' {
+                    scanner.advance()
+                    mermaid_emit(tokens, RBrace, start, scanner.position())
+                }
+                else if ch == ':' {
+                    scanner.advance()
+                    mermaid_emit(tokens, Colon, start, scanner.position())
+                }
+                else if ch == '%' {
+                    scanner.advance()
+                    mermaid_emit(tokens, Percent, start, scanner.position())
+                }
+                else {
+                    let mut running_text: bool = true
+                    while running_text {
+                        match scanner.peek() {
+                            case Some(next):
+                                if mermaid_is_text_char(next) {
+                                    scanner.advance()
+                                }
+                                else:
+                                    running_text = false
+                            case None:
+                                running_text = false
+                        }
+                    }
+                    mermaid_emit(tokens, Text, start, scanner.position())
+                }
+            case None:
+                running = false
         }
     }
-    return data_outcome_partial(tokens, diagnostics)
+
+    if diagnostics.length() > 0 {
+        return data_outcome_partial(token_stream(tokens.to_array(), mermaid_is_trivia), diagnostics.to_array())
+    }
+    return data_outcome_of(token_stream(tokens.to_array(), mermaid_is_trivia))
 }

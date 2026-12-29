@@ -1,5 +1,7 @@
 namespace std.data.text.msil;
 
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_of, data_outcome_failed};
 using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 
 # Host string encoding contracts (do not conflate):
@@ -16,16 +18,16 @@ using std.text::{Utf8ByteIndicator, byte_indicates, Utf8Builder};
 # Indexing: never treat UTF-8 byte offsets as UTF-16 code-unit indices (or reverse)
 # across an interop boundary without an explicit transcoder.
 
-⍝ `ldstr` 渲染合同（码点是唯一扫描单位，不设语料白名单）：
-⍝ - 源文本必须先经 `std::text::validate_utf8` 严格校验；非法序列结构化失败
-⍝   （`Fail` 诊断），绝不降级为 `?` 占位。
-⍝ - 全部码点落在 cooked 可表达集（可打印 ASCII + 反斜杠/双引号/制表/换行/回车
-⍝   转义）时渲染带引号字符串；任一码点超出该集，整串改由
-⍝   `bytearray (UTF-16LE hex)` 形式渲染——两种形态都是无损表示，不混排。
-⍝ - bytearray 形态下每个码点经 `std::text::encode_utf16` 得到 UTF-16 码元
-⍝   （astral 平面走代理对），按小端拆字节，逐字节经 `std::text::hex_encode`
-⍝   编码、空格分隔。任何 Unicode 标量都可编码，无“不可编码后猜测输出”。
-⍝ - 扫描游标与诊断 span 为码点口径；字节偏移只出现在 `byte_indicates` 内部。
+# `ldstr` 渲染合同（码点是唯一扫描单位，不设语料白名单）：
+# - 源文本必须先经 `std::text::validate_utf8` 严格校验；非法序列结构化失败
+#   （`Failed` 诊断），绝不降级为 `?` 占位。
+# - 全部码点落在 cooked 可表达集（可打印 ASCII + 反斜杠/双引号/制表/换行/回车
+#   转义）时渲染带引号字符串；任一码点超出该集，整串改由
+#   `bytearray (UTF-16LE hex)` 形式渲染——两种形态都是无损表示，不混排。
+# - bytearray 形态下每个码点经 `std::text::encode_utf16` 得到 UTF-16 码元
+#   （astral 平面走代理对），按小端拆字节，逐字节经 `std::text::hex_encode`
+#   编码、空格分隔。任何 Unicode 标量都可编码，无“不可编码后猜测输出”。
+# - 扫描游标与诊断 span 为码点口径；字节偏移只出现在 `byte_indicates` 内部。
 
 micro msil_quote_char() -> utf8 {
     # Cooked strings reject `\"`; use Unicode escape for U+0022.
@@ -33,12 +35,12 @@ micro msil_quote_char() -> utf8 {
 }
 
 # Render CLR `ldstr` from language UTF-8 source text → UTF-16 string heap form.
-# 不可编码输入（源文本非合法 UTF-8）以 `MsilParseResult::Fail` 结构化失败。
-micro render_msil_ldstr_from_utf8_source(utf8_source: utf8) -> MsilParseResult<utf8> {
+# 不可编码输入（源文本非合法 UTF-8）以 `DataOutcome::Failed` 结构化失败。
+micro render_msil_ldstr_from_utf8_source(utf8_source: utf8) -> DataOutcome<utf8> {
     match std::text::validate_utf8(utf8_source.bytes()) {
         case Fine(ok):
         case Fail(error):
-            return Fail(new_msil_diagnostic("ldstr 源文本不是合法 UTF-8，无法编码为字符串堆内容", 0, utf8_source.length()))
+            return data_outcome_failed([new_msil_diagnostic("ldstr 源文本不是合法 UTF-8，无法编码为字符串堆内容", 0, utf8_source.length())])
     }
 
     let mut iter: Utf8ByteIndicator = byte_indicates(utf8_source)
@@ -95,7 +97,7 @@ micro render_msil_ldstr_from_utf8_source(utf8_source: utf8) -> MsilParseResult<u
             i = i + 1
         }
         line.append(")")
-        return Fine(line.build())
+        return data_outcome_of(line.build())
     }
 
     let cooked: utf8 = escaped.build()
@@ -103,5 +105,5 @@ micro render_msil_ldstr_from_utf8_source(utf8_source: utf8) -> MsilParseResult<u
     quoted.append(msil_quote_char())
     quoted.append(cooked)
     quoted.append(msil_quote_char())
-    return Fine(quoted.build())
+    return data_outcome_of(quoted.build())
 }

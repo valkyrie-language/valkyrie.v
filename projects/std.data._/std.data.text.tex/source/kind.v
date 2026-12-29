@@ -1,8 +1,8 @@
 namespace std.data.text.tex;
 
-# 词法与 CST 节点类同一 unite（三段合同：`DataCstNode<TexTokenKind>` 与
-# token 共用一个 kind 类型）。前半 token 类，后半 `Node*` 为 CST 容器类。
-# 词素不复制进 kind，按 span 从源切回；span 单位是码点偏移（半开区间）。
+# 词法与语法树节点类同一 unite（三段合同：`SyntaxNode<TexTokenKind, TexTokenKind>`
+# 与 token 共用一个 kind 类型）。前半 token 类，后半 `Node*` 为语法树容器类。
+# 词素不复制进 kind，按 span 从绑定快照切回；span 单位是码点偏移（半开区间）。
 [tag(TexTokenKindTag)]
 unite TexTokenKind {
     # ── token 类 ──

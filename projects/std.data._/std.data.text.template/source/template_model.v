@@ -7,7 +7,7 @@ namespace std.data.text.template;
 # 表达式树以平坦 arena 承载：`TemplateDocument.expressions` 为节点数组，
 # 节点内的子引用为数组下标（usize 句柄）。不经数组的直接递归 unite payload
 # 在 V 侧 CLR 自举不可用（`std.data.text.valkyrie` 的 flat term shell 注释），
-# arena 是确定、可序列化的等价承载。语句树经数组递归（`DataCstNode`/`VonValue` 先例）。
+# arena 是确定、可序列化的等价承载。语句树经数组递归（公共 `SyntaxNode`/`VonValue` 先例）。
 
 unite TemplateBinaryOperator {
     OpEqual

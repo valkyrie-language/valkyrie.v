@@ -1,21 +1,19 @@
 namespace std.data.text.markdown;
 
-using std.data::{DataOutcome, data_outcome_partial};
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_partial, data_outcome_of};
+using std.data.text.{DataToken, LexScanner, TextSource, TokenStream, lex_scanner, token_stream};
 using std.diagnostic::{Diagnostic, new_span};
-using std.text::{Utf8ByteIndicator, byte_indicates};
+using std.types.{Option, Some, None};
 
-# Markdown 词法分析：源文本 -> token 流（`MarkdownToken`）。
+# Markdown 词法分析：`TextSource` 快照 -> `TokenStream<MarkdownTokenKind>`。
 # 只认词法：同类连续字符合并为一个 token，每个字符恰好属于一个 token（无损）。
 # 未闭合配对、结构语义一律留给 parser；本层不做任何语义判断。
 #
 # 错误容许：非法码位产出 `Illegal` token（span 保留原字节）并继续扫描，
 # 同时登记 `markdown.lex.illegal_code_point`（Warning）诊断；
 # 不停在第一个非法单元，也不静默吞掉它。
-#
-# 字符比较一律使用字符字面量；数值码位不出现（范围判定以字面量拓宽到 u32 表达）。
-# 扫描经 `byte_indicates` 顺序迭代器（均摊 O(1)/元素，解出字符后跳过整个码点）；
-# 预读一格做 `\r\n` 合并与前看，不用 `text[index]` 随机访问（单次 O(n)，循环即 O(n²)）。
-# token span 单位保持码点索引（与 `slice` 同源），迭代器产出的字节偏移不进 token span。
+# 扫描经公共 `LexScanner` 游标；词素原文按 span 从快照切回，不另存第二份文本表。
 
 micro is_space_char(ch: char) -> bool {
     return ch == ' ' || ch == '\t'
@@ -92,67 +90,87 @@ micro is_text_char(ch: char) -> bool {
     return true
 }
 
-# 顺序扫描主循环：`pending` 是预读槽（每次循环消费一格、按 run 向前并吞）。
-micro markdown_lex(source: utf8) -> DataOutcome<[MarkdownToken]> {
-    let mut tokens: [MarkdownToken] = []
-    let mut diagnostics: [Diagnostic] = []
-    let mut iter: Utf8ByteIndicator = byte_indicates(source)
-    let mut index: usize = 0
-    let mut pending: Option<(usize, char)> = iter.next()
-    while pending.is_some() {
-        let pair = pending.unwrap()
-        let ch: char = pair.1
-        let start: usize = index
-        index = index + 1
-        if ch == '\r' || ch == '\n' {
-            let look: Option<(usize, char)> = iter.next()
-            if ch == '\r' && look.is_some() && look.unwrap().1 == '\n' {
-                index = index + 1
-                pending = iter.next()
-            }
-            else {
-                pending = look
-            }
-            tokens = push(tokens, new_markdown_token(Newline, start, index))
-        }
-        else if is_space_char(ch) {
-            let mut look: Option<(usize, char)> = iter.next()
-            while look.is_some() && is_space_char(look.unwrap().1) {
-                index = index + 1
-                look = iter.next()
-            }
-            pending = look
-            tokens = push(tokens, new_markdown_token(Whitespace, start, index))
-        }
-        else if is_run_marker_char(ch) {
-            let marker: MarkdownTokenKind = run_marker_kind(ch)
-            let mut look: Option<(usize, char)> = iter.next()
-            while look.is_some() && look.unwrap().1 == ch {
-                index = index + 1
-                look = iter.next()
-            }
-            pending = look
-            tokens = push(tokens, new_markdown_token(marker, start, index))
-        }
-        else if is_punctuation_char(ch) {
-            tokens = push(tokens, new_markdown_token(punctuation_kind(ch), start, index))
-            pending = iter.next()
-        }
-        # 小于空格码位的不可见控制字符归为非法。
-        else if ch < ' ' {
-            tokens = push(tokens, new_markdown_token(Illegal, start, index))
-            diagnostics = push(diagnostics, markdown_diagnostic(LexIllegalCodePoint, new_span(start, index)))
-            pending = iter.next()
-        }
-        else {
-            let mut look: Option<(usize, char)> = iter.next()
-            while look.is_some() && is_text_char(look.unwrap().1) {
-                index = index + 1
-                look = iter.next()
-            }
-            pending = look
-            tokens = push(tokens, new_markdown_token(Text, start, index))
+micro markdown_is_trivia(token: DataToken<MarkdownTokenKind>) -> bool {
+    return false
+}
+
+micro markdown_emit(tokens: ArrayList<DataToken<MarkdownTokenKind>>, kind: MarkdownTokenKind, start: usize, stop: usize) -> unit {
+    tokens.push(DataToken {
+        kind: kind,
+        span: new_span(start, stop)
+    })
+}
+
+# 顺序扫描主循环：游标预读当前码点，按 run 向前并吞；`\r\n` 合并为一个 Newline。
+micro markdown_lex(source: TextSource) -> DataOutcome<TokenStream<MarkdownTokenKind>> {
+    let mut tokens: ArrayList<DataToken<MarkdownTokenKind>> = ArrayList::new(0)
+    let mut diagnostics: ArrayList<Diagnostic> = ArrayList::new(0)
+    let mut scanner: LexScanner<unit> = lex_scanner(source, ())
+    let mut running: bool = true
+
+    while running {
+        match scanner.peek() {
+            case Some(ch):
+                let start: usize = scanner.position()
+                if ch == '\r' || ch == '\n' {
+                    match scanner.advance() {
+                        case Some(first):
+                            if first == '\r' {
+                                match scanner.peek() {
+                                    case Some(next):
+                                        if next == '\n' {
+                                            scanner.advance()
+                                        }
+                                    case None:
+                                        ()
+                                }
+                            }
+                        case None:
+                            ()
+                    }
+                    markdown_emit(tokens, Newline, start, scanner.position())
+                }
+                else if is_space_char(ch) {
+                    scanner.scan_while(is_space_char)
+                    markdown_emit(tokens, Whitespace, start, scanner.position())
+                }
+                else if is_run_marker_char(ch) {
+                    let marker: MarkdownTokenKind = run_marker_kind(ch)
+                    let mut running_run: bool = true
+                    while running_run {
+                        match scanner.peek() {
+                            case Some(next):
+                                if next == ch {
+                                    scanner.advance()
+                                }
+                                else:
+                                    running_run = false
+                            case None:
+                                running_run = false
+                        }
+                    }
+                    markdown_emit(tokens, marker, start, scanner.position())
+                }
+                else if is_punctuation_char(ch) {
+                    scanner.advance()
+                    markdown_emit(tokens, punctuation_kind(ch), start, scanner.position())
+                }
+                else if ch < ' ' {
+                    scanner.advance()
+                    markdown_emit(tokens, Illegal, start, scanner.position())
+                    diagnostics.push(markdown_diagnostic(LexIllegalCodePoint, new_span(start, scanner.position())))
+                }
+                else {
+                    scanner.scan_while(is_text_char)
+                    markdown_emit(tokens, Text, start, scanner.position())
+                }
+            case None:
+                running = false
         }
     }
-    return data_outcome_partial(tokens, diagnostics)
+
+    if diagnostics.length() > 0 {
+        return data_outcome_partial(token_stream(tokens.to_array(), markdown_is_trivia), diagnostics.to_array())
+    }
+    return data_outcome_of(token_stream(tokens.to_array(), markdown_is_trivia))
 }

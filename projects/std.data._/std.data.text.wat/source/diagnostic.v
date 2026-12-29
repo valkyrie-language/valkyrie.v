@@ -36,12 +36,6 @@ micro wat_diagnostic(kind: WatDiagnostic, span: Span) -> Diagnostic {
     }
 }
 
-micro wat_diagnostic_related(kind: WatDiagnostic, span: Span, related: Span) -> Diagnostic {
-    return Diagnostic {
-        code: wat_diagnostic_code(kind),
-        severity: wat_diagnostic_severity(kind),
-        message: wat_diagnostic_message(kind),
-        span: span,
-        related: related
-    }
+micro new_wat_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
+    return wat_diagnostic(WatDefect { detail: message }, new_span(start, stop))
 }

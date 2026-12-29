@@ -1,8 +1,8 @@
 namespace std.data.text.dejavu;
 
 using std.diagnostic::{Diagnostic, new_span};
-using std.data::{DataOutcome, data_outcome_partial};
-using std.data.text::{TextSource, DataToken, new_data_token};
+using std.data::{DataOutcome, data_outcome_partial, data_outcome_of};
+using std.data.text::{TextSource, DataToken, new_data_token, TokenStream, token_stream};
 
 # 词法段：模板源文本 -> token 流。
 #
@@ -667,13 +667,26 @@ micro template_keyword_kind(text: utf8, start: usize, stop: usize) -> TemplateTo
     return Identifier
 }
 
-micro template_lex(source: TextSource, settings: DataSettings) -> DataOutcome<[DataToken<TemplateTokenKind>]> {
-    return template_lex_text(source.text)
+# trivia 通道：代码区空白与被剥离的空白；注释/文本为显著通道。
+micro template_is_trivia(token: DataToken<TemplateTokenKind>) -> bool {
+    match token.kind {
+        case CodeWhitespace:
+            return true
+        case Trimmed:
+            return true
+        else:
+            return false
+    }
 }
 
-# 文本词法入口（段内实现；`settings` 当前无词法字段消费，保留合同形状）。
-micro template_lex_text(text: utf8) -> DataOutcome<[DataToken<TemplateTokenKind>]> {
-    let mut lexer: TemplateLexer = TemplateLexer::new(text)
+# 词法入口：`TextSource` -> `TokenStream<TemplateTokenKind>`。
+# 非法码位产 `Illegal` token 并继续扫描；诊断按三态 outcome 透传。
+micro lex_dejavu(source: TextSource) -> DataOutcome<TokenStream<TemplateTokenKind>> {
+    let mut lexer: TemplateLexer = TemplateLexer::new(source.text)
     lexer.scan()
-    return data_outcome_partial(lexer.tokens(), lexer.diagnostics())
+    let diagnostics: [Diagnostic] = lexer.diagnostics()
+    if diagnostics.length() > 0 {
+        return data_outcome_partial(token_stream(lexer.tokens(), template_is_trivia), diagnostics)
+    }
+    return data_outcome_of(token_stream(lexer.tokens(), template_is_trivia))
 }

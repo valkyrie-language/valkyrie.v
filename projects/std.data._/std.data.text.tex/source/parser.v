@@ -1,63 +1,72 @@
 namespace std.data.text.tex;
 
-using std.data::{DataOutcome, data_outcome_partial};
-using std.data.text::{DataCstNode, DataSettings, DataToken, data_cst_missing, data_cst_node, data_cst_poison, data_cst_span, data_cst_token};
-using std.diagnostic::{Diagnostic, Span, new_span};
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_of, data_outcome_partial, data_outcome_failed};
+using std.data.text.{
+    DataToken, SyntaxNode, SyntaxTree, TextSource, TokenStream, TokenStreamCursor,
+    new_syntax_node, new_syntax_token, new_syntax_missing, new_syntax_poison,
+    new_syntax_tree, new_syntax_tree_view, syntax_tree_with_source, SyntaxTreeView,
+    token_stream_cursor, syntax_node_length
+};
+using std.diagnostic.{Diagnostic, Span, new_span};
+using std.types.{Option, Some, None};
 
-# 语法段：token 流 -> 无损 CST。`Space`/`Illegal` 原样挂入（trivia 不丢）。
-# 恢复语义：未闭合编组以 `Missing` 占位闭合并登记 `tex.parse.unclosed_group`；
-# 游离 `}` 原样挂 Token 并登记 `tex.parse.stray_close`；悬空脚本标记登记
-# `tex.parse.script_without_base`；脚本后缺原子以 `Missing` 占位并登记
-# `tex.parse.missing_atom`；同槽脚本重复登记 `tex.parse.duplicate_script`
-# 并把后者挂 `Poison`；编组深度超限挂 `Poison` 并登记 `tex.parse.depth_exceeded`。
+# 语法段：`TokenStream<TexTokenKind>` -> 无损语法树
+# （`SyntaxNode<TexTokenKind, TexTokenKind>`）。`Space` trivia 不进语法通道；`Illegal`
+# 原样挂入。恢复语义：未闭合编组/环境/定界符以 `Missing` 占位；游离 `}`、悬空脚本、
+# 缺原子、重复脚本槽、编组深度超限分别登记对应诊断；重复脚本槽后者挂 `Poison`。
+# 节点只保存相对文本长度；绝对位置由绑定的 `TextSource` 视图累计得到。
 
 structure TexParseState {
-    position: usize
-    diagnostics: [Diagnostic]
+    cursor: TokenStreamCursor<TexTokenKind>
+    diagnostics: ArrayList<Diagnostic>
 }
 
 structure TexOut {
-    node: DataCstNode<TexTokenKind>
+    node: SyntaxNode<TexTokenKind, TexTokenKind>
     state: TexParseState
 }
 
-micro tex_out(node: DataCstNode<TexTokenKind>, state: TexParseState) -> TexOut {
-    return TexOut {
-        node: node,
-        state: state
-    }
+private micro tex_max_depth() -> usize {
+    return 64
 }
 
-micro tex_peek(tokens: [DataToken<TexTokenKind>], state: TexParseState) -> Option<DataToken<TexTokenKind>> {
-    if state.position >= tokens.length() {
-        return None
-    }
-    return Some(tokens⁅state.position⁆)
+micro tex_out(node: SyntaxNode<TexTokenKind, TexTokenKind>, state: TexParseState) -> TexOut {
+    return TexOut { node: node, state: state }
 }
 
-micro tex_advance(state: TexParseState) -> TexParseState {
-    return TexParseState {
-        position: state.position + 1,
-        diagnostics: state.diagnostics
+micro tex_token_width(token: DataToken<TexTokenKind>) -> usize {
+    return token.span.end - token.span.start
+}
+
+micro tex_node_length(children: [SyntaxNode<TexTokenKind, TexTokenKind>]) -> usize {
+    let mut total: usize = 0
+    let mut index: usize = 0
+    while index < children.length() {
+        total = total + syntax_node_length(children⁅index⁆)
+        index = index + 1
     }
+    return total
+}
+
+micro tex_token_node(token: DataToken<TexTokenKind>) -> SyntaxNode<TexTokenKind, TexTokenKind> {
+    return new_syntax_token(token.kind, tex_token_width(token))
+}
+
+micro tex_peek(state: TexParseState) -> Option<DataToken<TexTokenKind>> {
+    return state.cursor.current()
+}
+
+micro tex_consume(state: TexParseState) -> TexParseState {
+    let mut cursor: TokenStreamCursor<TexTokenKind> = state.cursor
+    cursor.advance()
+    return TexParseState { cursor: cursor, diagnostics: state.diagnostics }
 }
 
 micro tex_diagnose(state: TexParseState, kind: TexDiagnostic, span: Span) -> TexParseState {
-    return TexParseState {
-        position: state.position,
-        diagnostics: push(state.diagnostics, tex_diagnostic(kind, span))
-    }
-}
-
-micro tex_kind_is_space_or_illegal(kind: TexTokenKind) -> bool {
-    match kind {
-        case Space:
-            return true
-        case Illegal:
-            return true
-        else:
-            return false
-    }
+    let mut diagnostics: ArrayList<Diagnostic> = state.diagnostics
+    diagnostics.push(tex_diagnostic(kind, span))
+    return TexParseState { cursor: state.cursor, diagnostics: diagnostics }
 }
 
 micro tex_kind_is_atom(kind: TexTokenKind) -> bool {
@@ -72,58 +81,57 @@ micro tex_kind_is_atom(kind: TexTokenKind) -> bool {
 }
 
 # 单原子：编组 / 结构命令 / 环境 / 大算子 / 伸缩括号 / 普通原子；无法构成时产 `Missing`。
-micro tex_parse_atom(tokens: [DataToken<TexTokenKind>], state: TexParseState, depth: usize, settings: DataSettings) -> TexOut {
-    let maybe: Option<DataToken<TexTokenKind>> = tex_peek(tokens, state)
+micro tex_parse_atom(tokens: TokenStream<TexTokenKind>, state: TexParseState, depth: usize) -> TexOut {
+    let maybe: Option<DataToken<TexTokenKind>> = tex_peek(state)
     if maybe.is_none() {
-        let position: usize = tex_end_position(tokens)
-        return tex_out(data_cst_missing(new_span(position, position), "atom expected at end of input"), tex_diagnose(state, ParseMissingAtom, new_span(position, position)))
+        let missing: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_missing(0, "atom expected at end of input")
+        return tex_out(missing, tex_diagnose(state, ParseMissingAtom, new_span(0, 0)))
     }
     let token: DataToken<TexTokenKind> = maybe.unwrap()
     if tex_kind_is_atom(token.kind) {
-        return tex_out(data_cst_node(NodeAtom, token.span, [data_cst_token(token)]), tex_advance(state))
+        let atom: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+            NodeAtom, tex_token_width(token), [tex_token_node(token)]
+        )
+        return tex_out(atom, tex_consume(state))
     }
     match token.kind {
         case OpenBrace:
-            return tex_parse_group(tokens, state, depth, settings)
+            return tex_parse_group(tokens, state, depth)
         case FracCommand:
-            return tex_parse_frac(tokens, state, depth, settings)
+            return tex_parse_frac(tokens, state, depth)
         case SqrtCommand:
-            return tex_parse_sqrt(tokens, state, depth, settings)
+            return tex_parse_sqrt(tokens, state, depth)
         case SumCommand:
-            return tex_out(data_cst_node(NodeBigOp, token.span, [data_cst_token(token)]), tex_advance(state))
+            let op: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+                NodeBigOp, tex_token_width(token), [tex_token_node(token)]
+            )
+            return tex_out(op, tex_consume(state))
         case LeftCommand:
-            return tex_parse_delimited(tokens, state, depth, settings)
+            return tex_parse_delimited(tokens, state, depth)
         case BeginCommand:
-            return tex_parse_environment(tokens, state, depth, settings)
+            return tex_parse_environment(tokens, state, depth)
         else:
-            return tex_out(data_cst_missing(token.span, "atom expected"), tex_diagnose(state, ParseMissingAtom, token.span))
+            let missing: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_missing(tex_token_width(token), "atom expected")
+            return tex_out(missing, tex_diagnose(tex_consume(state), ParseMissingAtom, token.span))
     }
 }
 
-micro tex_end_position(tokens: [DataToken<TexTokenKind>]) -> usize {
-    if tokens.length() == 0 {
-        return 0
-    }
-    return tokens⁅tokens.length() - 1⁆.span.end
-}
-
-micro tex_parse_group(tokens: [DataToken<TexTokenKind>], state: TexParseState, depth: usize, settings: DataSettings) -> TexOut {
-    let open: DataToken<TexTokenKind> = tex_peek(tokens, state).unwrap()
-    let mut current: TexParseState = tex_advance(state)
-    if depth + 1 > settings.max_depth {
-        let mut poisoned: [DataCstNode<TexTokenKind>] = [data_cst_token(open)]
+micro tex_parse_group(tokens: TokenStream<TexTokenKind>, state: TexParseState, depth: usize) -> TexOut {
+    let open: DataToken<TexTokenKind> = tex_peek(state).unwrap()
+    let mut current: TexParseState = tex_consume(state)
+    if depth + 1 > tex_max_depth() {
+        let mut poisoned: ArrayList<SyntaxNode<TexTokenKind, TexTokenKind>> = ArrayList::new(0)
+        poisoned.push(tex_token_node(open))
         let mut inner_depth: usize = 1
-        let mut end: usize = open.span.end
         let mut running: bool = true
         while running {
-            let maybe: Option<DataToken<TexTokenKind>> = tex_peek(tokens, current)
+            let maybe: Option<DataToken<TexTokenKind>> = tex_peek(current)
             if maybe.is_none() {
                 running = false
             } else {
                 let token: DataToken<TexTokenKind> = maybe.unwrap()
-                poisoned = push(poisoned, data_cst_token(token))
-                end = token.span.end
-                current = tex_advance(current)
+                poisoned.push(tex_token_node(token))
+                current = tex_consume(current)
                 match token.kind {
                     case OpenBrace:
                         inner_depth = inner_depth + 1
@@ -137,102 +145,115 @@ micro tex_parse_group(tokens: [DataToken<TexTokenKind>], state: TexParseState, d
                 }
             }
         }
-        current = tex_diagnose(current, ParseDepthExceeded, new_span(open.span.start, end))
-        return tex_out(data_cst_poison(new_span(open.span.start, end), poisoned, "depth exceeded"), current)
+        current = tex_diagnose(current, ParseDepthExceeded, new_span(open.span.start, open.span.end))
+        let poison: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_poison(
+            tex_node_length(poisoned.to_array()), poisoned.to_array(), "depth exceeded"
+        )
+        return tex_out(poison, current)
     }
-    let row: TexOut = tex_parse_row(tokens, current, true, depth + 1, settings)
+
+    let row: TexOut = tex_parse_row(tokens, current, true, depth + 1)
     current = row.state
-    let mut children: [DataCstNode<TexTokenKind>] = [data_cst_token(open)]
-    children = push(children, row.node)
-    let closing: Option<DataToken<TexTokenKind>> = tex_peek(tokens, current)
-    let mut end: usize = data_cst_span(row.node).end
+    let mut children: ArrayList<SyntaxNode<TexTokenKind, TexTokenKind>> = ArrayList::new(0)
+    children.push(tex_token_node(open))
+    children.push(row.node)
+
+    let closing: Option<DataToken<TexTokenKind>> = tex_peek(current)
     if closing.is_some() {
         match closing.unwrap().kind {
             case CloseBrace:
-                children = push(children, data_cst_token(closing.unwrap()))
-                end = closing.unwrap().span.end
-                current = tex_advance(current)
+                children.push(tex_token_node(closing.unwrap()))
+                current = tex_consume(current)
             else:
-                children = push(children, data_cst_missing(new_span(end, end), "close brace expected"))
-                current = tex_diagnose(current, ParseUnclosedGroup, new_span(end, end))
+                children.push(new_syntax_missing(0, "close brace expected"))
+                current = tex_diagnose(current, ParseUnclosedGroup, new_span(0, 0))
         }
     } else {
-        children = push(children, data_cst_missing(new_span(end, end), "close brace expected"))
-        current = tex_diagnose(current, ParseUnclosedGroup, new_span(end, end))
+        children.push(new_syntax_missing(0, "close brace expected"))
+        current = tex_diagnose(current, ParseUnclosedGroup, new_span(0, 0))
     }
-    return tex_out(data_cst_node(NodeGroup, new_span(open.span.start, end), children), current)
+    let group: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeGroup, tex_node_length(children.to_array()), children.to_array()
+    )
+    return tex_out(group, current)
 }
 
-micro tex_parse_frac(tokens: [DataToken<TexTokenKind>], state: TexParseState, depth: usize, settings: DataSettings) -> TexOut {
-    let command: DataToken<TexTokenKind> = tex_peek(tokens, state).unwrap()
-    let numerator: TexOut = tex_parse_atom(tokens, tex_advance(state), depth, settings)
-    let denominator: TexOut = tex_parse_atom(tokens, numerator.state, depth, settings)
-    let span: Span = new_span(command.span.start, data_cst_span(denominator.node).end)
-    return tex_out(data_cst_node(NodeFrac, span, [data_cst_token(command), numerator.node, denominator.node]), denominator.state)
+micro tex_parse_frac(tokens: TokenStream<TexTokenKind>, state: TexParseState, depth: usize) -> TexOut {
+    let command: DataToken<TexTokenKind> = tex_peek(state).unwrap()
+    let numerator: TexOut = tex_parse_atom(tokens, tex_consume(state), depth)
+    let denominator: TexOut = tex_parse_atom(tokens, numerator.state, depth)
+    let children: [SyntaxNode<TexTokenKind, TexTokenKind>] = [
+        tex_token_node(command), numerator.node, denominator.node
+    ]
+    let frac: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeFrac, tex_node_length(children), children
+    )
+    return tex_out(frac, denominator.state)
 }
 
-micro tex_parse_sqrt(tokens: [DataToken<TexTokenKind>], state: TexParseState, depth: usize, settings: DataSettings) -> TexOut {
-    let command: DataToken<TexTokenKind> = tex_peek(tokens, state).unwrap()
-    let radicand: TexOut = tex_parse_atom(tokens, tex_advance(state), depth, settings)
-    let span: Span = new_span(command.span.start, data_cst_span(radicand.node).end)
-    return tex_out(data_cst_node(NodeSqrt, span, [data_cst_token(command), radicand.node]), radicand.state)
+micro tex_parse_sqrt(tokens: TokenStream<TexTokenKind>, state: TexParseState, depth: usize) -> TexOut {
+    let command: DataToken<TexTokenKind> = tex_peek(state).unwrap()
+    let radicand: TexOut = tex_parse_atom(tokens, tex_consume(state), depth)
+    let children: [SyntaxNode<TexTokenKind, TexTokenKind>] = [tex_token_node(command), radicand.node]
+    let sqrt: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeSqrt, tex_node_length(children), children
+    )
+    return tex_out(sqrt, radicand.state)
 }
 
 # 行解析：直到源末或（`in_group` 时）闭合花括号（闭合符由调用方消费）。
-micro tex_parse_row(tokens: [DataToken<TexTokenKind>], state: TexParseState, in_group: bool, depth: usize, settings: DataSettings) -> TexOut {
+micro tex_parse_row(tokens: TokenStream<TexTokenKind>, state: TexParseState, in_group: bool, depth: usize) -> TexOut {
     let mut current: TexParseState = state
-    let mut children: [DataCstNode<TexTokenKind>] = []
+    let mut children: ArrayList<SyntaxNode<TexTokenKind, TexTokenKind>> = ArrayList::new(0)
     let mut running: bool = true
     while running {
-        let maybe: Option<DataToken<TexTokenKind>> = tex_peek(tokens, current)
+        let maybe: Option<DataToken<TexTokenKind>> = tex_peek(current)
         if maybe.is_none() {
             running = false
         } else {
             let token: DataToken<TexTokenKind> = maybe.unwrap()
-            if tex_kind_is_space_or_illegal(token.kind) {
-                children = push(children, data_cst_token(token))
-                current = tex_advance(current)
-            } else {
-                match token.kind {
-                    case CloseBrace:
-                        if in_group {
-                            running = false
-                        } else {
-                            children = push(children, data_cst_token(token))
-                            current = tex_diagnose(tex_advance(current), ParseStrayClose, token.span)
-                        }
-                    case Sup:
-                        children = push(children, data_cst_token(token))
-                        current = tex_diagnose(tex_advance(current), ParseScriptWithoutBase, token.span)
-                    case Sub:
-                        children = push(children, data_cst_token(token))
-                        current = tex_diagnose(tex_advance(current), ParseScriptWithoutBase, token.span)
-                    else:
-                        let item: TexOut = tex_parse_item(tokens, current, depth, settings)
-                        children = push(children, item.node)
-                        current = item.state
-                }
+            match token.kind {
+                case CloseBrace:
+                    if in_group {
+                        running = false
+                    } else {
+                        children.push(tex_token_node(token))
+                        current = tex_diagnose(tex_consume(current), ParseStrayClose, token.span)
+                    }
+                case Sup:
+                    children.push(tex_token_node(token))
+                    current = tex_diagnose(tex_consume(current), ParseScriptWithoutBase, token.span)
+                case Sub:
+                    children.push(tex_token_node(token))
+                    current = tex_diagnose(tex_consume(current), ParseScriptWithoutBase, token.span)
+                case Illegal:
+                    children.push(tex_token_node(token))
+                    current = tex_consume(current)
+                else:
+                    let item: TexOut = tex_parse_item(tokens, current, depth)
+                    children.push(item.node)
+                    current = item.state
             }
         }
     }
-    let mut span: Span = new_span(0, 0)
-    if children.length() > 0 {
-        span = new_span(data_cst_span(children⁅0⁆).start, data_cst_span(children⁅children.length() - 1⁆).end)
-    }
-    return tex_out(data_cst_node(NodeRow, span, children), current)
+    let row: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeRow, tex_node_length(children.to_array()), children.to_array()
+    )
+    return tex_out(row, current)
 }
 
 # 单项：原子加可选脚本链（可换序；同槽重复的后者挂 `Poison`）。
-micro tex_parse_item(tokens: [DataToken<TexTokenKind>], state: TexParseState, depth: usize, settings: DataSettings) -> TexOut {
-    let base: TexOut = tex_parse_atom(tokens, state, depth, settings)
+micro tex_parse_item(tokens: TokenStream<TexTokenKind>, state: TexParseState, depth: usize) -> TexOut {
+    let base: TexOut = tex_parse_atom(tokens, state, depth)
     let mut current: TexParseState = base.state
     let mut has_sup: bool = false
     let mut has_sub: bool = false
-    let mut children: [DataCstNode<TexTokenKind>] = [base.node]
+    let mut children: ArrayList<SyntaxNode<TexTokenKind, TexTokenKind>> = ArrayList::new(0)
+    children.push(base.node)
     let mut scripted: bool = false
     let mut scanning: bool = true
     while scanning {
-        let maybe: Option<DataToken<TexTokenKind>> = tex_peek(tokens, current)
+        let maybe: Option<DataToken<TexTokenKind>> = tex_peek(current)
         let mut is_marker: bool = false
         let mut is_sup: bool = false
         if maybe.is_some() {
@@ -257,32 +278,92 @@ micro tex_parse_item(tokens: [DataToken<TexTokenKind>], state: TexParseState, de
             } else {
                 has_sub = true
             }
-            let script: TexOut = tex_parse_atom(tokens, tex_advance(current), depth, settings)
+            let script: TexOut = tex_parse_atom(tokens, tex_consume(current), depth)
             current = script.state
             scripted = true
             if duplicate {
-                let poison_span: Span = new_span(marker.span.start, data_cst_span(script.node).end)
-                children = push(children, data_cst_poison(poison_span, [data_cst_token(marker), script.node], "duplicate script slot"))
+                let poison_children: [SyntaxNode<TexTokenKind, TexTokenKind>] = [tex_token_node(marker), script.node]
+                let poison: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_poison(
+                    tex_node_length(poison_children), poison_children, "duplicate script slot"
+                )
+                children.push(poison)
                 current = tex_diagnose(current, ParseDuplicateScript, marker.span)
             } else {
-                children = push(children, data_cst_token(marker))
-                children = push(children, script.node)
+                children.push(tex_token_node(marker))
+                children.push(script.node)
             }
         }
     }
     if !scripted {
         return tex_out(base.node, current)
     }
-    let span: Span = new_span(data_cst_span(children⁅0⁆).start, data_cst_span(children⁅children.length() - 1⁆).end)
-    return tex_out(data_cst_node(NodeScripts, span, children), current)
+    let scripts: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeScripts, tex_node_length(children.to_array()), children.to_array()
+    )
+    return tex_out(scripts, current)
 }
 
-micro tex_parse(tokens: [DataToken<TexTokenKind>], settings: DataSettings) -> DataOutcome<DataCstNode<TexTokenKind>> {
-    let state: TexParseState = TexParseState {
-        position: 0,
-        diagnostics: []
+micro tex_parse_stream(stream: TokenStream<TexTokenKind>) -> DataOutcome<SyntaxTree<TexTokenKind, TexTokenKind>> {
+    let cursor: TokenStreamCursor<TexTokenKind> = token_stream_cursor(stream)
+    let state: TexParseState = TexParseState { cursor: cursor, diagnostics: ArrayList::new(0) }
+    let row: TexOut = tex_parse_row(stream, state, false, 0)
+    let root_children: [SyntaxNode<TexTokenKind, TexTokenKind>] = [row.node]
+    let root: SyntaxNode<TexTokenKind, TexTokenKind> = new_syntax_node(
+        NodeRoot, tex_node_length(root_children), root_children
+    )
+    if row.state.diagnostics.length() > 0 {
+        return data_outcome_partial(new_syntax_tree(root), row.state.diagnostics.to_array())
     }
-    let row: TexOut = tex_parse_row(tokens, state, false, 0, settings)
-    let span: Span = data_cst_span(row.node)
-    return data_outcome_partial(data_cst_node(NodeRoot, span, [row.node]), row.state.diagnostics)
+    return data_outcome_of(new_syntax_tree(root))
+}
+
+private micro tex_bind_view(tree: SyntaxTree<TexTokenKind, TexTokenKind>, source: TextSource) -> Option<SyntaxTreeView<TexTokenKind, TexTokenKind>> {
+    return new_syntax_tree_view(syntax_tree_with_source(tree, source), source)
+}
+
+micro tex_parse_source(source: TextSource) -> DataOutcome<SyntaxTreeView<TexTokenKind, TexTokenKind>> {
+    match tex_lex(source) {
+        case Fine(stream):
+            match tex_parse_stream(stream) {
+                case Fine(tree):
+                    match tex_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_of(view)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>([
+                                tex_diagnostic(ParseMissingAtom, new_span(0, 0))
+                            ])
+                    }
+                case Partial(tree, diagnostics):
+                    match tex_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(diagnostics)
+                    }
+                case Failed(diagnostics):
+                    return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(diagnostics)
+            }
+        case Partial(stream, diagnostics):
+            match tex_parse_stream(stream) {
+                case Fine(tree):
+                    match tex_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(diagnostics)
+                    }
+                case Partial(tree, inner):
+                    match tex_bind_view(tree, source) {
+                        case Some(view):
+                            return data_outcome_partial(view, diagnostics)
+                        case None:
+                            return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(inner)
+                    }
+                case Failed(inner):
+                    return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(inner)
+            }
+        case Failed(diagnostics):
+            return data_outcome_failed::<SyntaxTreeView<TexTokenKind, TexTokenKind>>(diagnostics)
+    }
 }

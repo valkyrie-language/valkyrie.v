@@ -1,384 +1,186 @@
 namespace std.data.text.msil;
 
-⍝ 将指令文本映射为对应的 token kind
-micro msil_directive_kind(text: utf8) -> MsilTokenKind {
-    if text == ".assembly" {
-        return AssemblyDirective
-    }
-    if text == ".module" {
-        return ModuleDirective
-    }
-    if text == ".class" {
-        return ClassDirective
-    }
-    if text == ".override" {
-        return OverrideDirective
-    }
-    if text == ".permission" {
-        return PermissionDirective
-    }
-    if text == ".permissionset" {
-        return PermissionSetDirective
-    }
-    if text == ".hash" {
-        return HashDirective
-    }
-    if text == ".ver" {
-        return VerDirective
-    }
-    if text == ".locale" {
-        return LocaleDirective
-    }
-    if text == ".publickey" {
-        return PublicKeyDirective
-    }
-    if text == ".custom" {
-        return CustomDirective
-    }
-    if text == ".pack" {
-        return PackDirective
-    }
-    if text == ".size" {
-        return SizeDirective
-    }
-    if text == ".field" {
-        return FieldDirective
-    }
-    if text == ".method" {
-        return MethodDirective
-    }
-    if text == ".property" {
-        return PropertyDirective
-    }
-    if text == ".event" {
-        return EventDirective
-    }
-    if text == ".maxstack" {
-        return MaxStackDirective
-    }
-    if text == ".locals" {
-        return LocalsDirective
-    }
-    if text == ".try" {
-        return TryDirective
-    }
-    if text == ".line" {
-        return LineDirective
-    }
-    if text == ".language" {
-        return LanguageDirective
-    }
-    if text == ".entrypoint" {
-        return EntryPointDirective
-    }
-    if text == ".get" {
-        return GetDirective
-    }
-    if text == ".set" {
-        return SetDirective
-    }
-    if text == ".addon" {
-        return AddOnDirective
-    }
-    if text == ".removeon" {
-        return RemoveOnDirective
-    }
-    if text == ".fire" {
-        return FireDirective
-    }
-    if text == ".pinvokeimpl" {
-        return PInvokeImplDirective
-    }
-    return Opcode(text)
+using std.collection.{ArrayList};
+using std.data::{DataOutcome, data_outcome_of, data_outcome_partial};
+using std.data.text::{
+    TextSource, LexScanner, DataToken, TokenStream, token_stream, lex_scanner
+};
+using std.diagnostic.{Diagnostic, new_span};
+using std.text::{utf8};
+using std.types.{Option, Some, None};
+
+micro msil_is_space(ch: char) -> bool {
+    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'
 }
 
-⍝ 将关键字文本映射为对应的 token kind
-micro msil_keyword_kind(word: utf8) -> MsilTokenKind {
-    if word == "extends" {
-        return ExtendsKeyword
-    }
-    if word == "implements" {
-        return ImplementsKeyword
-    }
-    if word == "catch" {
-        return CatchKeyword
-    }
-    if word == "filter" {
-        return FilterKeyword
-    }
-    if word == "finally" {
-        return FinallyKeyword
-    }
-    if word == "fault" {
-        return FaultKeyword
-    }
-    if word == "init" {
-        return InitKeyword
-    }
-    if word == "default" {
-        return DefaultKeyword
-    }
-    if word == "vararg" {
-        return VarArgKeyword
-    }
-    if word == "at" {
-        return AtKeyword
-    }
-    if word == "as" {
-        return AsKeyword
-    }
-    if word == "cil" {
-        return CilKeyword
-    }
-    if word == "managed" {
-        return ManagedKeyword
-    }
-    return Identifier(word)
+micro msil_is_digit(ch: char) -> bool {
+    return ch >= '0' && ch <= '9'
 }
 
-micro is_msil_type_ref(word: utf8) -> bool {
-    return word == "void" || word == "bool" || word == "int8" || word == "int16"
-        || word == "int32" || word == "int64" || word == "unsigned.int8"
-        || word == "unsigned.int16" || word == "unsigned.int32" || word == "unsigned.int64"
-        || word == "float32" || word == "float64" || word == "string"
-        || word == "object" || word == "native" || word == "typedref"
+micro msil_is_letter(ch: char) -> bool {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
 }
 
-micro is_msil_opcode(word: utf8) -> bool {
-    let length: usize = word.length
-    if length == 0 {
-        return false
-    }
-    if word[0] == "." {
-        return false
-    }
-    let mut has_dot: bool = false
-    let mut i: usize = 0
-    while i < length {
-        if word[i] == "." {
-            has_dot = true
-            break
-        }
-        i = i + 1
-    }
-    return has_dot && is_msil_letter(word[0])
+micro msil_is_letter_or_digit(ch: char) -> bool {
+    return msil_is_letter(ch) || msil_is_digit(ch)
 }
 
-micro lex_msil(source: utf8) -> MsilParseResult<[MsilToken]> {
-    let mut tokens: [MsilToken] = []
-    let mut pos: usize = 0
-    let mut line: usize = 1
-    let mut col: usize = 1
-    let length: usize = source.length
+micro msil_is_punctuation_char(ch: char) -> bool {
+    return ch == '{' || ch == '}' || ch == '(' || ch == ')' || ch == ';' || ch == ':'
+        || ch == ',' || ch == '[' || ch == ']' || ch == '='
+}
 
-    while pos < length {
-        let ch: utf8 = source[pos]
+micro msil_emit(tokens: ArrayList<DataToken<MsilTokenKind>>, kind: MsilTokenKind, start: usize, stop: usize) -> unit {
+    tokens.push(DataToken {
+        kind: kind,
+        span: new_span(start, stop)
+    })
+}
 
-        if ch == " " || ch == "\t" || ch == "\r" || ch == "\n" {
-            if ch == "\n" {
-                line = line + 1
-                col = 0
-            }
-            pos = pos + 1
-            col = col + 1
-            continue
-        }
+micro msil_is_trivia_token(token: DataToken<MsilTokenKind>) -> bool {
+    return msil_kind_is_trivia(token.kind)
+}
 
-        if ch == "/" && pos + 1 < length && source[pos + 1] == "/" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut comment_text: utf8 = ""
-            while pos < length && source[pos] != "\n" {
-                comment_text = comment_text + source[pos]
-                pos = pos + 1
-            }
-            push(tokens, new_msil_token(Comment(comment_text), start, pos, start_line, start_col))
-            continue
-        }
+# 词法段：`TextSource` 快照 -> `TokenStream<MsilTokenKind>`。
+# 空白与注释进 trivia 通道；词素原文按 span 从快照切回，不另存第二份文本表。
+micro lex_msil(source: TextSource) -> DataOutcome<TokenStream<MsilTokenKind>> {
+    let mut tokens: ArrayList<DataToken<MsilTokenKind>> = ArrayList::new(0)
+    let mut diagnostics: ArrayList<Diagnostic> = ArrayList::new(0)
+    let mut scanner: LexScanner<unit> = lex_scanner(source, ())
 
-        if ch == "/" && pos + 1 < length && source[pos + 1] == "*" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut comment_text: utf8 = "/*"
-            pos = pos + 2
-            while pos < length {
-                comment_text = comment_text + source[pos]
-                if source[pos] == "*" && pos + 1 < length && source[pos + 1] == "/" {
-                    comment_text = comment_text + "/"
-                    pos = pos + 2
-                    break
+    while !scanner.at_end() {
+        let start: usize = scanner.position()
+        match scanner.peek() {
+            case Some(ch):
+                if msil_is_space(ch) {
+                    scanner.scan_space(msil_is_space)
+                    msil_emit(tokens, Space, start, scanner.position())
+                    continue
                 }
-                if source[pos] == "\n" {
-                    line = line + 1
-                    col = 0
-                }
-                pos = pos + 1
-            }
-            push(tokens, new_msil_token(Comment(comment_text), start, pos, start_line, start_col))
-            continue
-        }
 
-        if ch == '''"''' {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = '''"'''
-            pos = pos + 1
-            while pos < length && source[pos] != '''"''' {
-                if source[pos] == "\\" {
-                    text = text + "\\"
-                    pos = pos + 1
-                    if pos < length {
-                        text = text + source[pos]
-                        pos = pos + 1
+                # 行注释 `//`。
+                if ch == '/' && scanner.lookahead(1) == Some('/') {
+                    match scanner.scan_line_comment("//") {
+                        case Some(span):
+                            msil_emit(tokens, Comment, span.start, span.end)
+                        case None:
+                            ()
                     }
-                } else {
-                    text = text + source[pos]
-                    pos = pos + 1
+                    continue
                 }
-            }
-            if pos < length {
-                text = text + '''"'''
-                pos = pos + 1
-            }
-            push(tokens, new_msil_token(String(text), start, pos, start_line, start_col))
-            continue
-        }
 
-        if ch == "." {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = "."
-            pos = pos + 1
-            while pos < length {
-                let cur: utf8 = source[pos]
-                if is_msil_letter_or_digit(cur) || cur == "." || cur == "_" {
-                    text = text + cur
-                    pos = pos + 1
-                } else {
-                    break
+                # 块注释 `/* ... */`。
+                if ch == '/' && scanner.lookahead(1) == Some('*') {
+                    match scanner.scan_delimited("/*", "*/") {
+                        case Some(span):
+                            msil_emit(tokens, Comment, span.start, span.end)
+                        case None:
+                            diagnostics.push(new_msil_diagnostic("块注释缺少结束符 */", start, source.byte_length))
+                            scanner.scan_while(msil_is_letter_or_digit)
+                            msil_emit(tokens, Comment, start, scanner.position())
+                    }
+                    continue
                 }
-            }
 
-            if is_msil_letter(text[1]) {
-                let kind: MsilTokenKind = msil_directive_kind(text)
-                push(tokens, new_msil_token(kind, start, pos, start_line, start_col))
-            } else {
-                push(tokens, new_msil_token(Opcode(text), start, pos, start_line, start_col))
-            }
-            continue
-        }
-
-        if ch == "\{" || ch == "\}" || ch == "(" || ch == ")" || ch == ";" || ch == ":"
-            || ch == "," || ch == "[" || ch == "]" || ch == "=" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            pos = pos + 1
-            col = col + 1
-            push(tokens, new_msil_token(Punctuation(ch), start, pos, start_line, start_col))
-            continue
-        }
-
-        if ch == "I" && pos + 2 < length && (pos == 0 || source[pos - 1] == "\n" || source[pos - 1] == " ") {
-            if source[pos + 1] == "L" && source[pos + 2] == "_" {
-                let start: usize = pos
-                let start_line: usize = line
-                let start_col: usize = col
-                let mut text: utf8 = ""
-                pos = pos + 3
-                text = text + "I" + "L" + "_"
-                while pos < length && is_msil_digit(source[pos]) {
-                    text = text + source[pos]
-                    pos = pos + 1
+                if ch == '"' {
+                    scanner.advance()
+                    let mut terminated: bool = false
+                    while !scanner.at_end() {
+                        match scanner.peek() {
+                            case Some(inside):
+                                if inside == '\\' {
+                                    scanner.advance()
+                                    scanner.advance()
+                                } else if inside == '"' {
+                                    scanner.advance()
+                                    terminated = true
+                                    break
+                                } else {
+                                    scanner.advance()
+                                }
+                            case None:
+                                ()
+                        }
+                    }
+                    if !terminated {
+                        diagnostics.push(new_msil_diagnostic("字符串缺少结束引号", start, source.byte_length))
+                    }
+                    msil_emit(tokens, String, start, scanner.position())
+                    continue
                 }
-                if pos < length && source[pos] == ":" {
-                    text = text + ":"
-                    pos = pos + 1
+
+                if ch == '.' {
+                    scanner.advance()
+                    scanner.scan_while(msil_directive_part)
+                    let spelling: utf8 = scanner.slice(start, scanner.position())
+                    if is_msil_directive(spelling) {
+                        msil_emit(tokens, Directive, start, scanner.position())
+                    } else {
+                        msil_emit(tokens, Opcode, start, scanner.position())
+                    }
+                    continue
                 }
-                push(tokens, new_msil_token(IllLabel(text), start, pos, start_line, start_col))
-                continue
-            }
-        }
 
-        if is_msil_digit(ch) || ch == "-" {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = ""
-            if ch == "-" {
-                text = text + "-"
-                pos = pos + 1
-            }
-            while pos < length {
-                let cur: utf8 = source[pos]
-                if is_msil_digit(cur) || cur == "x" || is_msil_hex_digit(cur) {
-                    text = text + cur
-                    pos = pos + 1
-                } else {
-                    break
+                if msil_is_punctuation_char(ch) {
+                    scanner.advance()
+                    msil_emit(tokens, Punctuation, start, scanner.position())
+                    continue
                 }
-            }
-            push(tokens, new_msil_token(Number(text), start, pos, start_line, start_col))
-            continue
+
+                if msil_is_digit(ch) || ch == '-' {
+                    scanner.advance()
+                    scanner.scan_while(msil_number_part)
+                    msil_emit(tokens, Number, start, scanner.position())
+                    continue
+                }
+
+                if msil_identifier_start(ch) {
+                    scanner.scan_identifier(msil_identifier_start, msil_identifier_part)
+                    let spelling: utf8 = scanner.slice(start, scanner.position())
+                    if spelling.byte_length() >= 4 && spelling.byte_at(0) == 'I' as u8 && spelling.byte_at(1) == 'L' as u8 && spelling.byte_at(2) == '_' as u8 {
+                        msil_emit(tokens, IllLabel, start, scanner.position())
+                    } else if is_msil_type_ref(spelling) {
+                        msil_emit(tokens, TypeReference, start, scanner.position())
+                    } else if is_msil_modifier_text(spelling) {
+                        msil_emit(tokens, Identifier, start, scanner.position())
+                    } else if is_msil_opcode(spelling) {
+                        msil_emit(tokens, Opcode, start, scanner.position())
+                    } else if is_msil_keyword(spelling) {
+                        msil_emit(tokens, Keyword, start, scanner.position())
+                    } else {
+                        msil_emit(tokens, Identifier, start, scanner.position())
+                    }
+                    continue
+                }
+
+                diagnostics.push(new_msil_diagnostic("存在无法识别的 MSIL 字符", start, start + 1))
+                scanner.advance()
+            case None:
+                ()
         }
-
-        if is_msil_identifier_start(ch) {
-            let start: usize = pos
-            let start_line: usize = line
-            let start_col: usize = col
-            let mut text: utf8 = ""
-            while pos < length && is_msil_identifier_part(source[pos]) {
-                text = text + source[pos]
-                pos = pos + 1
-            }
-
-            if is_msil_type_ref(text) {
-                push(tokens, new_msil_token(TypeReference(text), start, pos, start_line, start_col))
-            } else if is_msil_modifier_text(text) {
-                push(tokens, new_msil_token(Identifier(text), start, pos, start_line, start_col))
-            } else if is_msil_opcode(text) {
-                push(tokens, new_msil_token(Opcode(text), start, pos, start_line, start_col))
-            } else {
-                let kw_kind: MsilTokenKind = msil_keyword_kind(text)
-                push(tokens, new_msil_token(kw_kind, start, pos, start_line, start_col))
-            }
-            continue
-        }
-
-        return Fail(new_msil_diagnostic("存在无法识别的 MSIL 字符", pos, pos + 1))
     }
 
-    push(tokens, eof_msil_token(pos, line, col))
-    return Fine(tokens)
+    let stream: TokenStream<MsilTokenKind> = token_stream(tokens.to_array(), msil_is_trivia_token)
+    if diagnostics.length() > 0 {
+        return data_outcome_partial(stream, diagnostics.to_array())
+    }
+    return data_outcome_of(stream)
 }
 
-micro is_msil_digit(ch: utf8) -> bool {
-    return ch >= "0" && ch <= "9"
+private micro msil_directive_part(ch: char) -> bool {
+    return msil_is_letter_or_digit(ch) || ch == '.' || ch == '_'
 }
 
-micro is_msil_letter(ch: utf8) -> bool {
-    return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
+private micro msil_number_part(ch: char) -> bool {
+    return msil_is_digit(ch) || ch == 'x' || ch == '-'
+        || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
 }
 
-micro is_msil_letter_or_digit(ch: utf8) -> bool {
-    return is_msil_letter(ch) || is_msil_digit(ch)
+private micro msil_identifier_start(ch: char) -> bool {
+    return msil_is_letter(ch) || ch == '_' || ch == '$' || ch == '<' || ch == '>'
 }
 
-micro is_msil_hex_digit(ch: utf8) -> bool {
-    return is_msil_digit(ch)
-        || (ch >= "a" && ch <= "f")
-        || (ch >= "A" && ch <= "F")
-}
-
-micro is_msil_identifier_start(ch: utf8) -> bool {
-    return is_msil_letter(ch) || ch == "_" || ch == "$" || ch == "<" || ch == ">"
-}
-
-micro is_msil_identifier_part(ch: utf8) -> bool {
-    return is_msil_letter_or_digit(ch) || ch == "_" || ch == "$" || ch == "<"
-        || ch == ">" || ch == "." || ch == "`"
+private micro msil_identifier_part(ch: char) -> bool {
+    return msil_is_letter_or_digit(ch) || ch == '_' || ch == '$' || ch == '<'
+        || ch == '>' || ch == '.' || ch == '`'
 }

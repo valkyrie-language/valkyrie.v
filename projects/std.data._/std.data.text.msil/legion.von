@@ -1,9 +1,12 @@
 {
     name: "std.data.text.msil",
     version: "workspace",
-    description: "MSIL/ILASM 文本解析库 - 词法分析",
+    description: "MSIL/ILASM 文本格式包：词法、语法树与视图驱动 AST 提取",
     type: "library",
-    dependencies: { "std": { version: "workspace" } },
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" }
+    },
     build: [
         { target: "ovm" },
         { target: "clr" },

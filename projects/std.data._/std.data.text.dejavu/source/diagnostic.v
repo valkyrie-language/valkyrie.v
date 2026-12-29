@@ -386,3 +386,7 @@ micro dejavu_diagnostic_related(kind: DejavuDiagnostic, span: Span, related: Spa
         related: related
     }
 }
+
+micro new_dejavu_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
+    return dejavu_diagnostic(ParseUnsupportedStatement { detail: message }, new_span(start, stop))
+}

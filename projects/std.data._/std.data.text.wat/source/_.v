@@ -1,27 +1,7 @@
 namespace std.data.text.wat;
 
-# Local source span for WAT text (not Valkyrie `.v` / `std.data.text.valkyrie`).
-structure TextSpan {
-    start: usize
-    stop: usize
-}
-
-using std.diagnostic::{Diagnostic, new_span};
-
-# 诊断类型收敛到 `std.diagnostic::Diagnostic`（统一合同，不再各自定义）。
-# 旧轨包：诊断码表随错误容许改造补齐，暂以单码占位。
-# `TextSpan` 是包内其余 AST/词法文件的局部 span，随旧轨改造一并收敛，本文件不再使用。
-
-[tag(WatParseResultKind)]
-unite WatParseResult<T> {
-    [tag(0)]
-    [constructor]
-    Fine { value: T }
-    [tag(1)]
-    [constructor]
-    Fail { error: Diagnostic }
-}
-
-micro new_wat_diagnostic(message: utf8, start: usize, stop: usize) -> Diagnostic {
-    return wat_diagnostic(WatDefect { detail: message }, new_span(start, stop))
-}
+# std.data.text.wat — WAT 文本格式包。
+#
+# 词法段 `lex_wat(TextSource) -> DataOutcome<TokenStream<WatTokenKind>>`。
+# 旧 token 扫描 builder 与无结构根解析已清退；语法与 CST/AST 提取待正式实现。
+# 诊断统一收敛到 `std.diagnostic::Diagnostic`；词素按 span 从快照切回，不另存文本表。
