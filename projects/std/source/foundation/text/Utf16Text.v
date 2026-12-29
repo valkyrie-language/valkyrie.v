@@ -1,6 +1,6 @@
 namespace std.text;
 
-[primitive(text.utf16_value())]
+[primitive(std::text::utf16)]
 class Utf16Text {
     _repr: [u16]
 }

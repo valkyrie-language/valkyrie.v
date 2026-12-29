@@ -1,4 +1,6 @@
 namespace std.primitive;
 
-[primitive(core.unit_value())]
+⍝ 虚无类型。
+⍝ `void` 表示不可达或永不返回，是所有类型的底层。
+[primitive(std::primitive::`unit`)]
 structure unit { }
