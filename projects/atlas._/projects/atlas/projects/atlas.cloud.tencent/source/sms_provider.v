@@ -3,7 +3,6 @@
 namespace atlas.cloud.tencent;
 
 using std.text;
-using std.net;
 using atlas.cloud;
 
 class TencentSmsProvider {

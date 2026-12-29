@@ -3,7 +3,6 @@
 namespace atlas.cloud.aliyun;
 
 using std.text;
-using std.net;
 using atlas.cloud;
 
 class AlibabaBlobStorage {
