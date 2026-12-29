@@ -1,0 +1,131 @@
+namespace std.data.text;
+
+using std.data.{DataOutcome, data_outcome_of, data_outcome_value_or, new_data_source_identity};
+using std.data.text.{
+    TextSource,
+    SyntaxNode,
+    SyntaxTree,
+    SyntaxTreeView,
+    ModelEncoder,
+    new_syntax_node,
+    new_syntax_token,
+    new_syntax_missing,
+    new_syntax_poison,
+    new_syntax_tree,
+    new_syntax_tree_view,
+    syntax_tree_with_source,
+    write_lossless_tree,
+    apply_checked_replacement,
+    new_text_edit,
+    text_source_new
+};
+using std.text.{utf8};
+
+micro probe_ab_tree() -> SyntaxTree<usize, usize> {
+    let a: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(1, 1)
+    let b: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(2, 1)
+    let root: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(0, 2, [a, b])
+    return new_syntax_tree::<usize, usize>(root)
+}
+
+[test]
+micro test_write_lossless_tree_replays_bound_snapshot() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let view: SyntaxTreeView<usize, usize> = new_syntax_tree_view(syntax_tree_with_source(probe_ab_tree(), source), source).unwrap()
+    let result: DataOutcome<utf8> = write_lossless_tree(view)
+    let replayed: utf8 = data_outcome_value_or(result, "")
+    if replayed != "ab" {
+        panic("lossless replay must reproduce the bound snapshot bytes")
+    }
+}
+
+[test]
+micro test_write_lossless_tree_keeps_poison_children_and_skips_missing() -> unit {
+    let a: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(1, 1)
+    let b: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(2, 1)
+    let missing: SyntaxNode<usize, usize> = new_syntax_missing::<usize, usize>(0, "absent")
+    let poison: SyntaxNode<usize, usize> = new_syntax_poison::<usize, usize>(1, [b], "dropped")
+    let root: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(0, 2, [a, missing, poison])
+    let tree: SyntaxTree<usize, usize> = new_syntax_tree::<usize, usize>(root)
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let view: SyntaxTreeView<usize, usize> = new_syntax_tree_view(syntax_tree_with_source(tree, source), source).unwrap()
+    let result: DataOutcome<utf8> = write_lossless_tree(view)
+    let replayed: utf8 = data_outcome_value_or(result, "")
+    if replayed != "ab" {
+        panic("Missing must emit nothing while Poison children are retained")
+    }
+}
+
+[test]
+micro test_checked_replacement_applies_valid_edit() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let next: DataOutcome<TextSource> = apply_checked_replacement(source, [new_text_edit(0, 1, "x")])
+    let next_source: TextSource = data_outcome_value_or(next, source)
+    if next_source.text != "xb" {
+        panic("valid replacement must produce the new snapshot")
+    }
+    if next_source.revision.generation != 1 {
+        panic("replacement must advance the revision")
+    }
+}
+
+[test]
+micro test_checked_replacement_rejects_overlap() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let next: DataOutcome<TextSource> = apply_checked_replacement(
+        source,
+        [new_text_edit(0, 1, "x"), new_text_edit(0, 2, "y")]
+    )
+    match next {
+        case Fine(value):
+            panic("overlapping edits must be rejected")
+        case Partial(value, diagnostics):
+            panic("overlapping edits must be rejected, not partially applied")
+        case Failed(diagnostics):
+            ()
+    }
+}
+
+[test]
+micro test_checked_replacement_rejects_utf8_scalar_split() -> unit {
+    # "é" 为两个 UTF-8 字节；在首个续字节处切分必须拒绝。
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "é")
+    let next: DataOutcome<TextSource> = apply_checked_replacement(source, [new_text_edit(0, 1, "x")])
+    match next {
+        case Fine(value):
+            panic("splitting a UTF-8 scalar must be rejected")
+        case Partial(value, diagnostics):
+            panic("splitting a UTF-8 scalar must be rejected, not partially applied")
+        case Failed(diagnostics):
+            ()
+    }
+}
+
+# ---- 模型编码独立接口探针 ----
+
+structure ProbeModel {
+    payload: utf8
+}
+
+structure ProbeEncodeOptions {
+    label: utf8
+}
+
+structure ProbeModelEncoder {
+}
+
+imply ProbeModelEncoder: ModelEncoder<ProbeModel, ProbeEncodeOptions, utf8> {
+    micro encode(self, model: ProbeModel, options: ProbeEncodeOptions) -> DataOutcome<utf8> {
+        return data_outcome_of(options.label ++ ":" ++ model.payload)
+    }
+}
+
+[test]
+micro test_model_encoder_produces_format_output() -> unit {
+    let encoder: ProbeModelEncoder = ProbeModelEncoder {}
+    let result: DataOutcome<utf8> = encoder.encode(ProbeModel { payload: "7" }, ProbeEncodeOptions { label: "n" })
+    let output: utf8 = data_outcome_value_or(result, "")
+    if output != "n:7" {
+        panic("model encoder must produce its format output")
+    }
+}

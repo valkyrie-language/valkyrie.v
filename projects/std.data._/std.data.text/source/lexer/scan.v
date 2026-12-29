@@ -1,6 +1,7 @@
 namespace std.data.text;
 
-using std.data.text;
+using std.data.text.{TextSource, TextCursor, TextCursorCheckpoint};
+using std.data.{DataOrigin};
 using std.diagnostic.{Span, new_span};
 using std.types.{Option, Some, None};
 
@@ -19,9 +20,16 @@ class LexScanner<State> {
     _state: State
 }
 
-micro lex_scanner<State>(source: utf8, state: State) -> LexScanner<State> {
+micro lex_scanner<State>(source: TextSource, state: State) -> LexScanner<State> {
     return LexScanner {
         _cursor: text_cursor(source),
+        _state: state
+    }
+}
+
+micro lex_scanner_from_cursor<State>(cursor: TextCursor, state: State) -> LexScanner<State> {
+    return LexScanner {
+        _cursor: cursor,
         _state: state
     }
 }
@@ -85,6 +93,11 @@ imply LexScanner<State> {
     # 连续切片：从记录的位置到当前位置的源区间。
     micro span_from(self, start: usize) -> Span {
         return new_span(start, self.position())
+    }
+
+    # 交付给格式层的原位置绑定来源修订与带单位范围；非法范围返回 None。
+    micro origin_from(self, start: usize) -> Option<DataOrigin> {
+        return self._cursor.origin(start, self.position())
     }
 
     # 按源字节偏移取连续切片 [start, stop)；越界或倒序返回空串，不收敛。

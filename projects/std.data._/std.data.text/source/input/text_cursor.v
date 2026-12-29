@@ -1,6 +1,7 @@
 namespace std.data.text;
 
-using std.data.text;
+using std.data.{DataOrigin, DataRange, DataRangeUnit, DataRevision, Utf8Byte, new_data_origin, new_data_range};
+using std.data.text.{TextSource};
 using std.types.{Option, Some, None};
 
 # 有界游标：同一份不可变文本快照上的连续视图。
@@ -9,9 +10,9 @@ using std.types.{Option, Some, None};
 # - 游标只观察界内字节，并记录已观察边界（`examined_end`）与是否观察到文末，
 #   作为词法缓存失效判定的读依赖。
 # - 回溯恢复位置，不清除已观察事实。
-# - 界内偏移必须落在码点边界；构造时收敛越界，子视图截在编码单元中部时拒绝。
-
+# - 构造子视图时越界或截在编码单元中部一律返回 None，不静默收敛。
 structure TextCursor {
+    snapshot: TextSource
     source: utf8
     bound_start: usize
     bound_end: usize
@@ -25,10 +26,11 @@ structure TextCursorCheckpoint {
     byte_offset: usize
 }
 
-micro text_cursor(source: utf8) -> TextCursor {
-    let length: usize = source.byte_length()
+micro text_cursor(source: TextSource) -> TextCursor {
+    let length: usize = source.byte_length
     return TextCursor {
-        source: source,
+        snapshot: source,
+        source: source.text,
         bound_start: 0,
         bound_end: length,
         byte_offset: 0,
@@ -37,28 +39,24 @@ micro text_cursor(source: utf8) -> TextCursor {
     }
 }
 
-# 初始界为 [0, length]；起止收敛到 [0, length] 且保持 start <= end。
-micro text_cursor_bounded(source: utf8, start: usize, stop: usize) -> TextCursor {
-    let length: usize = source.byte_length()
-    let mut begin: usize = start
-    if begin > length {
-        begin = length
+# 初始界必须完整落在快照内且两端均为码点边界；不合法返回 None，不截短。
+micro text_cursor_bounded(source: TextSource, start: usize, stop: usize) -> Option<TextCursor> {
+    let length: usize = source.byte_length
+    if start > stop || stop > length {
+        return None
     }
-    let mut end: usize = stop
-    if end > length {
-        end = length
+    if !text_cursor_is_boundary(source.text, start) || !text_cursor_is_boundary(source.text, stop) {
+        return None
     }
-    if end < begin {
-        end = begin
-    }
-    return TextCursor {
-        source: source,
-        bound_start: begin,
-        bound_end: end,
-        byte_offset: begin,
-        examined_end: begin,
+    return Some(TextCursor {
+        snapshot: source,
+        source: source.text,
+        bound_start: start,
+        bound_end: stop,
+        byte_offset: start,
+        examined_end: start,
         observed_end_of_input: false
-    }
+    })
 }
 
 # 码点边界判定；offset 允许等于文本字节长度（文末）。
@@ -89,6 +87,24 @@ imply TextCursor {
 
     micro remaining(self) -> usize {
         return self.bound_end - self.byte_offset
+    }
+
+    micro revision(self) -> DataRevision {
+        return self.snapshot.revision
+    }
+
+    # 交付给上层的结果位置必须明确归属于快照修订与 UTF-8 字节单位。
+    micro origin(self, start: usize, stop: usize) -> Option<DataOrigin> {
+        if start < self.bound_start || stop > self.bound_end || stop < start {
+            return None
+        }
+        if !text_cursor_is_boundary(self.source, start) || !text_cursor_is_boundary(self.source, stop) {
+            return None
+        }
+        return Some(new_data_origin(
+            self.snapshot.revision,
+            new_data_range(Utf8Byte, start, stop)
+        ))
     }
 
     private micro observe_scalar(mut self, offset: usize) -> usize {
@@ -164,7 +180,6 @@ imply TextCursor {
     }
 
     # 在当前界内取子视图 [from, stop)（绝对字节偏移）。
-    # 越出当前界或截入编码单元中部时返回 None，不收敛到相邻边界。
     micro bounded(self, from: usize, stop: usize) -> Option<TextCursor> {
         if from < self.bound_start || stop > self.bound_end || stop < from {
             return None
@@ -173,6 +188,7 @@ imply TextCursor {
             return None
         }
         return Some(TextCursor {
+            snapshot: self.snapshot,
             source: self.source,
             bound_start: from,
             bound_end: stop,

@@ -1,8 +1,10 @@
 namespace std.data.text;
 
 using std.data.text;
+using std.data.text.{Builder, LexScanner, LexScannerCheckpoint, ParserSyntaxKind, ParserTokenView, PrattExprNode, PrattOperandSpan, PrattRule, PrattRunResult, PrattTable, SyntaxBuilder, SyntaxNode, TextCursor, TextCursorCheckpoint, TokenStream, TokenStreamCheckpoint, TokenStreamCursor};
 using std.collection.{ArrayList};
 using std.diagnostic.{Span, new_span};
+using std.data.{new_data_source_identity};
 using std.types.{Option, Some, None};
 
 micro tc_is_ident_start(ch: char) -> bool {
@@ -29,8 +31,9 @@ micro tc_token_is_trivia(token: DataToken<usize>) -> bool {
 # 回溯恢复位置但保留观察事实。
 [test]
 micro test_text_cursor_counterexamples() -> unit {
-    let source: utf8 = "a中😀b"
-    if source.byte_length() != 9 {
+    let source_text: utf8 = "a中😀b"
+    let source: TextSource = text_source_new(new_data_source_identity(1, "text-cursor"), 0, source_text)
+    if source.byte_length != 9 {
         panic("fixture byte length changed")
     }
     let mut cursor: TextCursor = text_cursor(source)
@@ -119,7 +122,8 @@ micro test_text_cursor_counterexamples() -> unit {
 # 扫描原语反例：标识符/空白/数字/行注释/嵌套定界与失败不消费。
 [test]
 micro test_lex_scanner_primitives() -> unit {
-    let source: utf8 = "foo_1 + 42 // note\n(a(b)c)"
+    let source_text: utf8 = "foo_1 + 42 // note\n(a(b)c)"
+    let source: TextSource = text_source_new(new_data_source_identity(2, "lex-scanner"), 0, source_text)
     let mut scanner: LexScanner<usize> = lex_scanner::<usize>(source, 0)
     match scanner.scan_identifier(tc_is_ident_start, tc_is_ident_continue) {
         case Some(span):
@@ -183,7 +187,7 @@ micro test_lex_scanner_primitives() -> unit {
     let delimited_start: usize = scanner.position()
     match scanner.scan_delimited("(", ")") {
         case Some(span):
-            if span.start != delimited_start || span.end != source.byte_length() {
+            if span.start != delimited_start || span.end != source.byte_length {
                 panic("nested delimiter span mismatch")
             }
             if scanner.slice(span.start, span.end) != "(a(b)c)" {
@@ -192,12 +196,12 @@ micro test_lex_scanner_primitives() -> unit {
         case None:
             panic("nested delimiter must scan to matching close")
     }
-    let mut unclosed: LexScanner<usize> = lex_scanner::<usize>("(a(b)", 0)
+    let mut unclosed: LexScanner<usize> = lex_scanner::<usize>(text_source_new(new_data_source_identity(3, "unclosed"), 0, "(a(b)"), 0)
     if unclosed.scan_delimited("(", ")").is_some() || unclosed.position() != 0 {
         panic("unclosed delimiter must fail and roll back")
     }
     # 状态与位置一起进入检查点并一起回溯。
-    let mut stateful: LexScanner<usize> = lex_scanner::<usize>("ab", 1)
+    let mut stateful: LexScanner<usize> = lex_scanner::<usize>(text_source_new(new_data_source_identity(4, "stateful"), 0, "ab"), 1)
     let state_checkpoint: LexScannerCheckpoint<usize> = stateful.checkpoint()
     stateful.set_state(9)
     let _c: Option<char> = stateful.advance()
@@ -298,6 +302,10 @@ micro tc_pratt_classify(token: TcPrattToken) -> usize {
     return token.kind
 }
 
+micro tc_pratt_token_kind(token: TcPrattToken) -> usize {
+    return token.kind
+}
+
 class TcPrattContext {
     consumed: usize
 }
@@ -308,7 +316,11 @@ imply TcPrattContext {
     }
 }
 
-micro tc_pratt_parse_operand(context: TcPrattContext, input: ParserTokenView<TcPrattToken>, position: usize) -> Option<PrattOperandSpan> {
+micro tc_pratt_bind_kind(kind: ParserSyntaxKind) -> usize {
+    return kind.index
+}
+
+micro tc_pratt_parse_operand(context: TcPrattContext, input: ParserTokenView<TcPrattToken, usize>, position: usize) -> Option<PrattOperandSpan> {
     if position >= input.tokens.length() {
         return None
     }
@@ -323,12 +335,14 @@ micro tc_pratt_parse_operand(context: TcPrattContext, input: ParserTokenView<TcP
     })
 }
 
-micro tc_pratt_emit_operand(context: TcPrattContext, builder: GreenBuilder, input: ParserTokenView<TcPrattToken>, start: usize, stop: usize) -> unit {
+micro tc_pratt_emit_operand(context: TcPrattContext, mut builder: SyntaxBuilder<usize, usize>, node: PrattExprNode, start: usize, stop: usize) -> unit {
+    builder.begin_node(30)
     let mut index: usize = start
     while index < stop {
-        builder.leaf(input.text_length(input.tokens⁅index⁆))
+        builder.token_leaf(7, 1)
         index = index + 1
     }
+    builder.finish_node()
 }
 
 micro tc_pratt_tokens(kinds: [usize]) -> [TcPrattToken] {
@@ -356,11 +370,11 @@ micro test_pratt_expression_loop_and_events() -> unit {
     let table: PrattTable = tc_pratt_table()
     let mixed: [TcPrattToken] = tc_pratt_tokens([3, 9, 1, 9, 2, 9])
     let language: TcPrattContext = TcPrattContext { consumed: 0 }
-    let mixed_view: ParserTokenView<TcPrattToken> = parser_token_view::<TcPrattToken>(
-        mixed, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+    let mixed_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
+        mixed, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
     )
-    let mixed_result: PrattRunResult = run_pratt_expression(
-        table, mixed_view, tc_pratt_classify, language, tc_pratt_parse_operand, 0, 0
+    let mixed_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
+        table, mixed_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
     )
     if !mixed_result.ok || mixed_result.next != 6 || language.consumed != 3 {
         panic("mixed expression must parse three atoms")
@@ -391,17 +405,15 @@ micro test_pratt_expression_loop_and_events() -> unit {
                 case PrattInfix { syntax, operator, left, right, start, stop }:
                     panic("node 1 must be prefix")
             }
-            let tree: GreenTree = pratt_green_tree(expression, mixed_view, language, tc_pratt_emit_operand)
-            if green_tree_text_length(tree) != 6 {
-                panic("green tree must cover every token length")
-            }
-            match tree.roots {
-                case Some(roots):
-                    if !green_node_is_consistent(roots.node) {
-                        panic("green tree node must be consistent")
+            let mut builder: SyntaxBuilder<usize, usize> = SyntaxBuilder::new()
+            pratt_emit_expression::<usize, usize, TcPrattContext>(builder, expression, language, tc_pratt_emit_operand)
+            match builder.build() {
+                case Some(tree):
+                    if syntax_node_length(tree.root) != 6 || !syntax_tree_is_valid(tree) {
+                        panic("pratt tree must cover every token length")
                     }
                 case None:
-                    panic("green tree must have a root")
+                    panic("pratt tree must have a root")
             }
         case None:
             panic("mixed expression must produce node table")
@@ -409,11 +421,11 @@ micro test_pratt_expression_loop_and_events() -> unit {
 
     # 左结合：a + b + c 的根右操作数是原子 c。
     let left_assoc: [TcPrattToken] = tc_pratt_tokens([9, 1, 9, 1, 9])
-    let left_view: ParserTokenView<TcPrattToken> = parser_token_view::<TcPrattToken>(
-        left_assoc, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+    let left_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
+        left_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
     )
-    let left_result: PrattRunResult = run_pratt_expression(
-        table, left_view, tc_pratt_classify, language, tc_pratt_parse_operand, 0, 0
+    let left_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
+        table, left_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
     )
     match left_result.expression {
         case Some(expression):
@@ -443,11 +455,11 @@ micro test_pratt_expression_loop_and_events() -> unit {
 
     # 右结合：a ^ b ^ c 的根右操作数本身是 ^。
     let right_assoc: [TcPrattToken] = tc_pratt_tokens([9, 4, 9, 4, 9])
-    let right_view: ParserTokenView<TcPrattToken> = parser_token_view::<TcPrattToken>(
-        right_assoc, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+    let right_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
+        right_assoc, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
     )
-    let right_result: PrattRunResult = run_pratt_expression(
-        table, right_view, tc_pratt_classify, language, tc_pratt_parse_operand, 0, 0
+    let right_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
+        table, right_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
     )
     match right_result.expression {
         case Some(expression):
@@ -474,37 +486,43 @@ micro test_pratt_expression_loop_and_events() -> unit {
 
     # 原子缺席必须失败，不能吞掉运算符。
     let broken: [TcPrattToken] = tc_pratt_tokens([9, 1])
-    let broken_view: ParserTokenView<TcPrattToken> = parser_token_view::<TcPrattToken>(
-        broken, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
+    let broken_view: ParserTokenView<TcPrattToken, usize> = parser_token_view::<TcPrattToken, usize>(
+        broken, tc_pratt_token_kind, tc_pratt_spelling, tc_pratt_length, tc_pratt_is_keyword, tc_pratt_is_symbol, tc_pratt_is_end
     )
-    let broken_result: PrattRunResult = run_pratt_expression(
-        table, broken_view, tc_pratt_classify, language, tc_pratt_parse_operand, 0, 0
+    let broken_result: PrattRunResult = run_pratt_expression::<TcPrattToken, usize, usize, TcPrattContext>(
+        table, broken_view, tc_pratt_classify, tc_pratt_bind_kind, language, tc_pratt_parse_operand, 0, 0, new_data_settings(64, 0)
     )
     if broken_result.ok || broken_result.expression.is_some() || broken_result.next != 0 {
         panic("missing rhs atom must fail")
     }
 }
 
-# 无损覆盖反例：包含不等于连续覆盖。
+# 无损覆盖反例：宽度必须连续求和等于父宽度，Missing 必须零宽。
 [test]
 micro test_cst_children_cover_counterexamples() -> unit {
-    let first: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(7, 0, 5))
-    let second: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(8, 5, 12))
-    if !data_cst_children_cover::<usize>(new_span(0, 12), [first, second]) {
-        panic("adjacent children must cover parent span")
+    let first: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(7, 5)
+    let second: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(8, 7)
+    let covered: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(1, 12, [first, second])
+    if !syntax_node_validate_lengths::<usize, usize>(covered) || syntax_node_length::<usize, usize>(covered) != 12 {
+        panic("adjacent children must cover parent length")
     }
-    let gap: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(7, 0, 4))
-    let after_gap: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(8, 5, 12))
-    if data_cst_children_cover::<usize>(new_span(0, 12), [gap, after_gap]) {
-        panic("children with a gap must not cover parent span")
+    let short: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(1, 12, [
+        new_syntax_token::<usize, usize>(7, 5),
+        new_syntax_token::<usize, usize>(8, 6)
+    ])
+    if syntax_node_validate_lengths::<usize, usize>(short) {
+        panic("children shorter than parent must not validate")
     }
-    let short: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(7, 0, 5))
-    if data_cst_children_cover::<usize>(new_span(0, 12), [short]) {
-        panic("children ending before parent end must not cover")
+    let missing: SyntaxNode<usize, usize> = new_syntax_missing::<usize, usize>(0, "absent")
+    let tail: SyntaxNode<usize, usize> = new_syntax_token::<usize, usize>(8, 7)
+    let with_missing: SyntaxNode<usize, usize> = new_syntax_node::<usize, usize>(1, 12, [
+        new_syntax_token::<usize, usize>(7, 5), missing, tail
+    ])
+    if !syntax_node_validate_lengths::<usize, usize>(with_missing) {
+        panic("zero-width missing placeholder must preserve length coverage")
     }
-    let missing: DataCstNode<usize> = data_cst_missing::<usize>(new_span(5, 5), "absent")
-    let tail: DataCstNode<usize> = data_cst_token::<usize>(new_data_token::<usize>(8, 5, 12))
-    if !data_cst_children_cover::<usize>(new_span(0, 12), [first, missing, tail]) {
-        panic("zero-width missing placeholder must preserve coverage")
+    let bad_missing: SyntaxNode<usize, usize> = new_syntax_missing::<usize, usize>(1, "illegal")
+    if syntax_node_validate_lengths::<usize, usize>(bad_missing) {
+        panic("non-zero-width missing node must not validate")
     }
 }

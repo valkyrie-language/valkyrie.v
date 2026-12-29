@@ -1,8 +1,28 @@
 namespace std.data.text;
 
-using std.data;
-
-using std.diagnostic::{Diagnostic, Error, new_span};
+using std.data.{DataOutcome, data_outcome_of, data_outcome_value_or, new_data_source_identity};
+using std.data.text.{
+    TextSource,
+    DataToken,
+    new_data_token,
+    SyntaxNode,
+    SyntaxTree,
+    SyntaxTreeView,
+    BuilderCache,
+    DisabledBuilderCache,
+    new_data_settings,
+    DataSettings,
+    text_source_new,
+    new_syntax_node,
+    new_syntax_token,
+    new_syntax_tree,
+    new_syntax_tree_view,
+    syntax_tree_with_source,
+    Builder,
+    Lexer,
+    Parser
+};
+using std.types.{Option, None};
 
 # 三段独立 trait 的最小探针（DataFormat 抽象的语言前置）。
 # 验证：关联类型声明与引用、impl 侧关联类型绑定、where bound 静态派发。
@@ -13,22 +33,25 @@ trait ProbeLexer {
     type Settings;
     type Cache;
 
-    micro lex(self, source: TextSource, settings: Settings, cache: Cache) -> DataOutcome<[DataToken<TokenKind>]>
+    micro lex(self, source: TextSource, settings: Settings, cache: Option<Cache>) -> DataOutcome<[DataToken<TokenKind>]>
 }
 
 trait ProbeParser {
     type TokenKind;
     type Settings;
 
-    micro parse(self, tokens: [DataToken<TokenKind>], settings: Settings) -> DataOutcome<DataCstNode<TokenKind>>
+    micro parse(self, tokens: [DataToken<TokenKind>], settings: Settings) -> DataOutcome<SyntaxTree<TokenKind, TokenKind>>
 }
 
 trait ProbeBuilder {
     type TokenKind;
+    type SyntaxKind;
     type Ast;
     type Settings;
+    type StructuralKey;
+    type Cache: BuilderCache<Self::StructuralKey, Self::Ast>;
 
-    micro build(self, node: DataCstNode<TokenKind>, settings: Settings) -> DataOutcome<Ast>
+    micro build(self, view: SyntaxTreeView<TokenKind, SyntaxKind>, settings: Settings, cache: Option<Cache>) -> DataOutcome<Ast>
 }
 
 # 探针共用的 token kind：root 容器复用 `Word` 作 kind 占位。
@@ -43,7 +66,6 @@ structure ProbeSettingsA {
     base: DataSettings
 }
 
-
 structure ProbeAstA {
     token_count: usize
 }
@@ -54,19 +76,9 @@ structure ProbeFormatA {
 imply ProbeFormatA: ProbeLexer {
     type TokenKind = ProbeTokenKind;
     type Settings = ProbeSettingsA;
-    type Cache = DataCache<[DataToken<ProbeTokenKind>]>;
+    type Cache = DisabledBuilderCache<u64, ProbeAstA>;
 
-    micro lex(self, source: TextSource, settings: ProbeSettingsA, cache: DataCache<[DataToken<ProbeTokenKind>]>) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
-        let digest: usize = data_source_digest(source)
-        let fingerprint: usize = data_settings_fingerprint(settings.base)
-        if data_cache_matches(cache, digest, fingerprint) {
-            match cache.value {
-                case Filled(payload):
-                    return data_outcome_of(payload.value)
-                case Empty:
-                    panic("matched cache must be filled")
-            }
-        }
+    micro lex(self, source: TextSource, settings: ProbeSettingsA, cache: Option<DisabledBuilderCache<u64, ProbeAstA>>) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
         let tokens: [DataToken<ProbeTokenKind>] = [
             new_data_token::<ProbeTokenKind>(Word, 0, 1),
             new_data_token::<ProbeTokenKind>(Mark, 1, 2)
@@ -79,28 +91,32 @@ imply ProbeFormatA: ProbeParser {
     type TokenKind = ProbeTokenKind;
     type Settings = ProbeSettingsA;
 
-    micro parse(self, tokens: [DataToken<ProbeTokenKind>], settings: ProbeSettingsA) -> DataOutcome<DataCstNode<ProbeTokenKind>> {
-        let mut children: ArrayList<DataCstNode<ProbeTokenKind>> = ArrayList::new(tokens.length())
-        let mut index: usize = 0
-        while index < tokens.length() {
-            children.push(data_cst_token::<ProbeTokenKind>(tokens⁅index⁆))
-            index = index + 1
-        }
-        return data_outcome_of(data_cst_node::<ProbeTokenKind>(Word, new_span(0, 2), children.to_array()))
+    micro parse(self, tokens: [DataToken<ProbeTokenKind>], settings: ProbeSettingsA) -> DataOutcome<SyntaxTree<ProbeTokenKind, ProbeTokenKind>> {
+        let leaf1: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_token::<ProbeTokenKind, ProbeTokenKind>(Word, 1)
+        let leaf2: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_token::<ProbeTokenKind, ProbeTokenKind>(Mark, 1)
+        let root: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_node::<ProbeTokenKind, ProbeTokenKind>(Word, 2, [leaf1, leaf2])
+        return data_outcome_of(new_syntax_tree::<ProbeTokenKind, ProbeTokenKind>(root))
     }
 }
 
 imply ProbeFormatA: ProbeBuilder {
     type TokenKind = ProbeTokenKind;
+    type SyntaxKind = ProbeTokenKind;
     type Ast = ProbeAstA;
     type Settings = ProbeSettingsA;
+    type StructuralKey = u64;
+    type Cache = DisabledBuilderCache<u64, ProbeAstA>;
 
-    micro build(self, node: DataCstNode<ProbeTokenKind>, settings: ProbeSettingsA) -> DataOutcome<ProbeAstA> {
-        match node {
-            case Node(payload):
-                return data_outcome_of(ProbeAstA { token_count: payload.children.length() })
-            case Token(payload):
-                return data_outcome_partial::<ProbeAstA>(ProbeAstA { token_count: 0 }, [Diagnostic { code: "probe.builder.root_not_node", severity: Error, message: "root must be a node", span: payload.token.span, related: new_span(0, 0) }])
+    micro build(self, view: SyntaxTreeView<ProbeTokenKind, ProbeTokenKind>, settings: ProbeSettingsA, cache: Option<DisabledBuilderCache<u64, ProbeAstA>>) -> DataOutcome<ProbeAstA> {
+        match view.tree.root {
+            case Node(kind, text_length, children):
+                return data_outcome_of(ProbeAstA { token_count: children.length() })
+            case Token(kind, text_length):
+                return data_outcome_of(ProbeAstA { token_count: 0 })
+            case Missing(text_length, reason):
+                return data_outcome_of(ProbeAstA { token_count: 0 })
+            case Poison(text_length, children, reason):
+                return data_outcome_of(ProbeAstA { token_count: children.length() })
         }
     }
 }
@@ -140,7 +156,7 @@ imply ProbeLexerB: ProbeLexer {
     type Settings = ProbeLexSettingsB;
     type Cache = ProbeCacheB;
 
-    micro lex(self, source: TextSource, settings: ProbeLexSettingsB, cache: ProbeCacheB) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
+    micro lex(self, source: TextSource, settings: ProbeLexSettingsB, cache: Option<ProbeCacheB>) -> DataOutcome<[DataToken<ProbeTokenKind>]> {
         let tokens: [DataToken<ProbeTokenKind>] = [
             new_data_token::<ProbeTokenKind>(Word, 0, 1),
             new_data_token::<ProbeTokenKind>(Mark, 1, 2)
@@ -153,84 +169,76 @@ imply ProbeParserB: ProbeParser {
     type TokenKind = ProbeTokenKind;
     type Settings = ProbeParseSettingsB;
 
-    micro parse(self, tokens: [DataToken<ProbeTokenKind>], settings: ProbeParseSettingsB) -> DataOutcome<DataCstNode<ProbeTokenKind>> {
-        let mut children: ArrayList<DataCstNode<ProbeTokenKind>> = ArrayList::new(tokens.length())
-        let mut index: usize = 0
-        while index < tokens.length() {
-            children.push(data_cst_token::<ProbeTokenKind>(tokens⁅index⁆))
-            index = index + 1
-        }
-        return data_outcome_of(data_cst_node::<ProbeTokenKind>(Word, new_span(0, 2), children.to_array()))
+    micro parse(self, tokens: [DataToken<ProbeTokenKind>], settings: ProbeParseSettingsB) -> DataOutcome<SyntaxTree<ProbeTokenKind, ProbeTokenKind>> {
+        let leaf1: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_token::<ProbeTokenKind, ProbeTokenKind>(Word, 1)
+        let leaf2: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_token::<ProbeTokenKind, ProbeTokenKind>(Mark, 1)
+        let root: SyntaxNode<ProbeTokenKind, ProbeTokenKind> = new_syntax_node::<ProbeTokenKind, ProbeTokenKind>(Word, 2, [leaf1, leaf2])
+        return data_outcome_of(new_syntax_tree::<ProbeTokenKind, ProbeTokenKind>(root))
     }
 }
 
 imply ProbeBuilderB: ProbeBuilder {
     type TokenKind = ProbeTokenKind;
+    type SyntaxKind = ProbeTokenKind;
     type Ast = ProbeAstB;
     type Settings = ProbeBuildSettingsB;
+    type StructuralKey = u64;
+    type Cache = DisabledBuilderCache<u64, ProbeAstB>;
 
-    micro build(self, node: DataCstNode<ProbeTokenKind>, settings: ProbeBuildSettingsB) -> DataOutcome<ProbeAstB> {
-        match node {
-            case Node(payload):
-                return data_outcome_of(ProbeAstB { token_count: payload.children.length() })
-            case Token(payload):
-                return data_outcome_partial::<ProbeAstB>(ProbeAstB { token_count: 0 }, [Diagnostic { code: "probe.builder.root_not_node", severity: Error, message: "root must be a node", span: payload.token.span, related: new_span(0, 0) }])
+    micro build(self, view: SyntaxTreeView<ProbeTokenKind, ProbeTokenKind>, settings: ProbeBuildSettingsB, cache: Option<DisabledBuilderCache<u64, ProbeAstB>>) -> DataOutcome<ProbeAstB> {
+        match view.tree.root {
+            case Node(kind, text_length, children):
+                return data_outcome_of(ProbeAstB { token_count: children.length() })
+            case Token(kind, text_length):
+                return data_outcome_of(ProbeAstB { token_count: 0 })
+            case Missing(text_length, reason):
+                return data_outcome_of(ProbeAstB { token_count: 0 })
+            case Poison(text_length, children, reason):
+                return data_outcome_of(ProbeAstB { token_count: children.length() })
         }
     }
 }
 
 # ---- 带 trait bound 的泛型调用面 ----
 
-micro probe_lex_run<L>(lexer: L, source: TextSource, settings: L::Settings, cache: L::Cache) -> DataOutcome<[DataToken<L::TokenKind>]>
+micro probe_lex_run<L>(lexer: L, source: TextSource, settings: L::Settings, cache: Option<L::Cache>) -> DataOutcome<[DataToken<L::TokenKind>]>
     where L: ProbeLexer
 {
     return lexer.lex(source, settings, cache)
 }
 
-micro probe_parse_run<P>(parser: P, tokens: [DataToken<P::TokenKind>], settings: P::Settings) -> DataOutcome<DataCstNode<P::TokenKind>>
+micro probe_parse_run<P>(parser: P, tokens: [DataToken<P::TokenKind>], settings: P::Settings) -> DataOutcome<SyntaxTree<P::TokenKind, P::TokenKind>>
     where P: ProbeParser
 {
     return parser.parse(tokens, settings)
 }
 
-micro probe_build_run<B>(builder: B, node: DataCstNode<B::TokenKind>, settings: B::Settings) -> DataOutcome<B::Ast>
+micro probe_build_run<B>(builder: B, view: SyntaxTreeView<B::TokenKind, B::SyntaxKind>, settings: B::Settings, cache: Option<B::Cache>) -> DataOutcome<B::Ast>
     where B: ProbeBuilder
 {
-    return builder.build(node, settings)
+    return builder.build(view, settings, cache)
 }
 
 [test]
 micro test_probe_shared_settings_binding() -> unit {
     let format: ProbeFormatA = ProbeFormatA {}
     let settings: ProbeSettingsA = ProbeSettingsA { base: new_data_settings(64, 7) }
-    let source: TextSource = data_source_from_text("ab")
-    let cache: DataCache<[DataToken<ProbeTokenKind>]> = data_cache_empty::<[DataToken<ProbeTokenKind>]>()
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
 
-    let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(format, source, settings, cache)
+    let lex_cache: Option<DisabledBuilderCache<u64, ProbeAstA>> = None
+    let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(format, source, settings, lex_cache)
     let tokens: [DataToken<ProbeTokenKind>] = data_outcome_value_or(lexed, [])
-    let parsed: DataOutcome<DataCstNode<ProbeTokenKind>> = probe_parse_run(format, tokens, settings)
-    let cst: DataCstNode<ProbeTokenKind> = data_outcome_value_or(parsed, data_cst_node::<ProbeTokenKind>(Word, new_span(0, 0), []))
-    let built: DataOutcome<ProbeAstA> = probe_build_run(format, cst, settings)
+    let parsed: DataOutcome<SyntaxTree<ProbeTokenKind, ProbeTokenKind>> = probe_parse_run(format, tokens, settings)
+    let tree: SyntaxTree<ProbeTokenKind, ProbeTokenKind> = data_outcome_value_or(
+        parsed,
+        new_syntax_tree::<ProbeTokenKind, ProbeTokenKind>(new_syntax_node::<ProbeTokenKind, ProbeTokenKind>(Word, 0, []))
+    )
+    let view: SyntaxTreeView<ProbeTokenKind, ProbeTokenKind> = new_syntax_tree_view(syntax_tree_with_source(tree, source), source).unwrap()
+    let build_cache: Option<DisabledBuilderCache<u64, ProbeAstA>> = None
+    let built: DataOutcome<ProbeAstA> = probe_build_run(format, view, settings, build_cache)
     let ast: ProbeAstA = data_outcome_value_or(built, ProbeAstA { token_count: 0 })
     if ast.token_count != 2 {
         panic("shared-settings pipeline should yield two tokens")
-    }
-}
-
-[test]
-micro test_probe_cache_hit_reuses_tokens() -> unit {
-    let format: ProbeFormatA = ProbeFormatA {}
-    let settings: ProbeSettingsA = ProbeSettingsA { base: new_data_settings(64, 7) }
-    let source: TextSource = data_source_from_text("ab")
-    let digest: usize = data_source_digest(source)
-    let fingerprint: usize = data_settings_fingerprint(settings.base)
-
-    let stored_tokens: [DataToken<ProbeTokenKind>] = [new_data_token::<ProbeTokenKind>(Mark, 0, 1)]
-    let cache: DataCache<[DataToken<ProbeTokenKind>]> = data_cache_store(digest, fingerprint, stored_tokens)
-    let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(format, source, settings, cache)
-    let tokens: [DataToken<ProbeTokenKind>] = data_outcome_value_or(lexed, [])
-    if tokens.length() != 1 {
-        panic("cache hit must reuse stored token stream")
     }
 }
 
@@ -240,16 +248,18 @@ micro test_probe_distinct_settings_binding() -> unit {
     let parser: ProbeParserB = ProbeParserB {}
     let builder: ProbeBuilderB = ProbeBuilderB {}
 
-    let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(
-        lexer,
-        data_source_from_text("ab"),
-        ProbeLexSettingsB { gap: 1 },
-        ProbeCacheB {}
-    )
+    let source: TextSource = text_source_new(new_data_source_identity(41, "probe.md"), 0, "ab")
+    let lex_cache_b: Option<ProbeCacheB> = None
+    let lexed: DataOutcome<[DataToken<ProbeTokenKind>]> = probe_lex_run(lexer, source, ProbeLexSettingsB { gap: 1 }, lex_cache_b)
     let tokens: [DataToken<ProbeTokenKind>] = data_outcome_value_or(lexed, [])
-    let parsed: DataOutcome<DataCstNode<ProbeTokenKind>> = probe_parse_run(parser, tokens, ProbeParseSettingsB { width: 2 })
-    let cst: DataCstNode<ProbeTokenKind> = data_outcome_value_or(parsed, data_cst_node::<ProbeTokenKind>(Word, new_span(0, 0), []))
-    let built: DataOutcome<ProbeAstB> = probe_build_run(builder, cst, ProbeBuildSettingsB { flag: 3 })
+    let parsed: DataOutcome<SyntaxTree<ProbeTokenKind, ProbeTokenKind>> = probe_parse_run(parser, tokens, ProbeParseSettingsB { width: 2 })
+    let tree: SyntaxTree<ProbeTokenKind, ProbeTokenKind> = data_outcome_value_or(
+        parsed,
+        new_syntax_tree::<ProbeTokenKind, ProbeTokenKind>(new_syntax_node::<ProbeTokenKind, ProbeTokenKind>(Word, 0, []))
+    )
+    let view: SyntaxTreeView<ProbeTokenKind, ProbeTokenKind> = new_syntax_tree_view(syntax_tree_with_source(tree, source), source).unwrap()
+    let build_cache_b: Option<DisabledBuilderCache<u64, ProbeAstB>> = None
+    let built: DataOutcome<ProbeAstB> = probe_build_run(builder, view, ProbeBuildSettingsB { flag: 3 }, build_cache_b)
     let ast: ProbeAstB = data_outcome_value_or(built, ProbeAstB { token_count: 0 })
     if ast.token_count != 2 {
         panic("distinct-settings pipeline should yield two tokens")
