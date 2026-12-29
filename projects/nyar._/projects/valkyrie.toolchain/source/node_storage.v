@@ -215,3 +215,23 @@ private micro node_storage_child(records: NodeRecordLayouts, table: TypeTable, t
         case Fail(error): return Fail(error)
     }
 }
+
+# Byte displacement of each record field in the physical storage product.
+micro node_storage_record_offsets(records: NodeRecordLayouts, fields: [TypeId]) -> Result<[u32], utf8> {
+    if fields.length() == 0 { return Fail("empty storage product") }
+    let table: TypeTable = records.members.table
+    let mut parts: ArrayList<X64FieldLayout> = ArrayList::new(fields.length())
+    let mut i: usize = 0
+    while i < fields.length() {
+        let child: NodeStorageLayout = match node_storage_child(records, table, fields⁅i⁆, 0) {
+            case Fine(value): value
+            case Fail(error): return Fail(error)
+        }
+        parts.push(X64FieldLayout {size: child.memory.size, alignment: child.memory.alignment, managed: false})
+        i = i + 1
+    }
+    match x64_layout_record(parts.to_array()) {
+        case Fine(area): return Fine(area.offsets)
+        case Fail(error): return Fail(error)
+    }
+}
