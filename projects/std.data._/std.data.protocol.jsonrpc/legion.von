@@ -1,0 +1,19 @@
+{
+    name: "std.data.protocol.jsonrpc",
+    version: "workspace",
+    description: "JSON-RPC 2.0 message envelope, validation and correlation over the JSON model; no transport or method routing",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.text": { version: "workspace" },
+        "std.data.text.json": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}
