@@ -6,6 +6,7 @@ using std.collection.{ArrayList, HashMap};
 using std.types.{Option, Some, None};
 using std.data.text.{TextSource, SyntaxTreeView, new_syntax_tree_view, text_source_for_label};
 using std.data.text.valkyrie;
+using std.diagnostic.{Diagnostic};
 
 # Sessions address UTF-8 bytes. The parser reports scalar offsets in the
 # preserved source, whose scalar positions coincide with the original input.
@@ -114,6 +115,31 @@ micro valkyrie_session_parse_diagnostics(diagnostics: [ValkyrieDiagnostic], orig
     return out.to_array()
 }
 
+# 宏层产出统一 `std.diagnostic.Diagnostic`（UTF-8 字节半开区间）；会话诊断合同要求码点区间，
+# 这里显式做一次字节→码点换算并补齐一基行列，不直接把两种 Diagnostic 数组混传。
+micro valkyrie_session_macro_diagnostics(diagnostics: [Diagnostic], path: utf8, original: Option<SessionSource>) -> [SessionDiagnostic] {
+    let mut source_text: utf8 = ""
+    if original.is_some() {
+        source_text = original.unwrap().text
+    }
+    let source_bytes: usize = source_text.byte_length()
+    let mut mapped: ArrayList<ValkyrieDiagnostic> = ArrayList::new(diagnostics.length())
+    let mut index: usize = 0
+    while index < diagnostics.length() {
+        let item: Diagnostic = diagnostics⁅index⁆
+        let mut byte_start: usize = item.span.start
+        let mut byte_stop: usize = item.span.end
+        if byte_start > source_bytes { byte_start = source_bytes }
+        if byte_stop > source_bytes { byte_stop = source_bytes }
+        let scalar_start: usize = source_text.byte_slice(0, byte_start).length()
+        let scalar_stop: usize = source_text.byte_slice(0, byte_stop).length()
+        let position = valkyrie_position_at(source_text, scalar_start)
+        mapped.push(new_valkyrie_diagnostic(path, item.code, item.message, scalar_start, scalar_stop, position.line, position.column))
+        index = index + 1
+    }
+    return valkyrie_session_parse_diagnostics(mapped.to_array(), original)
+}
+
 # 宏展开未实现前不再预读 `arch_tag` 或伪造宏依赖；宏语法在正式展开器落地前按语法错误处理。
 micro valkyrie_parse_source(mut reads: SessionReads, file: SessionFileId, mut parses: ValkyrieParseStore) -> StageQueryResult {
     let original: Option<SessionSource> = reads.source(file)
@@ -133,7 +159,7 @@ micro valkyrie_parse_source(mut reads: SessionReads, file: SessionFileId, mut pa
                 case Some(view):
                     let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
                     if macro_result.diagnostics.length() > 0 {
-                        return valkyrie_parse_response(reads, "", valkyrie_session_parse_diagnostics(macro_result.diagnostics, original))
+                        return valkyrie_parse_response(reads, "", valkyrie_session_macro_diagnostics(macro_result.diagnostics, file.path, original))
                     }
                 case None:
                     let unbound: ValkyrieDiagnostic = new_valkyrie_diagnostic_with_arguments(

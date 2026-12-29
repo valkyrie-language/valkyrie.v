@@ -1,5 +1,7 @@
 namespace std.data.text;
 
+using std.data.text;
+
 using std.types::{Option, None};
 using std.text.{utf8};
 

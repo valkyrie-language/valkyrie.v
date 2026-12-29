@@ -1,5 +1,7 @@
 namespace std.data.text;
 
+using std.data.text;
+
 using std.collection.{HashMap, Equal};
 using std.types.{Option, Some, None};
 using std.data.text.{

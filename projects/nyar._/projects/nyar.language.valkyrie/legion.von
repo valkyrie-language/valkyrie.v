@@ -6,7 +6,8 @@
     dependencies: { "std": { version: "workspace" },
         "nyar": { version: "workspace" },
         "std.data.digest": { version: "workspace" },
-        "std.data.text.valkyrie": { version: "workspace" }
+        "std.data.text.valkyrie": { version: "workspace" },
+        "std.data.text": { version: "workspace" }
     },
     build: [
         { target: "x86_64-pc-windows-msvc" },

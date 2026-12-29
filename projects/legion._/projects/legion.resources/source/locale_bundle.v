@@ -1,5 +1,7 @@
 namespace legion.resources;
 
+using legion.resources;
+
 using std.data.binary;
 using std.data.{DataOutcome, data_outcome_value_or};
 using std.collection.{ArrayList};

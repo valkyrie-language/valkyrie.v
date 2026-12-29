@@ -66,7 +66,7 @@ micro read_delivery_unit(text: utf8) -> Result<DeliveryUnit, utf8> {
         let mut prototype: ArrayList<utf8> = ArrayList::new(0)
         let mut p: usize = 2
         while p < header.length() {
-            prototype.push(header⁅p)
+            prototype.push(header⁅p⁆)
             p = p + 1
         }
         i = i + 1

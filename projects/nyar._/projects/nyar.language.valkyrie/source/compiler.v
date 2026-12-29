@@ -84,6 +84,14 @@ micro valkyrie_run_frontend_with_analysis(
                         let macro_result: ValkyrieMacroExpansion = valkyrie_macro_expand(view)
                         if macro_result.diagnostics.length() > 0 {
                             let macro_error: Diagnostic = macro_result.diagnostics⁅0⁆
+                            let mut byte_start: usize = macro_error.span.start
+                            let mut byte_stop: usize = macro_error.span.end
+                            let source_bytes: usize = unit.source.byte_length()
+                            if byte_start > source_bytes { byte_start = source_bytes }
+                            if byte_stop > source_bytes { byte_stop = source_bytes }
+                            let scalar_start: usize = unit.source.byte_slice(0, byte_start).length()
+                            let scalar_stop: usize = unit.source.byte_slice(0, byte_stop).length()
+                            let macro_pos = valkyrie_position_at(unit.source, scalar_start)
                             return failed_compile_result(compile_error_with_owner(
                                 Parse,
                                 "nyar.language.valkyrie",
@@ -91,9 +99,9 @@ micro valkyrie_run_frontend_with_analysis(
                                 macro_error.message,
                                 [],
                                 unit.path,
-                                ValkyrieSpan { start: macro_error.span.start, stop: macro_error.span.stop },
-                                1,
-                                1))
+                                ValkyrieSpan { start: scalar_start, stop: scalar_stop },
+                                macro_pos.line,
+                                macro_pos.column))
                         }
                     case None:
                         # 视图无法绑定到解析快照：不得跳过宏检查继续发布模块。

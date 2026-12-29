@@ -245,7 +245,10 @@ private micro macro_walk(
                 case MacroCall:
                     let mut call_names: ArrayList<utf8> = ArrayList::new(1)
                     macro_read_call(view, children, offset, call_names)
-                    let call_name: utf8 = if call_names.length() > 0 { call_names⁅0⁆ } else { "" }
+                    let mut call_name: utf8 = ""
+                    if call_names.length() > 0 {
+                        call_name = call_names⁅0⁆
+                    }
                     references.push(ValkyrieMacroReference { name: call_name, span: new_span(offset, offset + text_length) })
                 case MacroInsertionPoint:
                     diagnostics.push(Diagnostic {
