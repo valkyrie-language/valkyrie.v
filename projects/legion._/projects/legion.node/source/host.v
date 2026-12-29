@@ -2,6 +2,7 @@ namespace legion.node;
 
 using nyar;
 using std.collection.{ArrayList};
+using std.data.text.{TextSource, text_source_for_label};
 using std.data.text.von;
 using std.types.{Result, Fine, Fail};
 
@@ -13,7 +14,7 @@ structure NodeBuildOptions {
 }
 
 micro node_build_options(options: utf8) -> Result<NodeBuildOptions, utf8> {
-    match parse_von(options) {
+    match parse_von(text_source_for_label("legion.node:build-options", 0, options)) {
         case Fail(error): return Fail(error.message)
         case Fine(value):
             if !von_is_object(value) { return Fail("invalid build options") }

@@ -2,6 +2,7 @@ namespace legion;
 
 using legion;
 using nyar;
+using std.data.text.{TextSource, text_source_for_label};
 using std.data.text.von;
 using std.types.{Fine, Fail};
 
@@ -12,7 +13,7 @@ micro workspace_candidate_probe(reversed: bool) -> i64 {
         unpinned: {package: "math", version: "workspace"},
         missing: {package: "math", version: "3"}
     }, build: [{target: "node"}]}"""
-    let document: VonValue = match parse_von(source) {
+    let document: VonValue = match parse_von(text_source_for_label("legion.workspace-test", 0, source)) {
         case Fine(value): value
         case Fail(error): return -1
     }
@@ -57,7 +58,7 @@ micro workspace_candidate_probe(reversed: bool) -> i64 {
     ]
     let mut bad_index: usize = 0
     while bad_index < invalid.length() {
-        let bad: VonValue = match parse_von(invalid⁅bad_index⁆) {
+        let bad: VonValue = match parse_von(text_source_for_label("legion.workspace-test:invalid", 0, invalid⁅bad_index⁆)) {
             case Fine(value): value
             case Fail(error): return -11
         }

@@ -5,7 +5,8 @@
         "projects/legion.tools",
         "projects/legion.cli",
         "projects/legion.node",
-        "projects/legion.report"
+        "projects/legion.report",
+        "projects/legion.resources"
     ],
     dependencies: {},
     workspace: {

@@ -5,7 +5,8 @@ using legion;
 using std.io;
 using std.collection::{ArrayList};
 using std.types::{Result};
-using std.data.binary;
+using legion.resources;
+using std.data.text.{TextSource, text_source_for_label};
 using std.data.text.von;
 using nyar.package_registry;
 using nyar;
@@ -336,7 +337,8 @@ micro legion_diagnostic_entries_for_language(packages: [LegionLocalePackage], la
 
 # 从语言包 locale/<language>.von 文本构造资源记录，供原生交付资源包编码。
 micro locale_resources_from_text(source: utf8, language: utf8, path: utf8, owner: utf8) -> [LocaleResource] {
-    match parse_von(source) {
+    let source_label: utf8 = "legion.locale-resource:" + owner + ":" + language + ":" + path
+    match parse_von(text_source_for_label(source_label, 0, source)) {
         case Fine(value):
             let fields: [VonField] = von_as_object(value)
             let mut collected: ArrayList<LocaleResource> = ArrayList::new(fields.length())
@@ -392,13 +394,13 @@ micro legion_locale_resources_for_languages(packages: [LegionLocalePackage], lan
     return resources.to_array()
 }
 
-# 把各语言包 locale 资源转换为通用格式条目并编码为确定性资源包。
+# 把各语言包 locale 资源转换为资源模块条目并编码为确定性资源包。
 micro legion_locale_bundle_encode_resources(resources: [LocaleResource]) -> [u8] {
-    let mut entries: ArrayList<NyarLocaleEntry> = ArrayList::new(resources.length())
+    let mut entries: ArrayList<LocaleBundleEntry> = ArrayList::new(resources.length())
     let mut index: usize = 0
     while index < resources.length() {
         let resource: LocaleResource = resources⁅index⁆
-        entries.push(NyarLocaleEntry {
+        entries.push(LocaleBundleEntry {
             package_name: resource.package_name,
             language: resource.language,
             key: resource.key,
@@ -406,16 +408,16 @@ micro legion_locale_bundle_encode_resources(resources: [LocaleResource]) -> [u8]
         })
         index = index + 1
     }
-    return nyar_locale_bundle_encode(entries.to_array())
+    return locale_bundle_encode(entries.to_array())
 }
 
 micro legion_locale_resources_from_bundle(bundle: [u8]) -> Result<[LocaleResource], utf8> {
-    match nyar_locale_bundle_decode(bundle) {
+    match locale_bundle_decode(bundle) {
         case Fine(entries):
             let mut resources: ArrayList<LocaleResource> = ArrayList::new(entries.length())
             let mut index: usize = 0
             while index < entries.length() {
-                let entry: NyarLocaleEntry = entries⁅index⁆
+                let entry: LocaleBundleEntry = entries⁅index⁆
                 resources.push(LocaleResource {
                     package_name: entry.package_name,
                     language: entry.language,
@@ -612,7 +614,7 @@ micro legion_locale_packages(language: utf8) -> [LegionLocalePackage] {
 }
 
 # 工具自身消息同样只来自 locale 资源；缺资源时保留机器码与结构化参数。
-# 冷路径兼容入口：单条消息按需建立一次资源会话；
+# 单条消息便捷入口：按需建立一次资源会话；
 # 一次调用内输出多条消息的路径必须复用会话对象 `legion_session_message`。
 micro legion_resource_message(code: utf8, arguments: [SessionOption], language: utf8) -> utf8 {
     let session: LegionToolResourceSession = legion_tool_resource_session(language)

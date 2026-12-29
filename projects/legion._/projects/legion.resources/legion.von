@@ -1,0 +1,18 @@
+{
+    name: "legion.resources",
+    version: "workspace",
+    description: "Legion 资源包：locale bundle 的记录、排序、校验、读写与样例，基于 std.data.binary 通用字节/帧/布局/回填设施",
+    type: "library",
+    dependencies: {
+        "std": { version: "workspace" },
+        "std.data.binary": { version: "workspace" }
+    },
+    build: [
+        { target: "x86_64-pc-windows-msvc" },
+        { target: "x86_64-unknown-linux-gnu" },
+        { target: "ovm" },
+        { target: "clr" },
+        { target: "jvm" },
+        { target: "wasm" }
+    ]
+}
