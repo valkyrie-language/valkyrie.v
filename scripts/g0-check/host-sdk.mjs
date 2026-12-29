@@ -51,7 +51,10 @@ export function selectHostSdk(root, output, args) {
     for (const [name, path] of [['std', 'std'], ['std.adaptor.windows', 'std.adaptors._/std.adaptor.windows']]) {
         const dest = join(sdk, name);
         if (snapshot !== undefined) {
-            cpSync(join(snapshot, path), dest, { recursive: true });
+            mkdirSync(sdk, { recursive: true });
+            // Node v22.23 无 filter 的原生 cpSync 快路径在部分快照目录上会 0xC0000409 fail-fast；
+            // 显式 filter 走稳定 JS 递归实现，并保持真实目录普通文件逐项复制语义。
+            cpSync(join(snapshot, path), dest, { recursive: true, filter: () => true });
         } else {
             const tree = git('rev-parse', sdkRev + ':projects/' + path).toString().trim();
             mkdirSync(dest, { recursive: true });
