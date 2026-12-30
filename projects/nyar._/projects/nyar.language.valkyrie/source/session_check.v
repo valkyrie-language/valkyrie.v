@@ -167,6 +167,7 @@ micro valkyrie_session_check(
     let parse_started: i64 = if store.stage_log { std.io.monotonic() } else { 0 }
     if store.stage_log { valkyrie_stage_trace("valkyrie.stage parse_queries.begin") }
     let packages: [utf8] = session_project_packages(reads, root)
+    if store.stage_log { valkyrie_stage_trace("valkyrie.stage parse_queries.packages count={packages.length()}") }
     let mut edges: ArrayList<ValkyriePackageEdge> = ArrayList::new(0)
     let mut units: ArrayList<ValkyrieSourceUnit> = ArrayList::new(0)
     let mut ids: ArrayList<utf8> = ArrayList::new(0)
@@ -186,9 +187,15 @@ micro valkyrie_session_check(
             edge_index = edge_index + 1
         }
         let files: [SessionFileId] = reads.package_files(id)
+        if store.stage_log {
+            valkyrie_stage_trace("valkyrie.stage parse_queries.package.begin package={id} files={files.length()}")
+        }
         let mut index: usize = 0
         while index < files.length() {
             let file: SessionFileId = files⁅index⁆
+            if store.stage_log && (index == 0 || index % 16 == 0) {
+                valkyrie_stage_trace("valkyrie.stage parse_queries.file.begin package={id} index={index} file={file.path}")
+            }
             let subject: StageSubject = StageSubject { package_id: id, file_path: file.path, declaration: "", params: [] }
             let mut pending: StagePending = stages.query(Parse, request.language, request.dialect, subject)
             let parsed: StageQueryResult = pending.finish()
@@ -213,6 +220,9 @@ micro valkyrie_session_check(
             ids.push(id)
             modules.push(module.unwrap())
             index = index + 1
+        }
+        if store.stage_log {
+            valkyrie_stage_trace("valkyrie.stage parse_queries.package.end package={id} files={files.length()}")
         }
         package_index = package_index + 1
     }
