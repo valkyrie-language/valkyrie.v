@@ -242,7 +242,7 @@ function buildFirst() {
     const result = api.legionBuild({projectDir: projectIn(g1Input), target: 'node', outputDir: g1Out});
     verifyHost();
     assert.ok(result.ok, result.error);
-    const freshness = api.legionCheckArtifactFresh(g1Out, target, projectIn(g1Input));
+    const freshness = api.legionCheckArtifactFresh(g1Out, 'node', projectIn(g1Input));
     assert.ok(freshness?.fresh && freshness.level === 'fully-verified', freshness?.reason ?? 'Unverified G1 delivery');
     const contract = api.legionReadExecutionManifest(g1Out);
     assert.equal(contract?.compilerBuildIdentity, identity);
