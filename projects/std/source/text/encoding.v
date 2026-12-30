@@ -95,7 +95,7 @@ private micro check_unicode_scalar(value: char) -> Result<u32, Utf8EncodeError> 
 
 # 从 `start` 解码一个码点，返回（码点, 字节宽度）。
 # 逐类别拒绝：意外续字节、非法前导、续字节不足、过长编码、代理区、超范围。
-# `Utf8Text` 的解码与整串校验都只经由本函数，不另设第二份实现。
+# 非 ASCII 的严格解码与校验共用此入口。
 micro decode_char_at(bytes: [u8], start: usize) -> Result<(char, usize), Utf8DecodeError> {
     let size: usize = bytes.length()
     if start >= size {
@@ -179,19 +179,24 @@ micro decode_char_at(bytes: [u8], start: usize) -> Result<(char, usize), Utf8Dec
     return Fail { error: InvalidLead { position: start } }
 }
 
-# 严格 UTF-8 全串校验：逐码点走 `decode_char_at`，首个非法序列即结构化失败。
+# 严格 UTF-8 全串校验：ASCII 字节本身就是完整标量；其余交给 `decode_char_at`。
 # 成功载荷是已验证的字节长度：避免 `Result<unit, E>` 的零尺寸载荷（wasm 物理槽
 # 不能承载 unit），同时把「整串已被完整消费」这一事实交给调用方。
 micro validate_utf8(bytes: [u8]) -> Result<usize, Utf8DecodeError> {
     let size: usize = bytes.length()
     let mut position: usize = 0
     while position < size {
-        let decoded: Result<(char, usize), Utf8DecodeError> = decode_char_at(bytes, position)
-        match decoded {
-            case Fine(pair):
-                position = position + pair.1
-            case Fail(error):
-                return Fail { error: error }
+        if (bytes⁅position⁆ as u32) <= 0x7F {
+            position = position + 1
+        }
+        else {
+            let decoded: Result<(char, usize), Utf8DecodeError> = decode_char_at(bytes, position)
+            match decoded {
+                case Fine(pair):
+                    position = position + pair.1
+                case Fail(error):
+                    return Fail { error: error }
+            }
         }
     }
 
