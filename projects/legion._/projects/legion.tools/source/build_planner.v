@@ -768,7 +768,8 @@ micro collect_source_closure_recursive(
     include_test_sources: bool,
     state: SourceClosureState,
     active_dirs: [utf8],
-    language: utf8
+    language: utf8,
+    verbose: bool
 ) -> VonParseResult<bool> {
     let project_name: utf8 = manifest.name
     let directory: utf8 = normalize_path(project_dir)
@@ -792,18 +793,27 @@ micro collect_source_closure_recursive(
         state.package_dirs.push(directory)
         legion_text_table_put(state.dir_table, directory, state.package_dirs.length() as i64)
     }
-    let mut package_units: ArrayList<LegionFrozenSource> = ArrayList::new(0)
-
+    let enumeration_started: i64 = if verbose { std.io.monotonic() } else { 0 }
+    if verbose { std.io.print_line("legion.stage source_enumeration.begin package={project_name}") }
     let project_files: [utf8] = match collect_project_source_files(project_dir, include_test_sources, language) {
         case Fine(entries):
             entries
         case Fail(error):
             return Fail(error)
     }
+    if verbose {
+        std.io.print_line("legion.stage source_enumeration.end {std.io.monotonic() - enumeration_started}ms package={project_name} files={project_files.length()}")
+        std.io.print_line("legion.stage source_files.begin package={project_name}")
+    }
+    let mut package_units: ArrayList<LegionFrozenSource> = ArrayList::new(project_files.length())
+    let prefix: utf8 = if directory.ends_with("/") { directory } else { directory ++ "/" }
     let mut file_idx: usize = 0
+    let mut source_bytes: usize = 0
+    let mut read_text_ms: i64 = 0
+    let mut digest_ms: i64 = 0
+    let mut last_progress: i64 = if verbose { std.io.monotonic() } else { 0 }
     while file_idx < project_files.length() {
         let path: utf8 = project_files⁅file_idx⁆
-        let prefix: utf8 = if directory.ends_with("/") { directory } else { directory ++ "/" }
         if !path.starts_with(prefix) || path.length() <= prefix.length() {
             return Fail(new_von_diagnostic(legion_resource_message("legion.plan.source_outside_package", [
                 SessionOption { name: "path", value: path }
@@ -813,13 +823,27 @@ micro collect_source_closure_recursive(
             state.files.push(path)
             legion_text_table_put(state.file_table, path, state.files.length() as i64)
         }
+        let read_started: i64 = if verbose { std.io.monotonic() } else { 0 }
         match std.io.read_file_text(path) {
             case Fine(source):
+                let digest_started: i64 = if verbose { std.io.monotonic() } else { 0 }
+                let bytes: [u8] = source.bytes()
+                let sha256: utf8 = digest_hex_text(digest_sha256(bytes))
+                if verbose {
+                    let now: i64 = std.io.monotonic()
+                    read_text_ms = read_text_ms + (digest_started - read_started)
+                    digest_ms = digest_ms + (now - digest_started)
+                    source_bytes = source_bytes + bytes.length()
+                    if now - last_progress >= 1000 {
+                        std.io.print_line("legion.stage source_files.progress package={project_name} files={file_idx + 1} bytes={source_bytes} read_text_ms={read_text_ms} digest_ms={digest_ms} last_file={path}")
+                        last_progress = now
+                    }
+                }
                 index.source_file_reads = index.source_file_reads + 1
                 package_units.push(LegionFrozenSource {
                     path: path,
                     relative_path: path.slice(prefix.length(), path.length() - prefix.length()),
-                    sha256: digest_hex_text(digest_sha256(source.bytes())),
+                    sha256: sha256,
                     source: source
                 })
             case Fail(error):
@@ -828,6 +852,9 @@ micro collect_source_closure_recursive(
                 ], language), 0, 0))
         }
         file_idx = file_idx + 1
+    }
+    if verbose {
+        std.io.print_line("legion.stage source_files.end package={project_name} files={file_idx} bytes={source_bytes} read_text_ms={read_text_ms} digest_ms={digest_ms}")
     }
 
     let mut dependency_names: [utf8] = legion_dependency_names(manifest)
@@ -859,7 +886,8 @@ micro collect_source_closure_recursive(
                     false,
                     state,
                     active,
-                    language) {
+                    language,
+                    verbose) {
                     case Fine(visited_dependency):
                         ()
                     case Fail(error):
@@ -988,10 +1016,13 @@ micro collect_source_closure_with_index(
         file_table: legion_text_table_new(256),
         packages: ArrayList::new(16)
     }
+    let sdk_started: i64 = if context.verbose { std.io.monotonic() } else { 0 }
+    if context.verbose { std.io.print_line("legion.stage sdk_resolution.begin") }
     let default_sdk: utf8 = match legion_root_default_sdk(index, context.project_dir, context.resolved_target, context.build_host, context.language) {
         case Fine(name): name
         case Fail(error): return Fail(error)
     }
+    if context.verbose { std.io.print_line("legion.stage sdk_resolution.end {std.io.monotonic() - sdk_started}ms") }
     let effective_manifest: LegionProjectManifest = legion_manifest_with_dependency(manifest, default_sdk)
 
     match collect_source_closure_recursive(
@@ -1001,7 +1032,8 @@ micro collect_source_closure_with_index(
         context.include_test_sources,
         state,
         [],
-        context.language) {
+        context.language,
+        context.verbose) {
         case Fail(error):
             return Fail(error)
         case Fine(ok):
