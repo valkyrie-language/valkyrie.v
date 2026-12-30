@@ -80,6 +80,12 @@ imply NyarSession {
     # A frozen producer without editor document versions can use the revision
     # of the last text change. A reintroduced file receives a fresh version.
     micro frozen_source(self, file: SessionFileId, text: utf8, revision: u64) -> SessionSource {
+        # An empty workspace has never published a source version. In a cold
+        # install, hashing the same package identity for every file cannot
+        # find a previous version and would only create lookup temporaries.
+        if self._workspace.snapshot().is_none() {
+            return SessionSource { file: file, version: revision, text: text }
+        }
         let files: SessionSourceIndex = self._workspace.source_index()
         let previous: Option<SessionSource> = files.lookup(file)
         if previous.is_some() && previous.unwrap().text == text { return previous.unwrap() }

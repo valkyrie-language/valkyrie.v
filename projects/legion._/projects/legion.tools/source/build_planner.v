@@ -1327,14 +1327,18 @@ micro write_backend_execution_result_snapshot(output_dir: utf8, result: LegionBa
 micro legion_session_input_from_request(request: LegionBackendExecutionRequest, service: NyarSession) -> SessionInput {
     let revision: u64 = service.next_revision()
     let mut packages: ArrayList<utf8> = ArrayList::new(request.packages.length())
-    let mut sources: ArrayList<SessionSource> = ArrayList::new(0)
+    # Most source units are language input; the link inputs keep their own span.
+    let mut sources: ArrayList<SessionSource> = ArrayList::new(request.file_count)
     let mut inputs: ArrayList<SessionLinkSource> = ArrayList::new(0)
     let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
-    let mut options: ArrayList<SessionOption> = ArrayList::new(0)
+    let mut options: ArrayList<SessionOption> = ArrayList::new(request.packages.length() * 2 + request.language_options.length() + 5)
     let mut package_index: usize = 0
     let mut last_progress: i64 = if request.verbose { std.io.monotonic() } else { 0 }
     while package_index < request.packages.length() {
         let package: LegionPackageInput = request.packages⁅package_index⁆
+        if request.verbose {
+            std.io.print_line("legion.stage session_input.package.begin package={package.name} units={package.units.length()} edges={package.dependencies.length()}")
+        }
         packages.push(package.id)
         options.push(SessionOption { name: "package_name." ++ package.id, value: package.name })
         options.push(SessionOption { name: "package_dir." ++ package.id, value: package.directory })
@@ -1345,26 +1349,33 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
             dep_index = dep_index + 1
         }
         let mut unit_index: usize = 0
+        let mut source_ms: i64 = 0
         while unit_index < package.units.length() {
             let unit: LegionFrozenSource = package.units⁅unit_index⁆
-            let file: SessionFileId = SessionFileId { package_id: package.id, path: unit.path }
             if legion_link_source(unit.relative_path) {
                 inputs.push(SessionLinkSource {
                     file: SessionFileId { package_id: package.id, path: unit.relative_path },
                     digest: unit.sha256, text: unit.source
                 })
             } else {
-                sources.push(service.frozen_source(file, unit.source, revision))
+                let file: SessionFileId = SessionFileId { package_id: package.id, path: unit.path }
+                let started: i64 = if request.verbose { std.io.monotonic() } else { 0 }
+                let source: SessionSource = service.frozen_source(file, unit.source, revision)
+                if request.verbose { source_ms = source_ms + (std.io.monotonic() - started) }
+                sources.push(source)
             }
             unit_index = unit_index + 1
+            if request.verbose {
+                let now: i64 = std.io.monotonic()
+                if now - last_progress >= 1000 {
+                    std.io.print_line("legion.stage session_input.package.progress package={package.name} units={unit_index} frozen_source_ms={source_ms} last_file={unit.relative_path}")
+                    last_progress = now
+                }
+            }
         }
         package_index = package_index + 1
         if request.verbose {
-            let now: i64 = std.io.monotonic()
-            if now - last_progress >= 1000 {
-                std.io.print_line("legion.stage session_input.packages completed={package_index} sources={sources.length()} link_sources={inputs.length()} edges={edges.length()}")
-                last_progress = now
-            }
+            std.io.print_line("legion.stage session_input.package.end package={package.name} units={unit_index} frozen_source_ms={source_ms} sources={sources.length()} link_sources={inputs.length()}")
         }
     }
     if request.verbose { std.io.print_line("legion.stage session_input.options") }
