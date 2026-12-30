@@ -22,6 +22,20 @@ micro copy_byte_storage(source: ◇u8, count: usize) -> Storage<u8> {
     return block
 }
 
+# The caller proves that the selected source range is initialized. Keep the
+# source holder in this operation; a data pointer alone does not own the bytes.
+[unsafe]
+micro copy_byte_storage_range(source: Storage<u8>, start: usize, count: usize) -> Storage<u8> {
+    let capacity: usize = source.capacity()
+    if start > capacity || count > capacity - start { std::types::panic("Storage copy outside capacity") }
+    let block: Storage<u8> = Storage::reserve_slots(count, false)
+    if count != 0 {
+        let base: ◇u8 = offset_bytes(source._base, start) as ◇u8
+        transfer_bytes(block._base, base, count)
+    }
+    return block
+}
+
 # Only the collection that publishes a range knows which elements are valid.
 # Never infer an initialized prefix from capacity or from zeroed bytes.
 class Storage<T> {

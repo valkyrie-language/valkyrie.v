@@ -1,6 +1,7 @@
 namespace std.text;
 
 using std.text;
+using std.collection.{copy_byte_array_range};
 
 # 固定的 25 个空白码点；U+200B、U+FEFF 不在集合内。
 micro is_text_whitespace(code: u32) -> bool {
@@ -57,16 +58,11 @@ imply Utf8Text {
     # 按已验证的 UTF-8 字节区间切片；start/count 是字节单位，与标量 slice 严格分开。
     # 调用方必须已确认边界落在 UTF-8 标量边界且区间不越界（文本编辑合同负责校验）。
     micro byte_slice(self, start: usize, count: usize): utf8 {
-        if start > self._repr.length() || count > self._repr.length() - start {
+        let length: usize = self.byte_length()
+        if start > length || count > length - start {
             std::types::panic("Utf8Text byte_slice 越界：byte range 超出存储")
         }
-        let mut bytes: ArrayList<u8> = ArrayList::new(count)
-        let mut index: usize = start
-        while index < start + count {
-            bytes.push(self._repr⁅index⁆)
-            index = index + 1
-        }
-        return Utf8Text::from_bytes_unchecked(bytes.to_array())
+        return Utf8Text::from_bytes_unchecked(copy_byte_array_range(self._repr, start, count))
     }
 
     # 按字节偏移读取单个字节，O(1)；越界结构化失败。
