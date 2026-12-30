@@ -2,7 +2,14 @@ namespace std.collection;
 
 using std.collection;
 
-using std.memory.{Storage};
+using std.memory.{Storage, copy_byte_storage};
+
+# Copies an initialized native span without taking ownership of its address.
+# The caller must keep count bytes readable until this operation returns.
+[unsafe]
+micro copy_array_from_byte_span(source: ◇u8, count: usize) -> [u8] {
+    return Array::<u8> { _storage: copy_byte_storage(source, count) }
+}
 
 [host_contract]
 class Array<T> {

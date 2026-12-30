@@ -10,6 +10,18 @@ private micro borrow_storage(bytes: usize, alignment: usize, zeroed: bool) -> �
 [host_contract]
 private micro offset_bytes(base: ◆u8, offset: usize) -> ◆u8
 
+[host_contract]
+private micro transfer_bytes(destination: ◆u8, source: ◇u8, count: usize) -> unit
+
+# The source must remain readable for the complete count during the copy.
+# The result has independent storage; its lifetime never depends on source.
+[unsafe]
+micro copy_byte_storage(source: ◇u8, count: usize) -> Storage<u8> {
+    let block: Storage<u8> = Storage::reserve_slots(count, false)
+    if count != 0 { transfer_bytes(block._base, source, count) }
+    return block
+}
+
 # Only the collection that publishes a range knows which elements are valid.
 # Never infer an initialized prefix from capacity or from zeroed bytes.
 class Storage<T> {

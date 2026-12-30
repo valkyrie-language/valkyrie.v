@@ -25,7 +25,7 @@ using std.io::{
     read_file,
 };
 using std.types::{Result, Option, Some, None, Fine, Fail};
-using std.collection::{ArrayView, ArrayList, array_view};
+using std.collection::{ArrayView, ArrayList, array_view, copy_array_from_byte_span};
 using std.text::{
     utf8,
     Utf8Text,
@@ -116,8 +116,9 @@ private micro __offset_const_u16(pointer: ◇u16, byte_offset: usize): ◇u16
 [c("windows_buffer.lib", "offset_mut_u8")]
 private micro offset_mut_u8(pointer: ◆u8, byte_offset: usize): ◆u8
 
-[c("windows_buffer.lib", "offset_const_u8")]
-private micro offset_const_u8(pointer: ◇u8, byte_offset: usize): ◇u8
+[host_provider(std::memory::transfer_bytes)]
+[c("kernel32", "RtlMoveMemory")]
+private micro transfer_bytes(destination: ◆u8, source: ◇u8, count: usize) -> unit
 
 private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination: ◆u8): unit {
     if length > bytes.length() { std::types::panic("Invalid byte window") }
@@ -127,16 +128,6 @@ private micro pack_view_prefix(bytes: ArrayView<u8>, length: usize, destination:
         slot.◆ = bytes⁅i⁆
         i = i + 1
     }
-}
-
-private micro __bytes_unpack(pointer: ◇u8, length: usize): [u8] {
-    let mut bytes: ArrayList<u8> = ArrayList::new(length)
-    let mut i: usize = 0
-    while i < length {
-        bytes.push(offset_const_u8(pointer, i).◇)
-        i = i + 1
-    }
-    return bytes.to_array()
 }
 
 private micro __u16_pack(values: [u16], destination: ◆u16): unit {
@@ -760,7 +751,7 @@ micro fs_read(handle: FileHandle, max: usize) -> Result<[u8], IoError> {
         let empty: [u8] = []
         return Fine { value: empty }
     }
-    let data: [u8] = __bytes_unpack(buffer as ◇u8, count)
+    let data: [u8] = copy_array_from_byte_span(buffer as ◇u8, count)
     win_release_local(buffer)
     return Fine { value: data }
 }
