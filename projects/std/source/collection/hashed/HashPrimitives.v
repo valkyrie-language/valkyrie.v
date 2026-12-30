@@ -7,15 +7,20 @@ using std.text.{utf8};
 
 # `hash_utf8` 放在 imply 之前：demand graph lowering 在同文件内按序处理，
 # 先 lower 的顶层 micro 让后续 imply 方法体内的引用能正确命中。
-# 遍历口径：`length` 是标量数，`⁅ ⁆`（`Cardinal`）是 0 基标量索引、自动取值为 `char`，
-# 逐 `char` 取码位哈希。历史上 `length`（标量数）曾与字节下标混用导致多字节文本截断；
-# 口径统一为字符后，同一文本的哈希值随之改变，属预期行为变化。
+# Preserve the scalar polynomial while advancing once through UTF-8.
 micro hash_utf8(s: utf8) -> usize {
     let mut hash: usize = 0
     let mut i: usize = 0
-    while i < s.length() {
-        hash = hash * 31 + s⁅i⁆ as usize
-        i = i + 1
+    let size: usize = s.byte_length()
+    while i < size {
+        let lead: u8 = s.byte_at(i)
+        if lead < 128_u8 {
+            hash = hash * 31 + lead as usize
+            i = i + 1
+        } else {
+            hash = hash * 31 + s.character_at_byte(i) as usize
+            i = i + s.char_width_at(i)
+        }
     }
     return hash
 }
