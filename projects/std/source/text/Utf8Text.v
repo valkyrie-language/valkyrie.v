@@ -109,11 +109,17 @@ imply Utf8Text {
     }
 
     # 按字节偏移解码一个码点为 `char`（`start` 必须是码点边界，由调用点保证），O(1)。
-    # 解码逻辑收口到 `std.text.encoding` 的 `decode_char_at`（唯一实现来源）；
+    # ASCII 字节就是对应码点；其他字节交给严格解码器。
     # 本方法是类型不变量下的裸视图：内部存储只经严格验证或编码内核构造，
     # 边界处解码不可能失败，`unwrap` 不可达。
     # `character_at`、序数合同与迭代器全部经由本方法。
     micro character_at_byte(self, start: usize) -> char {
+        if start < self._repr.length() {
+            let byte: u32 = self._repr⁅start⁆ as u32
+            if byte <= 0x7F {
+                return byte as char
+            }
+        }
         let decoded: Result<(char, usize), Utf8DecodeError> = decode_char_at(self._repr, start)
         return decoded.unwrap().0
     }
