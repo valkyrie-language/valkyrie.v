@@ -437,6 +437,8 @@ micro emit_single_project_build(
                                     ]))
                                     return 1
                                 }
+                                let snapshots_started: i64 = if context.verbose { std.io.monotonic() } else { 0 }
+                                if context.verbose { std.io.print_line("legion.stage plan_snapshots.begin") }
                                 match write_compile_plan_snapshot(compile_plan, session) {
                                     case Fine(written):
                                     case Fail(error):
@@ -460,6 +462,9 @@ micro emit_single_project_build(
                                             SessionOption { name: "path", value: execution_request.output_dir }
                                         ]))
                                         return 1
+                                }
+                                if context.verbose {
+                                    std.io.print_line("legion.stage plan_snapshots.end {std.io.monotonic() - snapshots_started}ms")
                                 }
                                 let execution_result: LegionBackendExecutionResult = execute_backend_request(execution_request, service)
                                 match write_backend_execution_result_snapshot(execution_request.output_dir, execution_result) {

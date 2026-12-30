@@ -10,6 +10,7 @@ using nyar.emitter.native.x64.program;
 using nyar.emitter.native.host.node;
 using std.types.{Result, Fine, Fail, Option, Some, None};
 using std.collection.{ArrayList, HashMap};
+using std.io;
 
 # One entry per declaration in this verified module set. An ambiguous body is
 # rejected only if reachable; an unreferenced declaration creates no target.
@@ -285,10 +286,11 @@ structure NodeProjection {
     roots: [DeclarationId]
 }
 
-micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifiedModules, linked: Win64Link, records: NodeRecordLayouts, root: utf8, library: utf8) -> Result<NodeProjection, utf8> {
+micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifiedModules, linked: Win64Link, records: NodeRecordLayouts, root: utf8, library: utf8, trace: bool) -> Result<NodeProjection, utf8> {
     let plan: ProviderPlan = linked.providers
     if !win64_node_environment(plan.environment) { return Fail("wrong Node environment") }
     let modules: [MirModule] = checked.mir_modules
+    let indexing_started: i64 = node_build_stage_begin(trace, "projection_index")
     let edges: HashMap<u64, NodeProviderEdge> = match node_provider_edges(modules, plan) {
         case Fine(entries): entries
         case Fail(reason): return Fail(reason)
@@ -298,6 +300,8 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
         case Fail(reason): return Fail(reason)
     }
     let mut pending: ArrayList<NodeBody> = ArrayList::new(0)
+    node_build_stage_end(trace, "projection_index", indexing_started)
+    let exports_started: i64 = node_build_stage_begin(trace, "projection_exports")
     let mut exports: ArrayList<NodeExport> = ArrayList::new(0)
     let mut roots: ArrayList<DeclarationId> = ArrayList::new(0)
     let mut m: usize = 0
@@ -327,23 +331,39 @@ micro project_node_module(mut builder: X64ModuleBuilder, checked: ValkyrieVerifi
         m = m + 1
     }
     if exports.length() != checked.roots.length() { return Fail("entry has no materialized body") }
+    node_build_stage_end(trace, "projection_exports", exports_started)
+    let bodies_started: i64 = node_build_stage_begin(trace, "projection_bodies")
+    let mut last_trace: i64 = bodies_started
     let mut next: usize = 0
     while next < pending.length() {
         let item: NodeBody = pending⁅next⁆
+        if trace {
+            let now: i64 = std.io.monotonic()
+            if now - last_trace >= 1000 {
+                valkyrie_stage_trace("valkyrie.stage node.projection_bodies.progress processed={next} queued={pending.length() - next}")
+                last_trace = now
+            }
+        }
         match project_node_body(builder, modules, bodies, pending, item, records, edges, library) {
             case Fail(error): return Fail(error)
             case Fine(_): ()
         }
         next = next + 1
     }
+    node_build_stage_end(trace, "projection_bodies", bodies_started)
+    let wrapping_started: i64 = node_build_stage_begin(trace, "projection_wrappers")
     let surface: [NodeExport] = exports.to_array()
     match node_wrap_exports(builder, surface, library, true) {
         case Fail(error): return Fail(error)
         case Fine(_): ()
     }
+    node_build_stage_end(trace, "projection_wrappers", wrapping_started)
+    let finish_started: i64 = node_build_stage_begin(trace, "projection_finish")
     match builder.finish() {
         case Fail(error): return Fail(error)
-        case Fine(program): return Fine(NodeProjection { program: program, projected: pending.to_array(), bindings: bodies,
-            provider_edges: edges, records: records, exports: surface, roots: roots.to_array() })
+        case Fine(program):
+            node_build_stage_end(trace, "projection_finish", finish_started)
+            return Fine(NodeProjection { program: program, projected: pending.to_array(), bindings: bodies,
+                provider_edges: edges, records: records, exports: surface, roots: roots.to_array() })
     }
 }

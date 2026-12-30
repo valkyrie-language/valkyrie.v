@@ -1028,14 +1028,24 @@ micro build_compile_plan_with_index(
     manifest: LegionProjectManifest,
     index: LegionWorkspaceIndex
 ) -> VonParseResult<LegionCompilePlan> {
+    let closure_started: i64 = if context.verbose { std.io.monotonic() } else { 0 }
+    if context.verbose { std.io.print_line("legion.stage source_closure.begin") }
     match collect_source_closure_with_index(context, manifest, index) {
         case Fine(source_closure):
+            if context.verbose {
+                std.io.print_line("legion.stage source_closure.end {std.io.monotonic() - closure_started}ms packages={source_closure.packages.length()} files={source_closure.files.length()}")
+            }
             if source_closure.files.length() == 0 {
                 return Fail(new_von_diagnostic(legion_resource_message("legion.plan.no_sources", [], context.language), 0, 0))
             }
 
             let product_name: utf8 = if manifest.product.length() > 0 { manifest.product } else { context.project_name }
+            let locale_started: i64 = if context.verbose { std.io.monotonic() } else { 0 }
+            if context.verbose { std.io.print_line("legion.stage locale_bundle.begin") }
             let frozen_locale_bundle: [u8] = legion_locale_bundle_for_packages(source_closure.packages)
+            if context.verbose {
+                std.io.print_line("legion.stage locale_bundle.end {std.io.monotonic() - locale_started}ms bytes={frozen_locale_bundle.length()}")
+            }
             let plan: LegionCompilePlan = LegionCompilePlan {
                 project_dir: context.project_dir,
                 manifest_path: context.manifest_path,
@@ -1060,6 +1070,7 @@ micro build_compile_plan_with_index(
             }
             return Fine(plan)
         case Fail(error):
+            if context.verbose { std.io.print_line("legion.stage source_closure.fail") }
             return Fail(error)
     }
 }
@@ -1289,6 +1300,7 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
     let mut edges: ArrayList<SessionEdge> = ArrayList::new(0)
     let mut options: ArrayList<SessionOption> = ArrayList::new(0)
     let mut package_index: usize = 0
+    let mut last_progress: i64 = if request.verbose { std.io.monotonic() } else { 0 }
     while package_index < request.packages.length() {
         let package: LegionPackageInput = request.packages⁅package_index⁆
         packages.push(package.id)
@@ -1315,8 +1327,17 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
             unit_index = unit_index + 1
         }
         package_index = package_index + 1
+        if request.verbose {
+            let now: i64 = std.io.monotonic()
+            if now - last_progress >= 1000 {
+                std.io.print_line("legion.stage session_input.packages completed={package_index} sources={sources.length()} link_sources={inputs.length()} edges={edges.length()}")
+                last_progress = now
+            }
+        }
     }
-    options.push(SessionOption { name: "locale_bundle_sha256", value: digest_hex_text(digest_sha256(request.locale_bundle)) })
+    if request.verbose { std.io.print_line("legion.stage session_input.options") }
+    # Locale bytes are consumed by delivery through SessionBuildOptions. The
+    # language check does not read them, so they are not a semantic input.
     let prefix: utf8 = legion_session_package_request(request).language ++ "."
     let mut option_index: usize = 0
     while option_index < request.language_options.length() {
@@ -1329,6 +1350,7 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
     options.push(SessionOption { name: "arch_tag", value: request.resolved_target.architecture })
     options.push(SessionOption { name: "host_abi", value: request.host_abi })
     options.push(SessionOption { name: "product_name", value: request.product_name })
+    if request.verbose { std.io.print_line("legion.stage session_input.freeze") }
     return SessionInput {
         link_sources: inputs.to_array(),
         demand: request.demand,
@@ -1341,14 +1363,31 @@ micro legion_session_input_from_request(request: LegionBackendExecutionRequest, 
 }
 
 micro legion_check_snapshot(mut service: NyarSession, request: LegionBackendExecutionRequest) -> SessionBuildGate {
+    let input_started: i64 = if request.verbose { std.io.monotonic() } else { 0 }
+    if request.verbose { std.io.print_line("legion.stage session_input.begin") }
     let input: SessionInput = legion_session_input_from_request(request, service)
+    if request.verbose {
+        std.io.print_line("legion.stage session_input.end {std.io.monotonic() - input_started}ms sources={input.sources.length()} link_sources={input.link_sources.length()}")
+        std.io.print_line("legion.stage session_install.begin")
+    }
+    let install_started: i64 = if request.verbose { std.io.monotonic() } else { 0 }
     if !service.install(input) {
+        if request.verbose { std.io.print_line("legion.stage session_install.fail") }
         return SessionBuildGate {
             check: SessionQueryResult { status: InvalidOutput, revision: None, value: None, reused: false },
             input: None
         }
     }
-    return service.check_for_build(legion_session_package_request(request))
+    if request.verbose {
+        std.io.print_line("legion.stage session_install.end {std.io.monotonic() - install_started}ms")
+        std.io.print_line("legion.stage session_check.begin")
+    }
+    let check_started: i64 = if request.verbose { std.io.monotonic() } else { 0 }
+    let gate: SessionBuildGate = service.check_for_build(legion_session_package_request(request))
+    if request.verbose {
+        std.io.print_line("legion.stage session_check.end {std.io.monotonic() - check_started}ms ready={gate.input.is_some()}")
+    }
+    return gate
 }
 
 micro legion_session_package_request(request: LegionBackendExecutionRequest) -> SessionPackageRequest {
