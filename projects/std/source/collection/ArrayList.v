@@ -2,13 +2,45 @@ namespace std.collection;
 
 using std.collection;
 
-using std.memory.{Storage};
+using std.memory.{Storage, copy_byte_storage_into, copy_byte_storage_range};
 
 # Only _length publishes elements. A window retains the storage it saw at
 # construction, independently of later changes to the list or its capacity.
 class ArrayList<T> {
     _storage: Storage<T>
     _length: usize
+}
+
+# Append the initialized source as a batch. Arrays own independent storage
+# from lists; a previously published list window continues to own its block.
+micro append_byte_array(mut list: ArrayList<u8>, source: [u8]) -> unit {
+    let count: usize = source.length()
+    if count == 0 { return }
+    let size: usize = list._length
+    let required: usize = size + count
+    if required < size { std::types::panic("List capacity overflow") }
+    let input: Storage<u8> = source._storage
+    let mut current: Storage<u8> = list._storage
+    let capacity: usize = list.capacity()
+    if required > capacity {
+        let doubled: usize = capacity * 2
+        let mut next: usize = required
+        if doubled > capacity && doubled > required { next = doubled }
+        let mut grown: Storage<u8> = Storage::reserve_slots(next, false)
+        copy_byte_storage_into(grown, 0, current, 0, size)
+        copy_byte_storage_into(grown, size, input, 0, count)
+        list._storage = grown
+    }
+    else {
+        copy_byte_storage_into(current, size, input, 0, count)
+    }
+    list._length = required
+}
+
+# Copy only the published prefix. The result and the list have independent
+# storage, just as for ArrayList.to_array.
+micro copy_byte_list(list: ArrayList<u8>) -> [u8] {
+    return Array::<u8> { _storage: copy_byte_storage_range(list._storage, 0, list._length) }
 }
 
 imply ArrayList<T> {

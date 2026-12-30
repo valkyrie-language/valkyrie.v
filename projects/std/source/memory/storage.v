@@ -28,12 +28,25 @@ micro copy_byte_storage(source: ◇u8, count: usize) -> Storage<u8> {
 micro copy_byte_storage_range(source: Storage<u8>, start: usize, count: usize) -> Storage<u8> {
     let capacity: usize = source.capacity()
     if start > capacity || count > capacity - start { std::types::panic("Storage copy outside capacity") }
-    let block: Storage<u8> = Storage::reserve_slots(count, false)
-    if count != 0 {
-        let base: ◇u8 = offset_bytes(source._base, start) as ◇u8
-        transfer_bytes(block._base, base, count)
-    }
+    let mut block: Storage<u8> = Storage::reserve_slots(count, false)
+    copy_byte_storage_into(block, 0, source, start, count)
     return block
+}
+
+# The caller owns the destination range and proves the source range is
+# initialized. The two ranges must not overlap. Empty ranges never form an
+# address, and neither pointer escapes the operation.
+[unsafe]
+micro copy_byte_storage_into(mut destination: Storage<u8>, offset: usize, source: Storage<u8>, start: usize, count: usize) -> unit {
+    let source_capacity: usize = source.capacity()
+    let destination_capacity: usize = destination.capacity()
+    if start > source_capacity || count > source_capacity - start { std::types::panic("Storage copy outside source capacity") }
+    if offset > destination_capacity || count > destination_capacity - offset { std::types::panic("Storage copy outside destination capacity") }
+    if count != 0 {
+        let from: ◇u8 = offset_bytes(source._base, start) as ◇u8
+        let to: ◆u8 = offset_bytes(destination._base, offset)
+        transfer_bytes(to, from, count)
+    }
 }
 
 # Only the collection that publishes a range knows which elements are valid.

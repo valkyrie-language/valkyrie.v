@@ -10,7 +10,7 @@ using std.types::{Result, Option, Some, None, Fine, Fail};
 
 # std.io 字节流抽象的 lane 无关测试：
 # 只走内存读写端（BytesReader/BytesWriter）、失败替身与组合子，
-# 不触碰任何 [host_contract]，因此不依赖任何 lane 的 provider。
+# 字节复制和存储由所选数组表示提供。
 
 # 失败替身写端：每轮至多吸收 2 字节，随后以 `Fail` 报告吸收量 2。
 # 用于验证「失败也携带真实吸收量」与 `write_all` 恢复点。
@@ -222,6 +222,44 @@ micro `read exact surfaces end of stream as structured failure`() {
             if io_error_code(error) != 1 {
                 panic("short read_exact must report EndOfStream")
             }
+    }
+}
+
+[test]
+micro `read to end copies multiple blocks and leaves the source independent`() {
+    let mut list: ArrayList<u8> = ArrayList::new(8195)
+    let mut index: usize = 0
+    while index < 8195 {
+        list.push((index % 251) as u8)
+        index = index + 1
+    }
+    let mut source: [u8] = list.to_array()
+    let mut reader: BytesReader = bytes_reader(source)
+    match read_to_end(reader) {
+        case Fine(bytes):
+            if bytes.length != 8195 { panic("read_to_end must retain the final short block") }
+            source⁅4096⁆ = 255 as u8
+            let mut offset: usize = 0
+            while offset < bytes.length {
+                if bytes⁅offset⁆ != (offset % 251) as u8 { panic("a byte was lost, reordered, or shared with the source") }
+                offset = offset + 1
+            }
+        case Fail(error): panic("read_to_end rejected a valid multi-block stream")
+    }
+    match reader.read(1) {
+        case Fine(bytes):
+            if bytes.length != 0 { panic("read_to_end must consume through EOF") }
+        case Fail(error): panic("a drained reader must return EOF")
+    }
+}
+
+[test]
+micro `read to end does not publish a prefix on failure`() {
+    let mut reader: FlakyReader = flaky_reader([77 as u8, 41 as u8], 1)
+    match read_to_end(reader) {
+        case Fine(bytes): panic("read_to_end must propagate a failure after a short block")
+        case Fail(error):
+            if io_error_code(error) != io_error_code(io_failed()) { panic("read_to_end changed the original error") }
     }
 }
 

@@ -1,6 +1,7 @@
 namespace std.io;
 
 using std.text.{utf8};
+using std.collection.{append_byte_array, copy_byte_list};
 
 using std.io;
 
@@ -38,16 +39,12 @@ micro read_exact<R>(mut reader: R, count: usize) -> Result<[u8], IoError>
                 if chunk.length == 0 {
                     return Fail { error: io_end_of_stream() }
                 }
-                let mut index: usize = 0
-                while index < chunk.length {
-                    collected.push(chunk⁅index⁆)
-                    index = index + 1
-                }
+                append_byte_array(collected, chunk)
             case Fail(error):
                 return Fail { error: error }
         }
     }
-    return Fine { value: collected.to_array() }
+    return Fine { value: copy_byte_list(collected) }
 }
 
 # 读到流尽为止，返回全部字节。读端同样以 `mut` 借用进入，
@@ -67,17 +64,13 @@ micro read_to_end<R>(mut reader: R) -> Result<[u8], IoError>
                     reading = false
                 }
                 else {
-                    let mut index: usize = 0
-                    while index < chunk.length {
-                        collected.push(chunk⁅index⁆)
-                        index = index + 1
-                    }
+                    append_byte_array(collected, chunk)
                 }
             case Fail(error):
                 return Fail { error: error }
         }
     }
-    return Fine { value: collected.to_array() }
+    return Fine { value: copy_byte_list(collected) }
 }
 
 # 读到流尽并按 UTF-8 桥接为文本（`std.text` 的 `Utf8Text::from_bytes`）。
