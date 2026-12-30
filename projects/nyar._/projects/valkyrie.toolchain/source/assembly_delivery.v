@@ -58,6 +58,9 @@ micro read_delivery_unit(text: utf8) -> Result<DeliveryUnit, utf8> {
 
     let mut definitions: ArrayList<DeliveryDefinition> = ArrayList::new(0)
     i = 2
+    while i < lines.length() && lines⁅i⁆.starts_with(".") {
+        i = i + 1
+    }
     while i < lines.length() {
         let header: [utf8] = delivery_parts(lines⁅i⁆)
         if header.length() < 3 || header⁅0⁆ != "#" || header⁅1⁆ != "prototype" {

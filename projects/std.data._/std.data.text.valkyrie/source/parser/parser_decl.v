@@ -12,7 +12,7 @@ enums ValkyrieBlockRole {
 
 imply ValkyrieParser {
     micro parse_unite_declaration(mut self) -> unit {
-        self._builder.begin_node(UniteDeclaration)
+        self.open_node(UniteDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -47,7 +47,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(v_name, "valkyrie.parse.unite_variant_name", [])
                 return
             }
-            self._builder.begin_node(Variant)
+            self.open_node(Variant)
             self.advance()
             if self.consume_symbol("\{") {
                 while !self._failed && !self.at_end() && !self.is_symbol("\}") {
@@ -56,7 +56,7 @@ imply ValkyrieParser {
                         self.fail_with_arguments(f_name, "valkyrie.parse.unite_field_name", [])
                         return
                     }
-                    self._builder.begin_node(Field)
+                    self.open_node(Field)
                     self.advance()
                     if self.consume_symbol(":") {
                         self.parse_type_annotation(true)
@@ -70,7 +70,7 @@ imply ValkyrieParser {
             }
             else if self.consume_symbol("(") {
                 while !self._failed && !self.at_end() && !self.is_symbol(")") {
-                    self._builder.begin_node(Field)
+                    self.open_node(Field)
                     self.parse_type_annotation(false)
                     self._builder.finish_node()
                     if !self.consume_symbol(",") {
@@ -100,7 +100,7 @@ imply ValkyrieParser {
     }
 
     micro parse_enum_declaration(mut self) -> unit {
-        self._builder.begin_node(EnumDeclaration)
+        self.open_node(EnumDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -138,7 +138,7 @@ imply ValkyrieParser {
     }
 
     micro parse_flags_declaration(mut self) -> unit {
-        self._builder.begin_node(FlagsDeclaration)
+        self.open_node(FlagsDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -160,7 +160,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(member_tok, "valkyrie.parse.flags_member", [])
                 return
             }
-            self._builder.begin_node(FlagMember)
+            self.open_node(FlagMember)
             self.advance()
             if self.consume_symbol("=") {
                 self.parse_expression(0)
@@ -184,7 +184,7 @@ imply ValkyrieParser {
     }
 
     micro parse_constant_declaration(mut self) -> unit {
-        self._builder.begin_node(ConstantDeclaration)
+        self.open_node(ConstantDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -215,7 +215,7 @@ imply ValkyrieParser {
 
     micro parse_trait_associated_type(mut self) -> unit {
         let type_line: usize = self.current().line
-        self._builder.begin_node(AssociatedType)
+        self.open_node(AssociatedType)
         self.advance()
         while !self._failed && !self.at_end() {
             if self.is_symbol(";") {
@@ -231,7 +231,7 @@ imply ValkyrieParser {
     }
 
     micro parse_trait_declaration(mut self) -> unit {
-        self._builder.begin_node(TraitDeclaration)
+        self.open_node(TraitDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -310,7 +310,7 @@ imply ValkyrieParser {
 
     micro parse_imply_associated_type(mut self) -> unit {
         let type_line: usize = self.current().line
-        self._builder.begin_node(AssociatedType)
+        self.open_node(AssociatedType)
         self.advance()
         let assoc_tok: ValkyrieToken = self.current()
         if valkyrie_token_is_identifier(assoc_tok) {
@@ -329,7 +329,7 @@ imply ValkyrieParser {
     }
 
     micro parse_imply_declaration(mut self) -> unit {
-        self._builder.begin_node(ImplyDeclaration)
+        self.open_node(ImplyDeclaration)
         self.advance()
         let target_tok: ValkyrieToken = self.current()
         let tuple_owner: bool = valkyrie_token_is_symbol(target_tok) && valkyrie_token_text(target_tok) == "("
@@ -418,7 +418,7 @@ imply ValkyrieParser {
     }
 
     micro parse_type_alias_declaration(mut self) -> unit {
-        self._builder.begin_node(TypeAliasDeclaration)
+        self.open_node(TypeAliasDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -450,7 +450,7 @@ imply ValkyrieParser {
     # ── 语句与块 ────────────────────────────────────────────────
 
     micro parse_block(mut self, role: ValkyrieBlockRole) -> unit {
-        self._builder.begin_node(Block)
+        self.open_node(Block)
         if !self.expect_symbol("\{", "valkyrie.parse.block_open") {
             return
         }
@@ -617,14 +617,14 @@ imply ValkyrieParser {
                 continue
             }
             if self.is_word("break") {
-                self._builder.begin_node(BreakStatement)
+                self.open_node(BreakStatement)
                 self.advance()
                 self.consume_symbol(";")
                 self._builder.finish_node()
                 continue
             }
             if self.is_word("continue") {
-                self._builder.begin_node(ContinueStatement)
+                self.open_node(ContinueStatement)
                 self.advance()
                 self.consume_symbol(";")
                 self._builder.finish_node()
@@ -671,7 +671,7 @@ imply ValkyrieParser {
     }
 
     micro parse_let_statement(mut self) -> unit {
-        self._builder.begin_node(LetStatement)
+        self.open_node(LetStatement)
         self.advance()
         if self.is_word("mut") {
             self.advance()
@@ -711,7 +711,7 @@ imply ValkyrieParser {
     }
 
     micro parse_return_statement(mut self) -> unit {
-        self._builder.begin_node(ReturnStatement)
+        self.open_node(ReturnStatement)
         let kw: ValkyrieToken = self.current()
         self.advance()
         if !self.is_symbol("\}") && !self.is_symbol(";") && !self.at_end()
@@ -726,7 +726,7 @@ imply ValkyrieParser {
     }
 
     micro parse_if_statement(mut self) -> unit {
-        self._builder.begin_node(IfStatement)
+        self.open_node(IfStatement)
         self.advance()
         self.parse_expression(0)
         if self._failed {
@@ -755,7 +755,7 @@ imply ValkyrieParser {
     }
 
     micro parse_loop_in_statement(mut self) -> unit {
-        self._builder.begin_node(LoopInStatement)
+        self.open_node(LoopInStatement)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -780,7 +780,7 @@ imply ValkyrieParser {
     }
 
     micro parse_while_statement(mut self) -> unit {
-        self._builder.begin_node(WhileStatement)
+        self.open_node(WhileStatement)
         self.advance()
         self.parse_expression(0)
         if self._failed {

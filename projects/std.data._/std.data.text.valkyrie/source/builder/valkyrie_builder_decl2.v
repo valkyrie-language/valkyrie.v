@@ -140,13 +140,13 @@ imply ValkyrieAstBuilder {
                             let child_len: usize = syntax_node_length(child)
                             match child {
                                 case Token(token_kind, token_length):
-                                    if identifier_count == 0 {
-                                        let tok: ValkyrieBuilderToken = self.token_of(child, child_byte)
-                                        if valkyrie_builder_token_is_identifier(tok) {
-                                            let sigil: ValkyrieSpan = self.span_here(self.scalar_at(child_byte), child_byte + child_len)
-                                            name = IdentifierNode { name: tok.text, span: sigil }
-                                            identifier_count = 1
-                                        }
+                                    let tok: ValkyrieBuilderToken = self.token_of(child, child_byte)
+                                    if valkyrie_builder_token_is_identifier(tok) && identifier_count == 0 {
+                                        identifier_count = 1
+                                    } else if valkyrie_builder_token_is_identifier(tok) && identifier_count == 1 {
+                                        let sigil: ValkyrieSpan = self.span_here(self.scalar_at(child_byte), child_byte + child_len)
+                                        name = IdentifierNode { name: tok.text, span: sigil }
+                                        identifier_count = 2
                                     }
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {
@@ -305,13 +305,13 @@ imply ValkyrieAstBuilder {
                             let child_len: usize = syntax_node_length(child)
                             match child {
                                 case Token(token_kind, token_length):
-                                    if identifier_count == 0 {
-                                        let tok: ValkyrieBuilderToken = self.token_of(child, child_byte)
-                                        if valkyrie_builder_token_is_identifier(tok) {
-                                            let name_span: ValkyrieSpan = self.span_here(self.scalar_at(child_byte), child_byte + child_len)
-                                            name = IdentifierNode { name: tok.text, span: name_span }
-                                            identifier_count = 1
-                                        }
+                                    let tok: ValkyrieBuilderToken = self.token_of(child, child_byte)
+                                    if valkyrie_builder_token_is_identifier(tok) && identifier_count == 0 {
+                                        identifier_count = 1
+                                    } else if valkyrie_builder_token_is_identifier(tok) && identifier_count == 1 {
+                                        let name_span: ValkyrieSpan = self.span_here(self.scalar_at(child_byte), child_byte + child_len)
+                                        name = IdentifierNode { name: tok.text, span: name_span }
+                                        identifier_count = 2
                                     }
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {

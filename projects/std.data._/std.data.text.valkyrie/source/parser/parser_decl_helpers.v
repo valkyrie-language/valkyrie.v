@@ -14,7 +14,7 @@ imply ValkyrieParser {
         if !self.is_symbol("<") && !self.is_symbol("⟨") {
             return
         }
-        self._builder.begin_node(TypeParameters)
+        self.open_node(TypeParameters)
         let open_text: utf8 = valkyrie_token_text(self.current())
         let close_text: utf8 = if open_text == "<" { ">" } else { "⟩" }
         self.advance()
@@ -29,10 +29,10 @@ imply ValkyrieParser {
                 self.fail_with_arguments(tok, "valkyrie.parse.generic_param", [])
                 return
             }
-            self._builder.begin_node(TypeParameter)
+            self.open_node(TypeParameter)
             self.advance()
             if self.is_symbol(":") {
-                self._builder.begin_node(BoundsClause)
+                self.open_node(BoundsClause)
                 self.advance()
                 self.parse_parameter_bounds()
                 if self._failed {
@@ -62,14 +62,14 @@ imply ValkyrieParser {
         if !self.is_symbol("<") && !self.is_symbol("⟨") {
             return
         }
-        self._builder.begin_node(BoundArguments)
+        self.open_node(BoundArguments)
         let close: utf8 = if self.is_symbol("<") { ">" } else { "⟩" }
         self.advance()
         while !self._failed && !self.at_end() {
             let first: ValkyrieToken = self.current()
             let next: ValkyrieToken = self.peek_at(1)
             let labeled: bool = valkyrie_token_is_identifier(first) && valkyrie_token_is_symbol(next) && valkyrie_token_text(next) == "="
-            self._builder.begin_node(BoundArgument)
+            self.open_node(BoundArgument)
             if labeled {
                 self.advance()
                 self.advance()
@@ -93,7 +93,7 @@ imply ValkyrieParser {
     # 单个形参的约束列表（`&` / `+` 分隔），逐个产出 TypeBound 节点。
     micro parse_parameter_bounds(mut self) -> unit {
         while !self._failed {
-            self._builder.begin_node(TypeBound)
+            self.open_node(TypeBound)
             self.parse_path_text()
             if self._failed {
                 return
@@ -114,7 +114,7 @@ imply ValkyrieParser {
         if self._failed || !self.is_word("where") {
             return
         }
-        self._builder.begin_node(WhereClause)
+        self.open_node(WhereClause)
         self.advance()
         while !self._failed {
             let param: ValkyrieToken = self.current()
@@ -122,7 +122,7 @@ imply ValkyrieParser {
                 self.fail_with_arguments(param, "valkyrie.parse.generic_param", [])
                 return
             }
-            self._builder.begin_node(WherePredicate)
+            self.open_node(WherePredicate)
             self.advance()
             if !self.expect_symbol(":", "valkyrie.parse.bound_colon") {
                 return
@@ -145,14 +145,14 @@ imply ValkyrieParser {
     micro parse_function_declaration(mut self, allow_bodyless: bool) -> unit {
         let macro_definition: bool = self.is_word("macro")
         if macro_definition {
-            self._builder.begin_node(MacroDefinition)
+            self.open_node(MacroDefinition)
         }
-        self._builder.begin_node(Function)
+        self.open_node(Function)
         let kw: ValkyrieToken = self.current()
         let bare_method: bool = valkyrie_token_is_identifier(kw) && valkyrie_token_is_symbol(self.peek_at(1)) && valkyrie_token_text(self.peek_at(1)) == "("
         let mut name_tok: ValkyrieToken = kw
         if !bare_method {
-            self._builder.begin_node(FunctionKeyword)
+            self.open_node(FunctionKeyword)
             self.advance()
             if macro_definition && self.is_symbol("@") {
                 self.advance()
@@ -164,14 +164,14 @@ imply ValkyrieParser {
             self.fail_with_arguments(name_tok, "valkyrie.parse.function_name", [])
             return
         }
-        self._builder.begin_node(FunctionName)
+        self.open_node(FunctionName)
         self.advance()
         self._builder.finish_node()
         self.parse_type_parameters()
         if self._failed {
             return
         }
-        self._builder.begin_node(ParameterList)
+        self.open_node(ParameterList)
         if !self.expect_symbol("(", "valkyrie.parse.function_param_open") {
             return
         }
@@ -182,7 +182,7 @@ imply ValkyrieParser {
                 if self.is_symbol(")") {
                     break
                 }
-                self._builder.begin_node(Parameter)
+                self.open_node(Parameter)
                 if self.is_word("macro") {
                     self.advance()
                 }
@@ -194,12 +194,13 @@ imply ValkyrieParser {
                     self.fail_with_arguments(p_name, "valkyrie.parse.function_param", [])
                     return
                 }
-                self._builder.begin_node(ParameterName)
+                self.open_node(ParameterName)
                 self.advance()
                 self._builder.finish_node()
                 if self.consume_symbol(":") {
                     if self.parse_type_annotation(true) {
                         self.wrap_node(ParameterType)
+                        self._builder.finish_node()
                     }
                 }
                 if self.consume_symbol("=") {
@@ -234,6 +235,7 @@ imply ValkyrieParser {
             let typed: bool = self.parse_type_annotation(true)
             if typed {
                 self.wrap_node(ReturnType)
+                self._builder.finish_node()
             }
             if !typed && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.function_return_type", [])
@@ -251,7 +253,7 @@ imply ValkyrieParser {
             self.consume_symbol(";")
         }
         else {
-            self._builder.begin_node(Block)
+            self.open_node(Block)
             if !self.expect_symbol("\{", "valkyrie.parse.function_body_open") {
                 return
             }
@@ -267,7 +269,7 @@ imply ValkyrieParser {
     }
 
     micro parse_structure_declaration(mut self, is_class: bool) -> unit {
-        self._builder.begin_node(StructureDeclaration)
+        self.open_node(StructureDeclaration)
         self.advance()
         let name_tok: ValkyrieToken = self.current()
         if !valkyrie_token_is_identifier(name_tok) {
@@ -282,7 +284,7 @@ imply ValkyrieParser {
         }
         if self.consume_symbol("(") {
             while !self._failed && !self.at_end() && !self.is_symbol(")") {
-                self._builder.begin_node(Field)
+                self.open_node(Field)
                 if !self.parse_type_annotation(false) {
                     if !self._failed {
                         self.fail_with_arguments(self.current(), "valkyrie.parse.structure_positional_type", [])
@@ -333,7 +335,7 @@ imply ValkyrieParser {
                     self.fail_with_arguments(f_name, "valkyrie.parse.structure_member", [])
                     return
                 }
-                self._builder.begin_node(Field)
+                self.open_node(Field)
                 self.advance()
                 if self.consume_symbol(":") {
                     self.parse_type_annotation(true)

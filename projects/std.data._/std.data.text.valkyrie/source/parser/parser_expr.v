@@ -108,7 +108,7 @@ imply ValkyrieParser {
 
     micro parse_unary_expression(mut self) -> unit {
         if self.prefix_spelling(valkyrie_token_text(self.current())) && (valkyrie_token_is_symbol(self.current()) || self.is_word("not")) {
-            self._builder.begin_node(PrefixExpression)
+            self.open_node(PrefixExpression)
             self.advance()
             self.parse_unary_expression()
             if self._failed {
@@ -274,7 +274,7 @@ imply ValkyrieParser {
 
     micro parse_parenthesized_expression(mut self, require_tuple: bool) -> unit {
         let paren_kind: ValkyrieSyntaxKind = if require_tuple { TupleExpression } else { GroupExpression }
-        self._builder.begin_node(paren_kind)
+        self.open_node(paren_kind)
         self.advance()
         if self.is_symbol(")") {
             self.advance()
@@ -310,7 +310,7 @@ imply ValkyrieParser {
     }
 
     micro parse_raise_statement(mut self) -> unit {
-        self._builder.begin_node(RaiseStatement)
+        self.open_node(RaiseStatement)
         self.advance()
         if !self.is_symbol("(") {
             self.fail_with_arguments(self.current(), "valkyrie.parse.raise_tuple", [])
@@ -392,7 +392,7 @@ imply ValkyrieParser {
     }
 
     micro parse_macro_call_expression(mut self) -> unit {
-        self._builder.begin_node(MacroCall)
+        self.open_node(MacroCall)
         self.advance()
         if !valkyrie_token_is_identifier(self.current()) {
             self.fail_with_arguments(self.current(), "valkyrie.parse.macro_call", [])
@@ -412,13 +412,13 @@ imply ValkyrieParser {
             return
         }
         if valkyrie_token_is_integer(tok) {
-            self._builder.begin_node(IntegerLiteral)
+            self.open_node(IntegerLiteral)
             self.advance()
             self._builder.finish_node()
             return
         }
         if valkyrie_token_is_float(tok) {
-            self._builder.begin_node(FloatLiteral)
+            self.open_node(FloatLiteral)
             self.advance()
             self._builder.finish_node()
             return
@@ -428,13 +428,13 @@ imply ValkyrieParser {
             return
         }
         if valkyrie_token_is_character(tok) {
-            self._builder.begin_node(CharacterLiteral)
+            self.open_node(CharacterLiteral)
             self.advance()
             self._builder.finish_node()
             return
         }
         if valkyrie_token_is_byte(tok) {
-            self._builder.begin_node(ByteLiteral)
+            self.open_node(ByteLiteral)
             self.advance()
             self._builder.finish_node()
             return
@@ -446,13 +446,13 @@ imply ValkyrieParser {
                 return
             }
             if valkyrie_token_text(tok) == "true" || valkyrie_token_text(tok) == "false" {
-                self._builder.begin_node(BoolLiteral)
+                self.open_node(BoolLiteral)
                 self.advance()
                 self._builder.finish_node()
                 return
             }
             if valkyrie_token_text(tok) == "null" || valkyrie_token_text(tok) == "nil" {
-                self._builder.begin_node(NullLiteral)
+                self.open_node(NullLiteral)
                 self.advance()
                 self._builder.finish_node()
                 return
@@ -465,7 +465,7 @@ imply ValkyrieParser {
                 self.parse_match_expression()
                 return
             }
-            self._builder.begin_node(NameExpression)
+            self.open_node(NameExpression)
             self.advance()
             let mut path_running: bool = true
             while path_running {
@@ -507,7 +507,7 @@ imply ValkyrieParser {
                 }
             }
             if self.is_struct_literal_ahead() {
-                self._builder.begin_node(StructLiteral)
+                self.open_node(StructLiteral)
                 self.parse_struct_literal_body()
                 if self._failed {
                     return
@@ -525,7 +525,7 @@ imply ValkyrieParser {
                 return
             }
             if valkyrie_token_text(tok) == "[" {
-                self._builder.begin_node(ArrayLiteral)
+                self.open_node(ArrayLiteral)
                 self.advance()
                 while !self._failed && !self.at_end() && !self.is_symbol("]") {
                     self.parse_expression(0)
@@ -544,7 +544,7 @@ imply ValkyrieParser {
                 return
             }
             if valkyrie_token_text(tok) == "§" {
-                self._builder.begin_node(LocaleExpression)
+                self.open_node(LocaleExpression)
                 self.advance()
                 if !valkyrie_token_is_identifier(self.current()) {
                     self.fail_with_arguments(self.current(), "valkyrie.parse.locale_key", [])
@@ -589,7 +589,7 @@ imply ValkyrieParser {
                 return
             }
             if valkyrie_token_text(tok) == "\{" {
-                self._builder.begin_node(StructLiteral)
+                self.open_node(StructLiteral)
                 self.parse_struct_literal_body()
                 if self._failed {
                     return
@@ -603,7 +603,7 @@ imply ValkyrieParser {
     }
 
     micro parse_lambda_expression(mut self) -> unit {
-        self._builder.begin_node(LambdaExpression)
+        self.open_node(LambdaExpression)
         self.advance()
         if !self.expect_symbol("(", "valkyrie.parse.lambda_param_open") {
             return
@@ -614,7 +614,7 @@ imply ValkyrieParser {
                 if self.is_symbol(")") {
                     break
                 }
-                self._builder.begin_node(Parameter)
+                self.open_node(Parameter)
                 if self.is_word("mut") {
                     self.advance()
                 }
@@ -623,12 +623,13 @@ imply ValkyrieParser {
                     self.fail_with_arguments(p_name, "valkyrie.parse.lambda_param", [])
                     return
                 }
-                self._builder.begin_node(ParameterName)
+                self.open_node(ParameterName)
                 self.advance()
                 self._builder.finish_node()
                 if self.consume_symbol(":") {
                     if self.parse_type_annotation(true) {
                         self.wrap_node(ParameterType)
+                        self._builder.finish_node()
                     }
                 }
                 self._builder.finish_node()
@@ -650,6 +651,7 @@ imply ValkyrieParser {
             let typed: bool = self.parse_type_annotation(true)
             if typed {
                 self.wrap_node(ReturnType)
+                self._builder.finish_node()
             }
             if !typed && !self._failed {
                 self.fail_with_arguments(self.current(), "valkyrie.parse.lambda_return_type", [])
@@ -659,7 +661,7 @@ imply ValkyrieParser {
         if self._failed {
             return
         }
-        self._builder.begin_node(Block)
+        self.open_node(Block)
         if !self.expect_symbol("\{", "valkyrie.parse.lambda_body_open") {
             return
         }
@@ -671,7 +673,7 @@ imply ValkyrieParser {
     }
 
     micro parse_if_expression(mut self) -> unit {
-        self._builder.begin_node(IfExpression)
+        self.open_node(IfExpression)
         self.advance()
         self.parse_expression(0)
         if self._failed {
@@ -703,7 +705,7 @@ imply ValkyrieParser {
     # 不另建文法、树或退出码。
     micro parse_pattern(mut self) -> unit {
         let first: ValkyrieToken = self.current()
-        self._builder.begin_node(Pattern)
+        self.open_node(Pattern)
         if valkyrie_token_is_integer(first) || valkyrie_token_is_float(first)
             || valkyrie_token_is_text(first) || valkyrie_token_is_character(first)
             || valkyrie_token_is_byte(first) {
@@ -781,7 +783,7 @@ imply ValkyrieParser {
     }
 
     micro parse_match_expression(mut self) -> unit {
-        self._builder.begin_node(MatchExpression)
+        self.open_node(MatchExpression)
         self.advance()
         self.parse_expression(0)
         if self._failed {
@@ -796,7 +798,7 @@ imply ValkyrieParser {
                 running = false
             }
             else if self.is_word("else") || self.is_default_arm_keyword(0) {
-                self._builder.begin_node(MatchArm)
+                self.open_node(MatchArm)
                 let else_tok: ValkyrieToken = self.current()
                 self.advance()
                 if !self.expect_symbol(":", "valkyrie.parse.match_else_colon") {
@@ -809,7 +811,7 @@ imply ValkyrieParser {
                 self._builder.finish_node()
             }
             else if self.is_word("case") {
-                self._builder.begin_node(MatchArm)
+                self.open_node(MatchArm)
                 let case_tok: ValkyrieToken = self.current()
                 self.advance()
                 self.parse_pattern()
@@ -876,7 +878,7 @@ imply ValkyrieParser {
             self.fail_with_arguments(self.current(), "valkyrie.parse.match", [])
             return
         }
-        self._builder.begin_node(Block)
+        self.open_node(Block)
         while !self._failed && !self.at_end() {
             if self.at_arm_boundary(0) {
                 break
@@ -920,14 +922,14 @@ imply ValkyrieParser {
                 continue
             }
             if self.is_word("break") {
-                self._builder.begin_node(BreakStatement)
+                self.open_node(BreakStatement)
                 self.advance()
                 self.consume_symbol(";")
                 self._builder.finish_node()
                 continue
             }
             if self.is_word("continue") {
-                self._builder.begin_node(ContinueStatement)
+                self.open_node(ContinueStatement)
                 self.advance()
                 self.consume_symbol(";")
                 self._builder.finish_node()

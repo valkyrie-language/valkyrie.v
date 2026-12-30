@@ -40,6 +40,7 @@ imply ValkyrieParser {
             if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "?" {
                 self.wrap_node(TypeOptional)
                 self.advance()
+                self._builder.finish_node()
                 continue
             }
             running = false
@@ -54,7 +55,7 @@ imply ValkyrieParser {
         }
         let tok: ValkyrieToken = self.current()
         if valkyrie_token_is_symbol(tok) && (valkyrie_token_text(tok) == "◇" || valkyrie_token_text(tok) == "◆") {
-            self._builder.begin_node(TypePointer)
+            self.open_node(TypePointer)
             self.advance()
             if !self.parse_type_primary(false) {
                 if !self._failed {
@@ -67,7 +68,7 @@ imply ValkyrieParser {
             return true
         }
         if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "&" {
-            self._builder.begin_node(TypeReference)
+            self.open_node(TypeReference)
             self.advance()
             if self.is_word("mut") {
                 self.advance()
@@ -86,7 +87,7 @@ imply ValkyrieParser {
             return self.parse_tuple_or_unit_type()
         }
         if valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == "[" {
-            self._builder.begin_node(TypeArray)
+            self.open_node(TypeArray)
             self.advance()
             if !self.parse_type_syntax(false, false) {
                 if !self._failed {
@@ -113,7 +114,7 @@ imply ValkyrieParser {
 
     # 点分/双冒号路径名；紧邻的 `<` 视为泛型实参列表。
     micro parse_named_type(mut self) -> bool {
-        self._builder.begin_node(TypeName)
+        self.open_node(TypeName)
         self.advance()
         let mut running: bool = true
         while running && !self._failed && !self.at_end() {
@@ -153,7 +154,7 @@ imply ValkyrieParser {
 
     # 泛型实参列表：产出 TypeArguments 节点。
     micro parse_type_arguments(mut self) -> bool {
-        self._builder.begin_node(TypeArguments)
+        self.open_node(TypeArguments)
         let close_text: utf8 = if valkyrie_token_text(self.current()) == "<" { ">" } else { "⟩" }
         self.advance()
         let mut closed: bool = false
@@ -185,13 +186,13 @@ imply ValkyrieParser {
     # `()` 为单位类型；`(T)` 与 `(T,)` 为单元素元组；`(A, B)` 为多元元组。
     micro parse_tuple_or_unit_type(mut self) -> bool {
         if self.is_symbol_at(1, ")") {
-            self._builder.begin_node(TypeUnit)
+            self.open_node(TypeUnit)
             self.advance()
             self.advance()
             self._builder.finish_node()
             return true
         }
-        self._builder.begin_node(TypeTuple)
+        self.open_node(TypeTuple)
         self.advance()
         let mut running: bool = true
         while running && !self._failed && !self.at_end() {
@@ -225,7 +226,7 @@ imply ValkyrieParser {
 
     # `micro(A, B)->R`：参数列表 + 可选返回；返回类型右结合，嵌套签名天然由节点表示。
     micro parse_function_type(mut self) -> bool {
-        self._builder.begin_node(TypeFunction)
+        self.open_node(TypeFunction)
         self.advance()
         if !self.expect_symbol("(", "valkyrie.parse.function_param_open") {
             return false
@@ -233,7 +234,7 @@ imply ValkyrieParser {
         if !self.is_symbol(")") {
             let mut running: bool = true
             while running && !self._failed && !self.at_end() {
-                self._builder.begin_node(TypeFunctionParameter)
+                self.open_node(TypeFunctionParameter)
                 if self.is_word("mut") {
                     self.advance()
                 }

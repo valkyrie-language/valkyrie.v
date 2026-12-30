@@ -236,14 +236,35 @@ imply ValkyrieParser {
         self._emitted_rich = self._rich_tokens.length() as i32 - 1
     }
 
+    # 把当前游标前尚未落树的前导 trivia 归属父帧，避免被新节点的 begin_node 吞入。
+    micro flush_leading_trivia(mut self) -> unit {
+        if self._cursor >= self.significant_length() {
+            return
+        }
+        let slot: usize = self.rich_slot(self._cursor)
+        let mut r: usize = if self._emitted_rich < 0 { 0 as usize } else { self._emitted_rich as usize + 1 }
+        while r < slot {
+            let intervening: ValkyrieToken = self._rich_tokens⁅r⁆
+            self._builder.token_leaf(intervening.kind, intervening.byte_stop - intervening.byte_start)
+            r = r + 1
+        }
+        self._emitted_rich = slot as i32 - 1
+    }
+
     micro open_node(mut self, kind: ValkyrieSyntaxKind) -> unit {
-        self._builder.begin_node(kind)
+        match kind {
+            case File:
+                self._builder.begin_node(kind)
+            else:
+                self.flush_leading_trivia()
+                self._builder.begin_node(kind)
+        }
     }
 
     # 把当前父帧的最后一个已挂节点收进新容器帧（调用 / 二元）；父帧无子项时回退为普通开帧。
     micro wrap_node(mut self, kind: ValkyrieSyntaxKind) -> unit {
         if !self._builder.begin_node_from_last(kind) {
-            self._builder.begin_node(kind)
+            self.open_node(kind)
         }
     }
 
@@ -431,7 +452,7 @@ imply ValkyrieParser {
 
     micro parse_macro_insertion_point(mut self) -> unit {
         let open_tok: ValkyrieToken = self.current()
-        self._builder.begin_node(MacroInsertionPoint)
+        self.open_node(MacroInsertionPoint)
         self.advance()
         let mut closed: bool = false
         while !self.at_end() {
@@ -534,7 +555,7 @@ imply ValkyrieParser {
             return
         }
         if word == "attribute" {
-            self._builder.begin_node(AttributeDeclaration)
+            self.open_node(AttributeDeclaration)
             self.advance()
             let attr_name: ValkyrieToken = self.current()
             if !valkyrie_token_is_identifier(attr_name) {
@@ -553,7 +574,7 @@ imply ValkyrieParser {
     }
 
     micro parse_module(mut self) -> unit {
-        self._builder.begin_node(File)
+        self.open_node(File)
         while !self.at_end() {
             if self.is_symbol("\}") {
                 if self._namespace_depth > 0 {
@@ -572,8 +593,15 @@ imply ValkyrieParser {
             }
 
             let checkpoint: ValkyrieParserCheckpoint = self.parser_checkpoint()
+            if self.is_symbol("<%") {
+                self.parse_macro_insertion_point()
+                if self._failed {
+                    self.recover_top_level(checkpoint)
+                }
+                continue
+            }
             let at_header: bool = self._cursor == 0
-            self._builder.begin_node(Declaration)
+            self.open_node(Declaration)
             self.parse_top_level_step(at_header)
             if self._failed {
                 # 失败声明的半成品帧随 checkpoint 回滚，跳过区间由 recover_top_level 包 Poison。
@@ -614,7 +642,7 @@ imply ValkyrieParser {
                     self.fail_with_arguments(name_tok, "valkyrie.parse.attribute_name", [])
                     return count
                 }
-                self._builder.begin_node(Attribute)
+                self.open_node(Attribute)
                 self.advance()
                 if self.consume_symbol("(") {
                     let mut close_found: bool = false
@@ -625,7 +653,7 @@ imply ValkyrieParser {
                         }
                         let label_tok: ValkyrieToken = self.current()
                         let labeled: bool = valkyrie_token_is_identifier(label_tok) && (self.is_symbol_at(1, ":") || self.is_symbol_at(1, "="))
-                        self._builder.begin_node(AttributeArgument)
+                        self.open_node(AttributeArgument)
                         if labeled {
                             self.advance()
                             self.advance()
@@ -686,7 +714,7 @@ imply ValkyrieParser {
 
     micro parse_namespace_declaration(mut self) -> unit {
         let kw: ValkyrieToken = self.current()
-        self._builder.begin_node(NamespaceDeclaration)
+        self.open_node(NamespaceDeclaration)
         self.advance()
         let primary: bool = self.consume_symbol("!")
         if primary {
@@ -749,7 +777,7 @@ imply ValkyrieParser {
 
     micro parse_using_declaration(mut self) -> unit {
         let kw: ValkyrieToken = self.current()
-        self._builder.begin_node(UsingDeclaration)
+        self.open_node(UsingDeclaration)
         self.advance()
         self.consume_symbol("!")
         self.parse_path_text()

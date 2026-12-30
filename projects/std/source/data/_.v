@@ -1,5 +1,7 @@
 namespace! std.data;
 
+using std.data.{DataSourceIdentity, DataRevision, DataRange, DataRangeUnit, DataOrigin, DataOutcome, DataDiagnostic, DataWriteResult, DataSink, DataLocalScope, DataLocalHandle, DataStableIdentity, DataContractVersion, DataMigrationStep, DataMappingDirection, DataMappingBinding, DataBindingCandidate, DataFieldSet, DataVersionReadPolicy, DataVersionMatch, DataFieldFacts, DataFieldObservation, DataFieldOccurrence, DataFieldValidity, DataFieldRequirement, DataUpdateIntent, DataAdvanceReport, DataBorrowLease, DataWaitKind, DataAdvanceSession, DataStreamProjector, DataStreamRestorer, DataBorrowingProjector, DataBatchProjector, DataProjectionRequest, DataProjector, DataPathSegment, DataRestorePath, DataErrorLocation, DataRestoreError, DataRestoreStage, DataMappingFailure, DataRestoreRequest, DataRestorer, DataCommittedItem, DataItemProblem, DataBatchDelivery, DataBatchTerminal, DataBatchReceipt, DataBatchRestorer};
+
 # Shared source association and outcome contracts.
 #
 # Ownership freeze (updated 2026-12-29, object mapping P0 rectification):

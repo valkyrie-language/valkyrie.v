@@ -224,13 +224,13 @@ imply ValkyrieParser {
         let raw_content_length: usize = capture.content_stop - capture.content_start
         let content: utf8 = raw.slice(capture.content_start, raw_content_length)
         if capture.quote_prefix == "r" {
-            self._builder.begin_node(StringLiteral)
+            self.open_node(StringLiteral)
             self.advance()
             self._builder.finish_node()
             return
         }
         if capture.quote_prefix == "b" {
-            self._builder.begin_node(ByteLiteral)
+            self.open_node(ByteLiteral)
             self.advance()
             self._builder.finish_node()
             return
@@ -242,12 +242,12 @@ imply ValkyrieParser {
             return
         }
         if scanned.holes.length() == 0 {
-            self._builder.begin_node(StringLiteral)
+            self.open_node(StringLiteral)
             self.advance()
             self._builder.finish_node()
             return
         }
-        self._builder.begin_node(InterpolationExpression)
+        self.open_node(InterpolationExpression)
         self.consume_text_token_for_interpolation(tok)
         let content_byte_base: usize = tok.byte_start + valkyrie_char_bytes_before(raw, capture.content_start)
         let mut emitted_byte: usize = tok.byte_start

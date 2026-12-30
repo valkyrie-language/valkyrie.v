@@ -4,7 +4,7 @@ using std.primitive.{usize};
 
 using std.text.{utf8};
 
-using std.diagnostic.{Diagnostic, Span, severity_is_error};
+using std.diagnostic.{Diagnostic, Span, Severity, severity_is_error};
 
 # 三层的统一产出：三态，值域互不重叠。
 #

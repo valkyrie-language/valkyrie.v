@@ -18,6 +18,13 @@ micro x64_word_domain(table: TypeTable, ty: TypeId) -> Result<IntegerDomain, utf
     }
 }
 
+micro x64_word_scalar_domain(table: TypeTable, ty: TypeId) -> Result<IntegerDomain, utf8> {
+    if node_character(table, ty) {
+        return Fine(IntegerDomain { width: 32 as usize, signed: false })
+    }
+    return x64_word_domain(table, ty)
+}
+
 micro node_word_integer(table: TypeTable, ty: TypeId) -> bool {
     match x64_word_domain(table, ty) {
         case Fine(_): return true
@@ -33,11 +40,11 @@ micro x64_word_boolean(table: TypeTable, ty: TypeId) -> bool {
 micro x64_word_cast(mut builder: X64ModuleBuilder, target: X64FunctionId, current: X64BlockId,
     table: TypeTable, source: NodeValue, ty: TypeId
 ) -> Result<NodeValue, utf8> {
-    let from: IntegerDomain = match x64_word_domain(table, source.ty) {
+    let from: IntegerDomain = match x64_word_scalar_domain(table, source.ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }
-    let to: IntegerDomain = match x64_word_domain(table, ty) {
+    let to: IntegerDomain = match x64_word_scalar_domain(table, ty) {
         case Fine(value): value
         case Fail(error): return Fail(error)
     }

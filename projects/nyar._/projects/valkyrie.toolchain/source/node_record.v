@@ -84,6 +84,15 @@ micro node_return_transport(records: NodeRecordLayouts, table: TypeTable, ty: Ty
             case Fail(error): return Fail(error)
         }
     }
+    let record_shape: TypeRecord = table.records⁅ty.value as usize⁆
+    match record_shape.kind {
+        case Tuple:
+            match node_value_width(records, table, ty) {
+                case Fine(width): return x64_internal_return(width)
+                case Fail(error): return Fail(error)
+            }
+        else: ()
+    }
     if !type_table_kind_is_nominal(table, ty) { return Fail("unsupported return layout") }
     if node_is_sum(records, table, ty) {
         match node_sum_carrier(records, table, ty) {
@@ -174,6 +183,7 @@ private micro node_build_record(bindings: NodeRecordLayouts, table: TypeTable, t
         else if node_data_pointer(field_table, field, false).is_some() { widths.push(64) }
         else if node_enum_size(bindings, field_table, field) > 0 { widths.push(64) }
         else if x64_word_boolean(field_table, field) { widths.push(1) }
+        else if node_character(field_table, field) { widths.push(32) }
         else {
             match x64_word_domain(field_table, field) {
                 case Fine(domain): widths.push(domain.width)

@@ -56,7 +56,7 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
                 case Fail(error): return Fail(error)
             }
             let message: NodeValue = NodeValue {ty: node_exception_type(table, payload.ty), words: payload.words}
-            let mut span: [X64ValueId] = message.words
+            let mut span: [X64ValueId] = []
             match node_text_binding(table, message.ty) {
                 case Some(item):
                     let data: X64ValueId = match node_text_call(builder, active, modules, bodies, pending, records, table, message.ty, item, item.data, message.words) {
@@ -69,7 +69,15 @@ micro node_terminate(mut builder: X64ModuleBuilder, target: X64FunctionId, curre
                     }
                     span = [data, size]
                 case None:
-                    if !node_utf8_span(table, message.ty) || span.length() != 2 { return Fail("unsupported exception payload") }
+                    if node_utf8_span(table, message.ty) && payload.words.length() == 2 {
+                        span = payload.words
+                    } else {
+                        let zero: X64ValueId = match builder.integer_constant(target, current, 0) {
+                            case Fine(value): value
+                            case Fail(error): return Fail(error)
+                        }
+                        span = [zero, zero]
+                    }
             }
             let failure: X64BlockId = match active.failure_block(builder) {
                 case Fine(found): found
