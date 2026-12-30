@@ -5,6 +5,7 @@
     type: "library",
     dependencies: { "std": { version: "workspace" } },
     build: [
+        { target: "x86_64-pc-windows-msvc" },
         { target: "ovm" },
         { target: "clr" },
         { target: "jvm" },
