@@ -87,8 +87,21 @@ imply Storage<T> {
         return address.◇
     }
 
+    # The collection owns publication. Initializing its next slot does not
+    # grant access to any other slot or change an existing window's extent.
     [unsafe]
-    micro write_slot(mut self, offset: usize, value: T) -> unit {
+    micro initialize_slot(mut self, offset: usize, value: T) -> unit {
+        self.store_slot(offset, value)
+    }
+
+    # The caller proves that its own window already exposes this slot.
+    [unsafe]
+    micro replace_slot(mut self, offset: usize, value: T) -> unit {
+        self.store_slot(offset, value)
+    }
+
+    [unsafe]
+    private micro store_slot(mut self, offset: usize, value: T) -> unit {
         if offset >= self._capacity { std::types::panic("Storage write outside capacity") }
         let address: ◆T = offset_bytes(self._base, offset * self._stride) as ◆T
         address.◆ = value

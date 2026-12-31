@@ -84,8 +84,9 @@ imply ArrayList<T> {
             self.reserve_grow()
         }
 
-        self._storage.write_slot(self._length, value)
-        self._length = self._length + 1
+        let size: usize = self._length
+        self._storage.initialize_slot(size, value)
+        self._length = size + 1
     }
 
     # 扩容到至少 `self._length + additional` 的容量（只增不减；已满足时不动）。
@@ -101,7 +102,7 @@ imply ArrayList<T> {
 
     # 清空逻辑内容，保留存储（后续 push 复用既有容量）。
     micro clear(mut self): unit {
-        self._length = 0
+        self.truncate(0)
     }
 
     # Keep the requested prefix; never expose a slot past the logical length.
@@ -118,7 +119,7 @@ imply ArrayList<T> {
         }
 
         let removed: T = self._storage.read_slot(size - 1)
-        self._length = size - 1
+        self.truncate(size - 1)
         return Some(removed)
     }
 
@@ -134,15 +135,26 @@ imply ArrayList<T> {
             self.reserve_grow()
         }
 
-        # 从尾部开始逐格右移，为 ordinal - 1 处腾位；尾格落进前沿槽即完成初始化。
-        let mut cursor: usize = size
+        let offset: usize = ordinal - 1
+        if offset == size {
+            self._storage.initialize_slot(size, value)
+            self._length = size + 1
+            return
+        }
+
+        # Keep the former tail as a value while shifting the visible slots.
+        # Reads may materialize values. Keep the size and published range
+        # unchanged until those reads complete and the new tail is ready.
+        let last: T = self._storage.read_slot(size - 1)
+        let mut cursor: usize = size - 1
         while cursor >= ordinal {
             let moved: T = self._storage.read_slot(cursor - 1)
-            self._storage.write_slot(cursor, moved)
+            self._storage.replace_slot(cursor, moved)
             cursor = cursor - 1
         }
 
-        self._storage.write_slot(ordinal - 1, value)
+        self._storage.replace_slot(offset, value)
+        self._storage.initialize_slot(size, last)
         self._length = size + 1
     }
 
@@ -157,11 +169,11 @@ imply ArrayList<T> {
         let mut cursor: usize = ordinal - 1
         while cursor < size - 1 {
             let moved: T = self._storage.read_slot(cursor + 1)
-            self._storage.write_slot(cursor, moved)
+            self._storage.replace_slot(cursor, moved)
             cursor = cursor + 1
         }
 
-        self._length = size - 1
+        self.truncate(size - 1)
         return Some(removed)
     }
 
@@ -195,8 +207,8 @@ imply ArrayList<T> {
             right = right - 1
             let kept: T = self._storage.read_slot(left)
             let other: T = self._storage.read_slot(right)
-            self._storage.write_slot(left, other)
-            self._storage.write_slot(right, kept)
+            self._storage.replace_slot(left, other)
+            self._storage.replace_slot(right, kept)
             left = left + 1
         }
     }
@@ -240,7 +252,7 @@ imply ArrayList<T> {
     # 这是显式的最终化拷贝（一次性），与逐 push 复制整表无关。
     micro to_array(self): [T] {
         let mut copied: Storage<T> = Storage::reserve_slots(self._length, false)
-        self.copy_elements(copied)
+        self.initialize_copy(copied)
         return Array::<T> { _storage: copied }
     }
 
@@ -259,11 +271,11 @@ imply ArrayList<T> {
         self.grow_to(next)
     }
 
-    micro copy_elements(self, mut destination: Storage<T>): unit {
+    private micro initialize_copy(self, mut destination: Storage<T>): unit {
         if self._length > destination.capacity() { std::types::panic("List copy exceeds capacity") }
         let mut i: usize = 0
         while i < self._length {
-            destination.write_slot(i, self._storage.read_slot(i))
+            destination.initialize_slot(i, self._storage.read_slot(i))
             i = i + 1
         }
     }
@@ -271,7 +283,7 @@ imply ArrayList<T> {
     micro grow_to(mut self, next: usize): unit {
         if next <= self.capacity() { return }
         let mut grown: Storage<T> = Storage::reserve_slots(next, true)
-        self.copy_elements(grown)
+        self.initialize_copy(grown)
         self._storage = grown
     }
 }
@@ -298,7 +310,7 @@ imply ArrayList<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆= 越界：offset 超出元素个数")
         }
 
-        self._storage.write_slot(offset, value)
+        self._storage.replace_slot(offset, value)
     }
 
     # 与 `⁅ ⁆` 同源：命名方法形态，互为委托，不维护第二套索引访问逻辑。

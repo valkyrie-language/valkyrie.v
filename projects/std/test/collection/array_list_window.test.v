@@ -16,3 +16,32 @@ micro `list window stays with the previous storage after growth`() {
     window⁅0⁆ = 31
     if list⁅0⁆ != 29 || list⁅1⁆ != 23 { panic("old window must retain the old allocation") }
 }
+
+[test]
+micro `list insertion publishes only the new tail and truncation preserves old windows`() {
+    let mut list: ArrayList<i64> = ArrayList::new(4)
+    list.insert(1, 10)
+    list.insert(2, 30)
+    let window: ArrayView<i64> = list.view().suffix_view(1)
+    list.insert(2, 20)
+    list.insert(1, 5)
+    if list.length() != 4 || list⁅0⁆ != 5 || list⁅1⁆ != 10 || list⁅2⁆ != 20 || list⁅3⁆ != 30 {
+        panic("insertion lost or duplicated an element")
+    }
+    if window.length() != 1 || window⁅0⁆ != 10 {
+        panic("in-place insertion did not update the shared slot")
+    }
+    if list.remove(1).unwrap() != 5 || list.pop().unwrap() != 30 {
+        panic("removal returned the wrong element")
+    }
+    let copy: [i64] = list.to_array()
+    list.clear()
+    list.reserve(9)
+    list.push(99)
+    if list.length() != 1 || list⁅0⁆ != 99 || window⁅0⁆ != 20 {
+        panic("clearing and replacing the storage invalidated an old window")
+    }
+    if copy.length() != 2 || copy⁅0⁆ != 10 || copy⁅1⁆ != 20 {
+        panic("to_array did not preserve the independent copy")
+    }
+}

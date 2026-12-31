@@ -72,7 +72,7 @@ imply ArrayView<T>: std::operator::Cardinal {
         }
 
         let index: usize = self._offset + offset
-        self._storage.write_slot(index, value)
+        self._storage.replace_slot(index, value)
     }
 
     micro get_cardinal(self, offset: usize): T {

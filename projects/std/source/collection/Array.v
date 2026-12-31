@@ -105,7 +105,7 @@ imply Array<T>: std::operator::Cardinal {
             std::types::panic("Cardinal ⁅ ⁆= 越界：offset 超出元素个数")
         }
 
-        self._storage.write_slot(offset, value)
+        self._storage.replace_slot(offset, value)
     }
 
     # 与 `⁅ ⁆` 同源：命名方法形态，互为委托，不维护第二套索引访问逻辑。
