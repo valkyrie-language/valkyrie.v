@@ -27,7 +27,12 @@ micro node_build_options(options: utf8) -> Result<NodeBuildOptions, utf8> {
             while index < fields.length() {
                 let field: VonField = fields⁅index⁆
                 index = index + 1
-                if field.name != "languageOptions" { continue }
+                if field.name != "languageOptions" {
+                    if field.name == "buildHost" || field.name == "entry" || field.name == "tests" || field.name == "verbose" {
+                        continue
+                    }
+                    return Fail("Unsupported Node build option")
+                }
                 if found || !von_is_object(field.value) { return Fail("invalid languageOptions") }
                 found = true
                 let entries: [VonField] = von_as_object(field.value)
