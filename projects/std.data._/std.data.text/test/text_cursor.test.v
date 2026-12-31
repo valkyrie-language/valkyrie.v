@@ -526,3 +526,26 @@ micro test_cst_children_cover_counterexamples() -> unit {
         panic("non-zero-width missing node must not validate")
     }
 }
+
+[test]
+micro skip_scalar_preserves_bounded_observations() -> unit {
+    let source: TextSource = text_source_new(new_data_source_identity(17, "scalar-skip"), 0, "a中😀\u0000z")
+    let mut cursor: TextCursor = text_cursor_bounded(source, 1, 9).unwrap()
+    let start: TextCursorCheckpoint = cursor.checkpoint()
+    if !cursor.skip_scalar() || cursor.position() != 4 || cursor.examined_end != 4 {
+        panic("skip must observe and consume the three-byte scalar")
+    }
+    if !cursor.skip_scalar() || cursor.position() != 8 || cursor.examined_end != 8 {
+        panic("skip must observe and consume the four-byte scalar")
+    }
+    if !cursor.skip_scalar() || cursor.position() != 9 || cursor.observed_end_of_input {
+        panic("NUL consumes one byte without implying EOF")
+    }
+    if cursor.skip_scalar() || !cursor.observed_end_of_input || cursor.examined_end != 9 {
+        panic("skip at the window boundary must not observe the following byte")
+    }
+    cursor.restore(start)
+    if cursor.advance().unwrap() != '中' || cursor.position() != 4 || cursor.examined_end != 9 || !cursor.observed_end_of_input {
+        panic("restore must retain observations, and advance still returns the scalar")
+    }
+}

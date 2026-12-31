@@ -154,15 +154,19 @@ imply TextCursor {
         return Some(self.source.character_at_byte(offset))
     }
 
+    # Consume one scalar without decoding its value. Observe the same byte
+    # range and end condition as advance, including at a bounded view's end.
+    micro skip_scalar(mut self) -> bool {
+        let width: usize = self.observe_scalar(self.byte_offset)
+        if width == 0 { return false }
+        self.byte_offset = self.byte_offset + width
+        return true
+    }
+
     # 消费当前码点并前进；界尽头返回 None。
     micro advance(mut self) -> Option<char> {
-        if self.byte_offset >= self.bound_end {
-            self.observed_end_of_input = true
-            return None
-        }
         let offset: usize = self.byte_offset
-        let width: usize = self.observe_scalar(offset)
-        self.byte_offset = offset + width
+        if !self.skip_scalar() { return None }
         return Some(self.source.character_at_byte(offset))
     }
 

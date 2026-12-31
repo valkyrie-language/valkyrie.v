@@ -149,7 +149,7 @@ imply ValkyrieLexer {
     micro take(mut self, count: usize) -> unit {
         let mut index: usize = 0
         while index < count {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
             index = index + 1
         }
     }
@@ -275,7 +275,7 @@ imply ValkyrieLexer {
         let quote: char = self.current()
         let mut run: usize = 0
         while !self.at_end() && self.current() == quote {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
             run = run + 1
         }
         if run == 2 as usize {
@@ -285,7 +285,7 @@ imply ValkyrieLexer {
         let mut consecutive: usize = 0
         while !self.at_end() {
             let c: char = self.current()
-            self.scanner.advance()
+            self.scanner.skip_scalar()
             if c == quote {
                 consecutive = consecutive + 1
                 if consecutive == run {
@@ -308,7 +308,7 @@ imply ValkyrieLexer {
     }
 
     micro scan_backtick(mut self, start_byte: usize) -> unit {
-        self.scanner.advance()
+        self.scanner.skip_scalar()
         let content_start: usize = self.scanner.position()
         let mut ordinary_name: bool = true
         let mut first_char: bool = true
@@ -323,7 +323,7 @@ imply ValkyrieLexer {
             else if !is_valkyrie_identifier_continue(c) {
                 ordinary_name = false
             }
-            self.scanner.advance()
+            self.scanner.skip_scalar()
         }
         if self.at_end() {
             let stop_byte: usize = self.scanner.position()
@@ -332,7 +332,7 @@ imply ValkyrieLexer {
             return
         }
         let content_stop: usize = self.scanner.position()
-        self.scanner.advance()
+        self.scanner.skip_scalar()
         let stop_byte: usize = self.scanner.position()
         self.push_backtick(start_byte, stop_byte, content_start, content_stop, first_char || !ordinary_name)
     }
@@ -347,7 +347,7 @@ imply ValkyrieLexer {
                 if m == 'x' || m == 'X' || m == 'b' || m == 'B' || m == 'o' || m == 'O' {
                     self.take(2)
                     while !self.at_end() && is_valkyrie_identifier_continue(self.current()) {
-                        self.scanner.advance()
+                        self.scanner.skip_scalar()
                     }
                     self.push_token(Integer, start_byte, self.scanner.position())
                     return
@@ -355,15 +355,15 @@ imply ValkyrieLexer {
             }
         }
         while !self.at_end() && (is_valkyrie_digit(self.current()) || self.current() == '_') {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
         }
         if !self.at_end() && self.current() == '.' {
             let after: Option<char> = self.scanner.lookahead(1)
             if after.is_some() && is_valkyrie_digit(after.unwrap()) {
                 is_float = true
-                self.scanner.advance()
+                self.scanner.skip_scalar()
                 while !self.at_end() && (is_valkyrie_digit(self.current()) || self.current() == '_') {
-                    self.scanner.advance()
+                    self.scanner.skip_scalar()
                 }
             }
         }
@@ -373,12 +373,12 @@ imply ValkyrieLexer {
                 let e_next: char = after.unwrap()
                 if is_valkyrie_digit(e_next) || e_next == '+' || e_next == '-' {
                     is_float = true
-                    self.scanner.advance()
+                    self.scanner.skip_scalar()
                     if !self.at_end() && (self.current() == '+' || self.current() == '-') {
-                        self.scanner.advance()
+                        self.scanner.skip_scalar()
                     }
                     while !self.at_end() && (is_valkyrie_digit(self.current()) || self.current() == '_') {
-                        self.scanner.advance()
+                        self.scanner.skip_scalar()
                     }
                 }
             }
@@ -390,7 +390,7 @@ imply ValkyrieLexer {
             }
         }
         while !self.at_end() && is_valkyrie_identifier_continue(self.current()) {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
         }
         let stop_byte: usize = self.scanner.position()
         if is_float {
@@ -414,7 +414,7 @@ imply ValkyrieLexer {
             }
         }
         if ch_code == 0xFEFF {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
             self.push_token(Whitespace, start_byte, self.scanner.position())
             return
         }
@@ -435,9 +435,9 @@ imply ValkyrieLexer {
                     return
                 }
             }
-            self.scanner.advance()
+            self.scanner.skip_scalar()
             while !self.at_end() && self.current() != '\n' {
-                self.scanner.advance()
+                self.scanner.skip_scalar()
             }
             self.push_token(LineComment, start_byte, self.scanner.position())
             return
@@ -451,7 +451,7 @@ imply ValkyrieLexer {
                 return
             }
             while !self.at_end() {
-                self.scanner.advance()
+                self.scanner.skip_scalar()
             }
             let stop_byte: usize = self.scanner.position()
             self.push_token(Invalid, start_byte, stop_byte)
@@ -589,10 +589,10 @@ imply ValkyrieLexer {
         }
 
         # 非法单元：产出 Invalid token，登记诊断，然后恢复扫描。
-        self.scanner.advance()
+        self.scanner.skip_scalar()
         let stop_byte: usize = self.scanner.position()
         if stop_byte == start_byte {
-            self.scanner.advance()
+            self.scanner.skip_scalar()
         }
         let final_stop: usize = self.scanner.position()
         self.push_token(Invalid, start_byte, final_stop)

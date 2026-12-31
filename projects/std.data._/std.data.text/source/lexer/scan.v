@@ -78,6 +78,10 @@ imply LexScanner<State> {
         return self._cursor.advance()
     }
 
+    micro skip_scalar(mut self) -> bool {
+        return self._cursor.skip_scalar()
+    }
+
     micro checkpoint(self) -> LexScannerCheckpoint<State> {
         return LexScannerCheckpoint {
             cursor: self._cursor.checkpoint(),
@@ -117,12 +121,7 @@ imply LexScanner<State> {
             match self._cursor.peek() {
                 case Some(ch):
                     if accept(ch) {
-                        match self._cursor.advance() {
-                            case Some(consumed):
-                                ()
-                            case None:
-                                running = false
-                        }
+                        if !self._cursor.skip_scalar() { running = false }
                     }
                     else {
                         running = false
@@ -154,12 +153,8 @@ imply LexScanner<State> {
         }
         let mut consumed: usize = 0
         while consumed < length {
-            match self._cursor.advance() {
-                case Some(ch):
-                    consumed = self.position() - offset
-                case None:
-                    return false
-            }
+            if !self._cursor.skip_scalar() { return false }
+            consumed = self.position() - offset
         }
         return true
     }
@@ -175,12 +170,7 @@ imply LexScanner<State> {
             case None:
                 return None
         }
-        match self._cursor.advance() {
-            case Some(ch):
-                ()
-            case None:
-                return None
-        }
+        if !self._cursor.skip_scalar() { return None }
         let consumed: usize = self.scan_while(continue_char)
         return Some(new_span(start, self.position()))
     }
@@ -219,12 +209,7 @@ imply LexScanner<State> {
                         running = false
                     }
                     else {
-                        match self._cursor.advance() {
-                            case Some(consumed):
-                                ()
-                            case None:
-                                running = false
-                        }
+                        if !self._cursor.skip_scalar() { running = false }
                     }
                 case None:
                     running = false
@@ -257,12 +242,9 @@ imply LexScanner<State> {
                 depth = depth + 1
             }
             else {
-                match self._cursor.advance() {
-                    case Some(consumed):
-                        ()
-                    case None:
-                        self.restore(checkpoint)
-                        return None
+                if !self._cursor.skip_scalar() {
+                    self.restore(checkpoint)
+                    return None
                 }
             }
         }
