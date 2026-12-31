@@ -172,24 +172,20 @@ micro locale_bundle_decode(bytes: [u8]) -> Result<[LocaleBundleEntry], utf8> {
     let mut resources: ArrayList<LocaleBundleEntry> = ArrayList::new(count as usize)
     let mut index: usize = 0
     while index < count as usize {
-        let language: utf8;
-        let package_name: utf8;
-        let key: utf8;
-        let template: utf8;
-        match locale_bundle_read_text(cursor) {
-            case Fine(value): language = value
+        let language: utf8 = match locale_bundle_read_text(cursor) {
+            case Fine(value): value
             case Fail(detail): return Fail(detail)
         }
-        match locale_bundle_read_text(cursor) {
-            case Fine(value): package_name = value
+        let package_name: utf8 = match locale_bundle_read_text(cursor) {
+            case Fine(value): value
             case Fail(detail): return Fail(detail)
         }
-        match locale_bundle_read_text(cursor) {
-            case Fine(value): key = value
+        let key: utf8 = match locale_bundle_read_text(cursor) {
+            case Fine(value): value
             case Fail(detail): return Fail(detail)
         }
-        match locale_bundle_read_text(cursor) {
-            case Fine(value): template = value
+        let template: utf8 = match locale_bundle_read_text(cursor) {
+            case Fine(value): value
             case Fail(detail): return Fail(detail)
         }
         resources.push(LocaleBundleEntry {
