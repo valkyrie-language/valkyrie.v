@@ -67,6 +67,11 @@ imply u32: Comparable {
 }
 
 imply u64: Comparable {
+    infix `<`(self, other: Self): bool { return residue_precedes_unsigned(self, other) }
+    infix `<=`(self, other: Self): bool { return !residue_precedes_unsigned(other, self) }
+    infix `>`(self, other: Self): bool { return residue_precedes_unsigned(other, self) }
+    infix `>=`(self, other: Self): bool { return !residue_precedes_unsigned(self, other) }
+
     micro compare(self, other: Self): Ordering {
         if residue_precedes_unsigned(self, other) {
             return Less
