@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readArtifactEvidence } from './bootstrap-semantic-evidence.mjs';
+import { readArtifactEvidence } from '../../bootstrap-semantic-evidence.mjs';
 
 const [addon, frozenInput, mode] = process.argv.slice(2);
 const modes = ['default', 'provided', 'fallback', 'contract', 'wrong-argument'];
@@ -12,7 +12,7 @@ assert.ok(addon && frozenInput && modes.includes(mode),
 const require = createRequire(import.meta.url);
 const compiler = require(resolve(addon));
 const target = 'x86_64-pc-windows-msvc';
-const dir = mkdtempSync(fileURLToPath(new URL('../.cache/bootstrap/generic-record-', import.meta.url)));
+const dir = mkdtempSync(fileURLToPath(new URL('../../../.cache/bootstrap/generic-record-', import.meta.url)));
 console.log(dir, mode);
 const input = join(dir, 'input'), app = join(input, 'probe'), out = join(dir, 'delivery');
 cpSync(resolve(frozenInput), input, { recursive: true });

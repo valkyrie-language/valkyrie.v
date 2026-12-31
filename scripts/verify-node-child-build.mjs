@@ -6,21 +6,24 @@ import {createRequire} from 'node:module';
 import {basename, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {writeNodeArithmeticFixture} from './bootstrap-lib.mjs';
-import {sdkManifest} from './g0-check/host-sdk.mjs';
+import {readCheckedG1, snapshotManifest} from './g0-check/workspace.mjs';
 import {verifyBootstrapPackageGraph} from './bootstrap-semantic-evidence.mjs';
 
-const [addonPath, cliPath, sourceRoot = fileURLToPath(new URL('..', import.meta.url))] = process.argv.slice(2);
-if (!addonPath) throw new Error('Usage: node verify-node-child-build.mjs <legion.node> [legion.mjs] [sourceRoot]');
+const [directory, expectedReceipt, cliPath] = process.argv.slice(2);
+assert.ok(directory && expectedReceipt && process.argv.length <= 5,
+    'Usage: node verify-node-child-build.mjs <chain> <G1 receipt hash> [legion.mjs]');
+const chain = resolve(directory);
+const {receipt, compiler, predecessor, files, members} = readCheckedG1(chain, expectedReceipt);
 const cache = fileURLToPath(new URL('../.cache/bootstrap/', import.meta.url));
 mkdirSync(cache, {recursive: true});
 const root = mkdtempSync(join(cache, 'legion-child-build-'));
 console.log('Fixture and outputs:', root);
 const input = join(root, 'input');
-mkdirSync(input);
-for (const tree of ['legions.von', 'projects', 'examples']) {
-    cpSync(join(sourceRoot, tree), join(input, tree), {recursive: true, filter: path => basename(path) !== '.cache'});
-}
-const fullTarget = 'x86_64-pc-windows-msvc';
+cpSync(join(chain, 'input'), input, {recursive: true, filter: path => basename(path) !== '.cache'});
+assert.deepEqual(snapshotManifest(input), files);
+members.set('sample', 'fixture/app');
+members.set('math', 'fixture/lib');
+const fullTarget = receipt.target;
 const filename = 'child.win32-x64-msvc.node';
 const {app, main: mainPath, math: mathPath, mainSource, dependencySource} = writeNodeArithmeticFixture(join(input, 'fixture'), fullTarget);
 const artifact = out => join(out, fullTarget, filename);
@@ -28,15 +31,15 @@ const resultPath = out => join(out, fullTarget, 'backend-result.txt');
 const setDependency = expr => writeFileSync(mathPath, dependencySource(expr));
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const require = createRequire(import.meta.url);
-const addon = require(resolve(addonPath));
+const addon = require(compiler);
 
 function fixtureManifest() {
-    return sdkManifest(input, input).filter(([file]) => !file.split('/').includes('.cache'));
+    return snapshotManifest(input);
 }
 
 function verifyRequest(out, before) {
     const request = readFileSync(join(out, fullTarget, 'backend-request.txt'), 'utf8');
-    verifyBootstrapPackageGraph(request, input, app, new Map(before));
+    verifyBootstrapPackageGraph(request, input, app, new Map(before), members);
 }
 
 const one = join(root, 'one');
@@ -133,4 +136,5 @@ if (cliPath) {
     assert.deepEqual(readCompileFailure(cliOut, brokenHash), apiDiagnostic);
     assert.equal(hash(artifact(cliOut)), cliHash);
 }
-console.log('Two generations built, checked in both load orders, and retained on compile failure.');
+assert.equal(hash(compiler), predecessor.artifactDigest);
+console.log('Two fixture revisions built, checked in both load orders, and retained on compile failure.');

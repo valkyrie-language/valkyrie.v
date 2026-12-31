@@ -9,7 +9,7 @@ assert.ok(addon && frozenInput, 'Usage: node verify-node-unit-calls.mjs <compile
 const require = createRequire(import.meta.url);
 const compiler = require(resolve(addon));
 const target = 'x86_64-pc-windows-msvc';
-const cache = fileURLToPath(new URL('../.cache/bootstrap/', import.meta.url));
+const cache = fileURLToPath(new URL('../../../.cache/bootstrap/', import.meta.url));
 const root = mkdtempSync(join(cache, 'node-unit-'));
 console.log(root);
 const input = join(root, 'input');

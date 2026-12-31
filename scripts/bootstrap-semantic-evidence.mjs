@@ -170,7 +170,7 @@ function verifyDirectEdges(packages, root, snapshot, files, target) {
     }
 }
 
-export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot, frozenFiles) {
+export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot, frozenFiles, members) {
     const lines = request.split(/\r?\n/);
     const field = (name, rows = lines) => {
         const prefix = name + ': ';
@@ -206,6 +206,7 @@ export function verifyBootstrapPackageGraph(request, snapshotRoot, expectedRoot,
         assert.ok(parts && !packages.has(id), 'Invalid or duplicate package identity');
         const [, directory, name, version, digest] = parts;
         const path = rel(directory);
+        assert.equal(path, members.get(name), 'Unexpected workspace package: ' + name);
         assert.ok(!directories.has(path), 'Duplicate package directory: ' + path);
         directories.add(path);
         assert.equal(rel(field('package_dir', rows)), path);

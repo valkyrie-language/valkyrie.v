@@ -3,13 +3,13 @@ import {createRequire} from 'node:module';
 import {cpSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join, resolve} from 'node:path';
-import {readArtifactEvidence} from './bootstrap-semantic-evidence.mjs';
+import {readArtifactEvidence} from '../../bootstrap-semantic-evidence.mjs';
 const [addon, frozenInput, mode] = process.argv.slice(2);
 const modes = ['selected', 'optimized', 'default', 'missing', 'address', 'ordinary', 'wrong-selected', 'ambiguous-type', 'unrelated'];
 assert.ok(addon && frozenInput && modes.includes(mode),
     'Usage: node verify-node-provider-representation.mjs <compiler addon> <frozen input> <' + modes.join('|') + '>');
 const require = createRequire(import.meta.url);
-const base = fileURLToPath(new URL('../.cache/bootstrap/', import.meta.url));
+const base = fileURLToPath(new URL('../../../.cache/bootstrap/', import.meta.url));
 const compiler = require(resolve(addon));
 const target = 'x86_64-pc-windows-msvc';
 const dir=mkdtempSync(join(base,'provider-representation-'));

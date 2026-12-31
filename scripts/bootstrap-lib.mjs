@@ -109,7 +109,6 @@ export const OFFICIAL_SCRIPT_ENTRIES = [
     'gen-unicode-types.mjs',
     'lane-managed-probe.mjs',
     'run-runtime-matrix.mjs',
-    'verify-g2-isolation.mjs',
     'verify-node-child-build.mjs',
     'verify-operator-binding.mjs',
     'verify-node-call-boundaries.mjs',

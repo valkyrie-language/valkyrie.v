@@ -98,8 +98,14 @@ test('package graph accepts only sources present in the frozen package closure',
         ['projects/lib/legion.von', libHash], ['projects/lib/script/case/source/code.ggs', sourceHash],
         ['projects/lib/test/ignored.test.v', sourceHash], ['projects/unrelated/source/other.v', sourceHash],
     ]);
-    const verify = (text = request, input = frozen) => verifyBootstrapPackageGraph(text, root, project, input);
+    const members = new Map([['app', 'projects/app'], ['lib', 'projects/lib']]);
+    const verify = (text = request, input = frozen) => verifyBootstrapPackageGraph(text, root, project, input, members);
     assert.equal(verify().length, 2);
+    const replacement = join(root, 'other', 'lib');
+    const replacementHash = manifest(replacement, '{name:"lib",version:"workspace"}');
+    const substituted = new Map([...frozen, ['other/lib/legion.von', replacementHash],
+        ['other/lib/script/case/source/code.ggs', sourceHash]]);
+    assert.throws(() => verify(request.replaceAll(library, replacement), substituted), /Unexpected workspace package: lib/);
     assert.throws(() => verify(request.replace('package_dependency.other: ' + lib, '')), /Wrong direct dependencies/);
     assert.throws(() => verify(request.replace('package_dependency.lib:', 'package_dependency.renamed:')), /Wrong direct dependencies/);
     const inputs = new Map([...frozen, ['projects/lib/source/leaf.s', sourceHash]]);

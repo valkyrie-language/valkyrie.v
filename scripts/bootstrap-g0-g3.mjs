@@ -2,17 +2,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArtifactEvidence, verifyBootstrapPackageGraph } from './bootstrap-semantic-evidence.mjs';
 import { writeNodeArithmeticFixture } from './bootstrap-lib.mjs';
 import { parseArgs } from 'node:util';
-import { sdkManifest } from './g0-check/host-sdk.mjs';
+import { checkedMembers, checkedWorkspace, contained, pinSeedWorkspace, readSeedDelivery, rejectLoaderOverrides,
+    snapshotManifest, verifyWorkspaceCheck } from './g0-check/workspace.mjs';
 
 // One process per generation. Each build has a fresh input and an exclusive
-// output directory. Only G1 accepts a seed or a host SDK.
+// output directory. Only G1 accepts a seed.
 const cache = resolve(dirname(fileURLToPath(import.meta.url)), '../.cache/bootstrap');
 const workBudgets = new Map([
     ['specialization-budget', 'specialization_budget'],
@@ -35,9 +36,7 @@ const hash = file => digest(readFileSync(file));
 const sha256 = /^[0-9a-f]{64}$/;
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     /^(path|systemroot|windir|comspec|pathext|number_of_processors|processor_architecture|os|lang|lc_all)$/i.test(key)));
-if (['NODE_OPTIONS', 'NODE_PATH', 'VALKYRIE_NATIVE'].some(key => process.env[key])) {
-    throw new Error('Run bootstrap without Node loader or native addon overrides');
-}
+rejectLoaderOverrides();
 if (stage === 'G1') {
     assert.deepEqual(Object.keys(args).filter(key => !workBudgets.has(key)).sort(), ['check', 'check-sha256', 'seed']);
     for (const key of workBudgets.keys()) {
@@ -61,6 +60,24 @@ function predecessor() {
     assert.equal(digest(bytes), args['previous-sha256'], 'Predecessor receipt changed');
     return JSON.parse(bytes);
 }
+function verifyHistory(latest, count) {
+    let current = latest;
+    for (let i = count; i > 0; i--) {
+        assert.equal(current.phase, 'G' + i + ': complete', 'Predecessor is incomplete');
+        assert.ok(!current.error && current.success === false);
+        assert.ok(!current.hostSdk && !current.generations[1]?.hostSdkDigest && sha256.test(current.membersDigest),
+            'Expected workspace-only bootstrap history');
+        for (const key of ['kind', 'target', 'hostAbi', 'languageOptions', 'sourceCheck', 'membersDigest',
+            'seedConfigDigest', 'checkedInputDigest', 'inputDigest', 'inputManifest', 'manifestDigest']) {
+            assert.deepEqual(current[key], latest[key], 'Bootstrap policy or inputs changed: ' + key);
+        }
+        assert.deepEqual(current.generations, latest.generations.slice(0, i + 1), 'Generation history changed');
+        if (i === 1) break;
+        const prior = readFileSync(join(output, 'G' + (i - 1) + '-report.json'));
+        assert.equal(digest(prior), current.previousDigest, 'Prior stage receipt changed');
+        current = JSON.parse(prior);
+    }
+}
 const report = stage === 'G1' ? {
     kind: 'valkyrie.bootstrap.g0-g3/v0', target, hostAbi, success: false,
     languageOptions: Object.fromEntries([...workBudgets].filter(([key]) => args[key] !== undefined)
@@ -76,6 +93,7 @@ if (expected) {
     assert.equal(report.hostAbi, hostAbi);
     assert.ok(!report.error && !report.success);
     assert.equal(hash(join(output, 'G' + expected + '-report.json')), args['previous-sha256'], 'Stage receipt changed');
+    verifyHistory(report, expected);
     assert.equal(report.inputManifest, 'frozen-input.json');
     assert.equal(hash(join(output, report.inputManifest)), report.manifestDigest, 'Frozen manifest changed');
     report.previousDigest = args['previous-sha256'];
@@ -89,23 +107,10 @@ function save(phase) {
     console.log(phase);
 }
 
-function snapshotManifest(input) {
-    const files = [];
-    function walk(dir) {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-            if (entry.isDirectory() && entry.name === '.cache') continue;
-            const path = join(dir, entry.name);
-            if (entry.isDirectory()) walk(path);
-            else if (entry.isFile()) files.push(relative(input, path).split(sep).join('/'));
-            else throw new Error('Unsupported source entry: ' + path);
-        }
-    }
-    walk(input);
-    return files.sort().map(file => [file, hash(join(input, file))]);
-}
-
 function verifyInput(input) {
-    assert.equal(digest(JSON.stringify(snapshotManifest(input))), report.inputDigest, 'Frozen source inputs changed');
+    const files = snapshotManifest(input);
+    assert.equal(digest(JSON.stringify(files)), report.inputDigest, 'Frozen source inputs changed');
+    return files;
 }
 
 function copySources(source, dest) {
@@ -132,15 +137,6 @@ function run(args, phase) {
     if (result.error || result.status !== 0) {
         throw new Error(phase + ': ' + (result.error?.message ?? result.signal ?? result.status));
     }
-}
-
-function contained(base, path, suffix) {
-    assert.equal(typeof path, 'string');
-    const file = realpathSync(resolve(base, path));
-    const rel = relative(realpathSync(base), file);
-    assert.ok(rel && !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep), 'Artifact escaped its delivery: ' + path);
-    if (suffix) assert.equal(extname(file), suffix);
-    return { file, rel: rel.split(sep).join('/') };
 }
 
 function field(text, name) {
@@ -174,7 +170,7 @@ const buildProgram = [
     'if (a.buildProject(process.argv[2], "node", process.argv[3], JSON.stringify({buildHost:process.argv[4],verbose:true,languageOptions:JSON.parse(process.argv[5])})) !== 0n) process.exitCode = 1;',
 ].join('');
 
-function buildWith(previous, generation, frozen) {
+function buildWith(previous, generation, frozen, members) {
     const out = join(output, generation);
     const input = inputFor(generation);
     mkdirSync(out);
@@ -183,7 +179,7 @@ function buildWith(previous, generation, frozen) {
     verifyInput(input);
     assert.equal(hash(previous.file), previous.artifactDigest);
     const delivery = readVDelivery(out);
-    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen);
+    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen, members);
     assert.notEqual(delivery.artifactDigest, report.generations[0].artifactDigest, 'Seed artifact substituted');
     report.generations.push({
         generation, artifact: delivery.rel, artifactDigest: delivery.artifactDigest,
@@ -199,10 +195,13 @@ function buildFirst() {
     assert.equal(dirname(check), realpathSync(cache), 'Expected G0 check under .cache/bootstrap');
     const receipt = join(check, 'report.json');
     const bytes = readFileSync(receipt);
-    assert.equal(digest(bytes), args['check-sha256']);
-    const checked = JSON.parse(bytes);
-    assert.equal(checked.kind, 'valkyrie.g0-source-check/v0');
-    assert.ok(checked.success && checked.phase === 'checked');
+    const checked = checkedWorkspace(bytes, args['check-sha256']);
+    const memberBytes = readFileSync(join(check, 'members.json'));
+    const members = checkedMembers(memberBytes, checked.membersDigest);
+    writeFileSync(join(output, 'members.json'), memberBytes, {flag: 'wx'});
+    const lock = readFileSync(new URL('./g0-check/Cargo.lock', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    assert.equal(digest(lock), checked.lockDigest, 'G0 dependency lock changed');
+    assert.equal(checked.revision, lock.match(/rust-boost\?rev=([a-f0-9]{40})#/)[1]);
     const native = realpathSync(args.seed);
     const g0Digest = hash(native);
     assert.equal(g0Digest, checked.seed);
@@ -210,10 +209,12 @@ function buildFirst() {
     const identity = api.legionCompilerBuildIdentity();
     assert.equal(identity, checked.revision);
     report.sourceCheck = args['check-sha256'];
+    writeFileSync(join(output, 'G0-report.json'), bytes, {flag: 'wx'});
     report.generations.push({ generation: 'G0', artifact: native, artifactDigest: g0Digest, identity });
     copySources(join(check, 'input'), snapshot);
     const manifest = snapshotManifest(snapshot);
-    assert.equal(digest(JSON.stringify(manifest.map(([path, sha]) => ['input/' + path, sha]))), checked.inputDigest);
+    const checkedFiles = manifest.map(([path, sha]) => ['input/' + path, sha]);
+    assert.equal(digest(JSON.stringify(checkedFiles)), checked.inputDigest);
     report.checkedInputDigest = checked.inputDigest;
     report.inputDigest = digest(JSON.stringify(manifest));
     report.inputManifest = 'frozen-input.json';
@@ -224,16 +225,15 @@ function buildFirst() {
     const g1Out = join(output, 'G1');
     const host = join(output, 'G0-host');
     mkdirSync(host);
-    report.hostSdk = checked.hostSdk;
-    if (checked.hostSdk) copySources(join(check, 'sdk'), join(host, 'sdk'));
+    report.membersDigest = checked.membersDigest;
+    report.seedConfigDigest = pinSeedWorkspace(host, Object.fromEntries(members), new Map(checkedFiles)).digest;
+    assert.equal(report.seedConfigDigest, checked.seedConfigDigest, 'Seed configuration differs from checked members');
     const config = '.config/legion/legions.von';
-    cpSync(join(check, config), join(host, config));
     const g1Input = join(host, 'input');
     copySources(snapshot, g1Input);
     function verifyHost() {
         verifyInput(g1Input);
         assert.equal(hash(join(host, config)), checked.seedConfigDigest);
-        if (checked.hostSdk) assert.equal(digest(JSON.stringify(sdkManifest(host, join(host, 'sdk')))), checked.hostSdk.digest);
         assert.equal(hash(native), g0Digest);
     }
     verifyHost();
@@ -255,37 +255,36 @@ function buildFirst() {
     assert.equal(entry.signatureAvailable, true);
     assert.deepEqual(entry.parameters, ['utf8', 'utf8', 'utf8', 'utf8']);
     assert.equal(entry.returns, 'i64');
-    const { file, rel } = contained(g1Out, entry.physicalArtifact, '.node');
-    const artifactDigest = hash(file);
+    const {file, rel, artifactDigest, deliveryDigest} = readSeedDelivery(g1Out, entry.physicalArtifact);
     assert.notEqual(artifactDigest, g0Digest);
-    const delivery = JSON.parse(readFileSync(join(g1Out, '.nyar-delivery.json'), 'utf8'));
-    assert.equal(delivery.schema_version, 1);
-    for (const name of [rel, 'run-contracts.txt', 'compile-evidence.txt']) {
-        const [item, ...duplicates] = delivery.files.filter(item => item.name === name);
-        assert.ok(item && !duplicates.length && sha256.test(item.sha256));
-        assert.equal(hash(contained(g1Out, name).file), item.sha256);
-    }
-    report.generations.push({ generation: 'G1', artifact: rel, artifactDigest, compilerDigest: g0Digest, inputDigest: report.inputDigest, hostSdkDigest: report.hostSdk?.digest });
+    report.generations.push({ generation: 'G1', artifact: rel, artifactDigest, compilerDigest: g0Digest,
+        inputDigest: report.inputDigest, deliveryDigest });
     run(['-e', 'if(typeof require(process.argv[1]).buildProject!=="function") process.exitCode=1;', file], 'G1: load compiler');
     assert.equal(hash(file), artifactDigest);
 }
 
-function previous(index, frozen) {
+function previous(index, frozen, members) {
     const generation = 'G' + index;
     const entry = report.generations[index];
     assert.equal(entry.generation, generation);
     assert.equal(entry.compilerDigest, report.generations[index - 1].artifactDigest);
     assert.equal(entry.inputDigest, report.inputDigest);
     const out = join(output, generation);
+    assert.notEqual(entry.artifactDigest, report.generations[0].artifactDigest, 'Seed artifact substituted');
+    if (index === 1) {
+        const delivery = readSeedDelivery(out, entry.artifact);
+        assert.equal(delivery.deliveryDigest, entry.deliveryDigest, 'G1 delivery changed');
+        assert.equal(delivery.artifactDigest, entry.artifactDigest, 'G1 artifact changed');
+        return delivery;
+    }
     const {file} = contained(out, entry.artifact, '.node');
     assert.equal(hash(file), entry.artifactDigest);
-    if (index === 1) return {file, artifactDigest: entry.artifactDigest};
     const input = join(output, generation + '-input');
     verifyInput(input);
     const delivery = readVDelivery(out);
     assert.equal(delivery.file, file);
     assert.equal(delivery.evidenceDigest, entry.evidenceDigest, 'Semantic receipt changed after build');
-    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen);
+    const graph = verifyBootstrapPackageGraph(delivery.request, input, projectIn(input), frozen, members);
     assert.equal(digest(JSON.stringify(graph)), entry.graphDigest, 'Package graph changed after build');
     return {...delivery, out, graph};
 }
@@ -384,7 +383,7 @@ function executeFixture() {
     }
 }
 
-function verify(g2, g3) {
+function verify(g2, g3, members) {
     gates.artifact_generation = true;
     verifyInput(snapshot);
     gates.provenance = true;
@@ -404,7 +403,8 @@ function verify(g2, g3) {
         run(['-e', buildProgram, item.file, fixture.app, fixtureOut, target, '{}'], name + ': load and build a two-package fixture');
         assert.equal(digest(JSON.stringify(snapshotManifest(fixtureInput))), report.fixtureInputDigest, 'Fixture input changed');
         const fixtureDelivery = readVDelivery(fixtureOut, {});
-        verifyBootstrapPackageGraph(fixtureDelivery.request, fixtureInput, fixture.app, new Map(fixtureManifest));
+        verifyBootstrapPackageGraph(fixtureDelivery.request, fixtureInput, fixture.app, new Map(fixtureManifest),
+            new Map([...members, ['sample', 'fixture/app'], ['math', 'fixture/lib']]));
         run(['-e', '(' + executeFixture.toString() + ')()', fixtureDelivery.file], name + ': execute fixture output');
         assert.equal(hash(item.file), item.artifactDigest, 'Compiler changed while building the fixture');
         assert.equal(hash(fixtureDelivery.file), fixtureDelivery.artifactDigest, 'Fixture changed during execution');
@@ -430,11 +430,16 @@ let processIndex = 0;
 try {
     if (stage === 'G1') buildFirst();
     else {
-        verifyInput(snapshot);
-        const frozen = new Map(read(join(output, report.inputManifest)).files);
-        const chain = Array.from({length: expected}, (_, i) => previous(i + 1, frozen));
-        if (stage === 'verify') verify(chain[1], chain[2]);
-        else buildWith(chain.at(-1), stage, frozen);
+        const files = verifyInput(snapshot);
+        assert.deepEqual(read(join(output, report.inputManifest)), {
+            format: 'valkyrie.bootstrap-input/v0', target, hostAbi, inputDigest: report.inputDigest, files,
+        }, 'Manifest does not match the actual frozen workspace');
+        verifyWorkspaceCheck(readFileSync(join(output, 'G0-report.json')), report, files);
+        const frozen = new Map(files);
+        const members = checkedMembers(readFileSync(join(output, 'members.json')), report.membersDigest);
+        const chain = Array.from({length: expected}, (_, i) => previous(i + 1, frozen, members));
+        if (stage === 'verify') verify(chain[1], chain[2], members);
+        else buildWith(chain.at(-1), stage, frozen, members);
     }
     if (stage !== 'verify') save(stage + ': complete');
     const stageReceipt = join(output, stage + '-report.json');

@@ -2,15 +2,11 @@
 // Build once: cargo +nightly build --locked --manifest-path scripts/g0-check/Cargo.toml --target-dir .cache/bootstrap/driver
 // Run: node scripts/g0-check/check.mjs --seed <seed.node> --seed-sha256 <hex>
 //      --checker .cache/bootstrap/driver/debug/g0-check.exe --checker-sha256 <hex> [--output .cache/bootstrap/<name>]
-// Default: current workspace. Optional: --host-sdk-rev <full-commit> or
-// --host-sdk-snapshot <projects-directory> --host-sdk-sha256 <hex>. The latter digest
-// covers compact JSON of sorted [sdk/<package>/<file>, lowercase SHA-256] pairs.
-// Only std and std.adaptor.windows come from the host SDK. Both are required together.
 // Use the native seed for planning. The separately hashed checker calls the same revision's
 // source-to-program API; it never emits, loads, or claims to validate a new generation.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { pinSeedWorkspace, sdkManifest, selectHostSdk } from './host-sdk.mjs';
+import { pinSeedWorkspace, rejectLoaderOverrides, snapshotManifest } from './workspace.mjs';
 import { createHash } from 'node:crypto';
 import { closeSync, cpSync, openSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,8 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({ options: Object.fromEntries([
-    'seed', 'seed-sha256', 'checker', 'checker-sha256', 'output', 'host-sdk-rev',
-    'host-sdk-snapshot', 'host-sdk-sha256',
+    'seed', 'seed-sha256', 'checker', 'checker-sha256', 'output',
 ].map(name => [name, { type: 'string' }])) });
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -33,7 +28,6 @@ const sha = path => digest(readFileSync(path));
 const write = (file, data) => writeFileSync(join(output, file), JSON.stringify(data, null, 2) + '\n');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { maxBuffer: 64 * 1024 ** 2 });
 const rel = file => relative(output, file).split(sep).join('/');
-const manifest = dir => sdkManifest(output, dir);
 
 function tool(key) {
     const file = realpathSync(args[key]);
@@ -41,6 +35,7 @@ function tool(key) {
     return file;
 }
 
+rejectLoaderOverrides();
 const seed = tool('seed');
 const checker = tool('checker');
 const lock = readFileSync(join(here, 'Cargo.lock'), 'utf8').replaceAll('\r\n', '\n');
@@ -64,11 +59,14 @@ try {
     for (const name of ['legions.von', 'projects', 'examples']) {
         cpSync(join(root, name), join(input, name), { recursive: true, filter: file => basename(file) !== '.cache' });
     }
-    const files = manifest(input);
+    const files = snapshotManifest(input, output);
+    const frozen = new Map(files);
     write('input.json', files);
     report.inputDigest = digest(JSON.stringify(files));
-    report.hostSdk = selectHostSdk(root, output, args);
-    const pins = pinSeedWorkspace(output, checker, report.hostSdk);
+    const members = JSON.parse(execFileSync(checker, ['--frozen-members', input], {encoding: 'utf8'}));
+    write('members.json', members);
+    report.membersDigest = sha(join(output, 'members.json'));
+    const pins = pinSeedWorkspace(output, members, frozen);
     report.seedConfigDigest = pins.digest;
     const projectDir = join(input, 'projects/legion._/projects/legion.node');
     save('seed plan');
@@ -116,24 +114,11 @@ try {
     write('checked-plan.json', actual);
     assert.equal(actual.project, plan.project);
     assert.deepEqual(actual.groups.map(({ dependencyKey, fileCount }) => ({ dependencyKey, fileCount })), plan.groups);
-    const sdk = report.hostSdk;
-    const frozen = new Map(files);
-    if (sdk) {
-        const sdkFiles = manifest(join(output, 'sdk'));
-        assert.equal(digest(JSON.stringify(sdkFiles)), sdk.digest);
-        for (const [file, hash] of sdkFiles) frozen.set(file, hash);
-        for (const name of Object.keys(sdk.dependencies)) {
-            const group = actual.groups.find(g => g.dependencyKey === name);
-            assert.equal(rel(realpathSync.native(group.manifestDir)), sdk.dependencies[name].path);
-        }
-    }
     const packages = new Map();
-    report.sourceFiles = { workspace: 0, hostSdk: 0 };
+    report.sourceFiles = { workspace: 0 };
     for (const group of actual.groups) {
         const key = group.dependencyKey;
         assert(!packages.has(key), 'Duplicate package: ' + key);
-        const host = sdk && Object.hasOwn(sdk.dependencies, key);
-        const origin = host ? 'hostSdk' : 'workspace';
         const prefix = pins.dependencies[key]?.path;
         assert.equal(rel(realpathSync.native(group.manifestDir)), prefix, 'Unexpected package source: ' + key);
         const sources = new Set();
@@ -145,30 +130,32 @@ try {
         checkFile(join(group.manifestDir, 'legion.von'));
         for (const path of group.files) sources.add(checkFile(path));
         assert.equal(sources.size, group.fileCount, 'Source count mismatch: ' + key);
-        report.sourceFiles[origin] += sources.size;
-        packages.set(key, { origin, sources, directory: group.manifestDir });
+        report.sourceFiles.workspace += sources.size;
+        packages.set(key, { sources, directory: group.manifestDir });
     }
-    // Trace both ends to checked files. A host implementation is not evidence
-    // that the workspace has a provider for the same declaration.
+    assert.equal(report.sourceFiles.workspace, plan.sourceCount);
+    for (const key of ['legion.node', 'std', 'std.adaptor.windows']) {
+        assert.ok(packages.get(key)?.sources.size, 'Missing checked workspace package: ' + key);
+    }
     const endpoint = key => {
         const pkg = packages.get(key.dependency_key);
         assert(pkg, 'Unknown provider package: ' + key.dependency_key);
         const file = rel(realpathSync.native(join(pkg.directory, key.source_path)));
         assert(pkg.sources.has(file), 'Unchecked provider endpoint: ' + file);
-        return { origin: pkg.origin, file };
+        return { origin: 'workspace', file };
     };
-    report.providerSources = { workspace: 0, hostSdk: 0, mixed: 0 };
     const bindings = actual.providers.map(({ contract_key, key, source_file }, index) => {
         const contract = endpoint(contract_key);
         const implementation = endpoint(key);
         assert.equal(implementation.file, rel(realpathSync.native(source_file)), 'Provider source mismatch');
-        const origin = contract.origin === implementation.origin ? contract.origin : 'mixed';
-        report.providerSources[origin]++;
         return { index, contract, implementation };
     });
     write('provider-sources.json', bindings);
     assert.equal(sha(join(output, '.config/legion/legions.von')), pins.digest, 'Seed configuration changed');
-    assert.equal(digest(JSON.stringify(manifest(input))), report.inputDigest, 'Snapshot changed');
+    assert.equal(digest(JSON.stringify(snapshotManifest(input, output))), report.inputDigest, 'Snapshot changed');
+    assert.equal(sha(seed), report.seed, 'Seed changed during check');
+    assert.equal(sha(checker), report.checker, 'Checker changed during check');
+    report.providerSources = { workspace: bindings.length };
     report.providers = actual.providers.length;
     report.sourceBundleHash = actual.sourceBundleHash;
     console.log(report.providers, 'selected providers', report.providerSources);
