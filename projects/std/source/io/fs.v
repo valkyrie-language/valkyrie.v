@@ -16,8 +16,8 @@ using std.text::{Utf8Text};
 # - 终态三分且互不混同：流尽（`Reader.read` 返回空块）、已关闭
 #   （`Fail(Closed)`，对已释放资源的调用）、底层错误（`Fail(Failed)` 等种类）。
 #   不存在以空串、`-1`、`false` 兼作失败哨兵的入口。
-# - 资源所有权显式：`open_file` 是唯一取得 `File` 的入口，`File` 移动语义持有
-#   句柄；`close` 释放并幂等；句柄一经关闭，读写一律 `Closed`，不再触底。
+# - 每次 `open_file` 创建一个独立的 `File` 资源，所有别名共享句柄和关闭状态。
+#   `close` 释放并幂等；任何别名关闭后，读写一律 `Closed`，不再触底。
 # - 平台描述符的形态与解释完全归 adaptor：`FileHandle` 对 std 不透明，
 #   std 不读取、不比较、不以特定值作哨兵。
 # - 失败经 `IoError` 结构化返回；控制流不经 panic。
@@ -36,7 +36,7 @@ enums FileOpenMode {
 [host_contract]
 structure FileHandle { }
 
-structure File {
+class File {
     _handle: FileHandle
     _open: bool
 }
