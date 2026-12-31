@@ -22,6 +22,7 @@ enums ValkyrieSyntaxKind {
     Block
     ReturnStatement
     ExpressionStatement
+    BlockTail
     CallExpression
     FieldExpression
     IndexExpression

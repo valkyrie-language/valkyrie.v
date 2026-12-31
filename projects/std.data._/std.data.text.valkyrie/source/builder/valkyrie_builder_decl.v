@@ -536,7 +536,7 @@ imply ValkyrieAstBuilder {
                                             let saved_params: [utf8] = self._lambda_type_parameters
                                             self._lambda_owner_type = owner_type
                                             self._lambda_type_parameters = type_parameters
-                                            body_block = self.build_block_node(child, child_byte, true)
+                                            body_block = self.build_block_node(child, child_byte)
                                             self._lambda_owner_type = saved_owner
                                             self._lambda_type_parameters = saved_params
                                             has_body = true

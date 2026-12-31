@@ -7,12 +7,12 @@ using std.collection::{ArrayList};
 using std.types::{Option, Some, None};
 
 imply ValkyrieAstBuilder {
-    micro build_block_node(mut self, node: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>, node_byte: usize, accepts_tail: bool) -> i32 {
+    micro build_block_node(mut self, node: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>, node_byte: usize) -> i32 {
         let start_scalar: usize = self.scalar_at(node_byte)
-        return self.build_block_node_with_start(node, node_byte, accepts_tail, start_scalar)
+        return self.build_block_node_with_start(node, node_byte, start_scalar)
     }
 
-    micro build_block_node_with_start(mut self, node: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>, node_byte: usize, accepts_tail: bool, start_scalar: usize) -> i32 {
+    micro build_block_node_with_start(mut self, node: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>, node_byte: usize, start_scalar: usize) -> i32 {
         let node_len: usize = syntax_node_length(node)
         let _advance_scalar: usize = self.scalar_at(node_byte)
         let mut stmt_ids: ArrayList<i32> = ArrayList::new(8)
@@ -49,50 +49,14 @@ imply ValkyrieAstBuilder {
                                         case AssignmentStatement:
                                             stmt_ids.push(self.build_assignment_statement(child, child_byte))
                                         case ExpressionStatement:
+                                            let expr_id: i32 = self.build_block_expression(child_children, child_byte)
                                             let stmt_start: usize = self.scalar_at(child_byte)
-                                            let mut expr_id: i32 = -1
-                                            let mut inner_cursor: ValkyrieChildCursor = ValkyrieChildCursor::new(child_children, child_byte)
-                                            let mut inner_running: bool = true
-                                            let mut has_semi: bool = false
-                                            let tokens: [ValkyrieBuilderToken] = self.collect_tokens(child_children, child_byte)
-                                            let mut ti: usize = 0
-                                            while ti < tokens.length() {
-                                                if tokens⁅ti⁆.text == ";" {
-                                                    has_semi = true
-                                                }
-                                                ti = ti + 1
-                                            }
-                                            while inner_running {
-                                                match inner_cursor.peek() {
-                                                    case Some(_):
-                                                        let item_byte: usize = inner_cursor.peek_byte()
-                                                        let item: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind> = inner_cursor.next().unwrap()
-                                                        match item {
-                                                            case Node(item_kind, item_length, item_children):
-                                                                if expr_id < 0 && valkyrie_syntax_is_expression_kind(item_kind) {
-                                                                    expr_id = self.build_expression_node(item, item_byte)
-                                                                }
-                                                            else:
-                                                                ()
-                                                        }
-                                                    case None:
-                                                        inner_running = false
-                                                }
-                                            }
                                             let stmt_stop: usize = self.scalar_at(child_byte + child_length)
-                                            if !has_semi && accepts_tail && !has_tail {
-                                                tail = expr_id
-                                                has_tail = true
-                                            } else {
-                                                let stmt_span: ValkyrieSpan = ValkyrieSpan { start: stmt_start, stop: stmt_stop }
-                                                stmt_ids.push(self.push_stmt(Expr { expr: expr_id }, stmt_span))
-                                            }
-                                        case IfExpression:
-                                            let expr_id: i32 = self.build_expression_node(child, child_byte)
-                                            if accepts_tail && !has_tail {
-                                                tail = expr_id
-                                                has_tail = true
-                                            }
+                                            let stmt_span: ValkyrieSpan = ValkyrieSpan { start: stmt_start, stop: stmt_stop }
+                                            stmt_ids.push(self.push_stmt(Expr { expr: expr_id }, stmt_span))
+                                        case BlockTail:
+                                            tail = self.build_block_expression(child_children, child_byte)
+                                            has_tail = true
                                         case MacroInsertionPoint:
                                             ()
                                         else:
@@ -116,6 +80,30 @@ imply ValkyrieAstBuilder {
             tail: tail,
             span: block_span
         })
+    }
+
+    micro build_block_expression(mut self, children: [SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>], node_byte: usize) -> i32 {
+        let mut expr_id: i32 = -1
+        let mut inner_cursor: ValkyrieChildCursor = ValkyrieChildCursor::new(children, node_byte)
+        let mut inner_running: bool = true
+        while inner_running {
+            match inner_cursor.peek() {
+                case Some(_):
+                    let item_byte: usize = inner_cursor.peek_byte()
+                    let item: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind> = inner_cursor.next().unwrap()
+                    match item {
+                        case Node(item_kind, item_length, item_children):
+                            if expr_id < 0 && valkyrie_syntax_is_expression_kind(item_kind) {
+                                expr_id = self.build_expression_node(item, item_byte)
+                            }
+                        else:
+                            ()
+                    }
+                case None:
+                    inner_running = false
+            }
+        }
+        return expr_id
     }
 
     micro build_let_statement(mut self, node: SyntaxNode<ValkyrieTokenKind, ValkyrieSyntaxKind>, node_byte: usize) -> i32 {
@@ -289,7 +277,7 @@ imply ValkyrieAstBuilder {
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {
                                         case Block:
-                                            let block_id: i32 = self.build_block_node(child, child_byte, false)
+                                            let block_id: i32 = self.build_block_node(child, child_byte)
                                             if then_block < 0 {
                                                 then_block = block_id
                                             } else {
@@ -348,7 +336,7 @@ imply ValkyrieAstBuilder {
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {
                                         case Block:
-                                            body = self.build_block_node(child, child_byte, false)
+                                            body = self.build_block_node(child, child_byte)
                                         else:
                                             if valkyrie_syntax_is_expression_kind(child_kind) && condition < 0 {
                                                 condition = self.build_expression_node(child, child_byte)
@@ -396,7 +384,7 @@ imply ValkyrieAstBuilder {
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {
                                         case Block:
-                                            body = self.build_block_node(child, child_byte, false)
+                                            body = self.build_block_node(child, child_byte)
                                         else:
                                             if valkyrie_syntax_is_expression_kind(child_kind) && iterable < 0 {
                                                 iterable = self.build_expression_node(child, child_byte)

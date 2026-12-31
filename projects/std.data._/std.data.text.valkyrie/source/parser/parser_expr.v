@@ -957,9 +957,8 @@ imply ValkyrieParser {
                 self._builder.finish_node()
                 continue
             }
-            self.wrap_node(ExpressionStatement)
-            self.consume_symbol(";")
-            self._builder.finish_node()
+            let is_tail: bool = self.at_arm_boundary(0)
+            self.finish_block_expression(is_tail)
         }
         if self._failed {
             return

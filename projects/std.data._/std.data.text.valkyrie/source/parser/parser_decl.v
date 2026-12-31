@@ -552,6 +552,17 @@ imply ValkyrieParser {
         return self.is_symbol_at(pos - self._cursor, "\}")
     }
 
+    # 表达式已挂到当前 Block；只有无分号且紧邻块边界的值表达式才是尾值。
+    micro finish_block_expression(mut self, is_tail: bool) -> unit {
+        if is_tail {
+            self.wrap_node(BlockTail)
+        } else {
+            self.wrap_node(ExpressionStatement)
+            self.consume_symbol(";")
+        }
+        self._builder.finish_node()
+    }
+
     # 调用方已打开 Block 帧并消费 `{`；本函数消费到 `}` 并关闭 Block 帧。
     micro parse_block_body(mut self, role: ValkyrieBlockRole) -> unit {
         let accepts_tail: bool = match role {
@@ -594,6 +605,7 @@ imply ValkyrieParser {
                     if self._failed {
                         return
                     }
+                    self.finish_block_expression(true)
                     continue
                 }
                 self.parse_if_statement()
@@ -653,9 +665,8 @@ imply ValkyrieParser {
                 self._builder.finish_node()
                 continue
             }
-            self.wrap_node(ExpressionStatement)
-            self.consume_symbol(";")
-            self._builder.finish_node()
+            let is_tail: bool = accepts_tail && self.is_symbol("\}")
+            self.finish_block_expression(is_tail)
         }
         if !self._failed {
             self.fail_with_arguments(self.current(), "valkyrie.parse.block_close", [])

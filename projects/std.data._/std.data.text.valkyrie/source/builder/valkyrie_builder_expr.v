@@ -1174,7 +1174,7 @@ imply ValkyrieAstBuilder {
                                                 }
                                             }
                                         case Block:
-                                            body_block = self.build_block_node(child, child_byte, true)
+                                            body_block = self.build_block_node(child, child_byte)
                                         else:
                                             ()
                                     }
@@ -1242,7 +1242,7 @@ imply ValkyrieAstBuilder {
                                 case Node(child_kind, child_length, child_children):
                                     match child_kind {
                                         case Block:
-                                            let block_id: i32 = self.build_block_node(child, child_byte, true)
+                                            let block_id: i32 = self.build_block_node(child, child_byte)
                                             if then_block < 0 {
                                                 then_block = block_id
                                             } else {
@@ -1440,7 +1440,7 @@ imply ValkyrieAstBuilder {
                                         case Pattern:
                                             pattern_ids.push(self.build_pattern_node(child, child_byte, child_length))
                                         case Block:
-                                            body_block = self.build_block_node_with_start(child, child_byte, true, arm_start_scalar)
+                                            body_block = self.build_block_node_with_start(child, child_byte, arm_start_scalar)
                                             let block_span: ValkyrieSpan = self._blocks⁅body_block as usize⁆.span
                                             body_expr = self.push_expr(BlockExpr { block: body_block }, block_span, Ordinary)
                                         else:
