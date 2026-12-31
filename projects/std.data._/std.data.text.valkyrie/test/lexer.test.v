@@ -103,3 +103,22 @@ micro lexer_exposes_trivia_and_recovers_after_illegal_unit() -> unit {
         std::types::panic("normalized operator spelling must keep raw punctuation recoverable")
     }
 }
+
+[test]
+micro lexeme_comparison_preserves_normalized_and_source_spellings() -> unit {
+    let lexed: ValkyrieLexResult = test_lex_lossless("⸬ ∧ ∨ `雪😀` let letter")
+    let tokens: [ValkyrieToken] = valkyrie_stream_significant_tokens(lexed)
+    if tokens.length() != 7 || lexed.diagnostics.length() != 0 {
+        std::types::panic("the fixture must contain six significant tokens and EOF")
+    }
+    if !valkyrie_token_has_spelling(tokens⁅0⁆, "::") || valkyrie_token_has_spelling(tokens⁅0⁆, "⸬")
+        || !valkyrie_token_has_spelling(tokens⁅1⁆, "&&") || !valkyrie_token_has_spelling(tokens⁅2⁆, "||")
+        || valkyrie_token_raw_text(tokens⁅0⁆) != "⸬" {
+        std::types::panic("spelling predicates must normalize operator aliases while preserving raw text")
+    }
+    if !valkyrie_token_has_spelling(tokens⁅3⁆, "雪😀") || valkyrie_token_has_spelling(tokens⁅3⁆, "`雪😀`")
+        || !valkyrie_token_has_spelling(tokens⁅4⁆, "let") || valkyrie_token_has_spelling(tokens⁅5⁆, "let")
+        || !valkyrie_token_has_spelling(tokens⁅6⁆, "") || valkyrie_token_has_spelling(tokens⁅6⁆, "let") {
+        std::types::panic("comparison must use the exact lexeme, excluding backticks and retaining empty EOF")
+    }
+}

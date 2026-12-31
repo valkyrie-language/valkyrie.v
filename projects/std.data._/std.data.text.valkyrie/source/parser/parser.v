@@ -315,7 +315,7 @@ imply ValkyrieParser {
 
     micro is_symbol(self, text: utf8) -> bool {
         let tok: ValkyrieToken = self.current()
-        return valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == text
+        return valkyrie_token_is_symbol(tok) && valkyrie_token_has_spelling(tok, text)
     }
 
     # 命名空间路径与选择导入共用同一分隔符规则：`.` 与 `::` 等价。
@@ -325,20 +325,20 @@ imply ValkyrieParser {
 
     micro is_word(self, text: utf8) -> bool {
         let tok: ValkyrieToken = self.current()
-        return valkyrie_token_is_identifier(tok) && valkyrie_token_text(tok) == text
+        return valkyrie_token_is_identifier(tok) && valkyrie_token_has_spelling(tok, text)
     }
 
     micro peek_is_block_or_if(self) -> bool {
         let next: ValkyrieToken = self.peek_at(1)
-        if valkyrie_token_is_symbol(next) && valkyrie_token_text(next) == "\{" {
+        if valkyrie_token_is_symbol(next) && valkyrie_token_has_spelling(next, "\{") {
             return true
         }
-        return valkyrie_token_is_identifier(next) && valkyrie_token_text(next) == "if"
+        return valkyrie_token_is_identifier(next) && valkyrie_token_has_spelling(next, "if")
     }
 
     micro is_symbol_at(self, offset: usize, text: utf8) -> bool {
         let tok: ValkyrieToken = self.peek_at(offset)
-        return valkyrie_token_is_symbol(tok) && valkyrie_token_text(tok) == text
+        return valkyrie_token_is_symbol(tok) && valkyrie_token_has_spelling(tok, text)
     }
 
     micro consume_symbol(mut self, text: utf8) -> bool {

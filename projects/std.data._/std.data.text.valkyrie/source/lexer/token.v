@@ -151,6 +151,17 @@ micro valkyrie_token_text(token: ValkyrieToken) -> utf8 {
     if token.text_byte_stop <= token.text_byte_start {
         return ""
     }
+    let alias: utf8 = valkyrie_token_spelling_alias(token)
+    if alias.byte_length() != 0 { return alias }
+    let view: Utf8View = Utf8View::new(token.source, TextSpan {
+        offset: token.text_byte_start,
+        length: token.text_byte_stop - token.text_byte_start
+    })
+    return Utf8Text::from_bytes_unchecked(view.to_bytes())
+}
+
+# Both materialization and lookahead use the same normalized spellings.
+private micro valkyrie_token_spelling_alias(token: ValkyrieToken) -> utf8 {
     if token.text_byte_stop - token.text_byte_start == 3 as usize {
         let first: char = token.source.character_at_byte(token.text_byte_start)
         if first == '⸬' {
@@ -163,11 +174,25 @@ micro valkyrie_token_text(token: ValkyrieToken) -> utf8 {
             return "||"
         }
     }
-    let view: Utf8View = Utf8View::new(token.source, TextSpan {
-        offset: token.text_byte_start,
-        length: token.text_byte_stop - token.text_byte_start
-    })
-    return Utf8Text::from_bytes_unchecked(view.to_bytes())
+    return ""
+}
+
+# Lookahead only needs equality; compare the original byte range without
+# constructing a view or an owned copy of the lexeme.
+micro valkyrie_token_has_spelling(token: ValkyrieToken, expected: utf8) -> bool {
+    let start: usize = token.text_byte_start
+    let stop: usize = token.text_byte_stop
+    let length: usize = expected.byte_length()
+    if stop <= start { return length == 0 }
+    let alias: utf8 = valkyrie_token_spelling_alias(token)
+    if alias.byte_length() != 0 { return alias == expected }
+    if stop - start != length { return false }
+    let mut index: usize = 0
+    while index < length {
+        if token.source.byte_at(start + index) != expected.byte_at(index) { return false }
+        index = index + 1
+    }
+    return true
 }
 
 # Full source spelling, including backtick delimiters and quote prefixes.
