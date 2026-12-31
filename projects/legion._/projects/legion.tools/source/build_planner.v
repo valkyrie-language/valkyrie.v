@@ -274,6 +274,7 @@ micro collect_project_source_files(project_dir: utf8, include_test_sources: bool
 class LegionTextTable {
     keys: ArrayList<utf8>
     values: ArrayList<i64>
+    count: usize
 }
 
 micro legion_text_hash(text: utf8) -> usize {
@@ -293,6 +294,10 @@ micro legion_text_table_new(hint: usize) -> LegionTextTable {
     while capacity < hint * 2 + 8 {
         capacity = capacity * 2
     }
+    return legion_text_table_with_capacity(capacity)
+}
+
+private micro legion_text_table_with_capacity(capacity: usize) -> LegionTextTable {
     let mut keys: ArrayList<utf8> = ArrayList::new(capacity)
     let mut values: ArrayList<i64> = ArrayList::new(capacity)
     let mut index: usize = 0
@@ -301,7 +306,7 @@ micro legion_text_table_new(hint: usize) -> LegionTextTable {
         values.push(-1)
         index = index + 1
     }
-    return LegionTextTable { keys: keys, values: values }
+    return LegionTextTable { keys: keys, values: values, count: 0 }
 }
 
 micro legion_text_table_find(table: LegionTextTable, key: utf8) -> i64 {
@@ -325,24 +330,17 @@ micro legion_text_table_find(table: LegionTextTable, key: utf8) -> i64 {
     return -1
 }
 
-micro legion_text_table_insert_raw(
-    mut keys: ArrayList<utf8>,
-    mut values: ArrayList<i64>,
-    key: utf8,
-    value: i64
-) -> unit {
+# Return the matching slot or its first empty successor. All callers keep a
+# free slot by growing before inserting a new key at half capacity.
+private micro legion_text_table_slot(keys: ArrayList<utf8>, key: utf8) -> usize {
     let capacity: usize = keys.length()
     let mut slot: usize = legion_text_hash(key) % capacity
-    let mut probes: usize = 0
-    while probes < capacity {
+    while true {
         let current: utf8 = keys⁅slot⁆
         if current.length() == 0 || current == key {
-            keys⁅slot⁆ = key
-            values⁅slot⁆ = value
-            return
+            return slot
         }
         slot = (slot + 1) % capacity
-        probes = probes + 1
     }
 }
 
@@ -351,44 +349,34 @@ micro legion_text_table_put(mut table: LegionTextTable, key: utf8, value: i64) -
         return
     }
     let capacity: usize = table.keys.length()
-    let mut count: usize = 0
-    let mut index: usize = 0
-    while index < capacity {
-        if table.keys⁅index⁆.length() > 0 {
-            count = count + 1
-        }
-        index = index + 1
+    let old_slot: usize = legion_text_table_slot(table.keys, key)
+    if table.keys⁅old_slot⁆.length() != 0 {
+        table.values⁅old_slot⁆ = value
+        return
     }
-    if (count + 1) * 2 >= capacity {
-        let mut old_keys: ArrayList<utf8> = ArrayList::new(count)
-        let mut old_values: ArrayList<i64> = ArrayList::new(count)
-        index = 0
+    if table.count + 1 >= capacity / 2 {
+        let mut grown: LegionTextTable = legion_text_table_with_capacity(capacity * 2)
+        let mut index: usize = 0
         while index < capacity {
             let current: utf8 = table.keys⁅index⁆
-            if current.length() > 0 {
-                old_keys.push(current)
-                old_values.push(table.values⁅index⁆)
+            if current.length() != 0 {
+                let destination: usize = legion_text_table_slot(grown.keys, current)
+                grown.keys⁅destination⁆ = current
+                grown.values⁅destination⁆ = table.values⁅index⁆
             }
             index = index + 1
         }
-        let grown: usize = capacity * 2
-        while table.keys.length() < grown {
-            table.keys.push("")
-            table.values.push(-1)
-        }
-        index = 0
-        while index < grown {
-            table.keys⁅index⁆ = ""
-            table.values⁅index⁆ = -1
-            index = index + 1
-        }
-        index = 0
-        while index < old_keys.length() {
-            legion_text_table_insert_raw(table.keys, table.values, old_keys⁅index⁆, old_values⁅index⁆)
-            index = index + 1
-        }
+        let slot: usize = legion_text_table_slot(grown.keys, key)
+        grown.keys⁅slot⁆ = key
+        grown.values⁅slot⁆ = value
+        table.keys = grown.keys
+        table.values = grown.values
     }
-    legion_text_table_insert_raw(table.keys, table.values, key, value)
+    else {
+        table.keys⁅old_slot⁆ = key
+        table.values⁅old_slot⁆ = value
+    }
+    table.count = table.count + 1
 }
 
 # 工作区成员 SDK 事实：建条目时从已解析成员清单捕获，供 SDK 查找直接扫描，
