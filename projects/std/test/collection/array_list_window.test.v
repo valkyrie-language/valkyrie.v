@@ -7,14 +7,32 @@ using std.types::{panic};
 micro `list window stays with the previous storage after growth`() {
     let mut list: ArrayList<i64> = ArrayList::new(1)
     list.push(13)
-    let mut window: ArrayView<i64> = list.view()
+    let window: ArrayView<i64> = list.view()
     list⁅0⁆ = 19
     if window⁅0⁆ != 19 { panic("window must share writes before growth") }
     list.push(23)
     list⁅0⁆ = 29
     if window⁅0⁆ != 19 || window.length() != 1 { panic("growth changed the old window") }
-    window⁅0⁆ = 31
     if list⁅0⁆ != 29 || list⁅1⁆ != 23 { panic("old window must retain the old allocation") }
+}
+
+[test]
+micro `old suffix follows refills only while it shares the allocation`() {
+    let mut list: ArrayList<i64> = ArrayList::new(3)
+    list.push(11)
+    list.push(22)
+    list.push(33)
+    let window: ArrayView<i64> = list.view().suffix_view(1).suffix_view(1)
+    list.clear()
+    list.push(101)
+    list.push(102)
+    if window.length() != 1 || window⁅0⁆ != 33 { panic("prefix refill changed the retained suffix") }
+    list.push(103)
+    if window⁅0⁆ != 103 { panic("full refill did not update the shared slot") }
+    list.push(104)
+    list⁅2⁆ = 105
+    if window⁅0⁆ != 103 || list⁅2⁆ != 105 { panic("growth retargeted the window") }
+    if !window.suffix_view(1).is_empty() { panic("suffix at end should be empty") }
 }
 
 [test]

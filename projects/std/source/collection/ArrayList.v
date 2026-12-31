@@ -245,7 +245,7 @@ imply ArrayList<T> {
     # 零拷贝视图：逻辑内容的只读窗口（`[0, length)`）。
     # 视图与列表共享底层存储；本列表随后扩容重分配时，旧视图仍指向旧存储。
     micro view(self): ArrayView<T> {
-        return ArrayView::<T> { _storage: self._storage, _offset: 0, _length: self._length }
+        return ArrayView::<T> { _window: self._storage.retain_window(0, self._length) }
     }
 
     # 冻结为定长 `[T]`：按逻辑长度精确取得容量载体并逐项显式初始化后终局化。

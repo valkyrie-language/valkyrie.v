@@ -58,6 +58,28 @@ class Storage<T> {
     _alignment: usize
 }
 
+# A read-only grant for an initialized range. Retaining it also retains the
+# allocation, independently of the source collection's visible range.
+structure StorageWindow<T> {
+    _owner: Storage<T>
+    _start: usize
+    _count: usize
+}
+
+imply StorageWindow<T> {
+    micro length(self) -> usize { return self._count }
+
+    micro suffix(self, offset: usize) -> Self {
+        if offset > self._count { std::types::panic("Storage suffix outside window") }
+        return Self { _owner: self._owner, _start: self._start + offset, _count: self._count - offset }
+    }
+
+    micro read(self, offset: usize) -> T {
+        if offset >= self._count { std::types::panic("Storage read outside window") }
+        return self._owner.read_slot(self._start + offset)
+    }
+}
+
 imply Storage<T> {
     [unsafe]
     micro base_address(self) -> ◇u8 { return self._base as ◇u8 }
@@ -78,6 +100,16 @@ imply Storage<T> {
     }
 
     micro capacity(self) -> usize { return self._capacity }
+
+    # The caller proves the complete range is initialized. Capacity alone
+    # cannot grant that proof. The window cannot extend its own extent.
+    [unsafe]
+    micro retain_window(self, start: usize, count: usize) -> StorageWindow<T> {
+        if start > self._capacity || count > self._capacity - start {
+            std::types::panic("Storage window outside capacity")
+        }
+        return StorageWindow::<T> { _owner: self, _start: start, _count: count }
+    }
 
     # Callers must prove the slot has been initialized and is still visible.
     [unsafe]

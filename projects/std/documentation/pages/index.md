@@ -8,7 +8,8 @@ Two index contracts exist; a type implements one or both.
 
 | Contract | Operator | Base | Applies to |
 |:---------|:---------|:-----|:-----------|
-| `Cardinal` | `⁅ ⁆` / `⁅ ⁆=` | 0-based offset | sequences: `Array`, `ArrayList`, `ArrayView`, `Utf8Text`, `Utf16Text` |
+| `Cardinal` | `⁅ ⁆` / `⁅ ⁆=` | 0-based offset | sequences: `Array`, `ArrayList`, `Utf8Text`, `Utf16Text` |
+| Read-only array view | `⁅ ⁆` | 0-based offset in the retained range | `ArrayView` |
 | `Ordinal` | `[ ]` / `[ ]=` | ordinal | sequences (position), maps and sets (key) |
 
 ### Maps and sets

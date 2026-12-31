@@ -4,7 +4,7 @@ using std.collection::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 # 编译期反例（不属于 `test/` 扫描范围，也不进 `source/` 构建闭包）：
 # map/set 只提供 `Ordinal`（1 基 `[ ]`，索引类型 = 键 K），**不提供** `Cardinal`
-# （0 基 `⁅ ⁆`）。`Cardinal` 只属于序列类容器（Array / ArrayList / ArrayView /
+# （0 基 `⁅ ⁆`）。`Cardinal` 只属于序列类容器（Array / ArrayList /
 # Utf8Text / Utf16Text）。
 #
 # 用法：把本文件放进临时项目的 `source/` 后执行

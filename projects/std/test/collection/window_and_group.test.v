@@ -3,11 +3,10 @@ namespace std.collection.test;
 using std.collection::{ArrayView, array_view};
 using std.collection::DisjointSet;
 
-# `array_view(source, offset, count)` 是越界即失败的三参窗口；有效窗口读写
-# 直接落到源数组。
+# The view observes source writes within the retained range.
 
 [test]
-micro `test array view window read write`() {
+micro `test array view observes writes to its source`() {
     let mut values: [i64] = [10, 20, 30, 40]
     let window: ArrayView<i64> = array_view(values, 1, 2)
 
@@ -19,10 +18,10 @@ micro `test array view window read write`() {
         panic("array_view window read test failed")
     }
 
-    window⁅0⁆ = 99
+    values⁅1⁆ = 99
 
-    if values⁅1⁆ != 99 {
-        panic("array_view window write-through test failed")
+    if window⁅0⁆ != 99 {
+        panic("array_view did not observe a write to its source")
     }
 }
 

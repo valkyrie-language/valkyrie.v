@@ -8,7 +8,8 @@ Valkyrie 标准库。
 
 | 合同 | 算子 | 基数 | 适用 |
 |:-----|:-----|:-----|:-----|
-| `Cardinal` | `⁅ ⁆` / `⁅ ⁆=` | 0 基偏移 | 序列：`Array`、`ArrayList`、`ArrayView`、`Utf8Text`、`Utf16Text` |
+| `Cardinal` | `⁅ ⁆` / `⁅ ⁆=` | 0 基偏移 | 序列：`Array`、`ArrayList`、`Utf8Text`、`Utf16Text` |
+| 只读数组窗口 | `⁅ ⁆` | 保留区间内的 0 基偏移 | `ArrayView` |
 | `Ordinal` | `[ ]` / `[ ]=` | 序数 | 序列（位置）、映射与集合（键） |
 
 ### 映射与集合
