@@ -685,7 +685,7 @@ micro check_single_project(
     build_host: utf8,
     lint: LegionLintOptions,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex,
+    mut build_index: LegionWorkspaceIndex,
     mut service: NyarSession
 ) -> bool {
     let manifest_path: utf8 = path_join(project_dir, "legion.von")
@@ -742,7 +742,7 @@ micro check_workspace(
     build_host: utf8,
     lint: LegionLintOptions,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex,
+    mut build_index: LegionWorkspaceIndex,
     mut service: NyarSession
 ) -> bool {
     let manifest_path: utf8 = find_workspace_manifest_path(project_dir)
@@ -792,7 +792,7 @@ micro execute_check_from_request(request: BuildRequest, lint: LegionLintOptions,
             return 1
     }
     let session: LegionToolResourceSession = legion_tool_resource_session(request.language)
-    let build_index: LegionWorkspaceIndex = legion_workspace_index_new()
+    let mut build_index: LegionWorkspaceIndex = legion_workspace_index_new()
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let mut ok: bool = false

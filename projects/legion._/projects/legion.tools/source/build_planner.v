@@ -754,7 +754,7 @@ micro collect_source_closure_recursive(
     project_dir: utf8,
     manifest: LegionProjectManifest,
     include_test_sources: bool,
-    state: SourceClosureState,
+    mut state: SourceClosureState,
     active_dirs: [utf8],
     language: utf8,
     verbose: bool
@@ -982,7 +982,7 @@ micro legion_root_default_sdk(
 }
 
 micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionSourceClosurePlan> {
-    let index: LegionWorkspaceIndex = legion_workspace_index_new()
+    let mut index: LegionWorkspaceIndex = legion_workspace_index_new()
     return collect_source_closure_with_index(context, manifest, index)
 }
 
@@ -991,9 +991,9 @@ micro collect_source_closure(context: LegionBuildContext, manifest: LegionProjec
 micro collect_source_closure_with_index(
     context: LegionBuildContext,
     manifest: LegionProjectManifest,
-    index: LegionWorkspaceIndex
+    mut index: LegionWorkspaceIndex
 ) -> VonParseResult<LegionSourceClosurePlan> {
-    let state: SourceClosureState = SourceClosureState {
+    let mut state: SourceClosureState = SourceClosureState {
         visited_package_ids: ArrayList::new(0),
         visited_table: legion_text_table_new(16),
         package_names: ArrayList::new(16),
@@ -1039,14 +1039,14 @@ micro collect_source_closure_with_index(
 }
 
 micro build_compile_plan(context: LegionBuildContext, manifest: LegionProjectManifest) -> VonParseResult<LegionCompilePlan> {
-    let index: LegionWorkspaceIndex = legion_workspace_index_new()
+    let mut index: LegionWorkspaceIndex = legion_workspace_index_new()
     return build_compile_plan_with_index(context, manifest, index)
 }
 
 micro build_compile_plan_with_index(
     context: LegionBuildContext,
     manifest: LegionProjectManifest,
-    index: LegionWorkspaceIndex
+    mut index: LegionWorkspaceIndex
 ) -> VonParseResult<LegionCompilePlan> {
     let closure_started: i64 = if context.verbose { std.io.monotonic() } else { 0 }
     if context.verbose { std.io.print_line("legion.stage source_closure.begin") }

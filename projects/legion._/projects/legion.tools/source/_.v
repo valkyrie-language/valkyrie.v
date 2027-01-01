@@ -365,7 +365,7 @@ micro emit_single_project_build(
     project_dir: utf8,
     request: BuildRequest,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex,
+    mut build_index: LegionWorkspaceIndex,
     mut service: NyarSession
 ) -> i32 {
     let effective_language: utf8 = session.language
@@ -550,7 +550,7 @@ micro emit_workspace_member(
     member_dir: utf8,
     request: BuildRequest,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex,
+    mut build_index: LegionWorkspaceIndex,
     mut service: NyarSession
 ) -> i32 {
     let nested_manifest: utf8 = path_join(member_dir, "legions.von")
@@ -569,7 +569,7 @@ micro emit_workspace_build(
     project_dir: utf8,
     request: BuildRequest,
     session: LegionToolResourceSession,
-    build_index: LegionWorkspaceIndex,
+    mut build_index: LegionWorkspaceIndex,
     mut service: NyarSession
 ) -> i32 {
     let language: utf8 = session.language
@@ -666,7 +666,7 @@ micro execute_build_from_request(request: BuildRequest, mut service: NyarSession
     }
     let workspace_manifest: utf8 = find_workspace_manifest_path(project_dir)
     let project_manifest: utf8 = path_join(project_dir, "legion.von")
-    let build_index: LegionWorkspaceIndex = legion_workspace_index_new()
+    let mut build_index: LegionWorkspaceIndex = legion_workspace_index_new()
 
     if std.io.file_exists(project_manifest) {
         return emit_single_project_build(project_dir, request, session, build_index, service)
