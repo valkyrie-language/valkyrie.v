@@ -113,8 +113,9 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                                 if next == '\n' {
                                     break
                                 }
-                                else:
+                                else {
                                     scanner.advance()
+                                }
                             case None:
                                 ()
                         }
@@ -160,8 +161,9 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                                 if is_von_digit(next) || next == '-' || next == '.' {
                                     scanner.advance()
                                 }
-                                else:
+                                else {
                                     break
+                                }
                             case None:
                                 ()
                         }
@@ -176,8 +178,9 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                                 if is_von_identifier_continue(next) {
                                     scanner.advance()
                                 }
-                                else:
+                                else {
                                     break
+                                }
                             case None:
                                 ()
                         }
@@ -190,8 +193,9 @@ micro lex_von(source: TextSource) -> VonParseResult<TokenStream<VonTokenKind>> {
                         von_emit(tokens, Identifier, start, scanner.position())
                     }
                 }
-                else:
+                else {
                     return von_fail(new_von_diagnostic("存在无法识别的 VON 字符", scanner.position(), von_after_offset(scanner.position())))
+                }
             case None:
                 running = false
         }
