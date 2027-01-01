@@ -199,7 +199,7 @@ imply SyntaxBuilder<K, N> {
         self._root = checkpoint.root
     }
 
-    micro build(mut self) -> Option<SyntaxTree<K, N>> {
+    micro build(self) -> Option<SyntaxTree<K, N>> {
         if self._root.is_some() {
             let tree: SyntaxTree<K, N> = SyntaxTree { root: self._root.unwrap(), origin: None }
             return Some(tree)
