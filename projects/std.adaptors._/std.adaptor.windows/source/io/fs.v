@@ -539,11 +539,29 @@ private micro verify_staging_file(path: utf8, bytes: [u8]) -> bool {
 
 [host_provider(std::io::fs_commit_verified_file)]
 micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError> {
+    if path.byte_length() == 0 || contains_nul(path) {
+        return Fail { error: io_invalid_input() }
+    }
     let process_id: u32 = __get_current_process_id()
     let thread_id: u32 = __get_current_thread_id()
     let staging: utf8 = path ++ ".stage-{process_id}-{thread_id}"
-    let opened: Result<FileHandle, IoError> = open_with(staging, 1073741824 as u32, 1 as u32)
-    match opened {
+    match write_verified_staging(staging, bytes) {
+        case Fail(error):
+            return Fail { error: error }
+        case Fine(count):
+            match move_file_checked(staging, path) {
+                case Some(error):
+                    delete_staging_file(staging)
+                    return Fail { error: error }
+                case None: return Fine { value: count }
+            }
+    }
+}
+
+private micro write_verified_staging(staging: utf8, bytes: [u8]) -> Result<usize, IoError> {
+    # CREATE_NEW grants cleanup rights only on success. A verified stage then
+    # belongs to the caller until it is published or discarded.
+    match open_with(staging, 1073741824 as u32, 1 as u32) {
         case Fail(error):
             return Fail { error: error }
         case Fine(handle):
@@ -568,41 +586,7 @@ micro fs_commit_verified_file(path: utf8, bytes: [u8]) -> Result<usize, IoError>
                 delete_staging_file(staging)
                 return Fail { error: io_failed() }
             }
-            match move_file_checked(staging, path) {
-                case Some(error):
-                    delete_staging_file(staging)
-                    return Fail { error: error }
-                case None: return Fine { value: offset }
-            }
-    }
-}
-
-private micro write_verified_staging(staging: utf8, bytes: [u8]) -> bool {
-    match open_with(staging, 1073741824 as u32, 1 as u32) {
-        case Fail(error):
-            return false
-        case Fine(handle):
-            let mut offset: usize = 0
-            let mut failed: bool = false
-            while offset < bytes.length() && !failed {
-                match fs_write(handle, array_view(bytes, offset, bytes.length() - offset)) {
-                    case Fine(count):
-                        if count == 0 || count > bytes.length() - offset {
-                            failed = true
-                        }
-                        else {
-                            offset = offset + count
-                        }
-                    case Fail(error):
-                        failed = true
-                }
-            }
-            let flush_error: Option<IoError> = fs_flush(handle)
-            let close_error: Option<IoError> = fs_close(handle)
-            if failed || flush_error.is_some() || close_error.is_some() || !verify_staging_file(staging, bytes) {
-                return false
-            }
-            return true
+            return Fine { value: offset }
     }
 }
 
@@ -648,14 +632,17 @@ micro fs_commit_verified_generation(
     let primary_backup: utf8 = primary_path ++ ".bak-{process_id}-{thread_id}"
     let resource_stage: utf8 = resource_path ++ ".stage-{process_id}-{thread_id}"
     let resource_backup: utf8 = resource_path ++ ".bak-{process_id}-{thread_id}"
-    if !write_verified_staging(primary_stage, primary_bytes) {
-        delete_staging_file(primary_stage)
-        return Fail { error: io_failed() }
+    match write_verified_staging(primary_stage, primary_bytes) {
+        case Fail(error): return Fail { error: error }
+        case Fine(_): ()
     }
-    if has_resource && !write_verified_staging(resource_stage, resource_bytes) {
-        delete_staging_file(primary_stage)
-        delete_staging_file(resource_stage)
-        return Fail { error: io_failed() }
+    if has_resource {
+        match write_verified_staging(resource_stage, resource_bytes) {
+            case Fail(error):
+                delete_staging_file(primary_stage)
+                return Fail { error: error }
+            case Fine(_): ()
+        }
     }
     let primary_existed: bool = fs_file_exists(primary_path)
     let resource_existed: bool = tracks_resource && fs_file_exists(resource_path)
@@ -676,7 +663,9 @@ micro fs_commit_verified_generation(
                 move_file_overwrite(primary_backup, primary_path)
             }
             delete_staging_file(primary_stage)
-            delete_staging_file(resource_stage)
+            if has_resource {
+                delete_staging_file(resource_stage)
+            }
             return Fail { error: io_failed() }
         }
     }
