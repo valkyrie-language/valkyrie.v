@@ -151,8 +151,10 @@ micro valkyrie_token_text(token: ValkyrieToken) -> utf8 {
     if token.text_byte_stop <= token.text_byte_start {
         return ""
     }
-    let alias: utf8 = valkyrie_token_spelling_alias(token)
-    if alias.byte_length() != 0 { return alias }
+    let alias_byte: u8 = valkyrie_token_spelling_alias_byte(token)
+    if alias_byte == 58_u8 { return "::" }
+    if alias_byte == 38_u8 { return "&&" }
+    if alias_byte == 124_u8 { return "||" }
     let view: Utf8View = Utf8View::new(token.source, TextSpan {
         offset: token.text_byte_start,
         length: token.text_byte_stop - token.text_byte_start
@@ -160,21 +162,22 @@ micro valkyrie_token_text(token: ValkyrieToken) -> utf8 {
     return Utf8Text::from_bytes_unchecked(view.to_bytes())
 }
 
-# Both materialization and lookahead use the same normalized spellings.
-private micro valkyrie_token_spelling_alias(token: ValkyrieToken) -> utf8 {
+# Each alias normalizes to two copies of an ASCII byte. Zero denotes a
+# source spelling, so an ordinary lexeme does not construct an empty text.
+private micro valkyrie_token_spelling_alias_byte(token: ValkyrieToken) -> u8 {
     if token.text_byte_stop - token.text_byte_start == 3 as usize {
         let first: char = token.source.character_at_byte(token.text_byte_start)
         if first == '⸬' {
-            return "::"
+            return 58_u8
         }
         if first == '∧' {
-            return "&&"
+            return 38_u8
         }
         if first == '∨' {
-            return "||"
+            return 124_u8
         }
     }
-    return ""
+    return 0_u8
 }
 
 # Lookahead only needs equality; compare the original byte range without
@@ -184,8 +187,10 @@ micro valkyrie_token_has_spelling(token: ValkyrieToken, expected: utf8) -> bool 
     let stop: usize = token.text_byte_stop
     let length: usize = expected.byte_length()
     if stop <= start { return length == 0 }
-    let alias: utf8 = valkyrie_token_spelling_alias(token)
-    if alias.byte_length() != 0 { return alias == expected }
+    let alias_byte: u8 = valkyrie_token_spelling_alias_byte(token)
+    if alias_byte != 0_u8 {
+        return length == 2 && expected.byte_at(0) == alias_byte && expected.byte_at(1) == alias_byte
+    }
     if stop - start != length { return false }
     let mut index: usize = 0
     while index < length {
