@@ -127,12 +127,12 @@ private micro von_decode_string(raw: utf8, source_start: usize) -> VonParseResul
     return von_fine(builder.build())
 }
 
-micro von_next(cursor: TokenStreamCursor<VonTokenKind>) -> Option<DataToken<VonTokenKind>> {
+micro von_next(mut cursor: TokenStreamCursor<VonTokenKind>) -> Option<DataToken<VonTokenKind>> {
     return cursor.next_significant()
 }
 
 # 解析一个已经被调用方消费的 token，杜绝调用点先 next 探查再让值解析器重复 next。
-private micro von_token_value(token: DataToken<VonTokenKind>, cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
+private micro von_token_value(token: DataToken<VonTokenKind>, mut cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     match token.kind {
         case StringLiteral:
             match von_decode_string(von_source_slice(source, token), token.span.start) {
@@ -156,7 +156,7 @@ private micro von_token_value(token: DataToken<VonTokenKind>, cursor: TokenStrea
     }
 }
 
-private micro von_parse_value(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
+private micro von_parse_value(mut cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     match von_next(cursor) {
         case Some(token):
             return von_token_value(token, cursor, source)
@@ -178,7 +178,7 @@ private micro von_parse_field_name(source: TextSource, token: DataToken<VonToken
 }
 
 # 消费冒号与字段值并压入 fields；失败返回诊断，不在局部丢弃错误后继续。
-private micro von_parse_object_member(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource, key_token: DataToken<VonTokenKind>, fields: ArrayList<VonField>) -> Option<Diagnostic> {
+private micro von_parse_object_member(mut cursor: TokenStreamCursor<VonTokenKind>, source: TextSource, key_token: DataToken<VonTokenKind>, mut fields: ArrayList<VonField>) -> Option<Diagnostic> {
     match von_parse_field_name(source, key_token) {
         case Fine(key):
             if key.length() == 0 {
@@ -204,7 +204,7 @@ private micro von_parse_object_member(cursor: TokenStreamCursor<VonTokenKind>, s
     }
 }
 
-private micro von_parse_object(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
+private micro von_parse_object(mut cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     let mut fields: ArrayList<VonField> = ArrayList::new(0)
     match von_next(cursor) {
         case Some(close) if von_kind_is_right_brace(close.kind):
@@ -251,7 +251,7 @@ private micro von_parse_object(cursor: TokenStreamCursor<VonTokenKind>, source: 
     return von_fine(von_object(fields.to_array()))
 }
 
-private micro von_parse_array(cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
+private micro von_parse_array(mut cursor: TokenStreamCursor<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
     let mut items: ArrayList<VonValue> = ArrayList::new(0)
     match von_next(cursor) {
         case Some(close) if von_kind_is_right_bracket(close.kind):
@@ -295,7 +295,7 @@ private micro von_parse_array(cursor: TokenStreamCursor<VonTokenKind>, source: T
 }
 
 micro parse_von_tokens(stream: TokenStream<VonTokenKind>, source: TextSource) -> VonParseResult<VonValue> {
-    let cursor: TokenStreamCursor<VonTokenKind> = token_stream_cursor(stream)
+    let mut cursor: TokenStreamCursor<VonTokenKind> = token_stream_cursor(stream)
     match von_parse_value(cursor, source) {
         case Fine(parsed):
             match von_next(cursor) {

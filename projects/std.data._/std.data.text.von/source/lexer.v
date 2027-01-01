@@ -34,7 +34,7 @@ micro is_von_identifier_continue(ch: char) -> bool {
         || ch == '-'
 }
 
-micro von_emit(tokens: ArrayList<DataToken<VonTokenKind>>, kind: VonTokenKind, start: usize, stop: usize) -> unit {
+micro von_emit(mut tokens: ArrayList<DataToken<VonTokenKind>>, kind: VonTokenKind, start: usize, stop: usize) -> unit {
     tokens.push(DataToken {
         kind: kind,
         span: new_span(start, stop)
@@ -47,7 +47,7 @@ micro von_is_trivia(token: DataToken<VonTokenKind>) -> bool {
 
 # 扫描字符串字面量（含开闭引号）；缺结束引号或转义缺后续字符时报告失败。
 # 词素文本不在此解码，解析段按 span 从源切回并解码转义。
-micro von_lex_string(scanner: LexScanner<unit>, tokens: ArrayList<DataToken<VonTokenKind>>, start: usize) -> VonParseResult<unit> {
+micro von_lex_string(mut scanner: LexScanner<unit>, mut tokens: ArrayList<DataToken<VonTokenKind>>, start: usize) -> VonParseResult<unit> {
     match scanner.advance() {
         case Some(_):
             ()
